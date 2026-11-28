@@ -311,6 +311,8 @@ input[type="text"], input[type="password"] {
 }
 .chat-heading { padding: 0.8rem 1rem; border-bottom: 1px solid var(--line); }
 .chat-heading h2 { margin: 0; }
+.chat-heading-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
+.chat-desktop-link { font-size: 0.85rem; }
 .chat-heading select {
   color: var(--ink);
   background: var(--panel);

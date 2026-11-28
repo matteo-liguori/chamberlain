@@ -133,6 +133,10 @@ after it wakes records the pass (or `missed` after six hours); nothing runs on a
 
 ## The viewer
 
+The Chat panel can open its conversation in the Codex desktop app. If a queued message is
+waiting for the app to pick it up, open the existing conversation from that link. The viewer
+keeps the message queued as it waits for a response in the log.
+
 ```text
 chamberlain viewer            opens http://127.0.0.1:<random port>/ in your browser
 chamberlain viewer --no-open  prints the address only; the page asks for the token

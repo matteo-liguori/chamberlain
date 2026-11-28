@@ -42,6 +42,8 @@
 
     var dates = el("select", { "aria-label": "Conversation date" });
     var heading = el("h2", { text: sidebar ? "Today’s chat" : "Chat" });
+    var desktop = el("a", { class: "chat-desktop-link", text: "Open in Codex" });
+    desktop.hidden = true;
     var status = el("p", { class: "chat-status muted", role: "status" });
     var log = el("div", { class: "chat-log", role: "log", "aria-label": "Conversation", tabindex: "0" });
     var messages = el("div", { class: "chat-messages" });
@@ -59,9 +61,9 @@
       el("div", { class: "chat-send-row" }, notice, send));
     var node = el(sidebar ? "aside" : "section", {
       class: "chat-panel " + (sidebar ? "chat-sidebar" : "chat-page"), "aria-label": "Chat",
-    }, el("header", { class: "chat-heading" }, heading, sidebar ?
-      el("button", { class: "act", type: "button", text: "Chat history",
-        onclick: function () { V.openView("chat"); } }) : dates),
+    }, el("header", { class: "chat-heading" }, heading, el("div", { class: "chat-heading-actions" },
+      desktop, sidebar ? el("button", { class: "act", type: "button", text: "Chat history",
+        onclick: function () { V.openView("chat"); } }) : dates)),
     status, log, form);
 
     function live() {
@@ -83,6 +85,9 @@
     }
 
     function updateStatus() {
+      desktop.hidden = V.rehearsal || !thread || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(thread);
+      if (desktop.hidden) desktop.removeAttribute("href");
+      else desktop.href = "codex://threads/" + thread;
       var text = "";
       var warning = false;
       if (readError) {
