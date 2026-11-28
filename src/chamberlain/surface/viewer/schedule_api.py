@@ -6,7 +6,7 @@ from urllib.parse import urlencode
 from chamberlain.app.context import Context
 from chamberlain.attention.repo import scheduled_pass_in_progress
 from chamberlain.runs import dispatch as policy
-from chamberlain.runs import dispatch_repo, repo
+from chamberlain.runs import dispatch_repo, dispatch_status, repo
 from chamberlain.runs.models import RunRow, ScheduleRow
 from chamberlain.runs.plan import report_zone
 from chamberlain.runs.tuning import VIEWER_ACTOR
@@ -40,7 +40,13 @@ def state(ctx: Context, days: DayChats | None = None) -> dict[str, Any]:
         if days.resolve(ctx, day, zone, allow_manual=True) is None:
             query = urlencode({"path": str(days.checkout), "prompt": manual_marker(day)})
             link = f"codex://threads/new?{query}"
-    return {"enabled": True, "busy": busy, "new_chat": link}
+    problem = dispatch_status.read(ctx)
+    return {
+        "enabled": True,
+        "busy": busy,
+        "new_chat": link,
+        "problem": problem.model_dump(mode="json") if problem else None,
+    }
 
 
 def schedule_state(ctx: Context, schedule: ScheduleRow, busy: bool) -> dict[str, bool]:

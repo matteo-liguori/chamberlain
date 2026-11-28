@@ -119,7 +119,7 @@ def running_pass_for_session(db: sqlite3.Connection, session: str | None) -> str
 
 
 @dataclass(frozen=True)
-class OwnerToastPass:
+class CompletedOwnerPass:
     handle: str
     schedule: str
     session: str
@@ -127,17 +127,17 @@ class OwnerToastPass:
     finished_at: str
 
 
-def unchecked_owner_toast_passes(
-    db: sqlite3.Connection, after: str, now: str
-) -> list[OwnerToastPass]:
+def completed_owner_passes(
+    db: sqlite3.Connection, after: str, now: str, *, unchecked_toast_only: bool = False
+) -> list[CompletedOwnerPass]:
     rows = db.execute(
         "SELECT handle, schedule, session, started_at, finished_at FROM runs "
-        "WHERE state = 'finished' AND owner_toast_checked_at IS NULL "
+        "WHERE state = 'finished' AND (? = 0 OR owner_toast_checked_at IS NULL) "
         "AND session IS NOT NULL AND started_at IS NOT NULL AND finished_at BETWEEN ? AND ? "
         "ORDER BY finished_at, handle",
-        (after, now),
+        (unchecked_toast_only, after, now),
     )
-    return [OwnerToastPass(*row) for row in rows]
+    return [CompletedOwnerPass(*row) for row in rows]
 
 
 def claim_owner_toast(db: sqlite3.Connection, run: str, now: str) -> bool:

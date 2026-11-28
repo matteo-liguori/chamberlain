@@ -273,7 +273,31 @@ class CodexAdapter:
     def queue(self, thread_id: str, text: str) -> None:
         ident = thread_uuid(thread_id)
         validate_message(text)
+        self.require_login()
         self._deliver(["queue", "--thread", ident, f"--message={text}"], "queue the message")
+
+    def require_login(self) -> None:
+        """Distinguish Codex's explicit signed-out status from an unavailable probe."""
+        try:
+            result = subprocess.run(
+                [str(self.executable), "login", "status"],
+                env={**os.environ, "CODEX_HOME": str(self.home)},
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=_COMMAND_TIMEOUT,
+                check=False,
+                creationflags=_NO_WINDOW,
+            )
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            return
+        if result.returncode == 1 and any(
+            line.strip() == "Not logged in"
+            for output in (result.stdout, result.stderr)
+            for line in output.splitlines()
+        ):
+            raise ChamberlainError(ErrorCode.SOURCE_SIGN_IN_NEEDED, "Codex is signed out.")
 
     def archive(self, thread_id: str) -> None:
         self._deliver(["archive", thread_uuid(thread_id)], "archive the chat")

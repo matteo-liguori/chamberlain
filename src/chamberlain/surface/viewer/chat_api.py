@@ -8,6 +8,7 @@ from threading import Thread as Worker
 from typing import Any, cast
 
 from chamberlain.app.context import Context
+from chamberlain.runs import dispatch_status
 from chamberlain.runs.plan import report_zone
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.surface.agent import app_server, rollout
@@ -29,6 +30,7 @@ class ChatAPI:
         offset = _offset(raw_offset)
         thread = self.days.resolve(ctx, day, timezone)
         items, next_offset = rollout.read(thread.path, offset) if thread else ([], 0)
+        dispatch_problem = dispatch_status.read(ctx) if day == today else None
         with self._lock:
             fallback = self._fallback.get(thread.id) if thread else None
         return {
@@ -39,6 +41,9 @@ class ChatAPI:
             "after": next_offset,
             "items": [_item(ctx, item) for item in items],
             "fallback": fallback,
+            "dispatch_problem": dispatch_problem.model_dump(mode="json")
+            if dispatch_problem
+            else None,
         }
 
     def post(self, ctx: Context, body: dict[str, Any]) -> dict[str, object]:
@@ -84,7 +89,9 @@ class ChatAPI:
         return "queued"
 
     def _start_fallback(self, ctx: Context, thread: Thread, text: str) -> None:
-        executable = self.days.adapter.executable
+        adapter = self.days.adapter
+        adapter.require_login()
+        executable = adapter.executable
         run_dir = ctx.data_root / "run"
         with self._lock:
             self._fallback = {thread.id: "running"}

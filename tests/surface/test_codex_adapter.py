@@ -42,7 +42,9 @@ def test_queue_passes_literal_message_and_exact_id_without_resume(
     thread = str(uuid4())
     text = '--literal "quote" & newline\n%PATH%'
 
-    def delivery(args: list[str], **options: Any) -> subprocess.CompletedProcess[bytes]:
+    def delivery(args: list[str], **options: Any) -> subprocess.CompletedProcess[str]:
+        if args[1:] == ["login", "status"]:
+            return subprocess.CompletedProcess(args, 0, "", "Logged in using ChatGPT\n")
         assert args == [str(executable), "queue", "--thread", thread, f"--message={text}"]
         assert options["env"]["CODEX_HOME"] == str(home)
         for name in ("stdout", "stderr"):
@@ -54,6 +56,22 @@ def test_queue_passes_literal_message_and_exact_id_without_resume(
         adapter.queue(thread.upper(), text)
     assert caught.value.may_have_happened
     assert text not in str(caught.value)
+
+
+def test_queue_blocks_only_an_explicit_signed_out_status(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    executable = tmp_path / "codex.exe"
+    adapter = codex.CodexAdapter(executable=executable, home=tmp_path)
+
+    def signed_out(args: list[str], **_options: Any) -> subprocess.CompletedProcess[str]:
+        assert args == [str(executable), "login", "status"]
+        return subprocess.CompletedProcess(args, 1, "", "Warning: detail\nNot logged in\n")
+
+    monkeypatch.setattr(codex.subprocess, "run", signed_out)
+    with pytest.raises(ChamberlainError) as caught:
+        adapter.queue(str(uuid4()), "Synthetic pending message")
+    assert caught.value.code is ErrorCode.SOURCE_SIGN_IN_NEEDED
 
 
 def _rollout(

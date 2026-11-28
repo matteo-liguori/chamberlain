@@ -1,4 +1,4 @@
-"""Give Windows a count of new owner asks after a scheduled pass finishes."""
+"""Find recent owner asks and announce them once per finished pass on Windows."""
 
 # ruff: noqa: E501
 # Windows PowerShell requires WinRT assembly-qualified type literals on single lines.
@@ -20,6 +20,7 @@ from chamberlain.store.db import transaction
 
 log = logging.getLogger("chamberlain.runs.notifications")
 _LOOKBACK_HOURS = 24
+CountStandaloneAsks = Callable[[Context, str, str, str], int]
 _TOAST_SCRIPT = r"""
 $ErrorActionPreference = 'Stop'
 [Console]::InputEncoding = [System.Text.UTF8Encoding]::new($false)
@@ -64,10 +65,26 @@ def _pass_title(schedule: str) -> str:
     return label if label.casefold() == "pass" or label.endswith(" pass") else f"{label} pass"
 
 
+def _ask_count(
+    ctx: Context, run: repo.CompletedOwnerPass, standalone_asks: CountStandaloneAsks | None
+) -> int:
+    count = repo.new_open_owner_action_count(ctx.db, run.handle)
+    if standalone_asks is not None:
+        count += standalone_asks(ctx, run.session, run.started_at, run.finished_at)
+    return count
+
+
+def pending_owner_passes(ctx: Context, *, standalone_asks: CountStandaloneAsks) -> dict[str, int]:
+    """Recent finished passes with a new ask still waiting in the viewer."""
+    now = ctx.clock.now()
+    passes = repo.completed_owner_passes(ctx.db, minus(now, hours=_LOOKBACK_HOURS), ts(now))
+    return {run.handle: count for run in passes if (count := _ask_count(ctx, run, standalone_asks))}
+
+
 def notify_owner_passes(
     ctx: Context,
     *,
-    standalone_asks: Callable[[Context, str, str, str], int] | None = None,
+    standalone_asks: CountStandaloneAsks | None = None,
     show: Callable[[str, str], None] = _show_windows_toast,
     platform: str | None = None,
 ) -> int:
@@ -75,17 +92,15 @@ def notify_owner_passes(
     if not ctx.notify_owner_on_pass or ctx.rehearsal or (platform or sys.platform) != "win32":
         return 0
     now = ctx.clock.now()
-    candidates = repo.unchecked_owner_toast_passes(
-        ctx.db, minus(now, hours=_LOOKBACK_HOURS), ts(now)
+    candidates = repo.completed_owner_passes(
+        ctx.db, minus(now, hours=_LOOKBACK_HOURS), ts(now), unchecked_toast_only=True
     )
     sent = 0
     for run in candidates:
         with transaction(ctx.db):
             if not repo.claim_owner_toast(ctx.db, run.handle, ts(now)):
                 continue
-            count = repo.new_open_owner_action_count(ctx.db, run.handle)
-            if standalone_asks is not None:
-                count += standalone_asks(ctx, run.session, run.started_at, run.finished_at)
+            count = _ask_count(ctx, run, standalone_asks)
         if count:
             body = "1 thing needs you" if count == 1 else f"{count} things need you"
             try:

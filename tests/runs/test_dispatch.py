@@ -23,6 +23,7 @@ from chamberlain.surface.agent import dispatch
 from chamberlain.surface.agent.codex import CodexAdapter, Thread
 from chamberlain.surface.agent.days import DayChats
 from chamberlain.surface.viewer import schedule_api
+from chamberlain.surface.viewer.chat_api import ChatAPI
 from chamberlain.writes import repo as writes_repo
 
 DAY = "2026-01-05"
@@ -89,6 +90,9 @@ def test_reservation_blocks_a_second_delivery_and_exactly_one_start(tmp_path: Pa
         assert result["state"] == ErrorCode.SOURCE_UNAVAILABLE.value
         assert dispatch_repo.pending(ctx.db) is None
         assert not codex.sent
+        assert schedule_api.state(ctx)["problem"]["code"] == ErrorCode.SOURCE_UNAVAILABLE.value
+        chat = ChatAPI(DayChats(None, codex)).read(ctx, None, None)
+        assert chat["dispatch_problem"]["message"] == result["message"]
         days.found = True
 
         def simulate_timeout() -> None:
@@ -113,6 +117,7 @@ def test_reservation_blocks_a_second_delivery_and_exactly_one_start(tmp_path: Pa
         assert after is not None
         assert after.state is RunState.RUNNING
         assert dispatch.tick(ctx, days) is not None
+        assert schedule_api.state(ctx)["problem"] is None
         assert len(codex.sent) == 1
 
 

@@ -117,6 +117,11 @@ def reports_for_day(ctx: Context, day: str, runs: list[RunRow]) -> dict[str, Any
                     "finished_at": run.finished_at,
                     "zone": run.report_zone,
                     "run_again": schedule_api.retry_state(ctx, run),
+                    "write_activity": (
+                        writes_repo.has_operation_since(ctx.db, run.started_at, run.session)
+                        if run.started_at and run.session
+                        else None
+                    ),
                 }
             )
     return {"day": day, "runs": entries, "passes": statuses}

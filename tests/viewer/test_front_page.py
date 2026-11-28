@@ -23,6 +23,7 @@ from chamberlain.runs import repo as runs_repo
 from chamberlain.runs.models import PassKind
 from chamberlain.runs.schedule import ScheduleSpec, set_schedule
 from chamberlain.runs.template import private_path
+from chamberlain.surface.viewer.presence import queue_grant
 
 MORNING = ScheduleSpec("morning", PassKind.MAIL, "08:00", "UTC")
 
@@ -54,6 +55,52 @@ def add_sources(rig: Rig) -> None:
             "VALUES (?, ?, 'fake', ?, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
             (source, kind, f"{kind.title()} test"),
         )
+
+
+def test_presence_reports_new_pending_pass_asks_independently_of_the_grant_handoff(
+    rig: Rig,
+) -> None:
+    chat = tools(rig, "start", agent="test").data.session
+    card = tools(rig, "card", session=chat, op="create", fields={"title": "Trip"}).data.card.handle
+
+    def ask(session: str, title: str) -> str:
+        added = tools(
+            rig,
+            "card",
+            session=session,
+            op="add_action",
+            card=card,
+            action_fields={"title": title, "for_owner": True},
+        )
+        return next(action.handle for action in added.data.card.actions if action.title == title)
+
+    ask(chat, "Earlier question")
+    set_schedule(rig.ctx, ScheduleSpec("morning", PassKind.MAIL, "10:00", "UTC"))
+    rig.clock.advance(hours=1)
+    run_tick(rig.app)
+    [run] = runs_repo.recent_runs(rig.ctx.db, 1)
+    started = tools(rig, "start", agent="test", purpose="scheduled", scheduled_day=run.day)
+    session = started.data.session
+    waiting = ask(session, "Where should we stay?")
+    resolve = f"/api/owner/{waiting}/done"
+    assert post(rig, "/api/presence") == {"grant": None}
+
+    tools(
+        rig,
+        "keep",
+        session=session,
+        kind="artifact",
+        owner=run.handle,
+        reason="Report",
+        text="Done.",
+    )
+    run_tick(rig.app)
+    queue_grant(rig.ctx.data_root, "grt_ab12")
+    assert post(rig, "/api/presence") == {"grant": "grt_ab12", "owner_passes": {run.handle: 1}}
+    assert post(rig, "/api/presence") == {"grant": None, "owner_passes": {run.handle: 1}}
+    current = get(rig, f"/api/owner/{waiting}")["card"]
+    post(rig, resolve, {"version": current["version"]})
+    assert post(rig, "/api/presence") == {"grant": None}
 
 
 def important_reminder(
@@ -221,6 +268,7 @@ def test_daily_report_front_page_keeps_the_agents_text_after_a_followup_stops(ri
     assert [(p["schedule"], p["state"], p["finished_at"]) for p in page["passes"]] == [
         ("afternoon", "incomplete", "2026-01-05T14:06:00Z")
     ]
+    assert page["passes"][0]["write_activity"] is False
     [ask] = page["needs_you"]
     assert (ask["card"], ask["title"]) == (card_handle, "Approve the reply")
     assert [grant["handle"] for grant in ask["held_replies"]] == [held.grant.handle]
