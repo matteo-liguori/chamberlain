@@ -6,13 +6,13 @@ from zoneinfo import ZoneInfo
 
 from chamberlain.app.context import Context
 from chamberlain.attention.repo import get_session, scheduled_pass_in_progress
+from chamberlain.attention.sessions import configured_zone
 from chamberlain.domain.handles import HandleKind, new_handle
 from chamberlain.domain.timefmt import parse, ts
 from chamberlain.limits import SESSION_IDLE_HOURS
 from chamberlain.runs import dispatch_repo, repo
 from chamberlain.runs.dispatch_repo import Dispatch
 from chamberlain.runs.models import RunRow, RunState, ScheduleRow
-from chamberlain.runs.plan import report_zone
 from chamberlain.runs.schedule import due_instant
 from chamberlain.runs.tuning import MAX_LATE
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
@@ -38,7 +38,7 @@ def guard_start(ctx: Context, request: StartRequest) -> None:
     if token is not None:
         validate_start(ctx, token, request.scheduled_day)
         return
-    if request.resume is not None and dispatch_repo.started_session(ctx.db, request.resume):
+    if request.resume is not None and dispatch_repo.started_session_zone(ctx.db, request.resume):
         row = get_session(ctx.db, request.resume)
         idle_edge = ts(ctx.clock.now() - timedelta(hours=SESSION_IDLE_HOURS))
         if row is not None and row.ended_at is None and row.last_seen_at >= idle_edge:
@@ -47,6 +47,13 @@ def guard_start(ctx: Context, request: StartRequest) -> None:
         ErrorCode.OPERATION_ALREADY_SETTLED,
         "Chamberlain controls scheduled passes for this profile. Stop this automation pass.",
     )
+
+
+def session_zone(ctx: Context, session: str | None) -> ZoneInfo | None:
+    """Use the schedule's zone for a session bound to an exact dispatch."""
+    if session is not None and (zone := dispatch_repo.started_session_zone(ctx.db, session)):
+        return ZoneInfo(zone)
+    return configured_zone(ctx.data_root)
 
 
 def today(ctx: Context, schedule: ScheduleRow) -> date:
@@ -65,8 +72,7 @@ def current_window(ctx: Context, schedule: ScheduleRow, run: RunRow) -> bool:
     due = parse(run.due_at)
     return (
         schedule.enabled
-        and today(ctx, schedule).isoformat() == run.day
-        and now.astimezone(report_zone(ctx)).date().isoformat() == run.day
+        and now.astimezone(ZoneInfo(schedule.zone)).date().isoformat() == run.day
         and due <= now <= due + MAX_LATE
     )
 
@@ -89,14 +95,10 @@ def retryable(ctx: Context, schedule: ScheduleRow, run: RunRow) -> bool:
 
 def manual_due(ctx: Context, schedule: ScheduleRow) -> datetime | None:
     now = ctx.clock.now()
-    day = today(ctx, schedule)
-    due = due_instant(schedule.at_local, day.isoformat(), ZoneInfo(schedule.zone))
-    if (
-        not schedule.enabled
-        or day != now.astimezone(report_zone(ctx)).date()
-        or day.isoweekday() not in schedule.weekdays
-        or now - due > MAX_LATE
-    ):
+    zone = ZoneInfo(schedule.zone)
+    day = now.astimezone(zone).date()
+    due = due_instant(schedule.at_local, day.isoformat(), zone)
+    if not schedule.enabled or day.isoweekday() not in schedule.weekdays or now - due > MAX_LATE:
         return None
     return min(due, now)
 

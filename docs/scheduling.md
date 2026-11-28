@@ -22,8 +22,10 @@ This page is for the person setting up Chamberlain on their own computer. The co
 2. When a pass reaches its time on one of its weekdays, the tick records one run for that
    local day and attention raises a `schedule.pass_due` event. A pass first noticed more than
    six hours late is recorded as `missed`; a pass that is still waiting for its session six
-   hours after its time is marked `missed` too. It is never run late. A chat with the agent
-   never holds a pass back: only another scheduled pass at work does.
+   hours after its time is marked `missed` too. After an offline gap, the next tick records
+   earlier schedule-local days as `missed` within the 35-day run history, starting after the
+   last observation of the same eligible schedule. A chat with the agent never holds a pass
+   back. Only another scheduled pass at work does.
 3. `chamberlain tick` prints `{"ran": ..., "wake": ..., "due": [{"run", "schedule", "kind",
    "day"}]}` and exits with status 10 when events wait and no scheduled pass is in progress. The wake
    agent-app automations (or any wake command, below) start the agent. `due` lists one pass at a time (the
@@ -51,8 +53,10 @@ This page is for the person setting up Chamberlain on their own computer. The co
 Codex automations are the default. For an isolated local test, pause the Chamberlain automations in
 Codex first and set `tick.dispatch_passes: true` in the test profile. Preview `schedule install`
 before registering its wakes at the actual pass times as well as the existing pre-sync times.
-The same-day six-hour window still applies, and an eligible late dispatch asks the agent to say so
-in the report. The quiet tick and its normal wake exit status are unchanged.
+A pass can start up to six hours after its planned time, on the same date in the schedule's
+zone. That zone also governs when a scheduled session becomes stale. The chat and daily
+report use the profile's zone. An eligible late dispatch asks the agent to say so in the
+report. The quiet tick and its normal wake exit status are unchanged.
 
 Each day needs an existing Desktop chat in the Chamberlain project. **Schedule** can open a new
 Desktop chat with the opening line prefilled. Send that line once to identify the chat. The
@@ -121,6 +125,8 @@ when `report.due` arrives.
 
 A schedule applied for the first time records no run for a pass whose time today has already
 gone, so switching mid-day does not produce earlier passes as due and then missed.
+The first tick after upgrading starts tracking new history for each schedule. A schedule rule
+change, pause or resume restarts that tracking for the affected schedule.
 
 ### Another agent, or doing it by hand
 
@@ -149,6 +155,8 @@ keeps the message queued as it waits for a response in the log.
 Chat and Schedule show the operator tick's current dispatch problem, including an explicit
 signed-out status from Codex. The report for a stopped pass uses Chamberlain's operation
 ledger and links to the activity timeline when there is work to check.
+The visible report follows pass updates while the viewer stays open. A missed pass appears
+on its scheduled date even when there is no report text.
 
 The next tick settles a dispatched pass when the exact Codex turn has ended and the session
 has no live operation lease. A saved report takes precedence. The viewer offers **Run again**

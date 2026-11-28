@@ -95,6 +95,42 @@ def _records(
         skipping = not complete
 
 
+def latest_turn_model(path: Path) -> dict[str, str | None] | None:
+    """Read the last recorded model selection without loading the whole conversation."""
+    latest = None
+    try:
+        with path.open("rb") as stream:
+            end = stream.seek(0, 2)
+            offset = max(0, end - _MAX_TURN_BYTES)
+            stream.seek(0)
+            for row, _ in _records(stream, offset, budget=_MAX_TURN_BYTES):
+                if row.get("type") != "turn_context":
+                    continue
+                context = _object(row.get("payload"))
+                model = _string(context.get("model"))
+                effort = _string(context.get("effort") or context.get("reasoning_effort"))
+                if model and _TOOL_NAME.fullmatch(model):
+                    latest = {
+                        "model": model,
+                        "effort": effort
+                        if effort
+                        in (
+                            "none",
+                            "minimal",
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max",
+                            "ultra",
+                        )
+                        else None,
+                    }
+    except OSError:
+        return None
+    return latest
+
+
 def _message(payload: dict[str, object], role: Literal["user", "assistant"]) -> str:
     content = payload.get("content")
     if not isinstance(content, list):

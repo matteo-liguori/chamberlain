@@ -76,7 +76,11 @@ def report_days(ctx: Context, runs: list[RunRow] | None = None) -> list[str]:
     if runs is None:
         runs = runs_repo.recent_runs(ctx.db, RUN_WINDOW)
     return sorted(
-        {report_day(run) for run in runs if run.report_owner is not None or _has_report(ctx, run)},
+        {
+            report_day(run)
+            for run in runs
+            if run.state is RunState.MISSED or run.report_owner is not None or _has_report(ctx, run)
+        },
         reverse=True,
     )
 
@@ -101,6 +105,9 @@ def reports_for_day(ctx: Context, day: str, runs: list[RunRow]) -> dict[str, Any
             pick(run, "handle", "schedule", "started_at")
             | {"kind": kinds.get(run.schedule, ""), "state": run.state.value, "report": report}
         )
+        if run.state is RunState.MISSED:
+            statuses.append(_entry(run) | {"due_at": run.due_at, "zone": report_zone(ctx).key})
+            continue
         if run.report_owner is None and not ctx.dispatch_passes:
             continue
         if (

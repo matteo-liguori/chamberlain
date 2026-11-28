@@ -140,6 +140,8 @@ def dispatch(
         return None
     schedule, _ = selected
     day = policy.today(ctx, schedule)
+    zone = report_zone(ctx)
+    chat_day = ctx.clock.now().astimezone(zone).date()
     # A failed probe raises. Only a definite negative before any native queue can switch routes.
     private = not days.adapter.ensure_app()
     if private and (action != "automatic" or not allow_private):
@@ -148,7 +150,7 @@ def dispatch(
             "Manual passes require Codex Desktop. Open it and try again. "
             "The scheduled tick can use the private server for an unpaused due pass.",
         )
-    thread = days.resolve(ctx, day, report_zone(ctx), allow_manual=True)
+    thread = days.resolve(ctx, chat_day, zone, allow_manual=True)
     if thread is None:
         raise ChamberlainError(
             ErrorCode.SOURCE_UNAVAILABLE,
@@ -157,9 +159,13 @@ def dispatch(
     with transaction(ctx.db):
         _check_available(ctx)
         current = _select(ctx, action, target)
-        if current is None or current != selected or day != policy.today(ctx, schedule):
+        if (
+            current != selected
+            or day != policy.today(ctx, schedule)
+            or chat_day != ctx.clock.now().astimezone(zone).date()
+        ):
             raise _blocked("The next pass changed. Reload the schedule.")
-        _, run = current
+        _, run = selected
         if run is None:
             run = policy.get_or_create_run_now(ctx, schedule)
         claimed = policy.reserve(ctx, run, thread.id)

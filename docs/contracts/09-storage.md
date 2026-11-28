@@ -63,7 +63,7 @@ Binding for every track that touches SQLite. Code:
 | `mail_seen` | Records | attention | One row per message (message key, whatever folders hold copies): time, suggested card, sent or received; the batch awaiting triage |
 | `mail_sync` | Records | attention | Per source: when every folder the scan reads was last in sync, and the last try (A-24) |
 | `mail_sync_folders` | Records | attention | Per source and folder: name, role, last sync, last failure and where an on-its-own catch-up read starts (A-25, A-27) |
-| `schedules` | Records | runs | The schedule record: which passes are due, when |
+| `schedules` | Records | runs | When passes are due and when the planner last observed the current eligible schedule |
 | `runs` | Records | runs | One row per scheduled pass and day; carries the daily report owner's handle, first update time for the pass and freeze time for the owner |
 | `user_notes` | Ephemeral | runs | Short notes from the viewer, raised as `user.note` |
 | `run_reports` | Records | runs | The daily report title and legacy harness report snapshots (M-39) |

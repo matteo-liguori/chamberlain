@@ -20,6 +20,7 @@ from chamberlain.ports.clock import ManualClock
 from chamberlain.review.homes import agent_homes
 from chamberlain.runs import dispatch_repo, repo
 from chamberlain.runs.models import PassKind, RunState
+from chamberlain.runs.plan import plan_runs
 from chamberlain.runs.schedule import ScheduleSpec, set_schedule
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.migrate import stamp
@@ -47,20 +48,24 @@ class LocalCodex(CodexAdapter):
             self.before_return()
 
     def start_request(self) -> dict[str, str]:
-        match = re.search(r'scheduled_dispatch "([0-9a-f]{32})"', self.sent[-1])
+        match = re.search(
+            r'scheduled_day "([0-9-]+)" and scheduled_dispatch "([0-9a-f]{32})"', self.sent[-1]
+        )
         assert match is not None
-        return {"purpose": "scheduled", "scheduled_day": DAY, "scheduled_dispatch": match[1]}
+        return {"purpose": "scheduled", "scheduled_day": match[1], "scheduled_dispatch": match[2]}
 
 
 class LocalDays(DayChats):
     def __init__(self, checkout: Path, adapter: LocalCodex) -> None:
         super().__init__(checkout, adapter)
         self.found = True
+        self.lookups: list[tuple[date, ZoneInfo]] = []
 
     def resolve(
         self, ctx: Context, day: date, zone: ZoneInfo, *, allow_manual: bool = False
     ) -> Thread | None:
         assert allow_manual
+        self.lookups.append((day, zone))
         if not self.found:
             return None
         return Thread(
@@ -256,6 +261,96 @@ def test_reservation_blocks_a_second_delivery_and_exactly_one_start(tmp_path: Pa
         assert len(codex.sent) == 1
 
 
+def test_cross_zone_dispatch_uses_schedule_day_for_session_and_profile_day_for_chat_and_report(
+    tmp_path: Path,
+) -> None:
+    clock = ManualClock(datetime(2026, 1, 5, 23, 29, tzinfo=UTC))
+    codex = LocalCodex()
+    days = LocalDays(tmp_path, codex)
+    config = tmp_path / "config"
+    config.mkdir()
+    (config / "connections.yaml").write_text(
+        "version: 1\ntimezone: Europe/London\n", encoding="utf-8"
+    )
+    with closing(build_app(tmp_path, clock=clock, dispatch_passes=True)) as app:
+        ctx = app.context
+        spec = ScheduleSpec("morning", PassKind.MAIL, "08:30", "Asia/Tokyo")
+        schedule = set_schedule(ctx, spec)
+        clock.advance(minutes=1)
+        run_tick(app)
+        assert schedule_api.schedule_state(ctx, schedule, busy=False)["run_now"]
+        result = dispatch.tick(ctx, days)
+        assert result is not None
+        assert result["state"] == "queued"
+        assert days.lookups == [(date(2026, 1, 5), ZoneInfo("Europe/London"))]
+        request = codex.start_request()
+        assert request["scheduled_day"] == "2026-01-06"
+        rejected = app.call("start", {**request, "scheduled_day": "2026-01-05"})
+        assert rejected.error is not None
+        assert rejected.error.code == ErrorCode.OPERATION_ALREADY_SETTLED
+        assert app.call("start", request).ok
+        run = repo.run_for_day(ctx.db, spec.name, "2026-01-06")
+        assert run is not None
+        assert run.session is not None
+        assert run.report_day == "2026-01-05"
+        assert run.report_zone == "Europe/London"
+
+        clock.advance(minutes=30)  # midnight in London, still the same day in Tokyo
+        assert app.call("next", {"session": run.session}).ok
+        assert app.call(
+            "start", {"purpose": "scheduled", "resume": run.session, "scheduled_day": run.day}
+        ).ok
+        assert app.call(
+            "keep",
+            {
+                "kind": "artifact",
+                "owner": run.handle,
+                "reason": "Pass report",
+                "text": "The pass completed.",
+                "session": run.session,
+            },
+        ).ok
+        run_tick(app)
+        finished = repo.get_run(ctx.db, run.handle)
+        assert finished is not None
+        assert finished.state is RunState.FINISHED
+        assert repo.report_handles(ctx.db, run.handle)
+
+        clock.advance(hours=15)  # midnight in Tokyo
+        stale = app.call("next", {"session": run.session})
+        assert stale.error is not None
+        assert stale.error.code == ErrorCode.SESSION_STALE
+
+
+def test_cross_zone_dispatch_token_expires_at_schedule_midnight(tmp_path: Path) -> None:
+    clock = ManualClock(datetime(2026, 1, 6, 4, 29, tzinfo=UTC))
+    codex = LocalCodex()
+    days = LocalDays(tmp_path, codex)
+    with closing(build_app(tmp_path, clock=clock, dispatch_passes=True)) as app:
+        ctx = app.context
+        spec = ScheduleSpec("night", PassKind.MAIL, "23:30", "America/New_York")
+        set_schedule(ctx, spec)
+        clock.advance(minutes=1)
+        run_tick(app)
+        result = dispatch.tick(ctx, days)
+        assert result is not None
+        assert result["state"] == "queued"
+        request = codex.start_request()
+        assert request["scheduled_day"] == "2026-01-05"
+
+        clock.advance(minutes=30)  # midnight in New York, still within six hours
+        rejected = app.call("start", request)
+        assert rejected.error is not None
+        assert rejected.error.code == ErrorCode.OPERATION_ALREADY_SETTLED
+        run_tick(app)
+        assert dispatch.tick(ctx, days) is None
+        assert len(codex.sent) == 1
+        run = repo.run_for_day(ctx.db, spec.name, "2026-01-05")
+        assert run is not None
+        assert run.state is RunState.MISSED
+        assert run.session is None
+
+
 def test_pause_manual_start_and_safe_retry(tmp_path: Path) -> None:
     clock = ManualClock(datetime(2026, 1, 5, 8, 58, tzinfo=UTC))
     codex = LocalCodex()
@@ -321,3 +416,23 @@ def test_pause_manual_start_and_safe_retry(tmp_path: Path) -> None:
         with pytest.raises(ChamberlainError, match="cannot be repeated safely"):
             schedule_api.control(ctx, {"action": "retry", "run": first.handle}, days)
         assert len(codex.sent) == 2
+
+
+def test_paused_days_do_not_become_missed_history_on_resume(tmp_path: Path) -> None:
+    clock = ManualClock(datetime(2026, 1, 5, 8, 58, tzinfo=UTC))
+    days = LocalDays(tmp_path, LocalCodex())
+    spec = ScheduleSpec("morning", PassKind.MAIL, "09:00", "UTC")
+    with closing(build_app(tmp_path, clock=clock, dispatch_passes=True)) as app:
+        ctx = app.context
+        set_schedule(ctx, spec)
+        plan_runs(ctx)
+        schedule_api.control(ctx, {"action": "pause", "schedule": spec.name}, days)
+        clock.advance(hours=48)
+        schedule_api.control(ctx, {"action": "resume", "schedule": spec.name}, days)
+        plan_runs(ctx)
+        assert repo.recent_runs(ctx.db, 10) == []
+        clock.advance(hours=24)
+        plan_runs(ctx)
+        assert [(run.day, run.state) for run in repo.recent_runs(ctx.db, 10)] == [
+            ("2026-01-07", RunState.MISSED)
+        ]

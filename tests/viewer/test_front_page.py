@@ -286,6 +286,24 @@ def test_daily_report_front_page_keeps_the_agents_text_after_a_followup_stops(ri
     assert [(b["by"], b["markdown"]) for b in report["blocks"]] == [("agent", text)]
 
 
+def test_missed_pass_appears_on_a_day_without_report_text(rig: Rig) -> None:
+    set_schedule(rig.ctx, ScheduleSpec("morning", PassKind.MAIL, "09:05", "UTC"))
+    rig.clock.advance(hours=7)
+    run_tick(rig.app)
+
+    page = get(rig, "/api/report")
+    assert page["report"] is None
+    assert "2026-01-05" in page["report_days"]
+    [missed] = page["passes"]
+    assert (missed["schedule"], missed["state"], missed["due_at"]) == (
+        "morning",
+        "missed",
+        "2026-01-05T09:05:00Z",
+    )
+    assert missed.get("run_again") is None
+    assert get(rig, "/api/reports?day=2026-01-05")["passes"] == [missed]
+
+
 def test_categories_local_events_and_the_owners_acknowledgement(rig: Rig) -> None:
     add_sources(rig)
     start = datetime(2026, 1, 6, 10, 0, tzinfo=UTC)

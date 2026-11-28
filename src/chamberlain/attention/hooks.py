@@ -18,7 +18,7 @@ from chamberlain.attention.selection import Chosen, Situation, select
 from chamberlain.attention.triage import TRIAGE_RULE_IDS
 from chamberlain.attention.work import next_step, notice
 from chamberlain.limits import MAX_REPLY_CHARS, NEXT_STEPS_MAX, NOTICE_PRIORITY, NOTICES_MAX
-from chamberlain.runs.dispatch import guard_start
+from chamberlain.runs.dispatch import guard_start, session_zone
 from chamberlain.schema.base import Model, ToolName
 from chamberlain.schema.envelope import GuidanceItem, NextStep, Notice, Reply
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
@@ -64,11 +64,11 @@ class AttentionHooks:
         """
         if isinstance(request, StartRequest):
             day = request.scheduled_day
-            zone = sessions.configured_zone(ctx.data_root)
             if (
                 request.purpose == "scheduled"
+                and request.scheduled_dispatch is None
                 and day
-                and sessions.is_stale_day(day, ctx.clock, zone)
+                and sessions.is_stale_day(day, ctx.clock, session_zone(ctx, request.resume))
             ):
                 raise sessions.stop_error()
             guard_start(ctx, request)
@@ -76,8 +76,10 @@ class AttentionHooks:
         if request.session is None:
             return
         row = repo.get_session(ctx.db, request.session)
-        if row is not None and sessions.is_stale_scheduled(
-            row, ctx.clock, sessions.configured_zone(ctx.data_root)
+        if (
+            row is not None
+            and row.purpose == "scheduled"
+            and sessions.is_stale_scheduled(row, ctx.clock, session_zone(ctx, row.handle))
         ):
             raise sessions.stop_error()
         if ctx.dispatch_passes and row is not None and row.purpose == "scheduled" and row.ended_at:

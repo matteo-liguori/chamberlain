@@ -30,9 +30,9 @@ def test_viewer_scripts_parse_and_acknowledgement_requires_a_continuous_hold() -
         )
         assert done.returncode == 0, (name, done.stderr)
 
-    script = Path(__file__).with_name("appointments.test.mjs")
+    scripts = sorted(Path(__file__).parent.glob("*.test.mjs"))
     result = subprocess.run(
-        [node, "--test", str(script)], capture_output=True, text=True, timeout=5, check=False
+        [node, "--test", *map(str, scripts)], capture_output=True, text=True, timeout=5, check=False
     )
     assert result.returncode == 0, result.stdout + result.stderr
 

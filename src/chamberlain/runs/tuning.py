@@ -1,6 +1,6 @@
 """Numbers of the runs track (the lifetime lines live in docs/contracts/06-memory.md)."""
 
-from datetime import timedelta
+from datetime import date, datetime, timedelta
 from typing import Final
 
 MAX_LATE: Final = timedelta(hours=6)
@@ -21,3 +21,8 @@ SYNC_PRESYNC_MINUTES: Final = 5
 PRESYNC_MAX_MINUTES: Final = 120
 VIEWER_ACTOR: Final = "human:viewer"
 """The audit actor of every change the person makes in the viewer."""
+
+
+def earliest_retained_run_day(now: datetime) -> date:
+    """The oldest run day still kept by the records sweeper."""
+    return (now - RUN_KEEP).date()

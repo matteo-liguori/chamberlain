@@ -384,7 +384,14 @@
         if (dispatch.new_chat) {
           box.appendChild(el("p", { class: "muted" },
             el("a", { href: dispatch.new_chat, text: "Open today’s chat in Codex" }),
-            " and send the prefilled opening line."));
+            ", choose GPT-6.2 Sol at medium, and send the prefilled opening line."));
+        }
+        if (dispatch.native_chat) {
+          var latestModel = dispatch.last_model;
+          var modelLine = latestModel ? "Today’s chat last used " + latestModel.model +
+            (latestModel.effort ? " at " + latestModel.effort + " reasoning" : "") + ". " : "";
+          box.appendChild(el("p", { class: "muted" }, modelLine,
+            el("a", { href: dispatch.native_chat, text: "Choose the model in Codex" })));
         }
       } else {
         box.appendChild(el("p", { class: "muted", text: "Codex automations manage these passes and their model settings." }));
@@ -406,7 +413,7 @@
         (r.previous_attempts || []).forEach(function (attempt) {
           card.appendChild(el("p", { class: "muted", text: "Previous attempt stopped at " + window.ChamberlainViewer.local(attempt.finished_at) + "." }));
         });
-        if (r.report_day || r.reports) {
+        if (r.report_day || r.reports || r.state === "missed") {
           card.appendChild(el("button", { class: "act", text: "Show this day", onclick: function () { window.ChamberlainViewer.pendingDay = r.report_day || r.day; current = "calendar"; render(); } }));
         }
         if (window.ChamberlainViewer.openDayChat) {
