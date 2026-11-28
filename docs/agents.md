@@ -14,15 +14,16 @@ Python from this project's virtual environment.
 Let the command write the entry:
 
 ```text
-chamberlain --data <data-root> setup agent codex [--apply]
+chamberlain --data <data-root> setup agent codex [--project <folder>] [--apply]
 chamberlain --data <data-root> setup agent claude --project <folder> [--apply]
 chamberlain --data <data-root> setup agent claude          prints the `claude mcp add` command
 ```
 
-Without `--apply` it only shows what it would write. With it, the file is saved as
-`<name>.bak-<time>` first, only the `chamberlain` entry is replaced (in `~/.codex/config.toml`
-or `<folder>/.mcp.json`), and the server is started and asked to `initialize` to check it
-answers. The entry uses this checkout's Python and your `--data` root. To do it by hand:
+Without `--apply` the command previews its changes. Codex setup checks that the server answers,
+backs up the files it changes, and moves the Chamberlain entry to the chosen checkout's
+`.codex/config.toml`. It marks that checkout trusted and removes a duplicate global Chamberlain
+entry. Omitting `--project` uses the checkout running the command. Claude setup keeps its existing
+project `.mcp.json` behaviour. Both use your `--data` root and the checkout's Python.
 
 Claude Code, in a project `.mcp.json` (or `claude mcp add`):
 
@@ -37,12 +38,15 @@ Claude Code, in a project `.mcp.json` (or `claude mcp add`):
 }
 ```
 
-Codex, in `~/.codex/config.toml`:
+Codex project entry:
 
 ```toml
 [mcp_servers.chamberlain]
 command = "C:/dev/chamberlain/.venv/Scripts/python.exe"
 args = ["-m", "chamberlain.surface.mcp_server", "--data", "C:/path/to/data-root"]
+required = true
+startup_readiness = "catalog"
+default_tools_approval_mode = "approve"
 ```
 
 On Mac, use `.venv/bin/python` and Mac paths. Other MCP clients take the same

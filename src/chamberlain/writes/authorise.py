@@ -12,7 +12,6 @@ from chamberlain.domain.grant_rules import (
     narrowness,
     requirement_for,
     scope_mismatch,
-    suspend_at,
 )
 from chamberlain.domain.grants import GrantKind, GrantState, Requirement
 from chamberlain.domain.intents import IntentKind, MailMarkRead, MailSend, WriteIntent
@@ -112,7 +111,7 @@ def authorise(
         pool = _candidates(grants, operation, intent)
     denials: list[ErrorCode] = []
     for grant in pool:
-        verdict = _verdict(grant, intent, operation, usage, now)
+        verdict = _verdict(grant, intent, operation, usage, policy, now)
         if verdict is None:
             scope = grant.scope
             return Allow(grant.handle, allow_duplicate=scope is not None and scope.allow_duplicate)
@@ -146,12 +145,16 @@ def _verdict(
     intent: WriteIntent,
     operation: OperationFacts,
     usage: Usage,
+    policy: WritePolicy,
     now: datetime,
 ) -> ErrorCode | None:
     """None if this grant authorises the intent now, else the reason it does not."""
     if grant.state is not GrantState.ACTIVE or not grant.covers(intent.source):
         return ErrorCode.GRANT_NOT_ACTIVE
-    if grant.expires_at is None or grant.expires_at <= now:
+    if grant.kind is GrantKind.STANDING:
+        if not policy.standing_available(grant, now):
+            return ErrorCode.GRANT_NOT_ACTIVE
+    elif grant.expires_at is None or grant.expires_at <= now:
         return ErrorCode.GRANT_NOT_ACTIVE
     if grant.card is not None and grant.card != operation.card:
         return ErrorCode.GRANT_SCOPE_MISMATCH
@@ -163,8 +166,6 @@ def _verdict(
         return None
     scope = grant.scope
     if scope is None:
-        return ErrorCode.GRANT_NOT_ACTIVE
-    if grant.review_at is not None and now >= suspend_at(grant.review_at):
         return ErrorCode.GRANT_NOT_ACTIVE
     if (
         isinstance(intent, MailMarkRead)

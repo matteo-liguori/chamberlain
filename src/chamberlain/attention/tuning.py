@@ -20,11 +20,13 @@ PRIORITY: Final[dict[EventKind, int]] = {
     EventKind.REMINDER_DUE: 65,
     EventKind.SOURCE_STALE: 60,
     EventKind.GRANT_REVIEW_DUE: 60,
+    EventKind.GRANT_TIDY_DUE: 6,
     EventKind.CARD_REVIEW_DUE: 50,
     EventKind.MAIL_NEW_UNMATCHED: 40,
     EventKind.STORAGE_ORPHANS: 30,
     EventKind.CALENDAR_CONFLICT: 60,
     EventKind.USER_NOTE: 70,
+    EventKind.OWNER_ACTION_ANSWERED: 70,
     EventKind.UPDATE_AVAILABLE: 10,
     EventKind.SCHEDULE_PASS_DUE: 70,
     EventKind.REPORT_DUE: 5,
@@ -55,8 +57,8 @@ MAIL_MAX_PAGES: Final = 5
 mail first, in time slices that shrink until each one fits (A-20)."""
 MAIL_ESTIMATE_PAGES: Final = 3
 """Pages read to estimate how much mail an older span holds; the rest is extrapolated."""
-MAIL_SENT_KEEP: Final = timedelta(days=7)
-"""A quiet "you sent this" line nobody handled is dropped after this long."""
+MAIL_DECISION_KEEP: Final = timedelta(days=30)
+"""How long a decided message's state remains available to history search."""
 MAIL_SENT_PRIORITY: Final = 25
 """Mail the owner sent that matches a card: a quiet line, never a triage item by itself."""
 MAIL_HEADER_READS: Final = 20

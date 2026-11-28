@@ -11,7 +11,7 @@ from chamberlain.app.wiring import app_handlers
 from chamberlain.schema.tools import DoctorCheck, DoctorResponse
 
 
-def test_t16_doctor_runs_six_check_groups_and_returns_sixteen_metrics(ctx: Context) -> None:
+def test_t16_doctor_runs_six_check_groups_and_returns_metrics(ctx: Context) -> None:
     ctx.data_root.mkdir()
     app = App(ctx, app_handlers())
     groups = {group.value for group in DoctorCheck if group is not DoctorCheck.ALL}
@@ -36,7 +36,6 @@ def test_t16_doctor_runs_six_check_groups_and_returns_sixteen_metrics(ctx: Conte
     assert len(all_checks.data.checks) == len(seen)
     assert all_checks.data.metrics is not None
     metrics = all_checks.data.metrics.model_dump(mode="json")
-    assert len(metrics) == 16
     assert metrics["guidance_total_chars"] > 0
     assert metrics["largest_reply_chars_7d"] > 0
 

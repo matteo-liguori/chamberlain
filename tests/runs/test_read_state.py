@@ -57,9 +57,14 @@ def test_reported_mail_is_marked_read_only_with_the_option_and_the_owners_grant(
     run_tick(rig.app)
     run = runs_repo.recent_runs(db, 1)[0]
     started = rig.start(purpose="scheduled", scheduled_day=run.day)
-    events = [w["event"] for w in started["data"]["work"] if w["kind"] == "mail.new_unmatched"]
-    assert events
-    assert rig.call("next", handled=events)["ok"]  # the pass triaged what it was shown
+    item = next(w for w in started["data"]["work"] if w["kind"] == "mail.new_unmatched")
+    hits = rig.call("find", **item["next"]["args"])["data"]["hits"]
+    assert len(hits) == 2
+    assert rig.call(
+        "next",
+        handled=[item["event"]],
+        mail_decisions=[{"message": hit["handle"], "disposition": "handled"} for hit in hits],
+    )["ok"]
     rig.clock.advance(minutes=1)
     late = rig.fake.mail.add_message(MAIL, internet_message_id="<late@x>")  # arrives after
     assert rig.call(

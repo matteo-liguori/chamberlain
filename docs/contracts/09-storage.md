@@ -125,9 +125,15 @@ Column definitions are in `0270_baseline.sql`; that file is normative.
   option; there is no default inside the repository, and tests always use a
   temporary directory.
 
+Migration 0360 adds the grant's prior expiry during review-off periods and the action's permission reference (G-6, G-27).
 Migration 0330 adds `card_links.event_id` for the provider's stable calendar event locator (T-12a).
 
 Migration 0320 adds `cards.recognise`, initially empty for existing cards (M-12, A-22).
+Migration 0350 adds individual dispositions, decision time and pass deferral to
+`mail_seen` (A-21). Existing batch-triaged rows are labelled legacy handled.
+
+Migration 0370 adds `grants.hold_for_owner` so a one-off send can wait for the owner's
+confirmation without requiring a card action (W-48).
 
 Migration 0310 adds `rehearsal_writes`, empty in live stores (W-51).
 

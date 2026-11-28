@@ -10,6 +10,7 @@ from chamberlain.domain.timefmt import minus
 from chamberlain.limits import EVIDENCE_PER_OPEN_CARD_TARGET
 from chamberlain.memory import repo
 from chamberlain.memory.artifacts import blob_path
+from chamberlain.memory.disk import viewer_browser_bytes
 from chamberlain.schema.tools import CheckResult
 from chamberlain.store.schema import get_state
 
@@ -53,11 +54,13 @@ def storage_checks(ctx: Context) -> list[CheckResult]:
         )
     )
     over = get_state(ctx.db, "memory.over_budget") or "0"
+    budget = "Storage is within its budget." if over == "0" else "Storage is over budget."
+    viewer_bytes = viewer_browser_bytes(ctx.data_root)
     results.append(
         CheckResult(
             id="storage.budget",
             status="ok" if over == "0" else "fail",
-            summary="Storage is within its budget." if over == "0" else "Storage is over budget.",
+            summary=f"{budget} The viewer browser profile uses {viewer_bytes} bytes.",
             fix=None if over == "0" else "Forget the largest stored items you no longer need.",
         )
     )

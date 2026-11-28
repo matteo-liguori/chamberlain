@@ -34,7 +34,7 @@ Regression tests include `tests/schema/test_registry.py::test_t1_standing_prompt
 - [ ] `find` all scopes, filters, 90-day mail default and no bodies; `open` all parts, paging, leases, attachment text and series/occurrences: `tests/memory/test_retrieval.py::test_t8_mail_find_applies_every_filter_and_pages_the_filtered_hits` checks source, folder role, both flag values, query, inclusive dates, limit and cursor binding. The same file covers the seven scopes, 90-day default and `within` for mail, cards and artifacts. Attachment text and recurrence are exercised by `tests/memory/test_attachment_text.py` and `tests/calendars/test_google_calendar.py`.
 - [ ] `keep` all kinds and origins, instruction-email evidence; `forget` release/revoke/cancel; `card` lifecycle, actions, versions, caps and complex reason: `tests/memory/test_handlers.py`, `tests/memory/test_cards.py`, `tests/integration/test_instruction_email.py`, `tests/viewer/test_complex.py`.
 - [ ] `propose` intent/scope/evidence/redo, preview and requirements; `do` including report; `reconcile` including happened: `tests/writes/test_handlers.py`, `tests/writes/test_outside.py`, `tests/writes/test_uncertain_send.py`.
-- [x] `doctor` six separately selectable check groups and sixteen metrics. `tests/attention/test_doctor_contract.py::test_t16_doctor_runs_six_check_groups_and_returns_sixteen_metrics` checks the wired tool. `tests/attention/test_doctor_contract.py::test_t16_doctor_access_reports_the_private_data_root_without_writing` tests the read-only access check for a readable root, a checkout path and missing or invalid paths. `tests/integration/test_wiring.py::test_t1_doctor_metrics_has_every_key_of_the_targets_contract` checks every metric key.
+- [x] `doctor` six separately selectable check groups and metrics. `tests/attention/test_doctor_contract.py::test_t16_doctor_runs_six_check_groups_and_returns_metrics` checks the wired tool. `tests/attention/test_doctor_contract.py::test_t16_doctor_access_reports_the_private_data_root_without_writing` tests the read-only access check for a readable root, a checkout path and missing or invalid paths. `tests/integration/test_wiring.py::test_t1_doctor_metrics_has_every_key_of_the_targets_contract` checks every metric key.
 
 ## C2 — Write kinds
 
@@ -69,9 +69,10 @@ Regression tests include `tests/writes/test_grants.py::test_g8_an_unanswered_pro
 
 Regression tests include `tests/attention/test_watermark.py::test_a_nothing_is_skipped_and_nothing_is_shown_twice_across_folders`, `tests/attention/test_scenarios.py::test_a26_two_events_that_overlap_are_raised_with_their_rule_and_clear_when_apart`, `tests/guidance/test_selection.py::test_selection_once_per_always_repeats_and_3_related_checks`.
 
-- [ ] All event kinds: `mail.new_unmatched`, `action.due`, `reminder.due`, `card.review_due`, `grant.needed`, `grant.review_due`, `operation.uncertain`, `send.missing`, `source.stale`, `source.sign_in_needed`, `calendar.conflict`, `user.note`, `storage.over_budget`, `storage.orphans`, `update.available`, `schedule.pass_due`, `report.due`, `harness.review`: `tests/attention/test_scenarios.py`, `tests/attention/test_tick.py`, `tests/runs/test_notes_updates.py`, `tests/review/test_review.py`. `tests/domain/test_events.py::test_a1_the_18_event_kinds_have_exact_public_names` checks all 18 public spellings and aliases. Audit each kind's dedupe, expiry and re-raise separately.
+- [x] Standing permission timer policy and owner removal suggestions: `tests/writes/test_grants.py` and `tests/viewer/test_permission_tidy.py`.
+- [ ] All event kinds: `mail.new_unmatched`, `action.due`, `reminder.due`, `card.review_due`, `grant.needed`, `grant.review_due`, `grant.tidy_due`, `operation.uncertain`, `send.missing`, `source.stale`, `source.sign_in_needed`, `calendar.conflict`, `user.note`, `owner.action_answered`, `storage.over_budget`, `storage.orphans`, `update.available`, `schedule.pass_due`, `report.due`, `harness.review`: `tests/attention/test_scenarios.py`, `tests/attention/test_tick.py`, `tests/runs/test_notes_updates.py`, `tests/review/test_review.py`, `tests/viewer/test_owner_cards.py`. `tests/domain/test_events.py::test_a1_event_kinds_have_exact_public_names` checks the public spellings and aliases. Audit each kind's dedupe, expiry and re-raise separately.
 - [ ] Pull, piggyback and wake exit 10: `tests/attention/test_handlers.py`, `tests/viewer/test_server.py::test_tick_prints_the_passes_a_wake_adapter_should_start`; verify exit code assertion.
-- [ ] 49 guidance rules, selection/budgets/once-per, private overrides and owner instruction topics: `tests/guidance/test_rules.py::test_a12_exactly_49_guidance_rules_are_shipped`, `tests/guidance/test_selection.py`, `tests/integration/test_budgets.py`; live `harness.guidance_budgets`.
+- [ ] 50 guidance rules, selection/budgets/once-per, private overrides and owner instruction topics: `tests/guidance/test_rules.py::test_a12_exactly_50_guidance_rules_are_shipped`, `tests/guidance/test_selection.py`, `tests/integration/test_budgets.py`; live `harness.guidance_budgets`.
 - [ ] Watermark all folders except Trash/Junk/Drafts, older-mail question and card suggestions: `tests/attention/test_watermark.py`, `tests/attention/test_older_mail.py`; live `mail.watermark_suggestion`.
 
 ## C6 — Memory
@@ -82,8 +83,10 @@ Regression tests include `tests/memory/test_sweeper.py::test_m3_other_tracks_com
   paging: `tests/memory/test_handlers.py`, `tests/attention/test_mail_triage.py`,
   `tests/attention/test_triage_index.py`, and `tests/integration/test_triage_index.py`.
 - [ ] Cards/actions, caps and per-card complex approval: `tests/memory/test_cards.py`, `tests/viewer/test_complex.py`.
+- [x] Agent card workflows: `tests/memory/test_card_workflows.py` verifies recurring review dates, overdue action context, artifact renewal through review and release on finish, and open and closed card listings.
 - [ ] Imported context, notes/evidence/artifacts, owners/expiry/leases, refs/handles and repoint: `tests/importer/test_context.py`, `tests/memory/test_artifacts.py`, `tests/memory/test_evidence_refs.py`, `tests/memory/test_retrieval.py`.
 - [ ] Single sweeper, orphans/quarantine, budgets, backup/restore and history: `tests/memory/test_sweeper.py`, `tests/integration/test_budgets.py`, `tests/memory/test_history.py`; check explicit backup/restore and single-sweeper proof.
+- [x] Viewer browser profile counts towards the shared storage budget and is reported separately. `tests/memory/test_viewer_storage.py` checks accounting and containment, and `tests/surface/test_viewer_presence.py` checks the launch cap.
 - [ ] Calendar labels and review findings: `tests/viewer/test_front_page.py`, `tests/review/test_review.py`; confirm label persistence.
 
 ## C7 — Runs and report
@@ -91,6 +94,7 @@ Regression tests include `tests/memory/test_sweeper.py::test_m3_other_tracks_com
 Regression tests include `tests/runs/test_runs.py::test_a_scheduled_session_that_ends_without_a_report_leaves_an_incomplete_run`, `tests/runs/test_mail_sync.py::test_a_scheduled_pass_is_synced_ahead_and_finds_fresh_folders`, `tests/runs/test_read_state.py::test_reported_mail_is_marked_read_only_with_the_option_and_the_owners_grant`.
 
 - [ ] Config schedules, pre-sync, missed/incomplete runs and stale-day guard: `tests/runs/test_runs.py`, `tests/runs/test_mail_sync.py`, `tests/runs/test_passes_not_held_back.py`.
+- [ ] Opt-in Desktop dispatch reserves a queue slot, binds one exact session to it, and restricts retry after possible writes: `tests/runs/test_dispatch.py`. The added wakes are exercised in `tests/surface/test_schedule_install.py`.
 - [ ] Daily report guide, current facts and agent-written markdown. `tests/runs/test_report_facts.py` covers facts captured at open, current-pass writes, and source problems. `tests/importer/test_report_template.py` covers the legacy private layout. `tests/writes/test_outside.py` covers legacy outside-action disclosure.
 - [ ] Mark-read only after kept report: `tests/runs/test_read_state.py`.
 

@@ -23,6 +23,7 @@ from chamberlain.app.core import App
 from chamberlain.connections import load_connections, open_app, policy_of
 from chamberlain.dataroot import refuse_inside_checkout, rehearsal_info
 from chamberlain.ports.clock import Clock, SystemClock
+from chamberlain.surface.agent.runtime import show_desktop
 from chamberlain.surface.viewer import presence
 from chamberlain.surface.viewer.app import ViewerApp
 from chamberlain.writes.confirm import create_token
@@ -173,6 +174,8 @@ def launch(
         out.write(f"Viewer: {viewer.url}\n")
     show = opener or (webbrowser.open if rehearsal else presence.window_opener(data_root))
     opened = open_browser and bool(show(viewer.url_with_token))
+    if opened and rehearsal is None and opener is None and app_factory is None:
+        show_desktop()
     if out is not None:
         if print_url:
             # For an agent that has a browser of its own (Claude Code's built-in pane). The

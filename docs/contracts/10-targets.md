@@ -55,11 +55,12 @@ target names what enforces it. Constants are in `src/chamberlain/limits.py`.
 Collected by `app/metrics.py`. `largest_reply_chars_7d` is read from the reply
 size every `tool.call` audit row records (`"<tool>: <outcome> (<n> chars)"`, size
 before the cap); `guidance_total_chars` is the rules in force with the owner's
-patches applied.
+patches applied. `viewer_browser_bytes` is the size of the viewer's private browser profile,
+which also contributes to `data_root_bytes`.
 
 `open_cards`, `open_card_chars_avg`, `open_card_chars_max`,
 `evidence_rows`, `evidence_per_open_card`, `artifacts_live`,
 `artifact_bytes`, `artifacts_without_owner`, `orphans_quarantined`,
-`db_bytes`, `data_root_bytes`, `largest_reply_chars_7d`,
+`db_bytes`, `viewer_browser_bytes`, `data_root_bytes`, `largest_reply_chars_7d`,
 `guidance_total_chars`, `uncertain_operations`, `grants_active`,
 `grants_awaiting_human`.

@@ -204,6 +204,18 @@ def test_the_mac_agent_runs_hourly_and_at_each_pre_pass_time(tmp_path: Path) -> 
     assert plist.count("<key>Hour</key>") == 1 + 5, "one daily entry, five weekday entries"
 
 
+def test_local_dispatch_adds_wakes_at_pass_times(tmp_path: Path) -> None:
+    runner = FakeRunner()
+    t = with_profile(tmp_path, "win32")
+    (t.root / "config" / "connections.yaml").write_text(
+        TICK_PROFILE.replace("  every_minutes: 60", "  every_minutes: 60\n  dispatch_passes: true"),
+        encoding="utf-8",
+    )
+    install(t, apply=True, runner=runner)
+    assert runner.xml_seen.count("<CalendarTrigger>") == 5
+    assert f"T{local_clock(12, 0)}:00</StartBoundary>" in runner.xml_seen
+
+
 def test_without_a_profile_the_tick_defaults_to_hourly(tmp_path: Path) -> None:
     lines = install(target(tmp_path, "win32"), apply=False, runner=FakeRunner())
     assert "every 60 minutes" in lines[0]

@@ -77,6 +77,7 @@ def card_review_due(data: DetectorInput) -> Iterable[EventDraft]:
                 if card.has_context
                 else f"Card {card.handle} is due for review.",
                 EventAttrs(card=card.handle, reason="context" if card.has_context else "review"),
+                discriminator=card.review_at,
             )
 
 

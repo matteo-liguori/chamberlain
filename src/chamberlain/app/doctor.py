@@ -2,7 +2,7 @@
 
 Contract: docs/contracts/02-tools.md (doctor) and docs/contracts/10-targets.md.
 The app owns the handler; each track adds its checks to `DOCTOR_CHECKS` in its
-own `handlers.py`; the sixteen `--metrics` figures are collected by `app/metrics.py`.
+own `handlers.py`; the `--metrics` figures are collected by `app/metrics.py`.
 """
 
 import os

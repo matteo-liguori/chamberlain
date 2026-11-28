@@ -12,7 +12,7 @@ from pydantic import Field, StringConstraints, model_validator
 from chamberlain.domain.capabilities import HealthState
 from chamberlain.domain.events import EventKind, EventState
 from chamberlain.domain.grants import GrantKind, GrantState, Requirement, StandingScope
-from chamberlain.domain.intents import IntentKind, WriteIntent
+from chamberlain.domain.intents import IntentKind, MailSend, WriteIntent
 from chamberlain.domain.mail import FolderRole
 from chamberlain.domain.operations import OperationState, Verification
 from chamberlain.limits import (
@@ -95,6 +95,8 @@ class StartRequest(ToolRequest):
     resume: SessionHandle | None = None
     scheduled_day: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
     """The local day a scheduled run was meant for, given by the wake adapter (R10)."""
+    scheduled_dispatch: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
+    """The dispatch token supplied in a Chamberlain pass prompt. Copy it exactly."""
 
 
 class OwnerAsk(Model):
@@ -121,7 +123,17 @@ class FilingFolder(Model):
     content: ContentLine
 
 
+class TriageRule(Model):
+    id: str
+    version: int
+    part: int
+    parts: int
+    text: str
+
+
 class TriageIndex(Model):
+    triage_rules: tuple[TriageRule, ...] | None = None
+    more_rule_parts: int | None = Field(default=None, ge=0)
     open_cards: tuple[CardLine, ...] | None = None
     more_cards: int | None = Field(default=None, ge=0)
     folders: tuple[FilingFolder, ...] | None = None
@@ -149,8 +161,29 @@ class StartResponse(TriageIndex):
     """With `live_report`: the stored text of that report now; open it before rewriting it."""
 
 
+MailDecisionKind = Literal["linked", "handled", "dismissed"]
+MailDisposition = Literal["pending", "linked", "handled", "dismissed", "legacy_handled"]
+
+
+class MailDecision(Model):
+    message: MessageHandle
+    disposition: MailDecisionKind
+    card: CardHandle | None = Field(default=None, description="Required when linked.")
+
+    @model_validator(mode="after")
+    def check_card(self) -> Self:
+        if (self.disposition == "linked") != (self.card is not None):
+            raise ValueError("A linked decision requires its card; omit card for other decisions.")
+        return self
+
+
 class NextRequest(ToolRequest):
     handled: tuple[EventHandle, ...] = ()
+    mail_decisions: tuple[MailDecision, ...] = Field(
+        default=(),
+        max_length=FIND_LIMIT_MAX,
+        description="Record decisions for individual mail. Omit anything still pending.",
+    )
     older_mail: tuple[EventHandle, ...] = Field(
         default=(),
         description=(
@@ -200,6 +233,9 @@ class FindScope(StrEnum):
 class FindRequest(ToolRequest):
     scope: FindScope
     query: str | None = Field(default=None, max_length=200)
+    state: Literal["open", "closed"] | None = Field(
+        default=None, description="Card listings only. Defaults to open cards."
+    )
     within: Handle | None = None
     source: SourceId | None = None
     since: Timestamp | None = None
@@ -208,8 +244,18 @@ class FindRequest(ToolRequest):
     unread: bool | None = None
     folder: FolderRole | None = None
     """Mail only: limit to the folder with this role (for example the inbox)."""
+    pending_only: Literal[True] | None = Field(
+        default=None,
+        description="Mail triage only: use the pending-mail call offered by start or next.",
+    )
     limit: int = Field(default=10, ge=1, le=FIND_LIMIT_MAX)
     cursor: str | None = None
+
+    @model_validator(mode="after")
+    def _card_state(self) -> Self:
+        if self.state is not None and (self.scope is not FindScope.CARDS or self.within):
+            raise ValueError("state is only for listing cards")
+        return self
 
 
 class Hit(Model):
@@ -223,6 +269,8 @@ class Hit(Model):
     offset: int | None = Field(default=None, ge=0)
     suggested_card: CardHandle | None = None
     """Mail: an open card this message probably belongs to. A suggestion only."""
+    disposition: MailDisposition | None = None
+    """Mail: triage state when this message is known to the harness."""
 
 
 class FindResponse(Model):
@@ -246,6 +294,7 @@ class ActionView(Model):
     """An important appointment: the owner acknowledges each reminder in the viewer."""
     for_owner: bool = False
     """Waiting for the owner: their answer, decision or something only they can do."""
+    permission_grant: GrantHandle | None = None
     outcome: str | None = Field(default=None, max_length=OUTCOME_MAX)
     notes: tuple[NoteView, ...] = ()
 
@@ -534,6 +583,8 @@ class CardOp(StrEnum):
     UNLINK = "unlink"
     ADD_ACTION = "add_action"
     UPDATE_ACTION = "update_action"
+    REVIEW_ACTION = "review_action"
+    """After reviewing an open action, extend the life of the artifacts it still holds."""
     FINISH_ACTION = "finish_action"
 
 
@@ -553,6 +604,10 @@ class CardFields(Model):
             "topics. Used to recognise new mail."
         ),
     )
+    review_at: Timestamp | None = Field(
+        default=None,
+        description="Next card review. Omit to keep the current date, or send null to clear it.",
+    )
 
 
 FOR_OWNER_TEXT = (
@@ -565,6 +620,9 @@ FOR_OWNER_TEXT = (
 
 
 class ActionFields(Model):
+    permission_grant: GrantHandle | None = Field(
+        default=None, description="On add_action, suggest removing this standing permission."
+    )
     title: str | None = Field(default=None, min_length=1, max_length=ACTION_TITLE_MAX)
     due_at: Timestamp | None = None
     snooze_until: Timestamp | None = None
@@ -581,7 +639,7 @@ _NEEDS_CARD = frozenset(
     {CardOp.UPDATE, CardOp.CLOSE, CardOp.REOPEN, CardOp.LINK, CardOp.UNLINK, CardOp.ADD_ACTION}
 )
 _NEEDS_REF = frozenset({CardOp.LINK, CardOp.UNLINK})
-_NEEDS_ACTION = frozenset({CardOp.UPDATE_ACTION, CardOp.FINISH_ACTION})
+_NEEDS_ACTION = frozenset({CardOp.UPDATE_ACTION, CardOp.REVIEW_ACTION, CardOp.FINISH_ACTION})
 _NEEDS_OUTCOME = frozenset({CardOp.CLOSE, CardOp.FINISH_ACTION})
 
 
@@ -608,6 +666,12 @@ class CardRequest(ToolRequest):
 
     @model_validator(mode="after")
     def _shape(self) -> Self:
+        if (
+            self.action_fields is not None
+            and self.action_fields.permission_grant is not None
+            and self.op is not CardOp.ADD_ACTION
+        ):
+            raise ValueError("permission_grant goes with add_action")
         if self.complex_reason is not None and (self.op is not CardOp.UPDATE or self.fields):
             raise ValueError("complex_reason goes with op update and no fields")
         if self.op in _NEEDS_CARD and self.card is None:
@@ -622,10 +686,17 @@ class CardRequest(ToolRequest):
             raise ValueError(f"{self.op.value} needs outcome")
         if self.op is CardOp.CREATE and (self.fields is None or self.fields.title is None):
             raise ValueError("create needs fields.title")
-        if self.op is CardOp.ADD_ACTION and (
-            self.action_fields is None or self.action_fields.title is None
-        ):
-            raise ValueError("add_action needs action_fields.title")
+        if self.op is CardOp.ADD_ACTION:
+            action = self.action_fields
+            if action is None or (action.title is None and action.permission_grant is None):
+                raise ValueError("add_action needs action_fields.title or permission_grant")
+            if action.permission_grant is not None and (
+                action.due_at is not None
+                or action.snooze_until is not None
+                or action.important
+                or action.for_owner is False
+            ):
+                raise ValueError("A permission suggestion is an undated decision for the owner")
         return self
 
 
@@ -645,6 +716,10 @@ class ProposeRequest(ToolRequest):
     """Send an uncertain send again after the harness reported it missing (W-38)."""
     card: CardHandle | None = None
     evidence: tuple[EvidenceHandle, ...] = ()
+    hold_for_owner: bool = Field(
+        default=False,
+        description="Hold mail.send in the viewer for the owner's approval. No card is required.",
+    )
     action: ActionHandle | None = Field(
         default=None,
         description=(
@@ -666,6 +741,8 @@ class ProposeRequest(ToolRequest):
             raise ValueError("operation and approval_evidence go together")
         if self.action is not None and self.intent is None:
             raise ValueError("action goes with intent")
+        if self.hold_for_owner and not isinstance(self.intent, MailSend):
+            raise ValueError("hold_for_owner goes with mail.send")
         return self
 
 
@@ -679,6 +756,8 @@ class ProposeResponse(Model):
     preview: Content
     opened_in_viewer: bool = False
     """The viewer was opened on this grant for the owner's click (a reply held in a chat)."""
+    owner_card: GrantHandle | None = None
+    """The draft awaiting approval in the viewer's Needs you section."""
 
 
 class DoRequest(ToolRequest):
@@ -754,6 +833,7 @@ class Metrics(Model):
     artifacts_without_owner: int = 0
     orphans_quarantined: int = 0
     db_bytes: int = 0
+    viewer_browser_bytes: int = 0
     data_root_bytes: int = 0
     largest_reply_chars_7d: int = 0
     guidance_total_chars: int = 0

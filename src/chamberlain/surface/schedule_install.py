@@ -36,13 +36,14 @@ _XML_DAYS: Final = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Sat
 
 @dataclass(frozen=True)
 class PrePass:
-    """One extra tick before a pass, in this machine's local time."""
+    """One extra tick for a pass, in this machine's local time."""
 
     name: str
     hour: int
     minute: int
     weekdays: tuple[int, ...]
     """ISO weekdays (1 Monday .. 7 Sunday) on this machine's clock."""
+    at_pass: bool = False
 
     @property
     def clock(self) -> str:
@@ -50,24 +51,27 @@ class PrePass:
 
 
 def pre_pass_times(root: Path, now: datetime) -> list[PrePass]:
-    """The machine-local time `presync_minutes` before each enabled pass (none without a
-    readable profile)."""
+    """The presync wakes, plus the scheduled start times when the tick dispatches passes."""
     try:
         profile = load_connections(root)
     except (ChamberlainError, OSError):
         return []
     found: list[PrePass] = []
     for schedule in profile.schedules:
-        if not schedule.enabled or schedule.presync_minutes <= 0:
+        if not schedule.enabled:
             continue
         zone = ZoneInfo(schedule.zone or profile.timezone)
         hour, minute = (int(part) for part in str(schedule.at).split(":")[:2])
         today = now.astimezone(zone).date()
         due = datetime(today.year, today.month, today.day, hour, minute, tzinfo=zone)
-        local = (due - timedelta(minutes=schedule.presync_minutes)).astimezone()
-        shift = (local.date() - today).days
-        days = tuple(sorted({(day - 1 + shift) % 7 + 1 for day in schedule.weekdays}))
-        found.append(PrePass(schedule.name, local.hour, local.minute, days))
+        offsets = [schedule.presync_minutes] if schedule.presync_minutes > 0 else []
+        if profile.tick.dispatch_passes:
+            offsets.append(0)
+        for offset in offsets:
+            local = (due - timedelta(minutes=offset)).astimezone()
+            shift = (local.date() - today).days
+            days = tuple(sorted({(day - 1 + shift) % 7 + 1 for day in schedule.weekdays}))
+            found.append(PrePass(schedule.name, local.hour, local.minute, days, offset == 0))
     return found
 
 
@@ -276,11 +280,15 @@ def install(
         every_minutes = profile_minutes(target.root)
     _check_minutes(every_minutes)
     pre_pass = pre_pass_times(target.root, target.now())
+    pre_sync = [p for p in pre_pass if not p.at_pass]
+    starts = [p for p in pre_pass if p.at_pass]
     before = (
-        "  plus once before each pass: " + ", ".join(f"{p.clock} ({p.name})" for p in pre_pass)
-        if pre_pass
+        "  plus once before each pass: " + ", ".join(f"{p.clock} ({p.name})" for p in pre_sync)
+        if pre_sync
         else "  (no scheduled passes in the profile, so no pre-pass runs)"
     )
+    if starts:
+        before += "\n  plus at each pass: " + ", ".join(f"{p.clock} ({p.name})" for p in starts)
     command = f"{target.python} {' '.join(_quote(a) for a in tick_arguments(target.root))}"
     if target.system == "win32":
         existing = runner(["schtasks", "/Query", "/TN", TASK_NAME, "/XML"])

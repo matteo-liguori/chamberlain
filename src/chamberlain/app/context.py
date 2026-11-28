@@ -170,6 +170,10 @@ class Context:
     """Set per tool call and per operator tick. None: each source keeps its own limit."""
     rehearsal: bool = False
     """The app is working in a private snapshot with simulated provider writes."""
+    notify_owner_on_pass: bool = False
+    """The private profile allows Windows notifications from the operator tick."""
+    dispatch_passes: bool = False
+    """This profile has moved its scheduled starts from Codex automations to the tick."""
 
 
 @dataclass(frozen=True)

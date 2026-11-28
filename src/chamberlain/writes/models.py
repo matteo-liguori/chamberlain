@@ -11,8 +11,15 @@ from zoneinfo import ZoneInfo
 
 from pydantic import Field, TypeAdapter
 
-from chamberlain.domain.grant_rules import check_config_requirement
-from chamberlain.domain.grants import GrantKind, GrantState, Requirement, StandingScope
+from chamberlain.domain.grant_rules import check_config_requirement, suspend_at
+from chamberlain.domain.grants import (
+    ConfirmedVia,
+    GrantKind,
+    GrantReview,
+    GrantState,
+    Requirement,
+    StandingScope,
+)
 from chamberlain.domain.intents import IntentKind, WriteIntent
 from chamberlain.domain.operations import ItemResult, OperationState, Receipt
 from chamberlain.limits import SENDS_PER_HOUR
@@ -30,6 +37,7 @@ class WritePolicy:
     other: Requirement = Requirement.AGENT_EVIDENCE
     sends_per_hour: int = SENDS_PER_HOUR
     zone: str = "UTC"
+    grant_review: GrantReview = GrantReview.MONTHLY
 
     def __post_init__(self) -> None:
         try:
@@ -44,6 +52,21 @@ class WritePolicy:
             raise ChamberlainError(
                 ErrorCode.CONFIG_INVALID, "The send limit may only be tightened."
             )
+
+    def standing_available(self, grant: "GrantRow", now: datetime) -> bool:
+        """Can this confirmed standing row be used at the given instant?"""
+        return (
+            grant.state is GrantState.ACTIVE
+            and grant.confirmed_standing
+            and (
+                self.grant_review is GrantReview.OFF
+                or (
+                    grant.expires_at is not None
+                    and grant.expires_at > now
+                    and (grant.review_at is None or suspend_at(grant.review_at) > now)
+                )
+            )
+        )
 
     @property
     def tz(self) -> ZoneInfo:
@@ -74,6 +97,24 @@ class GrantRow:
     compacted_at: datetime | None
     action: str | None = None
     """A held send: the card action, waiting for the owner, that asks them to approve it."""
+    monthly_expires_at: datetime | None = None
+    """The prior monthly expiry if the standing permission is currently untimed."""
+
+    @property
+    def confirmed_standing(self) -> bool:
+        """Native, human-confirmed standing authority. Imported wording is inert."""
+        return (
+            self.kind is GrantKind.STANDING
+            and self.confirmed_via == ConfirmedVia.HUMAN_VIEWER
+            and self.granted_at is not None
+            and self.scope is not None
+        )
+
+    hold_for_owner: bool = False
+
+    @property
+    def is_held(self) -> bool:
+        return self.hold_for_owner or self.action is not None
 
     def covers(self, source: str) -> bool:
         """True when this grant is for `source`: its own, or one its scope lists (G-26)."""

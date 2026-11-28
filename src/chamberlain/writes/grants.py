@@ -1,8 +1,7 @@
 """Grant lifecycle: status changes only, never deletion (G-2 to G-11).
 
-A grant's kind, scope, content hash and dates never change once it is
-active (G-3); a change is a new grant that supersedes the old one. Reading
-or using a grant never renews it (G-7); only `keep` moves `review_at`.
+A grant's kind, scope and content hash never change once it is active (G-3).
+Standing timers follow the owner's review setting (G-5 to G-8).
 """
 
 import sqlite3
@@ -15,6 +14,7 @@ from chamberlain.domain.grants import (
     GRANT_TRANSITIONS,
     ConfirmedVia,
     GrantKind,
+    GrantReview,
     GrantState,
     Requirement,
     StandingScope,
@@ -28,6 +28,8 @@ from chamberlain.limits import (
     PROPOSAL_LAPSE_DAYS,
     STANDING_GRANT_MAX_DAYS,
 )
+from chamberlain.memory import repo as memory_repo
+from chamberlain.memory.cards import CardService
 from chamberlain.ports.clock import Clock
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import transaction
@@ -62,6 +64,8 @@ class GrantService:
         card: str | None,
         actor: str,
         action: str | None = None,
+        hold_for_owner: bool = False,
+        supersedes: str | None = None,
     ) -> GrantRow:
         """A one-off grant bound to exactly one content hash (G-3). With `action`, it holds a
         drafted send for the owner: only their confirmation in the viewer releases it."""
@@ -75,6 +79,8 @@ class GrantService:
             card=card,
             actor=actor,
             action=action,
+            hold_for_owner=hold_for_owner,
+            supersedes=supersedes,
         )
 
     def propose_standing(
@@ -117,6 +123,7 @@ class GrantService:
         scope_json: str | None = None,
         supersedes: str | None = None,
         action: str | None = None,
+        hold_for_owner: bool = False,
     ) -> GrantRow:
         handle = new_handle(HandleKind.GRANT)
         with transaction(self._db):
@@ -135,6 +142,7 @@ class GrantService:
                 proposed_by=actor,
                 proposed_at=stamp(self._clock),
                 action=action,
+                hold_for_owner=hold_for_owner,
             )
             self._audit.append(
                 actor=actor,
@@ -182,18 +190,25 @@ class GrantService:
                     if grant.kind is GrantKind.ONE_OFF
                     else STANDING_GRANT_MAX_DAYS
                 )
-                expires = now + timedelta(days=limit)
+                untimed = (
+                    grant.kind is GrantKind.STANDING
+                    and self._policy.grant_review is GrantReview.OFF
+                )
+                expires = None if untimed else now + timedelta(days=limit)
                 if requested_expiry is not None:
-                    if requested_expiry <= now:
+                    if expires is None or requested_expiry <= now:
+                        message = (
+                            "Standing grants have no expiry with review off."
+                            if expires is None
+                            else "The expiry must be in the future."
+                        )
                         raise ChamberlainError(
-                            ErrorCode.REQUEST_INVALID,
-                            "The expiry must be in the future.",
-                            field="expires_at",
+                            ErrorCode.REQUEST_INVALID, message, field="expires_at"
                         )
                     expires = min(expires, requested_expiry)
                 review = (
                     anniversary(now, 1, self._policy.tz)
-                    if grant.kind is GrantKind.STANDING
+                    if grant.kind is GrantKind.STANDING and not untimed
                     else None
                 )
                 moved = repo.update_grant(
@@ -203,7 +218,7 @@ class GrantService:
                     state=GrantState.ACTIVE.value,
                     confirmed_via=via.value,
                     granted_at=ts(now),
-                    expires_at=ts(expires),
+                    expires_at=None if expires is None else ts(expires),
                     review_at=None if review is None else ts(review),
                 )
                 if not moved:
@@ -260,6 +275,8 @@ class GrantService:
         now = self._clock.now()
         with transaction(self._db):
             grant = self.get(handle)
+            if self._policy.grant_review is GrantReview.OFF:
+                raise ChamberlainError(ErrorCode.REQUEST_INVALID, "Standing grant reviews are off.")
             if grant.kind is not GrantKind.STANDING or grant.state not in (
                 GrantState.ACTIVE,
                 GrantState.SUSPENDED,
@@ -309,10 +326,20 @@ class GrantService:
             summary=f"Grant {reason}.",
             payload_sha256=grant.content_sha256,
         )
+        suggestion = memory_repo.action_for_permission(self._db, grant.handle)
+        if suggestion is not None:
+            CardService(self._db, self._clock).finish_action(
+                suggestion["handle"], None, f"Permission {to.value}."
+            )
 
     def _cancel_waiting(self, grant: GrantRow, actor: str) -> None:
         """The proposed operation a one-off was made for is cancelled with it."""
         if grant.kind is not GrantKind.ONE_OFF:
+            return
+        if (
+            not grant.is_held
+            and repo.held_one_off(self._db, grant.source_id, grant.content_sha256) is not None
+        ):
             return
         op = repo.operation_for_grant_hash(self._db, grant.source_id, grant.content_sha256)
         if op is None:
@@ -348,6 +375,27 @@ class GrantService:
                 changed += 1
         return changed
 
+    def _set_timers(
+        self, grant: GrantRow, *, review: datetime | None, expiry: datetime | None
+    ) -> None:
+        repo.update_grant(
+            self._db,
+            grant.handle,
+            grant.state,
+            review_at=None if review is None else ts(review),
+            expires_at=None if expiry is None else ts(expiry),
+            monthly_expires_at=(
+                ts(grant.expires_at) if expiry is None and grant.expires_at is not None else None
+            ),
+        )
+        self._audit.append(
+            actor="system:tick",
+            kind="grant.review_policy_changed",
+            subject=grant.handle,
+            summary=f"Standing grant timers updated for the {self._policy.grant_review} setting.",
+            payload_sha256=grant.content_sha256,
+        )
+
     def _sweep_one(self, grant: GrantRow, now: datetime) -> int:
         if grant.state is GrantState.PROPOSED:
             if now >= grant.proposed_at + timedelta(days=PROPOSAL_LAPSE_DAYS):
@@ -358,6 +406,33 @@ class GrantService:
         if grant.card is not None and repo.card_state(self._db, grant.card) == "closed":
             self._end(grant, GrantState.REVOKED, actor="system:tick", reason="card closed")
             return 1
+        if grant.kind is GrantKind.STANDING:
+            if self._policy.grant_review is GrantReview.OFF:
+                if (
+                    grant.state is GrantState.ACTIVE
+                    and grant.confirmed_standing
+                    and (grant.review_at is not None or grant.expires_at is not None)
+                ):
+                    self._set_timers(grant, review=None, expiry=None)
+                    return 1
+                return 0
+            if (
+                grant.state is GrantState.ACTIVE
+                and grant.confirmed_standing
+                and (grant.expires_at is None and grant.granted_at is not None)
+            ):
+                expiry = grant.monthly_expires_at or (
+                    grant.granted_at + timedelta(days=STANDING_GRANT_MAX_DAYS)
+                )
+                if expiry <= now:
+                    self._end(grant, GrantState.EXPIRED, actor="system:tick", reason="expired")
+                else:
+                    self._set_timers(
+                        grant,
+                        review=next_review(grant.granted_at, now, self._policy.tz),
+                        expiry=expiry,
+                    )
+                return 1
         if grant.expires_at is not None and grant.expires_at <= now:
             self._end(grant, GrantState.EXPIRED, actor="system:tick", reason="expired")
             return 1

@@ -279,6 +279,7 @@ class Engine:
         card: str | None = None,
         evidence: tuple[str, ...] = (),
         hold_for: str | None = None,
+        hold_for_owner: bool = False,
     ) -> Proposal:
         """Store a complete intent and report the authority it needs (W-1, W-18, W-19).
 
@@ -287,6 +288,8 @@ class Engine:
         """
         if hold_for is not None:
             card = held.check_hold(self.db, intent, card, hold_for)
+        if hold_for_owner and not isinstance(intent, MailSend):
+            raise ChamberlainError(ErrorCode.REQUEST_INVALID, "Only mail.send can be held.")
         if isinstance(intent, OutsideAction):
             if self.ctx.rehearsal:
                 raise rehearsal.refuse_outside()
@@ -295,7 +298,9 @@ class Engine:
             completed, located = intent, kinds.Located()
         else:
             completed, located = kinds.prepare_intent(self.ctx, intent, card)
-        return self.propose_completed(completed, located, card, evidence, hold_for=hold_for)
+        return self.propose_completed(
+            completed, located, card, evidence, hold_for=hold_for, hold_for_owner=hold_for_owner
+        )
 
     def propose_completed(
         self,
@@ -306,18 +311,20 @@ class Engine:
         *,
         redo: OperationRow | None = None,
         hold_for: str | None = None,
+        hold_for_owner: bool = False,
     ) -> Proposal:
         """One storage and duplicate-check path for fresh proposals and authorised resends."""
         refs = located.to_refs()
         sha = intent_hash(intent)
+        holding = hold_for is not None or hold_for_owner
         existing = self._existing(intent, sha, card, redo)
         if existing is not None:
-            if hold_for is not None:
+            if holding:
                 held.hold_existing(self, existing, intent, hold_for)
             return self.proposal_for(existing, intent)
         handle = new_handle(HandleKind.OPERATION)
         decision = self.decide(intent, handle, sha, card, reserved=None, located=located, redo=redo)
-        if hold_for is not None:
+        if holding:
             decision = Deny(ErrorCode.GRANT_REQUIRED, Requirement.HUMAN_CONFIRMATION)
         if redo is not None and isinstance(decision, Deny):
             raise ChamberlainError(
@@ -342,15 +349,22 @@ class Engine:
         with transaction(self.db):
             existing = self._existing(intent, sha, card, redo)
             if existing is not None:
+                if holding:
+                    held.hold_existing(self, existing, intent, hold_for)
                 return self.proposal_for(existing, intent)
             if redo is not None and self.get(redo.handle).state is not OperationState.UNCERTAIN:
                 raise ChamberlainError(
                     ErrorCode.OPERATION_ALREADY_SETTLED, "The write this one replaces just changed."
                 )
+            if holding and repo.held_one_off(self.db, intent.source, sha) is not None:
+                raise ChamberlainError(
+                    ErrorCode.OPERATION_ALREADY_SETTLED,
+                    "This exact draft already has a held approval. Review that send first.",
+                )
             self.insert_proposal(
                 intent, handle, sha, card, refs, redo_of=redo.handle if redo else None
             )
-            if hold_for is not None:
+            if holding:
                 held.propose_held(self, intent, sha, card, hold_for)
             elif (
                 isinstance(decision, Deny)

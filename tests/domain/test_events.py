@@ -3,7 +3,7 @@
 from chamberlain.domain.events import EventKind
 
 
-def test_a1_the_18_event_kinds_have_exact_public_names() -> None:
+def test_a1_event_kinds_have_exact_public_names() -> None:
     # __members__ includes alias names. This contract currently declares no aliases.
     assert {name: kind.value for name, kind in EventKind.__members__.items()} == {
         "MAIL_NEW_UNMATCHED": "mail.new_unmatched",
@@ -11,6 +11,7 @@ def test_a1_the_18_event_kinds_have_exact_public_names() -> None:
         "REMINDER_DUE": "reminder.due",
         "CARD_REVIEW_DUE": "card.review_due",
         "GRANT_NEEDED": "grant.needed",
+        "GRANT_TIDY_DUE": "grant.tidy_due",
         "GRANT_REVIEW_DUE": "grant.review_due",
         "OPERATION_UNCERTAIN": "operation.uncertain",
         "SEND_MISSING": "send.missing",
@@ -18,6 +19,7 @@ def test_a1_the_18_event_kinds_have_exact_public_names() -> None:
         "SOURCE_SIGN_IN_NEEDED": "source.sign_in_needed",
         "CALENDAR_CONFLICT": "calendar.conflict",
         "USER_NOTE": "user.note",
+        "OWNER_ACTION_ANSWERED": "owner.action_answered",
         "STORAGE_OVER_BUDGET": "storage.over_budget",
         "STORAGE_ORPHANS": "storage.orphans",
         "UPDATE_AVAILABLE": "update.available",

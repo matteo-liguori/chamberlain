@@ -83,6 +83,45 @@ def test_w48_a_held_send_waits_for_the_owner_even_under_a_standing_grant(rig: Wr
     assert not again.ready
 
 
+def test_a_scheduled_agent_holds_a_one_off_reply_without_a_card(rig: WriteRig) -> None:
+    from chamberlain.schema.base import ToolName
+    from chamberlain.schema.tools import ProposeRequest, ProposeResponse
+    from chamberlain.writes.handlers import make_handlers
+    from support.write_rig import SESSION
+
+    rig.db.execute(
+        "INSERT OR REPLACE INTO sessions (handle, agent, purpose, started_at, last_seen_at) "
+        "VALUES (?, 'codex', 'scheduled', '2026-01-05T06:00:00Z', '2026-01-05T06:00:00Z')",
+        (SESSION,),
+    )
+    rig.standing_grant(("friend@example.org",))
+    engine = rig.engine()
+    intent = rig.send()
+    ordinary = engine.propose_intent(intent)
+    assert ordinary.ready
+
+    tool = make_handlers()[ToolName.PROPOSE]
+    result = tool(engine.ctx, ProposeRequest(intent=intent, hold_for_owner=True))
+    data = result.data
+    assert isinstance(data, ProposeResponse)
+    assert data.grant is not None
+    assert data.operation is not None
+    assert data.owner_card == data.grant
+    assert not data.ready
+    assert not data.opened_in_viewer
+    grant = engine.grants.get(data.grant)
+    assert grant.is_held
+    assert grant.card is None
+    assert grant.action is None
+    assert grant.state is GrantState.PROPOSED
+    assert engine.get(data.operation).card is None
+    assert not engine.propose_intent(intent).ready
+    with pytest.raises(ChamberlainError):
+        engine.do(data.operation)
+    assert rig.db.execute("SELECT count(*) FROM cards").fetchone()[0] == 0
+    assert rig.sent_copies() == 0
+
+
 def test_w49_confirming_sends_the_exact_text_once_and_finishes_the_action(rig: WriteRig) -> None:
     action = owner_action(rig)
     proposal = held(rig, action, to=("stranger@example.org",), body="Exactly this.")

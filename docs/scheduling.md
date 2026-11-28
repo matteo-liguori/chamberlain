@@ -46,6 +46,26 @@ This page is for the person setting up Chamberlain on their own computer. The co
    available. Existing version-1 layouts in `config/report-template.yaml` keep their per-pass
    reports, harness sections and next-pass freeze until the owner switches to the daily guide.
 
+### Local Desktop dispatch
+
+Codex automations are the default. For an isolated local test, pause the Chamberlain automations in
+Codex first and set `tick.dispatch_passes: true` in the test profile. Preview `schedule install`
+before registering its wakes at the actual pass times as well as the existing pre-sync times.
+The same-day six-hour window still applies, and an eligible late dispatch asks the agent to say so
+in the report. The quiet tick and its normal wake exit status are unchanged.
+
+Each day needs an existing Desktop chat in the Chamberlain project. **Schedule** can open a new
+Desktop chat with the opening line prefilled. Send that line once to identify the chat. The
+documented Desktop link prefills the composer and the CLI can queue to an existing session, so
+starting the day's chat still requires the owner. Set the chat to GPT 6.2 Sol, Medium in Codex.
+Queued prompts inherit its model. [Desktop commands](https://learn.chatgpt.com/docs/app/commands#chats)
+
+**Pause** stops future automatic deliveries. **Run now** can still start today's pass on a
+scheduled weekday if it has no started or completed run. **Run again** is for an ended, current-day
+pass within its window, with no report update, no later pass started, and no recorded operation
+that may need reconciliation. A pending or uncertain delivery blocks further delivery until it
+starts or its window closes. A queued prompt can start only the run named by its one-use token.
+
 ## Opening the viewer
 
 `chamberlain viewer` opens the viewer in your browser, already signed in (the token travels in
@@ -53,6 +73,13 @@ the address, never in output). A viewer that is already running is reused, not s
 With `viewer: open_on_start: true` in the profile, every agent session start (a scheduled pass,
 a follow-up or a chat) opens it too; the viewer then keeps running after the session ends.
 Live-test sessions never open it.
+
+With `viewer.notify_owner_on_pass: true`, the Windows operator tick announces each finished
+pass with new requests still waiting for you. The notification contains the schedule label
+and count. It uses the built-in Windows PowerShell Start menu identity, with Chamberlain
+attribution in the notification. The tick checks completed passes up to 24 hours old and
+records its claim before giving each toast to Windows. Rehearsals and interactive sessions
+do not produce these notifications.
 
 ## Installing the tick and the agent automations
 

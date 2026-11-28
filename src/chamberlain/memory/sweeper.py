@@ -508,7 +508,7 @@ def _rotate_system_files(run: _Run) -> None:
 
 
 def _check_budgets(run: _Run) -> None:
-    total = repo.total_stored_bytes(run.db)
+    total = run.ctx.services.artifacts.budgeted_bytes()
     parts: list[str] = []
     if total > run.budgets.total_bytes:
         parts.append(f"total:{total}/{run.budgets.total_bytes}")

@@ -57,6 +57,7 @@ from chamberlain.connections import (
     open_app,
     to_document,
 )
+from chamberlain.connections.desktop import ensure_thunderbird
 from chamberlain.connections.load import add_test_calendar
 from chamberlain.connections.setup import provider_setup
 from chamberlain.connectors.caldav.setup import verify as icloud_verify
@@ -73,6 +74,7 @@ from chamberlain.importer.seed_recognise import seed_recognise
 from chamberlain.livetest.commands import main as live_test_main
 from chamberlain.livetest.runner import DEFAULT_WORKERS, RunOptions
 from chamberlain.ports.clock import SystemClock
+from chamberlain.runs.notifications import notify_owner_passes
 from chamberlain.runs.plan import due_passes
 from chamberlain.schema.base import Model, ToolName
 from chamberlain.schema.envelope import Reply, error_reply
@@ -80,6 +82,8 @@ from chamberlain.schema.errors import ChamberlainError, ErrorCategory, ErrorCode
 from chamberlain.schema.registry import BY_NAME, STANDING_PROMPT, TOOLS, get_tool
 from chamberlain.schema.tools import DoctorCheck
 from chamberlain.surface import rehearsal
+from chamberlain.surface.agent import dispatch
+from chamberlain.surface.agent.runtime import archive_expired
 from chamberlain.surface.config_updates import config_migrate, report_guide, updates
 from chamberlain.surface.migration import migration_command, migration_parser
 from chamberlain.surface.runner import DATA_ENV, configured_caller, data_root
@@ -91,6 +95,7 @@ from chamberlain.surface.schedule_install import (
 )
 from chamberlain.surface.viewer import presence as viewer_presence
 from chamberlain.surface.viewer.server import TOKEN_FILE, launch
+from chamberlain.writes.held import count_standalone_for_pass
 from chamberlain.writes.seed import DEFAULT_MONTHS, seed_all
 
 SESSION_ENV = "CHAMBERLAIN_SESSION"
@@ -349,12 +354,20 @@ def _call_tool(args: argparse.Namespace, out: TextIO) -> int:
 def _tick(root: Path, args: argparse.Namespace, out: TextIO) -> int:
     app = open_app(root)
     try:
+        ensure_thunderbird(root, rehearsal=app.context.rehearsal)
         ran, wake = run_tick(app)
+        if ran:
+            archive_expired(app.context)
+            notify_owner_passes(app.context, standalone_asks=count_standalone_for_pass)
+        dispatched = dispatch.tick(app.context)
         due = due_passes(app.context)
     finally:
         app.close()
     if not args.quiet:
-        _print(out, {"ran": ran, "wake": wake != 0, "due": due})
+        result: dict[str, Any] = {"ran": ran, "wake": wake != 0, "due": due}
+        if dispatched is not None:
+            result["dispatch"] = dispatched
+        _print(out, result)
     return wake
 
 

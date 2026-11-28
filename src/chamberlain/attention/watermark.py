@@ -20,12 +20,12 @@ from chamberlain.attention import repo, sync
 from chamberlain.attention.suggest import Suggester
 from chamberlain.attention.tuning import (
     MAIL_BOOTSTRAP,
+    MAIL_DECISION_KEEP,
     MAIL_ESTIMATE_PAGES,
     MAIL_MAX_PAGES,
     MAIL_OVERLAP,
     MAIL_PAGE_LIMIT,
     MAIL_REQUIRED_OVERLAP,
-    MAIL_SENT_KEEP,
     MAIL_SKIPPED_ROLES,
     MAIL_STANDARD,
 )
@@ -427,7 +427,7 @@ def _commit(ctx: Context, source: str, window: _Window, plan: _Plan) -> bool:
             boundary = ts(window.started - MAIL_OVERLAP)
             if plan.held is not None:
                 boundary = min(boundary, plan.held.start)
-            repo.prune_seen(ctx.db, source, boundary, ts(window.now - MAIL_SENT_KEEP))
+            repo.prune_seen(ctx.db, source, boundary, ts(window.now - MAIL_DECISION_KEEP))
     return plan.complete
 
 

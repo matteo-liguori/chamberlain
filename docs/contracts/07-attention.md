@@ -17,9 +17,9 @@ An event row: `handle`, `kind`, `subject` (a handle or source ID),
 Kinds (closed enumeration `EventKind`):
 
 `mail.new_unmatched`, `action.due`, `reminder.due`,
-`card.review_due`, `grant.needed`, `grant.review_due`,
+`card.review_due`, `grant.needed`, `grant.review_due`, `grant.tidy_due`,
 `operation.uncertain`, `send.missing`, `source.stale`, `source.sign_in_needed`,
-`calendar.conflict`, `user.note`, `storage.over_budget`, `storage.orphans`,
+`calendar.conflict`, `user.note`, `owner.action_answered`, `storage.over_budget`, `storage.orphans`,
 `update.available`, `schedule.pass_due`, `report.due`, `harness.review`.
 
 States: `new -> delivered -> handled`, and `new | delivered -> expired`.
@@ -51,7 +51,12 @@ States: `new -> delivered -> handled`, and `new | delivered -> expired`.
   Ordinary ticks and resuming a session do not re-raise an acknowledged alert while it
   is still due. Finish the action with an outcome, or reschedule it and record why.
   When waiting on someone, keep the deadline, set a dated snooze for the check-in,
-  and leave a short action note saying who must act and why.
+  and leave a short action note saying who must act and why. The alert identifies the
+  action and opens its parent card with its title, goal, current position and open actions.
+  A dated `card.review_due` event uses the review date as its discriminator, so scheduling
+  a new review makes it eligible even if the previous one was acknowledged.
+  For a mail batch, acknowledgement defers only the pending rows offered with it until the
+  next new scheduled pass (A-21).
 - **A-4** `source.sign_in_needed` cannot be marked handled by the agent; it closes only when the
   condition ends. `operation.uncertain` and `send.missing` can be handled, once, and then never
   come back for the same write (owner ruling 2026-11-25: uncertain writes never need the owner).
@@ -120,13 +125,15 @@ Detector = Callable[[DetectorInput], Iterable[EventDraft]]
   owner is a header anyone can forge, so it never teaches a recipient. If it matches an open card (thread headers, or
   recipients that all point to one card) it is kept for one quiet, low-priority
   `mail.new_unmatched` line with reason `sent` ("N sent by you"), whose next call lists the
-  Sent folder; otherwise it needs no triage and goes with the window. An unhandled sent line
-  goes after `MAIL_SENT_KEEP` (7 days from when it was first seen). The detector raises
-  one `mail.new_unmatched` event (reason `received`) per source for received mail, keyed by
-  the oldest waiting row, whose next call is a `find` of that source since then, in every folder. Handling the
-  event triages only the rows shown with it, in its own direction (received or sent); mail that
-  arrived later raises a fresh event. A mail
-  event no longer ends because the message was marked read; it ends when the agent handles it.
+  Sent folder; otherwise it needs no triage. The detector raises one
+  `mail.new_unmatched` event for each source and direction with pending work. Its advertised
+  `find` lists only the pending messages for that source and direction. A decision is
+  individual, recorded through `next.mail_decisions`. A linked decision requires a
+  real message-to-card link. Acknowledging the batch defers its remaining offered rows
+  until the next fresh scheduled pass, and later arrivals can raise a new work item now.
+  A message stays pending until a decision regardless of the remote read flag.
+  Ordinary mail lookup includes recent known dispositions and distinguishes legacy
+  batch handling from an individual decision.
 - **A-22** The harness checks received mail against reply headers, then a sender who corresponds
   with exactly one open card, then recognition hints. A hint matches the sender's email address
   or a full reference token in the subject. Hints suggest a card when they match exactly one
@@ -228,6 +235,11 @@ harness syncs every folder the scan reads and waits (owner ruling 2026-11-24 nig
   start day is not today (`StartRequest.scheduled_day`, given by the wake
   adapter) with no live user turn is stopped on every tool with
   `session.stale`, the port of the old wrong-day guard (`Hooks.guard`).
+- **A-10a** With `tick.dispatch_passes` enabled, new scheduled sessions must provide the
+  token from a current-day dispatch reservation. Its session and exact run attach in the
+  same transaction that consumes the token. Reserve before queuing and retain uncertainty
+  after an ambiguous outcome. A retry requires an ended pass in its original due window
+  without a kept report, a later started pass, or recorded operations since the attempt began.
 
 ## Guidance rules
 
@@ -284,7 +296,8 @@ use dotted reply paths and match by equality.
 4. Fit whole rules into `GUIDANCE_REPLY_CHARS` (800). Never cut a rule.
 5. For each rule that does not fit, emit a pointer `{id, version, more:
    "guide <id>"}` (pointers cost 60 characters of budget each; at most 3).
-6. Record deliveries of full texts only. A pointer is not a delivery.
+6. Record the full texts and pointers that actually reached the reply. An explicit call to
+   `guide` can still retrieve the full text.
 
 - **A-15** Selection is deterministic: same state, call and reply give the
   same rule IDs in the same order.
@@ -330,6 +343,14 @@ never lose a true condition).
   over `RULE_MAX_CHARS` is never put in a reply: it arrives as a pointer (`guide owner.<where>`
   returns the whole text), so one pass carries at most 60 characters per group until the agent reads
   it. A file that cannot be read is skipped and shows in `doctor --check guidance`.
+
+### Mail triage guidance
+
+- **A-30** The first mail triage context of a session includes `mail.unmatched` and the owner's
+  mail and filing rules, when present. They are carried in `triage_rules` before the open-card
+  and folder lines and page through the same cursor. Their text does not count against the
+  ordinary guidance budget. Every reply still fits the envelope cap. A long private rule is
+  split into numbered parts without changing its wording.
 
 ## Rehearsal reads
 

@@ -243,6 +243,15 @@ def _event(ctx: Context, request: OpenRequest) -> OpenResponse:
     if row.kind is EventKind.HARNESS_REVIEW and request.part is OpenPart.BODY:
         content, window = _page(brief(ctx), request, ContentKind.STORED_TEXT)
         return OpenResponse(handle=handle, view=view, content=content, range=window)
+    if row.kind is EventKind.GRANT_TIDY_DUE and request.part is OpenPart.BODY:
+        lines = [
+            f"{p.title} ({p.grant}): {p.uses} uses"
+            + (f", on {p.card}" if p.card else "")
+            + (", already waiting for the owner" if p.already_suggested else "")
+            for p in row.attrs.permissions or ()
+        ]
+        content, window = _page("\n".join(lines), request, ContentKind.STORED_TEXT)
+        return OpenResponse(handle=handle, view=view, content=content, range=window)
     return OpenResponse(handle=handle, view=view)
 
 

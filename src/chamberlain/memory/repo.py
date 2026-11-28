@@ -139,13 +139,24 @@ _SEARCH = {
 """Per searchable table: the columns the text matches, a fixed condition, and the order."""
 
 
-def search(db: sqlite3.Connection, table: str, text: str | None, limit: int) -> list[Row]:
+def search(
+    db: sqlite3.Connection,
+    table: str,
+    text: str | None,
+    limit: int,
+    *,
+    card_state: str | None = None,
+) -> list[Row]:
     """Rows of a whitelisted table whose listed columns contain `text` (LIKE, escaped)."""
     columns, where, order = _SEARCH[table]
     like = " OR ".join(f"{column} LIKE ? ESCAPE '\\'" for column in columns)
     pattern = f"%{_like(text)}%" if text else "%"
+    params = () if card_state is None else (card_state,)
+    if card_state is not None:
+        assert table == "cards"
+        where += "state = ? AND "
     sql = f"SELECT * FROM {table} WHERE {where}({like}) ORDER BY {order} LIMIT ?"
-    return _all(db, sql, (*[pattern] * len(columns), limit))
+    return _all(db, sql, (*params, *[pattern] * len(columns), limit))
 
 
 _DELETABLE = {
@@ -421,12 +432,43 @@ def insert_action(
     now: str,
     important: bool = False,
     for_owner: bool = False,
+    permission_grant: str | None = None,
+    owner_ask_run: str | None = None,
 ) -> None:
     db.execute(
         "INSERT INTO actions (handle, card, title, due_at, snooze_until, important, for_owner, "
-        "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (handle, card, title, due_at, snooze_until, int(important), int(for_owner), now, now),
+        "created_at, updated_at, permission_grant, owner_ask_run) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            handle,
+            card,
+            title,
+            due_at,
+            snooze_until,
+            int(important),
+            int(for_owner),
+            now,
+            now,
+            permission_grant,
+            owner_ask_run if for_owner else None,
+        ),
     )
+
+
+def open_permission_actions(db: sqlite3.Connection) -> list[Row]:
+    return _all(
+        db,
+        "SELECT a.* FROM actions a JOIN cards c ON c.handle = a.card "
+        "WHERE a.state = 'open' AND c.state = 'open' AND a.permission_grant IS NOT NULL "
+        "ORDER BY a.created_at, a.handle",
+        (),
+    )
+
+
+def action_for_permission(db: sqlite3.Connection, grant: str) -> Row | None:
+    return db.execute(
+        "SELECT * FROM actions WHERE state = 'open' AND permission_grant = ?", (grant,)
+    ).fetchone()
 
 
 def actions_created_since(db: sqlite3.Connection, at: str) -> int:
@@ -460,17 +502,24 @@ def update_action(
     now: str,
     important: bool | None = None,
     for_owner: bool | None = None,
+    owner_ask_run: str | None = None,
 ) -> None:
+    waiting = None if for_owner is None else int(for_owner)
     db.execute(
         "UPDATE actions SET title = ?, due_at = ?, snooze_until = ?, "
         "important = coalesce(?, important), for_owner = coalesce(?, for_owner), "
+        "owner_ask_run = CASE WHEN ? = 0 THEN NULL WHEN ? = 1 AND for_owner = 0 THEN ? "
+        "ELSE owner_ask_run END, "
         "updated_at = ? WHERE handle = ?",
         (
             title,
             due_at,
             snooze_until,
             None if important is None else int(important),
-            None if for_owner is None else int(for_owner),
+            waiting,
+            waiting,
+            waiting,
+            owner_ask_run,
             now,
             handle,
         ),
@@ -517,26 +566,20 @@ def delete_notes_of_ended_actions(db: sqlite3.Connection) -> int:
     ).rowcount
 
 
-def mail_suggestions(
-    db: sqlite3.Connection, source: str, keys: list[str]
-) -> dict[str, tuple[str, str]]:
-    """Message key to (open card handle, title), read from the attention track's batch rows.
-
-    One row stands for every copy of a message, so the key (`domain.mail.message_key`), not a
-    handle, is how a listing finds it.
-    """
-    found: dict[str, tuple[str, str]] = {}
+def mail_tracking(db: sqlite3.Connection, source: str, keys: list[str]) -> dict[str, sqlite3.Row]:
+    """Read the known disposition and possible suggestion for each message identity."""
+    found: dict[str, sqlite3.Row] = {}
     for start in range(0, len(keys), 200):
         chunk = keys[start : start + 200]
         marks = ",".join("?" * len(chunk))
         rows = db.execute(
-            "SELECT s.message_key AS message, c.handle AS card, c.title AS title FROM mail_seen s "
-            "JOIN cards c ON c.handle = s.suggested_card AND c.state = 'open' "
+            "SELECT s.message_key AS message, s.disposition, s.triaged, "
+            "c.handle AS card, c.title AS title FROM mail_seen s "
+            "LEFT JOIN cards c ON c.handle = s.suggested_card AND c.state = 'open' "
             f"WHERE s.source_id = ? AND s.message_key IN ({marks})",
             (source, *chunk),
         )
-        for row in rows:
-            found[str(row["message"])] = (str(row["card"]), str(row["title"]))
+        found.update((str(row["message"]), row) for row in rows)
     return found
 
 
@@ -624,6 +667,16 @@ def artifact_owners(db: sqlite3.Connection, artifact: str) -> list[Row]:
         "SELECT * FROM artifact_owners WHERE artifact = ? ORDER BY created_at, owner",
         (artifact,),
     )
+
+
+def action_artifacts(db: sqlite3.Connection, action: str, now: str) -> list[str]:
+    rows = _all(
+        db,
+        "SELECT a.handle FROM artifacts a JOIN artifact_owners o ON o.artifact = a.handle "
+        "WHERE o.owner_kind = 'action' AND o.owner = ? AND a.state = 'live' AND a.expires_at > ?",
+        (action, now),
+    )
+    return [str(row["handle"]) for row in rows]
 
 
 def remove_holds_of(db: sqlite3.Connection, owners: Sequence[str]) -> list[str]:

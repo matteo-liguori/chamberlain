@@ -126,7 +126,7 @@ def test_a_second_import_adds_the_owners_knowledge_and_keeps_what_v2_changed(
     assert topics["standing-facts"]["text"] == "- Acme Ltd: Our main supplier; contact is Sam."
     assert "tenancy or deposit" in topics["keyword-watches"]["text"]
 
-    # The agent receives them: one rule per place, a long group only as a pointer.
+    # Imported rules remain complete. A long ordinary start rule is pointed to.
     rules = apply_overrides(load_rules(), data_root).rules
     mail = next(r for r in rules if r.id == "owner.mail")
     assert "Private filing rule: file receipts under Finance." in mail.text
@@ -138,7 +138,7 @@ def test_a_second_import_adds_the_owners_knowledge_and_keeps_what_v2_changed(
     long_text = start.model_copy(update={"text": "x" * 700})
     pointed = select((long_text,), situation, {})
     assert pointed.full == ()
-    assert [r.id for r in pointed.pointers] == ["owner.start"]
+    assert [r.rule.id for r in pointed.pointers] == ["owner.start"]
 
     # The owner's v1 read-state settings are on: profile options, and one proposed grant per
     # mailbox that only a click can confirm.

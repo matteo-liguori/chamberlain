@@ -9,7 +9,7 @@ from typing import Annotated, Literal, Self
 from pydantic import Field, model_validator
 
 from chamberlain.domain.calendar import EventFields
-from chamberlain.limits import MARK_READ_MAX, MOVE_BATCH_MAX
+from chamberlain.limits import MAIL_BODY_MAX, MARK_READ_MAX, MOVE_BATCH_MAX
 from chamberlain.schema.base import (
     OUTSIDE_SOURCE,
     ArtifactHandle,
@@ -55,7 +55,7 @@ class _Compose(Model):
     cc: tuple[EmailAddress, ...] = ()
     bcc: tuple[EmailAddress, ...] = ()
     subject: Subject
-    body: str = Field(max_length=200_000)
+    body: str = Field(max_length=MAIL_BODY_MAX)
     body_format: Literal["plain", "html"] = "plain"
     attachments: tuple[AttachmentRef, ...] = ()
     reply_to: MessageHandle | None = None

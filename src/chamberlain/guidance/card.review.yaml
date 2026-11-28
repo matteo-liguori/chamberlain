@@ -1,12 +1,11 @@
 id: card.review
-version: 1
+version: 2
 title: A card is due for review
 when: {event: card.review_due, reason: review}
 text: >
-  A card is due for review. Judge from its date, context and risk of error
-  whether it still earns its place. Close it unless there is a concrete
-  current reason to track it; being incomplete is not a reason. Record why in
-  one line.
+  Judge from the card's context and risk of error whether it still earns its
+  place. If you keep it, record why in its current position and set the next
+  review date, usually in seven days. If you close it, record the outcome.
 max_chars: 250
 once_per: card
 priority: 50

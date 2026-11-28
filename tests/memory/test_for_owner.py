@@ -78,15 +78,10 @@ def test_the_migration_gives_existing_actions_for_owner_0(tmp_path: Path) -> Non
                 "'2026-01-01T00:00:00Z')"
             )
         assert migrate(connection, clock, backup_dir=tmp_path / "backups") == [
-            290,
-            300,
-            310,
-            320,
-            330,
-            340,
+            m.version for m in discover() if m.version >= 290
         ]
-        row = connection.execute("SELECT for_owner FROM actions").fetchone()
-        assert row["for_owner"] == 0
+        row = connection.execute("SELECT for_owner, permission_grant FROM actions").fetchone()
+        assert tuple(row) == (0, None)
         card = connection.execute("SELECT title, recognise FROM cards").fetchone()
         assert tuple(card) == ("Old", "")
         frozen = [r["name"] for r in connection.execute("PRAGMA table_info(run_reports)")]

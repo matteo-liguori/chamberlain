@@ -1,0 +1,10 @@
+id: grant.tidy
+version: 1
+title: Tidy standing permissions
+when: {event: grant.tidy_due}
+text: >
+  Suggest removing permissions that are no longer useful. Add an owner action
+  with permission_grant on its card or a permissions card. Skip pending asks.
+max_chars: 155
+once_per: event
+priority: 6

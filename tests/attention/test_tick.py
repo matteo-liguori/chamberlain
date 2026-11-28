@@ -117,12 +117,15 @@ def test_a5_a2_a4_a1_g8_every_detector_is_pure_and_raises_exactly_its_and_1_rela
     data = DetectorInput(
         now=clock.now(),
         mail=(
-            MailBatch("mail:a", 3, 7, "2026-01-01T00:00:00Z", 1),
-            MailBatch("mail:b", 1, 9, "2026-01-02T00:00:00Z", 0),
+            MailBatch("mail:a", 3, "2026-01-01T00:00:00Z", 1),
+            MailBatch("mail:b", 1, "2026-01-02T00:00:00Z", 0),
         ),
     )
     drafts = list(DETECTORS[EventKind.MAIL_NEW_UNMATCHED](data))
-    assert [(d.subject, d.discriminator) for d in drafts] == [("mail:a", "7"), ("mail:b", "9")]
+    assert [(d.subject, d.discriminator) for d in drafts] == [
+        ("mail:a", "received"),
+        ("mail:b", "received"),
+    ]
     assert "1 with a suggested card" in drafts[0].summary
     assert "mail.new_for_card" not in {kind.value for kind in DETECTORS}
 

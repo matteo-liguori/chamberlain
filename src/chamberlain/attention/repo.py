@@ -19,6 +19,7 @@ from chamberlain.attention.models import (
 )
 from chamberlain.domain.capabilities import HealthState
 from chamberlain.domain.events import EventKind, EventState
+from chamberlain.domain.mail import message_key
 
 _EVENT_COLUMNS = (
     "handle, kind, subject, dedupe_key, priority, summary, attrs_json, state, detected_at, "
@@ -137,6 +138,20 @@ def record_delivery(
 
 
 # --- events -----------------------------------------------------------------
+
+
+def owner_answers(db: sqlite3.Connection, after: str) -> list[str]:
+    """Answers kept in actions, discovered through the viewer's audit record."""
+    return [
+        str(row["handle"])
+        for row in db.execute(
+            "SELECT a.handle FROM audit_log AS logged "
+            "JOIN actions AS a ON a.handle = logged.subject "
+            "WHERE logged.actor = 'human:viewer' AND logged.kind = 'owner.action.answer' "
+            "AND logged.at >= ? ORDER BY logged.at, logged.seq",
+            (after,),
+        )
+    ]
 
 
 def live_events(db: sqlite3.Connection) -> list[EventRow]:
@@ -424,56 +439,98 @@ def add_seen(
     )
 
 
-def prune_seen(db: sqlite3.Connection, source: str, before: str, sent_before: str) -> None:
-    """Rows older than every future scan window are no longer needed to dedupe.
-
-    Only triaged rows go. Waiting mail is kept, except a sent line nobody handled for a week:
-    that age is counted from when it was first seen, not from its date, which may be days old.
-    """
+def prune_seen(db: sqlite3.Connection, source: str, before: str, decision_before: str) -> None:
+    """Keep pending mail and recent decisions, in addition to rows needed by scan overlap."""
     db.execute(
-        "DELETE FROM mail_seen WHERE source_id = ? AND received_at < ? "
-        "AND (triaged = 1 OR (sent = 1 AND first_seen_at < ?))",
-        (source, before, sent_before),
+        "DELETE FROM mail_seen WHERE source_id = ? AND received_at < ? AND triaged = 1 "
+        "AND COALESCE(decided_at, first_seen_at) < ?",
+        (source, before, decision_before),
     )
 
 
 def mail_batches(db: sqlite3.Connection) -> list[MailBatch]:
     rows = db.execute(
-        "SELECT s.source_id, COUNT(*), MIN(s.seq), MIN(s.received_at), "
+        "SELECT s.source_id, COUNT(*), MIN(s.received_at), "
         "COALESCE(SUM(c.handle IS NOT NULL), 0), s.sent "
         "FROM mail_seen s LEFT JOIN cards c ON c.handle = s.suggested_card AND c.state = 'open' "
-        "WHERE s.triaged = 0 GROUP BY s.source_id, s.sent ORDER BY s.source_id, s.sent"
+        "WHERE s.triaged = 0 AND s.deferred = 0 "
+        "GROUP BY s.source_id, s.sent ORDER BY s.source_id, s.sent"
     )
     return [
-        MailBatch(source, n, seq, oldest, suggested, bool(sent))
-        for source, n, seq, oldest, suggested, sent in rows
+        MailBatch(source, n, oldest, suggested, bool(sent))
+        for source, n, oldest, suggested, sent in rows
     ]
 
 
 def stamp_delivered(
     db: sqlite3.Connection, source: str, event: str, *, sent: bool, session: str | None = None
 ) -> None:
-    """The agent is being shown the batch: remember which rows it covers, and to whom."""
+    """Remember which pending rows a delivered batch actually covered."""
     db.execute(
         "UPDATE mail_seen SET delivered_event = ?, delivered_session = ? "
-        "WHERE source_id = ? AND sent = ? AND triaged = 0 AND (delivered_event IS NULL OR "
-        "delivered_event NOT IN (SELECT handle FROM events WHERE state IN ('new', 'delivered')))",
-        (event, session, source, int(sent)),
+        "WHERE source_id = ? AND sent = ? AND triaged = 0 AND deferred = 0 "
+        "AND (delivered_event IS NULL OR delivered_event = ? OR delivered_event NOT IN "
+        "(SELECT handle FROM events WHERE state IN ('new', 'delivered')))",
+        (event, session, source, int(sent), event),
     )
 
 
-def triage_delivered(db: sqlite3.Connection, source: str, event: str, *, sent: bool) -> None:
-    """The agent handled the batch it was shown; later arrivals stay pending."""
-    if (
-        db.execute(
-            "SELECT 1 FROM mail_seen WHERE source_id = ? AND delivered_event = ?", (source, event)
-        ).fetchone()
-        is None
-    ):
-        stamp_delivered(db, source, event, sent=sent)
+def defer_delivered(db: sqlite3.Connection, event: str) -> None:
+    """Quiet the offered rows until the next scheduled pass. This records no decisions."""
     db.execute(
-        "UPDATE mail_seen SET triaged = 1 WHERE source_id = ? AND delivered_event = ?",
-        (source, event),
+        "UPDATE mail_seen SET deferred = 1 WHERE delivered_event = ? AND triaged = 0",
+        (event,),
+    )
+
+
+def release_deferred_mail(db: sqlite3.Connection) -> None:
+    db.execute(
+        "UPDATE mail_seen SET deferred = 0, delivered_event = NULL, delivered_session = NULL "
+        "WHERE deferred = 1"
+    )
+
+
+def mail_decision_row(db: sqlite3.Connection, handle: str) -> sqlite3.Row | None:
+    """Use the tracked ref, or another physical copy of the same source's message."""
+    ref = db.execute(
+        "SELECT source_id, locator, internet_message_id FROM refs "
+        "WHERE handle = ? AND kind = 'message'",
+        (handle,),
+    ).fetchone()
+    if ref is None:
+        return None
+    key = message_key(ref["internet_message_id"] or "", ref["locator"])
+    return db.execute(
+        "SELECT seq FROM mail_seen WHERE source_id = ? AND (handle = ? OR message_key = ?) "
+        "ORDER BY (handle = ?) DESC LIMIT 1",
+        (ref["source_id"], handle, key, handle),
+    ).fetchone()
+
+
+def pending_mail_keys(
+    db: sqlite3.Connection,
+    source: str,
+    sent: bool,
+    since: str | None,
+    until: str | None,
+    limit: int,
+) -> dict[str, str]:
+    """Still-actionable identities and dates, oldest first to avoid starving old work."""
+    rows = db.execute(
+        "SELECT message_key, received_at FROM mail_seen "
+        "WHERE source_id = ? AND sent = ? AND triaged = 0 AND deferred = 0 "
+        "AND (? IS NULL OR received_at >= ?) AND (? IS NULL OR received_at <= ?) "
+        "ORDER BY received_at, seq LIMIT ?",
+        (source, int(sent), since, since, until, until, limit),
+    )
+    return dict(rows)
+
+
+def save_mail_decision(db: sqlite3.Connection, seq: int, disposition: str, now: str) -> None:
+    db.execute(
+        "UPDATE mail_seen SET triaged = 1, deferred = 0, disposition = ?, decided_at = ? "
+        "WHERE seq = ? AND disposition IS NOT ?",
+        (disposition, now, seq, disposition),
     )
 
 

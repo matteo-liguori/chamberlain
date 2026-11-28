@@ -35,24 +35,28 @@ proposed -> active -> spent        (one_off, its operation confirmed)
   compacted after 90 days (scope and content replaced by title, kind, hashes
   and times) and the compact row leaves only with its audit window (M-3).
 - **G-3** A grant's `kind`, `scope`, `content_sha256`, `granted_at`,
-  `expires_at` and `review_at` are immutable once `active`. Changing any of
-  them means a new grant, proposed and confirmed afresh, with
-  `supersedes` pointing at the old one, which becomes `revoked`. No tool and
-  no agent call can edit them.
+  `expires_at` and `review_at` are immutable once `active`, except for the
+  standing timers controlled by G-6 and G-7. Changing authority means a new
+  grant, proposed and confirmed afresh, with `supersedes` pointing at the old
+  one, which becomes `revoked`. No tool and no agent call can edit authority.
 - **G-4** `spent` and every other terminal state are final. A spent one-off
   cannot be reactivated.
 - **G-5** A one-off grant expires 7 days after activation unless the
-  confirmation set an earlier time. A standing grant expires at most 365
-  days after `granted_at`.
-- **G-6** Standing grants are reviewed monthly on the anniversary of
-  `granted_at`, in the configured zone, clamped for short months and stable
-  across daylight-saving changes; the schedule never drifts from the grant
-  date. An imported grant with no known grant date is due for review at
-  once.
+  confirmation set an earlier time. With monthly reviews, a standing grant
+  expires at most 365 days after `granted_at`.
+- **G-6** `grants.review` is `monthly` by default. Review is on the anniversary
+  of `granted_at`, in the configured zone, clamped for short months and stable
+  across daylight-saving changes. Imported wording remains inert and needs a
+  fresh confirmation. With `off`, a confirmed active standing grant has no
+  review, suspension timer or expiry. Maintenance clears the two timers and
+  records an audit entry. Suspended and terminal authority stays unavailable.
+  Returning to `monthly` sets the next anniversary. An earlier expiry
+  applies again if the grant had one, otherwise the 365-day cap applies
+  from the original confirmation. An already passed expiry ends the grant.
 - **G-7** Reading, listing or using a grant never renews it or moves its
   review date. Only the user's "keep" in the viewer advances `review_at` to
-  the next anniversary, and it changes nothing else.
-- **G-8** When `review_at` passes, attention raises `grant.review_due`.
+  the next anniversary in monthly mode, except for changes under G-6.
+- **G-8** In monthly mode, when `review_at` passes, attention raises `grant.review_due`.
   14 days later an unreviewed standing grant becomes `suspended` and
   authorises nothing until kept. An expired grant still shows as needing
   review; it is never silently reported as available.
@@ -175,7 +179,9 @@ The writes module provides this endpoint; the viewer serves it.
   | `POST /api/grants/{handle}/revoke` | `active|suspended -> revoked`. |
   | `POST /api/grants/{handle}/keep` | Review: advances `review_at` (G-7). |
 
-  Every state change writes an audit row with actor `human:viewer`.
+  Every state change writes an audit row with actor `human:viewer`. The
+  permission tidy card resolves with `POST /api/permission-tidy/{action}/remove`
+  or `POST /api/permission-tidy/{action}/keep`, behind the same viewer checks.
 
 ## Audit log
 
@@ -229,3 +235,14 @@ The writes module provides this endpoint; the viewer serves it.
   grants keep their scope, hash and meaning and need no change. When two grants cover an intent, the
   one with fewer kinds, then fewer recipients, then fewer sources, is used. `calendar` cannot be
   combined with `sources`. Revoking the grant ends it for every listed source.
+
+- **G-27** Every 21 days, a quiet `grant.tidy_due` event offers one compact
+  list of live standing grants and their uses from the preceding 21 days,
+  counted from `operations` under G-11. Use the dispatch time if set, or the
+  creation time for an undispatched reservation. The first tick starts the
+  clock and a missed interval produces one current snapshot. The agent
+  suggests removal only when useful, via `card add_action` with an exact
+  `action_fields.permission_grant`. The harness creates a single open owner
+  action per grant with a title taken from the grant. The viewer uses the
+  stored handle for Remove (revoke and finish) or Keep (finish). Both
+  outcomes are audited, and the action closes when the grant ends.

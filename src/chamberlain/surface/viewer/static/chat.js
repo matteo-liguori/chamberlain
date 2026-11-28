@@ -1,0 +1,343 @@
+"use strict";
+// The report sidebar and Chat tab share today's unsent text and draft context.
+(function () {
+  var V = window.ChamberlainViewer;
+  var el = V.el;
+  var dateFormat = new Intl.DateTimeFormat("en-GB", {
+    weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC",
+  });
+  var active;
+  var pendingDay = "";
+  var draft = "";
+  var draftVersion = 0;
+  var editing = null;
+  var sending = false;
+  var sendStatus = "";
+  var sendFailed = false;
+
+  function dateLabel(day) {
+    return dateFormat.format(new Date(day + "T00:00:00Z"));
+  }
+
+  function historyText(item) {
+    return item.text || (item.status === "completed" ? "Turn complete." : item.status || "Turn ended.");
+  }
+
+  function chatPanel(sidebar, requestedDay) {
+    var day = null;
+    var today = null;
+    var selection = requestedDay || ""; // An empty selection follows the server's current day.
+    var thread = null;
+    var after = 0;
+    var lastItem = 0;
+    var toolGroup = null;
+    var shownCards = new Set();
+    var dateOptions = "";
+    var fallback = null;
+    var readError = "";
+    var sendingAllowed = false;
+    var generation = 0;
+    var pending = false;
+    var timer;
+
+    var dates = el("select", { "aria-label": "Conversation date" });
+    var heading = el("h2", { text: sidebar ? "Today’s chat" : "Chat" });
+    var status = el("p", { class: "chat-status muted", role: "status" });
+    var log = el("div", { class: "chat-log", role: "log", "aria-label": "Conversation", tabindex: "0" });
+    var messages = el("div", { class: "chat-messages" });
+    log.appendChild(messages);
+    var contextLine = el("p", { class: "chat-context muted", "aria-live": "polite" });
+    var contextLabel = el("span", {});
+    var clearContext = el("button", { class: "act", type: "button", text: "Clear context",
+      onclick: function () { V.chat.clearEditing(); } });
+    contextLine.append(contextLabel, clearContext);
+    var input = el("textarea", { rows: "3", "aria-label": "Message", placeholder: "Write a message…" });
+    input.value = draft;
+    var send = el("button", { class: "act primary", type: "submit", text: "Send message" });
+    var notice = el("p", { class: "muted", role: "status" });
+    var form = el("form", { class: "chat-compose" }, contextLine, input,
+      el("div", { class: "chat-send-row" }, notice, send));
+    var node = el(sidebar ? "aside" : "section", {
+      class: "chat-panel " + (sidebar ? "chat-sidebar" : "chat-page"), "aria-label": "Chat",
+    }, el("header", { class: "chat-heading" }, heading, sidebar ?
+      el("button", { class: "act", type: "button", text: "Chat history",
+        onclick: function () { V.openView("chat"); } }) : dates),
+    status, log, form);
+
+    function live() {
+      return active === panel && node.isConnected;
+    }
+
+    function canSend() {
+      return sendingAllowed && !!thread && day === today && !selection && !V.rehearsal;
+    }
+
+    function updateComposer() {
+      form.hidden = !!selection || !!V.rehearsal;
+      contextLine.hidden = !editing;
+      if (editing) contextLabel.textContent = editing.label ? "You’re editing: " + editing.label : "You’re editing a draft.";
+      if (input.value !== draft) input.value = draft;
+      send.disabled = !canSend() || sending || !draft.trim();
+      notice.className = sendFailed ? "warn" : "muted";
+      if (notice.textContent !== sendStatus) notice.textContent = sendStatus;
+    }
+
+    function updateStatus() {
+      var text = "";
+      var warning = false;
+      if (readError) {
+        text = readError;
+        warning = true;
+      } else if (V.rehearsal) {
+        text = "Chat is unavailable in rehearsal.";
+      } else if (fallback) {
+        warning = fallback !== "running" && fallback !== "finished";
+        text = fallback === "running" ? "The fallback is running. Browser control is unavailable." :
+          fallback === "finished" ? "The fallback run has finished." : fallback;
+      } else if (!day) {
+        text = "Loading conversation…";
+      } else if (!thread) {
+        text = selection ? "No conversation for this day." : "Today’s conversation is unavailable. The morning pass starts it.";
+      } else if (!messages.childElementCount) {
+        text = "No messages yet.";
+      }
+      if (status.textContent !== text) status.textContent = text;
+      status.className = "chat-status " + (warning ? "warn" : "muted");
+      status.hidden = !text;
+    }
+
+    function updateDates(days) {
+      if (sidebar) return;
+      var options = Array.from(new Set(days.concat(selection || []))).filter(function (date) {
+        return date !== today;
+      }).sort().reverse();
+      var key = today + "/" + options.join(",");
+      if (key === dateOptions) return;
+      dateOptions = key;
+      dates.replaceChildren(el("option", { value: "", text: "Today" }));
+      options.forEach(function (date) {
+        dates.appendChild(el("option", { value: date, text: dateLabel(date) }));
+      });
+      dates.value = selection;
+    }
+
+    function resetTranscript() {
+      after = 0;
+      lastItem = 0;
+      toolGroup = null;
+      shownCards.clear();
+      messages.replaceChildren();
+    }
+
+    function appendTool(item) {
+      if (!toolGroup) {
+        var summary = el("summary", {});
+        var items = el("ul", {});
+        messages.appendChild(el("details", { class: "chat-tools" }, summary, items));
+        toolGroup = { summary: summary, items: items };
+      }
+      toolGroup.items.appendChild(el("li", { text: item.text }));
+      var count = toolGroup.items.childElementCount;
+      toolGroup.summary.textContent = count + (count === 1 ? " tool step · " : " tool steps · ") + item.text;
+      if (!V.owner || !Array.isArray(item.owner_cards)) return;
+      item.owner_cards.forEach(function (card) {
+        if (!card || typeof card.handle !== "string" || !/^[a-z0-9_]+$/.test(card.handle) ||
+            shownCards.has(card.handle)) return;
+        var label = typeof card.title === "string" ? card.title : "";
+        if (!toolGroup.cards) {
+          toolGroup.cards = el("div", { class: "chat-owner-links" });
+          messages.appendChild(toolGroup.cards);
+        }
+        toolGroup.cards.appendChild(V.owner.link(card.handle, label));
+        shownCards.add(card.handle);
+      });
+    }
+
+    function appendItem(item) {
+      if (item.kind === "tool") {
+        appendTool(item);
+        return;
+      }
+      toolGroup = null;
+      if (item.kind === "completion") {
+        var failed = /^(failed|interrupted|cancelled|canceled|aborted|error)$/.test(item.status);
+        messages.appendChild(el("p", { class: "chat-completion " + (failed ? "warn" : "muted"), text: historyText(item) }));
+      } else if (item.kind === "user" || item.kind === "assistant") {
+        messages.appendChild(el("article", { class: "chat-message chat-" + item.kind },
+          el("h3", { text: item.kind === "user" ? "You" : "Chamberlain" }),
+          el("p", { text: item.text })));
+      }
+    }
+
+    function receive(data) {
+      var stickToEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 48;
+      var changed = data.day !== day || data.thread !== thread || data.after < after;
+      var refetch = changed && after > 0;
+      if (changed) resetTranscript();
+      day = data.day;
+      today = data.today;
+      if (selection === today) selection = "";
+      thread = data.thread;
+      fallback = data.fallback;
+      if (!refetch) {
+        data.items.forEach(function (item) {
+          if (item.offset <= after || item.offset <= lastItem) return;
+          appendItem(item);
+          lastItem = item.offset;
+        });
+        after = data.after;
+        if (changed || stickToEnd) log.scrollTop = log.scrollHeight;
+      }
+      updateDates(data.days);
+      sendingAllowed = !refetch;
+      return refetch;
+    }
+
+    function poll() {
+      clearTimeout(timer);
+      if (pending || !live() || document.hidden) return;
+      pending = true;
+      var ticket = generation;
+      var refresh = false;
+      var query = new URLSearchParams({ after: String(after) });
+      if (selection) query.set("day", selection);
+
+      V.api("GET", "/api/chat?" + query).then(function (data) {
+        if (!live() || ticket !== generation) return;
+        readError = "";
+        refresh = receive(data);
+      }, function (error) {
+        if (!live() || ticket !== generation) return;
+        sendingAllowed = false;
+        if (error.code === "cursor.expired" && after > 0) {
+          resetTranscript();
+          refresh = true;
+        } else {
+          readError = "Couldn’t load the conversation. " + error.message;
+        }
+      }).finally(function () {
+        pending = false;
+        if (!live()) return;
+        updateStatus();
+        updateComposer();
+        if (!document.hidden) timer = setTimeout(poll, refresh || ticket !== generation ? 0 : 1500);
+      });
+    }
+
+    dates.addEventListener("change", function () {
+      selection = dates.value;
+      generation++;
+      day = thread = fallback = null;
+      readError = "";
+      sendingAllowed = false;
+      resetTranscript();
+      updateStatus();
+      updateComposer();
+      poll();
+    });
+
+    input.addEventListener("input", function () {
+      draft = input.value;
+      draftVersion++;
+      updateComposer();
+    });
+
+    form.addEventListener("submit", function (event) {
+      event.preventDefault();
+      if (!canSend() || sending || !draft.trim()) return;
+      var version = draftVersion;
+      var body = { day: day, text: draft };
+      if (editing) {
+        try {
+          var currentText = editing.read();
+          if (typeof currentText !== "string") throw new Error("Couldn’t read the draft you’re editing.");
+          body.editing = { action: editing.action, current_text: currentText };
+        } catch (error) {
+          sendStatus = error.message;
+          sendFailed = true;
+          updateComposer();
+          return;
+        }
+      }
+      sending = true;
+      sendFailed = false;
+      sendStatus = "Sending…";
+      updateComposer();
+
+      V.api("POST", "/api/chat", body).then(function (result) {
+        if (!result.queued) {
+          sendFailed = true;
+          sendStatus = result.fallback || "The message was not queued.";
+          return;
+        }
+        if (draftVersion === version) draft = "";
+        sendStatus = "Message queued.";
+      }, function (error) {
+        sendFailed = true;
+        sendStatus = error.status ? error.message : "Couldn’t confirm whether the message was queued.";
+      }).finally(function () {
+        sending = false;
+        if (!active.node.isConnected) return;
+        active.updateComposer();
+        active.poll();
+      });
+    });
+
+    var panel = {
+      node: node,
+      poll: poll,
+      pause: function () { clearTimeout(timer); },
+      updateComposer: updateComposer,
+      focus: function () {
+        if (selection) {
+          dates.value = "";
+          dates.dispatchEvent(new Event("change"));
+        }
+        if (!form.hidden) input.focus();
+      },
+    };
+    if (active) active.pause();
+    active = panel;
+    updateStatus();
+    updateComposer();
+    queueMicrotask(poll);
+    return node;
+  }
+
+  document.addEventListener("visibilitychange", function () {
+    if (!active) return;
+    if (document.hidden) active.pause();
+    else active.poll();
+  });
+
+  function trackEditing(action, readCurrentText, displayLabel) {
+    editing = { action: action, read: readCurrentText, label: displayLabel };
+    if (active) active.updateComposer();
+  }
+
+  V.chat = {
+    sidebar: function () { return chatPanel(true); },
+    trackEditing: trackEditing,
+    edit: function (action, readCurrentText, displayLabel) {
+      trackEditing(action, readCurrentText, displayLabel);
+      if (!active || !active.node.isConnected) V.openView("chat");
+      active.focus();
+    },
+    clearEditing: function (action) {
+      if (!editing || (action && action !== editing.action)) return;
+      editing = null;
+      if (active) active.updateComposer();
+    },
+  };
+  V.openDayChat = function (day) {
+    if (typeof day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(day) ||
+        !Number.isFinite(Date.parse(day)) || new Date(day).toISOString().slice(0, 10) !== day) return;
+    pendingDay = day;
+    V.openView("chat");
+  };
+  V.register("chat", "Chat", function () {
+    var day = pendingDay;
+    pendingDay = "";
+    return chatPanel(false, day);
+  }, "calendar");
+})();

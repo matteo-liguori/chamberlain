@@ -53,7 +53,8 @@ Owner identifies the module responsible for each handler.
 
 Request: `agent?` (label, 40 chars), `purpose` (`interactive` | `scheduled`),
 `resume?` (`ses_` handle), `scheduled_day?` (`YYYY-MM-DD`, the local day a scheduled
-run was meant for, given by the wake adapter; without it a start is a live chat, R10).
+run was meant for, given by the wake adapter; without it a start is a live chat, R10),
+and `scheduled_dispatch?` (the one-use token supplied by a locally queued pass prompt).
 Response: `session`, `now`, `sources[] {id, kind, state, capabilities[]}`,
 `work[]` (`WorkItem`), `more_work` (count not shown), `housekeeping[]` (at most 10
 lines of what the harness just did by itself, for the report: the owner's mail clean-up,
@@ -81,10 +82,15 @@ harness-written line of at most 160 characters, one exact tool call.
 ### next
 
 Request: `handled[]` (event handles the agent has dealt with), `older_mail[]` (old-mail
-questions the owner said yes to, A-23; they are also marked handled), `limit` (1 to 10,
+questions the owner said yes to, A-23; they are also marked handled),
+`mail_decisions[] {message, disposition, card?}` (one decision per message, up to 25),
+`limit` (1 to 10,
 default 5), `cursor?`. Response: `work[]`, `remaining`.
 When `next` first offers mail triage it carries the index fields from T-7a. Passing the
 index cursor resumes its session-bound snapshot without pulling more work.
+A disposition is `linked`, `handled` or `dismissed`. Use `card link` first for a linked
+decision and name that card. Omit messages that remain pending. Handling the alert alone
+does not set a message's disposition.
 
 ### guide
 
@@ -97,9 +103,14 @@ text?}`.
 Request: `scope` (`cards` | `mail` | `calendar` | `contacts` | `stored` |
 `grants` | `operations`), `query?` (200 chars), `within?` (a card, artifact
 or message handle to search inside), `source?`, `since?`, `until?`,
-`unread?`, `folder?` (mail: a folder role such as `inbox`), `limit` (1 to 25, default 10),
+`unread?`, `folder?` (mail: a folder role such as `inbox`), `pending_only?`,
+`state?` (card listings:
+`open` by default, or `closed`), `limit` (1 to 25, default 10),
 `cursor?`.
-Response: `hits[] {handle, kind, when?, summary?, content?, offset?, suggested_card?}`.
+Response: `hits[] {handle, kind, when?, summary?, content?, offset?, suggested_card?, disposition?}`.
+The mail work item's exact call sets `pending_only: true`. Use it with the advertised source,
+time bounds and Sent filter, following the cursors in the reply. Ordinary mail searches
+include history. A known mail hit shows pending, an individual decision, or legacy handled.
 
 - **T-8** `find` never returns a body. A hit's `content.text` is one line of
   at most 200 characters. Searching inside a handle (`within`) returns
@@ -176,9 +187,9 @@ Response: `handle`, `released`, `deleted`, `remaining_owners`.
 ### card
 
 Request: `op` (`create` | `update` | `close` | `reopen` | `link` | `unlink` | `add_action` |
-`update_action` | `finish_action`), `card?`, `action?`, `ref?` (message or calendar event handle,
+`update_action` | `review_action` | `finish_action`), `card?`, `action?`, `ref?` (message or calendar event handle,
 required for `link` and `unlink`), `expected_version?`,
-`fields? {title, goal, position, rules, recognise}`, `action_fields? {title, due_at,
+`fields? {title, goal, position, rules, recognise, review_at}`, `action_fields? {title, due_at,
 snooze_until, important, for_owner}`, `outcome?` (240 chars, required for `close` and
 `finish_action`), `complex_reason?` (240 chars; only with `op: update` and no
 `fields`: asks the owner for a larger limit, M-36). `CardView` also carries
@@ -204,11 +215,18 @@ The viewer marks it "Waiting for you", and the report lists it at the top (migra
   fourth complex card, or a card declined in the last 30 days) is refused with
   `request.invalid` and a message naming why.
 
+  To suggest removal of a standing permission, use `add_action` with
+  `action_fields.permission_grant`. The viewer resolves that owner action
+  using its stored grant handle (G-27).
 - **T-12a** `link` records a known message or calendar event on an open card with its Message-ID
   when available or its stable calendar locator. `unlink` removes that association. Both accept
   `expected_version`. When the supplied version is current or absent, retrying a completed
   change leaves the card version intact. Both change the card record only and need no grant.
   Opening the card lists the links. Closing the card clears them.
+
+- **T-12b** `review_at` is the next review time for the card. An update preserves it
+  when omitted and clears it when explicitly set to `null`. After reviewing an open action,
+  call `review_action` with its handle to renew the unexpired artifacts it owns under M-3.
 
 ### propose
 
@@ -237,7 +255,7 @@ Request: `operation`. Response: `operation` (`OperationView`), `changed`.
 Request: `check` (`all` | `sources` | `storage` | `guidance` | `audit` |
 `schema` | `access`), `metrics` (bool).
 Response: `checks[] {id, status, summary, fix?}`, `metrics?`
-(all sixteen keys of `10-targets.md`; `chamberlain doctor --metrics`).
+(all keys of `10-targets.md`; `chamberlain doctor --metrics`).
 
 ## Surfaces
 

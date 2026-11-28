@@ -30,6 +30,7 @@ class ScheduleRow:
     created_at: str = ""
     """When the schedule was first recorded. A pass whose time on that day came before this is
     never recorded for that day: a mid-day switch must not invent missed passes."""
+    paused: bool = False
 
 
 @dataclass(frozen=True)

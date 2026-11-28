@@ -33,7 +33,7 @@ Every table and every file under the data root belongs to exactly one class.
 | Note | owner action open | Deleted with the action; hard cap 30 days untouched |
 | Evidence | while referenced | Deleted at once when unreferenced |
 | Artifact | owner live and before `expires_at` | Released; bytes deleted when no owner remains |
-| Artifact default expiry | 30 days; maximum 180 days | An open action renews its artifacts on review, never automatically |
+| Artifact default expiry | 30 days; maximum 180 days | `card` with `op: review_action` extends unexpired artifacts held by that open action to at least 30 days from review, subject to the expiry cap |
 | Context carried over from the old harness | 60 days (`IMPORTED_CONTEXT_DAYS`), or until the agent forgets it, or the card closes | Released, bytes deleted. Never renewed; never brought back by a later import (M-35) |
 | Larger-limit request (`complex_cards`) | until the card closes | Deleted with the card. A declined row is kept, so the 30-day wait holds (M-37) |
 | Session-owned artifact | session end or 24 hours | Deleted |
@@ -43,9 +43,10 @@ Every table and every file under the data root belongs to exactly one class.
 | Mail watermark | per source, until the source is removed | Kept (a record) |
 | Mail folder sync (`mail_sync`, `mail_sync_folders`) | per source, until the source is removed; a folder row goes when the folder is gone or no longer read | Kept (a record) |
 | Owl freshness (`owl_freshness`) | per source and binding | Keep pending probe tokens until safe cleanup; replace a completed record on the next probe |
-| Seen mail | triaged and older than the overlap behind the watermark | Deleted (untriaged rows are never deleted) |
+| Seen mail | at least 30 days since the decision (or first seen for older rows) and outside the scan overlap | Deleted if triaged. Pending rows are kept. |
 | Schedule | until the person removes it | Kept (a record) |
 | Run | 35 days after its day | Deleted by the sweeper's records step (`runs_trimmed`); its report artifacts follow their own `expires_at` (30 days by default) |
+| Local pass dispatch (`pass_dispatches`) | with its run | Deleted with the run row (cascade). Retains queue outcome and the previous session when a failed run is retried. |
 | Report outline | 72 hours, kept under a running pass | The writing guide, with facts added when the agent opens its body (M-39) |
 | Report metadata and legacy harness sections (`run_reports`) | with its run, 35 days after the run's day | Deleted with the run row (cascade) |
 | Latest report update, with time and author (`report_updates`) | with its owner run, 35 days after the run's day | Deleted with the run row (cascade) |
@@ -56,7 +57,7 @@ Every table and every file under the data root belongs to exactly one class.
 | Review round and its findings | 365 days after the round opened | Deleted, findings with it (`review_pruned`) |
 | User note | 7 days open, 14 days kept | Stops raising `user.note` after 7 days; deleted after 14 (`notes_trimmed`) |
 | Event | condition true | `expired` when false; row deleted 14 days after terminal |
-| Operation | 30 days after terminal | Compacted (W-25) |
+| Operation | 30 days after terminal | Compacted, including the outgoing mail body in the recorded intent (W-25) |
 | Terminal grant | 90 days | Compacted (G-2) |
 | Audit log, compact operations and grants | 730 days | Removed in whole months with a checkpoint (G-22) |
 | Backups | 2 daily + 2 weekly slots | Oldest overwritten |
@@ -224,10 +225,11 @@ def sweep(ctx, now) -> SweepReport
 
 ## Budgets
 
-- **M-27** Limits: 20 MB of artifacts per card, 500 MB in total, both
-  configurable downward or upward in private settings. Passing either raises
-  `storage.over_budget` with the largest releasable handles; `keep` beyond
-  the global limit is refused with the same code.
+- **M-27** The default limits are 20 MB of artifacts per card and 500 MB for all stored
+  artifacts plus the managed viewer browser profile. Both are configurable in private settings.
+  Passing either raises `storage.over_budget` with the largest releasable handles. A
+  `keep` beyond the global limit is refused with the same code. The Chromium viewer launches
+  with a 16 MiB HTTP disk-cache limit inside its own profile. Chromium handles cache eviction.
 
 ## Property tests that define done
 

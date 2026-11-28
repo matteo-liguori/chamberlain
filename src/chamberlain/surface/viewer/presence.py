@@ -26,13 +26,14 @@ from pathlib import Path, PureWindowsPath
 from typing import Final
 from urllib.parse import parse_qs, urlsplit
 
+from chamberlain.dataroot import VIEWER_BROWSER_DIR
+from chamberlain.limits import VIEWER_DISK_CACHE_BYTES
 from chamberlain.ports.clock import SystemClock
 
 STATE_FILE: Final = "viewer.json"
 TOKEN_FILE: Final = "viewer.token"
 PAGE_FILE: Final = "viewer-page.json"
 REQUEST_FILE: Final = "viewer-requests.json"
-PROFILE_DIR: Final = "viewer-browser"
 LAUNCH_FILE: Final = "viewer-launch.json"
 LAUNCH_GRACE_SECONDS: Final = 30
 BIND_ADDRESS: Final = "127.0.0.1"
@@ -223,11 +224,13 @@ def installed_browser() -> list[str] | None:
 
 def app_command(launcher: Sequence[str], url: str, data_root: Path) -> list[str]:
     """The full command line for one app-mode window with its own profile."""
-    profile = data_root / "run" / PROFILE_DIR
+    profile = data_root / VIEWER_BROWSER_DIR
     return [
         *launcher,
         f"--app={url}",
         f"--user-data-dir={profile}",
+        f"--disk-cache-dir={profile}",
+        f"--disk-cache-size={VIEWER_DISK_CACHE_BYTES}",
         "--no-first-run",
         "--no-default-browser-check",
     ]
@@ -280,7 +283,7 @@ def close_profile_windows(data_root: Path, *, wait_seconds: float = 8.0) -> None
     normal close request, never a forced kill."""
     if sys.platform != "win32":
         return
-    profile = str(data_root / "run" / PROFILE_DIR)
+    profile = str(data_root / VIEWER_BROWSER_DIR)
     script = (
         "$p = '" + profile.replace("'", "''") + "';"
         "$ids = @(Get-CimInstance Win32_Process | Where-Object {"

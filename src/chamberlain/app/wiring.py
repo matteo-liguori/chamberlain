@@ -148,7 +148,9 @@ def build_app(
     review: ReviewSettings | None = None,
     cleanup: CleanupConfig | None = None,
     open_viewer: bool = False,
+    notify_owner_on_pass: bool = False,
     rehearsal: RehearsalInfo | None = None,
+    dispatch_passes: bool = False,
 ) -> App:
     """Open the store under `data_root` and assemble the app (S-18).
 
@@ -172,6 +174,8 @@ def build_app(
             open_viewer=open_viewer and rehearsal is None,
         ),
         rehearsal=rehearsal is not None,
+        notify_owner_on_pass=notify_owner_on_pass,
+        dispatch_passes=dispatch_passes and rehearsal is None,
     )
     return App(context, app_handlers(), attention_handlers.HOOKS, rehearsal=rehearsal)
 

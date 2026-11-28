@@ -80,13 +80,16 @@ def test_a4_a17_t7_e13_a12_the_agent_cannot_close_an_uncertain_operation_and_3_r
     first = app.call("guide", {})
     assert first.coverage is not None
     assert not first.coverage.complete
-    assert all(r.text is None for r in first.data.rules)
-    second = app.call("guide", {"cursor": first.coverage.cursor})
-    seen = [r.id for r in first.data.rules] + [r.id for r in second.data.rules]
+    seen: list[str] = []
+    page = first
+    while True:
+        assert all(r.text is None for r in page.data.rules)
+        seen.extend(r.id for r in page.data.rules)
+        assert page.coverage is not None
+        if page.coverage.complete:
+            break
+        page = app.call("guide", {"cursor": page.coverage.cursor})
     assert seen == [r.id for r in load_rules()] + ["setup.agent"]
-    assert all(r.text is None for r in second.data.rules)
-    assert second.coverage is not None
-    assert second.coverage.complete
 
     # e13_an_unknown_rule_and_a_bad_cursor_are_refused_with_a_fix
     unknown = app.call("guide", {"id": "no.such.rule"})

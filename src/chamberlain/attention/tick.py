@@ -7,7 +7,7 @@ import logging
 from collections.abc import Iterable
 
 from chamberlain.app.context import Context, TickStep
-from chamberlain.attention import inbox, repo, sessions, sync
+from chamberlain.attention import grant_tidy, inbox, repo, sessions, sync
 from chamberlain.attention.collect import collect, due_actions
 from chamberlain.attention.detectors import DETECTORS
 from chamberlain.attention.models import DetectorInput, EventDraft
@@ -64,8 +64,16 @@ def _refresh_report(ctx: Context) -> None:
     inbox.reconcile(ctx.db, ctx.clock, DETECTORS[kind](data), evaluated=frozenset({kind}))
 
 
-def refresh_pass_actions(ctx: Context) -> None:
-    """A new scheduled pass must see still-due actions even when a full tick just ran."""
+def refresh_mail_work(ctx: Context) -> None:
+    kind = EventKind.MAIL_NEW_UNMATCHED
+    data = DetectorInput(now=ctx.clock.now(), mail=tuple(repo.mail_batches(ctx.db)))
+    inbox.reconcile(ctx.db, ctx.clock, DETECTORS[kind](data), evaluated=frozenset({kind}))
+
+
+def refresh_pass_work(ctx: Context) -> None:
+    """A new scheduled pass sees deferred mail and still-due actions even between ticks."""
+    repo.release_deferred_mail(ctx.db)
+    refresh_mail_work(ctx)
     kind = EventKind.ACTION_DUE
     now = ctx.clock.now()
     data = DetectorInput(now=now, actions=tuple(due_actions(ctx.db, ts(now))))
@@ -95,6 +103,8 @@ def tick(ctx: Context, *, force: bool = False) -> bool:
         drafts: list[EventDraft] = []
         evaluated: set[EventKind] = set()
         for kind, detector in DETECTORS.items():
+            if kind is EventKind.GRANT_TIDY_DUE:
+                continue  # separately reconciled with its durable cadence after grant maintenance
             try:
                 found = list(detector(collected.data))
             except Exception:
@@ -115,6 +125,7 @@ def tick(ctx: Context, *, force: bool = False) -> bool:
         with transaction(ctx.db):
             set_state(ctx.db, ctx.clock, _tick_key(ctx), stamp(ctx.clock))
         _run_steps(ctx, ctx.tick_steps.extra)
+        _run_steps(ctx, (grant_tidy.raise_when_due,))
         return True
     except Exception:
         log_failure(log, "tick failed")

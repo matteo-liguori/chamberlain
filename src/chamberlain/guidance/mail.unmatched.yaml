@@ -1,15 +1,15 @@
 id: mail.unmatched
-version: 6
+version: 8
 title: New mail to triage
 when: {event: mail.new_unmatched, reason: received}
 text: >
-  Check new mail against the open cards first. Link what belongs and keep each
-  card's recognise hint current. Open only what you need; suggestions are guesses.
-  Record work as an action on its card. For a reply to approve, a question or
-  a decision, make an owner action titled with the ask; propose a reply with
-  that action. Do permitted work and finish the action with the outcome.
-  Record outside work and do it if allowed, or leave it for the owner.
-  Routine mail needs no card.
+  Check new mail against open cards. Open what you need, link what belongs, and
+  keep recognition hints current. Record each message as linked, handled or
+  dismissed. Leave unresolved mail pending. A batch acknowledgement only means
+  you saw it. Record permitted work and its outcome. Put owner questions or
+  decisions on a specific action. For a one-off reply to approve, propose
+  mail.send with hold_for_owner. Include action when the reply belongs to an
+  existing owner action. Routine mail needs no card.
 max_chars: 600
 once_per: session
 priority: 40

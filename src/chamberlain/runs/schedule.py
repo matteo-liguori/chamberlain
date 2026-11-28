@@ -112,12 +112,27 @@ def apply_schedules(ctx: Context, specs: Sequence[ScheduleSpec]) -> list[Schedul
     return repo.schedules(ctx.db)
 
 
-def pass_prompt(name: str, kind: str, zone: str, *, day: str | None = None) -> str:
+def pass_prompt(
+    name: str,
+    kind: str,
+    zone: str,
+    *,
+    day: str | None = None,
+    dispatch_token: str | None = None,
+    late: bool = False,
+) -> str:
     local_day = f"today's date in {zone} (YYYY-MM-DD)" if day is None else f"{day} ({zone})"
+    start = f'Call `start` with purpose "scheduled" and scheduled_day set to {local_day}. '
+    if dispatch_token is not None:
+        start = (
+            f'Call `start` with purpose "scheduled", scheduled_day "{day}" and '
+            f'scheduled_dispatch "{dispatch_token}". If start fails, stop this pass. '
+        )
     return (
         f"Do the scheduled {name} pass ({kind}) with the chamberlain tools. "
-        f'Call `start` with purpose "scheduled" and scheduled_day set to {local_day}. '
-        "Then follow `next` until the pass is done, and keep the report under the run "
+        + start
+        + ("It began after its scheduled time. Say it ran late in the report. " if late else "")
+        + "Then follow `next` until the pass is done, and keep the report under the run "
         "when `report.due` arrives. Stop when done."
     )
 

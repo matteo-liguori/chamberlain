@@ -1,0 +1,160 @@
+from datetime import timedelta
+
+import pytest
+from viewer_rig import MAIL, Rig
+
+from chamberlain.domain.grant_rules import intent_hash
+from chamberlain.domain.grants import GrantState
+from chamberlain.domain.intents import MailSend
+from chamberlain.domain.operations import OperationState
+from chamberlain.memory.cards import CardService
+from chamberlain.schema.tools import ActionView, OpenResponse, StartResponse
+from chamberlain.writes import held, repo
+
+
+def make_action(rig: Rig, title: str, *, for_owner: bool = True) -> tuple[str, int]:
+    service = CardService(rig.ctx.db, rig.clock)
+    card = service.create(title=title + " context")
+    added = service.add_action(
+        card.handle, None, title=title, due_at=None, snooze_until=None, for_owner=for_owner
+    )
+    return added.actions[0].handle, added.version
+
+
+def hold_reply(rig: Rig, *, action: str | None = None) -> tuple[str, str, str]:
+    intent = MailSend(
+        source=MAIL,
+        to=("stranger@example.org",),
+        cc=("copied@example.org",),
+        subject="Dates",
+        body="First proposal.\r\n",
+    )
+    result = rig.engine().propose_intent(intent, hold_for_owner=True, hold_for=action)
+    assert result.grant is not None
+    assert result.operation is not None
+    return result.grant.handle, result.content_sha256, result.operation.handle
+
+
+def test_hold_sends_only_the_edited_text_once(rig: Rig) -> None:
+    action, _ = make_action(rig, "Approve dates")
+    grant, digest, old_op = hold_reply(rig, action=action)
+    cards = rig.call("GET", "/api/owner").body["cards"]
+    assert len(cards) == 1
+    card = cards[0]
+    assert (card["kind"], card["handle"], card["content_sha256"], card["body"]) == (
+        "draft",
+        grant,
+        digest,
+        "First proposal.\r\n",
+    )
+    assert "Cc: copied@example.org" in card["headers"]
+    assert "Subject: Dates" in card["headers"]
+    path = f"/api/owner/{grant}/send"
+    edited = "  Café is good.\n\nThanks!  \n"
+    request = {"content_sha256": digest, "body": edited}
+    assert rig.call("POST", path, request, origin="https://example.org").status == 403
+    rejected = rig.call("POST", path, request | {"content_sha256": "0" * 64})
+    assert rejected.status == 409
+    assert not rig.fake.world.submissions
+
+    approved = rig.call("POST", path, request)
+    assert approved.status == 200, approved.body
+    assert approved.body["send"]["result"] == "sent"
+    replacement = rig.engine().get(approved.body["send"]["operation"])
+    old = rig.engine().get(old_op)
+    original_intent, revised_intent = old.intent(), replacement.intent()
+    assert isinstance(original_intent, MailSend)
+    assert old.state is OperationState.CANCELLED
+    assert old.intent_sha256 == digest
+    assert original_intent.body == "First proposal.\r\n"
+    assert replacement.state is OperationState.CONFIRMED
+    assert revised_intent.model_dump(exclude={"body", "message_id"}) == original_intent.model_dump(
+        exclude={"body", "message_id"}
+    )
+    assert replacement.intent_sha256 != digest
+    assert replacement.intent_sha256 == intent_hash(replacement.intent())
+    assert rig.engine().grants.get(grant).state is GrantState.DECLINED
+    replacement_grant = rig.engine().grants.get(approved.body["grant"])
+    assert replacement_grant.state is GrantState.SPENT
+    assert replacement_grant.supersedes == grant
+    assert rig.call("POST", path, request).status == 409
+    assert (
+        rig.call("POST", f"/api/grants/{grant}/confirm", {"content_sha256": digest}).status == 409
+    )
+    assert len(rig.fake.world.submissions) == 1
+    sent = [message for message in rig.fake.world.mail[MAIL] if message.folder_id == "f-sent"]
+    assert [message.body for message in sent] == [edited]
+    assert rig.rows("SELECT state FROM actions WHERE handle = ?", action)[0][0] == "done"
+    assert rig.call("GET", "/api/owner").body["cards"] == []
+
+
+def test_discard_winning_during_read_only_edit_preparation_prevents_replacement(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    grant, digest, op = hold_reply(rig)
+    prepare = held.prepare_edit
+
+    def discard_during_prepare(*args):
+        edit = prepare(*args)
+        discarded = rig.call("POST", f"/api/owner/{grant}/discard", {"content_sha256": digest})
+        assert discarded.status == 200, discarded.body
+        return edit
+
+    monkeypatch.setattr(held, "prepare_edit", discard_during_prepare)
+    assert (
+        rig.call(
+            "POST",
+            f"/api/owner/{grant}/send",
+            {"content_sha256": digest, "body": "Edited after opening."},
+        ).status
+        == 409
+    )
+    assert rig.engine().get(op).state is OperationState.CANCELLED
+    assert len(repo.grants_in_states(rig.ctx.db, list(GrantState))) == 1
+    assert not rig.fake.world.submissions
+
+
+def test_edit_cannot_refresh_a_lapsed_draft(rig: Rig) -> None:
+    grant, digest, _ = hold_reply(rig)
+    rig.clock.advance(seconds=timedelta(days=7).total_seconds())
+    assert rig.call("GET", "/api/owner").body["cards"] == []
+    assert (
+        rig.call(
+            "POST", f"/api/owner/{grant}/send", {"content_sha256": digest, "body": "A stale edit."}
+        ).status
+        == 409
+    )
+    assert not rig.fake.world.submissions
+
+
+def test_owner_responses_preserve_the_outcome_and_agent_can_open_it(rig: Rig) -> None:
+    ask, version = make_action(rig, "Which date works?")
+    task, task_version = make_action(rig, "Call the dentist")
+    plain, plain_version = make_action(rig, "File this", for_owner=False)
+    assert {row["handle"] for row in rig.call("GET", "/api/owner").body["cards"]} == {ask, task}
+    assert rig.call("POST", f"/api/owner/{plain}/done", {"version": plain_version}).status == 404
+    assert (
+        rig.call("POST", f"/api/owner/{ask}/answer", {"answer": "Monday", "version": 1}).status
+        == 409
+    )
+    response = rig.call(
+        "POST", f"/api/owner/{ask}/answer", {"answer": "Monday", "version": version}
+    )
+    assert response.status == 200
+    assert response.body["action"] == ask
+    assert response.body["chat"] == "saved"
+    assert rig.call("POST", f"/api/owner/{task}/decline", {"version": task_version}).status == 200
+    assert rig.call("POST", f"/api/owner/{task}/done", {"version": task_version}).status == 404
+    started = rig.app.call("start", {"agent": "codex", "purpose": "interactive"})
+    assert started.ok
+    assert isinstance(started.data, StartResponse)
+    offered = [item for item in started.data.work if item.kind == "owner.action_answered"]
+    assert [item.subject for item in offered] == [ask]
+    assert offered[0].next.args == {"handle": ask, "part": "summary"}
+    for handle, outcome in ((ask, "Monday"), (task, "The owner is not doing it.")):
+        opened = rig.app.call("open", {"session": started.data.session, "handle": handle})
+        assert opened.ok, opened.error
+        assert isinstance(opened.data, OpenResponse)
+        assert isinstance(opened.data.view, ActionView)
+        assert opened.data.view.outcome == outcome
+    assert rig.call("GET", "/api/owner").body["cards"] == []

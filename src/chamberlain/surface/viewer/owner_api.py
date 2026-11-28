@@ -1,0 +1,250 @@
+"""The viewer's pending owner actions and exact held drafts."""
+
+import re
+from dataclasses import asdict
+from typing import Any
+
+from chamberlain.app.context import Context
+from chamberlain.domain.grants import GrantState
+from chamberlain.domain.intents import MailSend
+from chamberlain.limits import MAIL_BODY_MAX, OUTCOME_MAX
+from chamberlain.memory import repo as memory_repo
+from chamberlain.memory.cards import CardService
+from chamberlain.runs.report_repo import waiting_for_owner
+from chamberlain.schema.errors import ChamberlainError, ErrorCode
+from chamberlain.store.db import transaction
+from chamberlain.writes import confirm, held, repo
+from chamberlain.writes.control import release_holds
+from chamberlain.writes.core import Engine
+from chamberlain.writes.models import GrantRow, OperationRow, WritePolicy
+from chamberlain.writes.render import describe_intent
+
+_OWNER = r"(?P<handle>(?:grant|act)_[a-z0-9]{8,32})"
+_ONE = re.compile(rf"^/api/owner/{_OWNER}$")
+_RESPONSE = re.compile(rf"^/api/owner/{_OWNER}/(?P<response>answer|done|decline|send|discard)$")
+MAX_DRAFT_REQUEST = MAIL_BODY_MAX * 6 + 1024  # JSON escape per character, plus envelope
+
+
+def draft_send_path(path: str) -> bool:
+    match = _RESPONSE.fullmatch(path)
+    return bool(match and match["handle"].startswith("grant_") and match["response"] == "send")
+
+
+def _action(ctx: Context, handle: str) -> tuple[memory_repo.Row, memory_repo.Row] | None:
+    action = memory_repo.get_action(ctx.db, handle)
+    if (
+        action is None
+        or action["state"] != "open"
+        or not action["for_owner"]
+        or action["permission_grant"] is not None
+    ):
+        return None
+    card = memory_repo.get_card(ctx.db, str(action["card"]))
+    if card is None or card["state"] != "open":
+        return None
+    return action, card
+
+
+def _active_drafts(ctx: Context) -> list[tuple[GrantRow, OperationRow]]:
+    rows = repo.grants_in_states(ctx.db, (GrantState.PROPOSED,))
+    return [(grant, op) for grant in rows if (op := held.pending_draft(ctx, grant)) is not None]
+
+
+def _action_card(ctx: Context, action: memory_repo.Row, card: memory_repo.Row) -> dict[str, Any]:
+    return {
+        "handle": action["handle"],
+        "kind": "action",
+        "title": action["title"],
+        "card": card["handle"],
+        "card_title": card["title"],
+        "version": card["version"],
+        "since": action["created_at"],
+        "important": bool(action["important"]),
+        "position": card["position"],
+        "notes": [row["text"] for row in memory_repo.notes_of(ctx.db, action["handle"])],
+    }
+
+
+def _draft_card(ctx: Context, grant: GrantRow, op: OperationRow) -> dict[str, Any]:
+    intent = op.intent()
+    assert isinstance(intent, MailSend)
+    parent = _action(ctx, grant.action) if grant.action else None
+    related = _action_card(ctx, *parent) if parent else {}
+    headers, _ = describe_intent(intent.model_copy(update={"body": ""}), limit=None, refs=op.refs())
+    return related | {
+        "handle": grant.handle,
+        "kind": "draft",
+        "title": related.get("title", intent.subject),
+        "action": grant.action,
+        "since": grant.proposed_at.isoformat(),
+        "content_sha256": grant.content_sha256,
+        "headers": headers,
+        "body": intent.body,
+        "body_format": intent.body_format,
+    }
+
+
+def listing(ctx: Context) -> dict[str, Any]:
+    drafts = _active_drafts(ctx)
+    linked = {grant.action for grant, _ in drafts}
+    cards = [_draft_card(ctx, grant, op) for grant, op in drafts]
+    for ask in waiting_for_owner(ctx.db):
+        if ask.action not in linked and (pair := _action(ctx, ask.action)) is not None:
+            cards.append(_action_card(ctx, *pair))
+    cards.sort(key=lambda item: (not item.get("important", False), item["since"], item["handle"]))
+    return {"cards": cards, "outcome_max": OUTCOME_MAX}
+
+
+def link_title(ctx: Context, handle: str) -> str | None:
+    """Verify that a structured chat reference names a currently pending owner card."""
+    if handle.startswith("act_"):
+        pair = _action(ctx, handle)
+        return None if pair is None else str(pair[0]["title"])
+    grant = repo.get_grant(ctx.db, handle)
+    if grant is None or (op := held.pending_draft(ctx, grant)) is None:
+        return None
+    return str(_draft_card(ctx, grant, op)["title"])
+
+
+def read(ctx: Context, path: str) -> dict[str, Any] | None:
+    if path == "/api/owner":
+        return listing(ctx)
+    match = _ONE.fullmatch(path)
+    if not match:
+        return None
+    handle = match["handle"]
+    if handle.startswith("act_"):
+        pair = _action(ctx, handle)
+        if pair is not None:
+            for grant, op in _active_drafts(ctx):
+                if grant.action == handle:
+                    return {"card": _draft_card(ctx, grant, op), "outcome_max": OUTCOME_MAX}
+            return {"card": _action_card(ctx, *pair), "outcome_max": OUTCOME_MAX}
+    else:
+        grant = repo.get_grant(ctx.db, handle)
+        if grant is not None and (op := held.pending_draft(ctx, grant)) is not None:
+            return {"card": _draft_card(ctx, grant, op), "outcome_max": OUTCOME_MAX}
+    raise ChamberlainError(ErrorCode.REQUEST_UNKNOWN_HANDLE, "This owner card is no longer open.")
+
+
+def _pending(ctx: Context, handle: str) -> tuple[GrantRow, OperationRow]:
+    grant = repo.get_grant(ctx.db, handle)
+    if grant is None or not grant.is_held:
+        raise ChamberlainError(ErrorCode.REQUEST_UNKNOWN_HANDLE, "There is no such held draft.")
+    op = held.pending_draft(ctx, grant)
+    if op is None:
+        raise ChamberlainError(
+            ErrorCode.GRANT_NOT_ACTIVE, "This draft is no longer awaiting approval."
+        )
+    return grant, op
+
+
+def _edited_body(data: dict[str, Any]) -> str | None:
+    if "body" not in data:
+        return None
+    body = data["body"]
+    if isinstance(body, str) and len(body) <= MAIL_BODY_MAX:
+        try:
+            body.encode("utf-8")
+        except UnicodeEncodeError:
+            pass
+        else:
+            return body
+    raise ChamberlainError(
+        ErrorCode.REQUEST_INVALID, "Give a valid draft body within the length limit."
+    )
+
+
+def _send(
+    ctx: Context, handle: str, data: dict[str, Any], policy: WritePolicy | None
+) -> dict[str, Any]:
+    grant, op = _pending(ctx, handle)
+    confirm.check_content(ctx, grant, data.get("content_sha256"))
+    body = _edited_body(data)
+    original = op.intent()
+    assert isinstance(original, MailSend)
+    engine = Engine(ctx, policy, actor=confirm.ACTOR)
+    edit = None
+    if body is not None and body != original.body:
+        edit = held.prepare_edit(engine, op, original.model_copy(update={"body": body}))
+
+    with transaction(ctx.db):
+        # An approval or discard from another request may have won while prepare ran.
+        grant, op = _pending(ctx, handle)
+        if edit is not None:
+            grant = held.replace_draft(engine, grant, op, edit)
+        approved = confirm.confirm_grant(
+            ctx, grant.handle, {"content_sha256": grant.content_sha256}, policy
+        )
+    sent = held.send_approved(ctx, approved, policy)
+    if sent is None:
+        raise ChamberlainError(
+            ErrorCode.OPERATION_ALREADY_SETTLED, "The approved send already changed."
+        )
+    return {"grant": approved.handle, "send": asdict(sent)}
+
+
+def _discard(
+    ctx: Context, handle: str, data: dict[str, Any], policy: WritePolicy | None
+) -> dict[str, Any]:
+    grant, _ = _pending(ctx, handle)
+    confirm.check_content(ctx, grant, data.get("content_sha256"))
+    with transaction(ctx.db):
+        grant, op = _pending(ctx, handle)
+        confirm.decline_grant(ctx, handle, policy)
+        release_holds(ctx.services.artifacts, op)
+        if grant.action and not _has_held_draft(ctx, grant.action):
+            CardService(ctx.db, ctx.clock).finish_action(
+                grant.action, None, "Draft discarded by the owner."
+            )
+    return {"message": "Draft discarded."}
+
+
+def _respond(ctx: Context, handle: str, response: str, data: dict[str, Any]) -> dict[str, Any]:
+    outcome = {"done": "Done by the owner.", "decline": "The owner is not doing it."}.get(response)
+    if outcome is None:
+        answer = data.get("answer")
+        if not isinstance(answer, str) or not answer.strip() or len(answer) > OUTCOME_MAX:
+            raise ChamberlainError(
+                ErrorCode.REQUEST_INVALID, f"Give an answer of up to {OUTCOME_MAX} characters."
+            )
+        outcome = answer
+    version = data.get("version")
+    if type(version) is not int:
+        raise ChamberlainError(ErrorCode.REQUEST_INVALID, "Reopen the card before answering.")
+    with transaction(ctx.db):
+        if _action(ctx, handle) is None:
+            raise ChamberlainError(
+                ErrorCode.REQUEST_UNKNOWN_HANDLE, "This owner card is no longer open."
+            )
+        if _has_held_draft(ctx, handle):
+            raise ChamberlainError(ErrorCode.REQUEST_INVALID, "Review the held draft on this card.")
+        CardService(ctx.db, ctx.clock).finish_action(handle, version, outcome)
+        ctx.services.audit.append(
+            actor=confirm.ACTOR,
+            kind=f"owner.action.{response}",
+            subject=handle,
+            summary="Owner response recorded in the viewer.",
+        )
+    return {"message": "Response recorded.", "action": handle}
+
+
+def _has_held_draft(ctx: Context, action: str) -> bool:
+    return any(grant.action == action for grant, _ in _active_drafts(ctx))
+
+
+def post(
+    ctx: Context, path: str, data: dict[str, Any], policy: WritePolicy | None
+) -> dict[str, Any] | None:
+    match = _RESPONSE.fullmatch(path)
+    if not match:
+        return None
+    handle, response = match["handle"], match["response"]
+    if handle.startswith("grant_"):
+        if response == "send":
+            return _send(ctx, handle, data, policy)
+        if response == "discard":
+            return _discard(ctx, handle, data, policy)
+    elif response in {"answer", "done", "decline"}:
+        return _respond(ctx, handle, response, data)
+    return None

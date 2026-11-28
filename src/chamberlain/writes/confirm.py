@@ -23,7 +23,7 @@ from urllib.parse import parse_qs
 
 from chamberlain.app.context import Context
 from chamberlain.domain.canonical import sha256_text
-from chamberlain.domain.grants import ConfirmedVia, GrantKind, GrantState, Requirement
+from chamberlain.domain.grants import ConfirmedVia, GrantKind, GrantReview, GrantState, Requirement
 from chamberlain.domain.intents import IntentKind
 from chamberlain.domain.operations import OUTSIDE_STATE_WORDS, outside_details
 from chamberlain.domain.permissions import click_reason, recipients_of
@@ -85,6 +85,7 @@ def _grant_json(grant: GrantRow) -> dict[str, Any]:
         "granted_at": None if grant.granted_at is None else grant.granted_at.isoformat(),
         "expires_at": None if grant.expires_at is None else grant.expires_at.isoformat(),
         "review_at": None if grant.review_at is None else grant.review_at.isoformat(),
+        "held_for_owner": grant.is_held,
     }
 
 
@@ -268,6 +269,9 @@ def grant_detail(ctx: Context, handle: str) -> dict[str, Any]:
     """`GET /api/grants/{handle}`: exactly what would be authorised, with its hash."""
     grant = _grant(ctx, handle)
     detail = _grant_json(grant)
+    detail["can_review"] = (
+        ctx.write_policy.grant_review is GrantReview.MONTHLY and grant.kind is GrantKind.STANDING
+    )
     if grant.requirement is Requirement.HUMAN_CONFIRMATION:
         detail["why_a_click"] = click_reason()
     if grant.scope is not None:
@@ -336,17 +340,24 @@ def _reject_mismatch(ctx: Context, handle: str, summary: str) -> None:
     ctx.services.audit.append(actor=ACTOR, kind="confirm.rejected", subject=handle, summary=summary)
 
 
+def check_content(ctx: Context, grant: GrantRow, shown: object) -> None:
+    if (
+        not isinstance(shown, str)
+        or not shown.isascii()
+        or not hmac.compare_digest(shown, grant.content_sha256)
+    ):
+        _reject_mismatch(ctx, grant.handle, "Confirmation refused: the content hash differs.")
+        raise ChamberlainError(
+            ErrorCode.GRANT_CONTENT_MISMATCH, "What you saw is not what is stored; reopen it."
+        )
+
+
 def confirm_grant(
     ctx: Context, handle: str, data: Mapping[str, Any], policy: WritePolicy | None = None
 ) -> GrantRow:
     """`POST .../confirm`: activates only if the person saw exactly what is granted (G-19)."""
     grant = _grant(ctx, handle)
-    shown = data.get("content_sha256")
-    if not isinstance(shown, str) or not hmac.compare_digest(shown, grant.content_sha256):
-        _reject_mismatch(ctx, handle, "Confirmation refused: the content hash differs.")
-        raise ChamberlainError(
-            ErrorCode.GRANT_CONTENT_MISMATCH, "What you saw is not what is stored; reopen it."
-        )
+    check_content(ctx, grant, data.get("content_sha256"))
     expires: datetime | None = None
     requested = data.get("expires_at")
     if isinstance(requested, str):

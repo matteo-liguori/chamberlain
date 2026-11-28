@@ -137,7 +137,7 @@ def test_m12_m13_m14_notes_are_capped_in_size_and_number_and_3_related_checks(
     )
     fixed = cards.update(card.handle, None, {"goal": "short"})
     assert not fixed.over_cap
-    assert fixed.review_at is None
+    assert fixed.review_at == card.review_at
 
     # m14_updating_replaces_and_never_appends
     card = cards.create(title="Plan", position="first position")

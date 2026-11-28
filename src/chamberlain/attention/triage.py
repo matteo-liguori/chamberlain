@@ -3,6 +3,8 @@
 import logging
 
 from chamberlain.app.context import Context, Result
+from chamberlain.attention.overrides import apply_overrides
+from chamberlain.attention.rules import load_rules
 from chamberlain.domain.canonical import sha256_text
 from chamberlain.domain.mail import FolderRole
 from chamberlain.limits import GUIDANCE_REPLY_CHARS, MAX_REPLY_CHARS, PAGE_CHARS
@@ -12,22 +14,53 @@ from chamberlain.schema.base import Model, ToolName
 from chamberlain.schema.envelope import ContentKind, Coverage, CoverageGap, NextStep, ok_reply
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.schema.safelog import log_failure
-from chamberlain.schema.tools import CardLine, FilingFolder, NextResponse, TriageIndex
+from chamberlain.schema.tools import CardLine, FilingFolder, NextResponse, TriageIndex, TriageRule
 
 log = logging.getLogger("chamberlain.attention")
 
 _QUESTION = sha256_text("mail-triage")
 _CURSOR_PLACEHOLDER = "cur0000000000000000"
+TRIAGE_RULE_IDS = frozenset({"mail.unmatched", "owner.mail"})
+_RULE_ORDER = ("mail.unmatched", "owner.mail")
+_RULE_PART_CHARS = 900
 
 
 class TriageSnapshot(Model):
+    rules: tuple[TriageRule, ...] = ()
     cards: tuple[CardLine, ...]
     folders: tuple[FilingFolder, ...]
     gaps: tuple[CoverageGap, ...]
 
     @property
     def total(self) -> int:
-        return len(self.cards) + len(self.folders)
+        return len(self.rules) + len(self.cards) + len(self.folders)
+
+
+def _parts(text: str) -> list[str]:
+    """Split long private instructions into page-sized pieces, preserving their wording."""
+    result: list[str] = []
+    while len(text) > _RULE_PART_CHARS:
+        boundary = text.rfind("\n", _RULE_PART_CHARS // 2, _RULE_PART_CHARS)
+        end = boundary + 1 if boundary >= 0 else _RULE_PART_CHARS
+        result.append(text[:end])
+        text = text[end:]
+    result.append(text)
+    return result
+
+
+def _rules(ctx: Context) -> tuple[TriageRule, ...]:
+    effective = {r.id: r for r in apply_overrides(load_rules(), ctx.data_root).rules}
+    lines: list[TriageRule] = []
+    for rule_id in _RULE_ORDER:
+        rule = effective.get(rule_id)
+        if rule is None:
+            continue
+        parts = _parts(rule.text)
+        lines.extend(
+            TriageRule(id=rule.id, version=rule.version, part=i, parts=len(parts), text=text)
+            for i, text in enumerate(parts, 1)
+        )
+    return tuple(lines)
 
 
 def gather(ctx: Context) -> TriageSnapshot:
@@ -67,7 +100,9 @@ def gather(ctx: Context) -> TriageSnapshot:
                     )
                 continue
             folders.append(line)
-    return TriageSnapshot(cards=open_cards_index(ctx), folders=tuple(folders), gaps=tuple(gaps))
+    return TriageSnapshot(
+        rules=_rules(ctx), cards=open_cards_index(ctx), folders=tuple(folders), gaps=tuple(gaps)
+    )
 
 
 def first_page(
@@ -122,8 +157,12 @@ def _page(
     cursor_id: str,
 ) -> Result:
     end = offset + count
-    n_cards = len(snapshot.cards)
-    folder_start, folder_end = max(0, offset - n_cards), max(0, end - n_cards)
+    n_rules = len(snapshot.rules)
+    folder_offset = n_rules + len(snapshot.cards)
+
+    def part[T](rows: tuple[T, ...], base: int) -> tuple[T, ...]:
+        return rows[max(0, offset - base) : max(0, end - base)]
+
     cursor = f"{cursor_id}.{end}" if end < snapshot.total else None
     coverage = Coverage(
         complete=cursor is None and not snapshot.gaps,
@@ -137,17 +176,19 @@ def _page(
             NextStep(
                 tool=ToolName.NEXT,
                 args={"cursor": cursor},
-                why="Read the remaining open cards and filing folders before triaging mail.",
+                why="Read the remaining rules, open cards and filing folders before deciding.",
             ),
             *steps,
         )
     return Result(
         data.model_copy(
             update={
-                "open_cards": snapshot.cards[offset:end],
-                "more_cards": max(0, n_cards - end),
-                "folders": snapshot.folders[folder_start:folder_end],
-                "more_folders": len(snapshot.folders) - folder_end,
+                "triage_rules": part(snapshot.rules, 0),
+                "more_rule_parts": max(0, n_rules - end),
+                "open_cards": part(snapshot.cards, n_rules),
+                "more_cards": min(len(snapshot.cards), max(0, folder_offset - end)),
+                "folders": part(snapshot.folders, folder_offset),
+                "more_folders": min(len(snapshot.folders), max(0, snapshot.total - end)),
             }
         ),
         coverage=coverage,

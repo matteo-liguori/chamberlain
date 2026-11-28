@@ -15,10 +15,13 @@ from chamberlain.attention.models import EventRow
 from chamberlain.attention.overrides import apply_overrides
 from chamberlain.attention.rules import load_rules
 from chamberlain.attention.selection import Chosen, Situation, select
+from chamberlain.attention.triage import TRIAGE_RULE_IDS
 from chamberlain.attention.work import next_step, notice
 from chamberlain.limits import MAX_REPLY_CHARS, NEXT_STEPS_MAX, NOTICE_PRIORITY, NOTICES_MAX
+from chamberlain.runs.dispatch import guard_start
 from chamberlain.schema.base import Model, ToolName
 from chamberlain.schema.envelope import GuidanceItem, NextStep, Notice, Reply
+from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.schema.registry import ToolSpec
 from chamberlain.schema.safelog import log_failure
 from chamberlain.schema.tools import StartRequest, ToolRequest
@@ -36,8 +39,7 @@ _HANDLE_PREFIXES = ("card_", "act_", "op_", "grant_", "msg_", "cev_", "con_", "a
 @dataclass
 class _Draft:
     full: list[Chosen]
-    pointers: list[str]
-    pointer_versions: dict[str, int]
+    pointers: list[Chosen]
     notices: list[tuple[EventRow, Notice]]
     next: tuple[NextStep, ...]
 
@@ -69,6 +71,7 @@ class AttentionHooks:
                 and sessions.is_stale_day(day, ctx.clock, zone)
             ):
                 raise sessions.stop_error()
+            guard_start(ctx, request)
             return
         if request.session is None:
             return
@@ -77,6 +80,10 @@ class AttentionHooks:
             row, ctx.clock, sessions.configured_zone(ctx.data_root)
         ):
             raise sessions.stop_error()
+        if ctx.dispatch_passes and row is not None and row.purpose == "scheduled" and row.ended_at:
+            raise ChamberlainError(
+                ErrorCode.OPERATION_ALREADY_SETTLED, "This scheduled session ended. Stop this pass."
+            )
 
     def tick(self, ctx: Context) -> None:
         tick.tick(ctx)
@@ -122,13 +129,16 @@ class AttentionHooks:
             error_category=None if reply.error is None else reply.error.category.value,
             events=tuple(events.values()),
         )
-        rules = apply_overrides(load_rules(), ctx.data_root).rules
+        rules = tuple(
+            rule
+            for rule in apply_overrides(load_rules(), ctx.data_root).rules
+            if rule.id not in TRIAGE_RULE_IDS
+        )
         ledger = repo.delivered_versions(db, session) if active and session is not None else {}
         picked = select(rules, situation, ledger)
         draft = _Draft(
             full=list(picked.full),
-            pointers=[r.id for r in picked.pointers],
-            pointer_versions={r.id: r.version for r in picked.pointers},
+            pointers=list(picked.pointers),
             notices=[(e, notice(e)) for e in notice_events],
             next=reply.next,
         )
@@ -153,8 +163,8 @@ class AttentionHooks:
         items = [
             GuidanceItem(id=c.rule.id, version=c.rule.version, text=c.rule.text) for c in draft.full
         ] + [
-            GuidanceItem(id=rid, version=draft.pointer_versions[rid], more=f"guide {rid}")
-            for rid in draft.pointers
+            GuidanceItem(id=c.rule.id, version=c.rule.version, more=f"guide {c.rule.id}")
+            for c in draft.pointers
         ]
         shown = tuple(n for _, n in draft.notices) if notices else ()
         steps = draft.next if (notices or reply.next) else ()
@@ -167,8 +177,7 @@ class AttentionHooks:
             lowest = min(draft.full, key=lambda c: (c.rule.priority, c.rule.id))
             draft.full.remove(lowest)
             if len(draft.pointers) < 3:
-                draft.pointers.append(lowest.rule.id)
-                draft.pointer_versions[lowest.rule.id] = lowest.rule.version
+                draft.pointers.append(lowest)
             result = self._build(reply, draft, notices=True)
         if _size(result) > MAX_REPLY_CHARS:
             draft.pointers.clear()
@@ -181,12 +190,12 @@ class AttentionHooks:
 
     @staticmethod
     def _record(ctx: Context, session: str, result: Reply[Model], draft: _Draft) -> None:
-        """Step 6, after the reply is final: full texts only, and notices actually shown."""
-        shown_full = {g.id for g in result.guidance if g.text is not None}
+        """Step 6: record the guidance and notices that the final reply actually carried."""
+        shown_rules = {g.id for g in result.guidance}
         try:
             with transaction(ctx.db):
-                for chosen in draft.full:
-                    if chosen.rule.id in shown_full and chosen.rule.once_per != "always":
+                for chosen in (*draft.full, *draft.pointers):
+                    if chosen.rule.id in shown_rules and chosen.rule.once_per != "always":
                         for scope in chosen.scopes:
                             repo.record_delivery(
                                 ctx.db,
