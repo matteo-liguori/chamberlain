@@ -17,6 +17,7 @@ from chamberlain.domain.artifacts import REPORT_OUTLINE_FILENAME, ArtifactKind
 from chamberlain.domain.handles import HandleKind, handle_kind
 from chamberlain.runs import repo
 from chamberlain.runs.models import RunRow, RunState
+from chamberlain.runs.read_state import stage_report_reads
 from chamberlain.runs.template import load_template
 from chamberlain.runs.tuning import REPORT_HOURS
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
@@ -134,8 +135,15 @@ def report_keep(inner: Handler) -> Handler:
             result = inner(ctx, request)
             assert isinstance(result.data, KeepResponse)
             kept = result.data.handle
+            pass_run = None
             if row.report_day is not None:
-                repo.record_report_update(ctx.db, row.handle, kept, stamp(ctx.clock), ctx.session)
+                pass_run = repo.record_report_update(
+                    ctx.db, row.handle, kept, stamp(ctx.clock), ctx.session
+                )
+            elif row.state is RunState.RUNNING and row.session == ctx.session and not earlier:
+                pass_run = row.handle
+            if pass_run is not None and ctx.session is not None:
+                stage_report_reads(ctx, pass_run, ctx.session)
             for handle in earlier:
                 if handle != kept:
                     ctx.services.artifacts.release(handle, request.owner)

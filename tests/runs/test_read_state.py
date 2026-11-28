@@ -13,8 +13,9 @@ from chamberlain.domain.grants import GrantState
 from chamberlain.domain.handles import HandleKind
 from chamberlain.domain.operations import DispatchResult, Prepared
 from chamberlain.domain.read_state import ReadStateConfig
+from chamberlain.runs import plan
 from chamberlain.runs import repo as runs_repo
-from chamberlain.runs.models import PassKind
+from chamberlain.runs.models import PassKind, RunState
 from chamberlain.runs.schedule import ScheduleSpec, set_schedule
 from chamberlain.store.migrate import stamp
 from chamberlain.store.schema import READ_STATE_KEY, set_state
@@ -29,6 +30,19 @@ def _grant(rig: Rig) -> list[str]:
     return read_state.propose_missing(
         rig.ctx.db, rig.clock, rig.ctx.services.audit, [MAIL], policy=rig.ctx.write_policy
     )
+
+
+def _enable_report_reads(rig: Rig) -> None:
+    set_state(
+        rig.ctx.db,
+        rig.clock,
+        READ_STATE_KEY,
+        ReadStateConfig(reporting_marks_read=True).model_dump_json(),
+    )
+    (handle,) = _grant(rig)
+    row = repo.get_grant(rig.ctx.db, handle)
+    assert row is not None
+    confirm_grant(rig.ctx, handle, {"content_sha256": row.content_sha256}, WritePolicy())
 
 
 @pytest.mark.parametrize(
@@ -110,3 +124,115 @@ def test_reported_mail_is_marked_read_only_with_the_option_and_the_owners_grant(
     assert unread[late], "mail that arrived after the report is never touched"
     waiting = repo.grants_in_states(db, (GrantState.PROPOSED,), MAIL)
     assert bool(waiting) is (case == "option on, no grant")
+
+
+def test_report_read_work_survives_settlement_and_uses_only_that_passes_decisions(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _enable_report_reads(rig)
+    chat = rig.start()["data"]["session"]
+    locators = {
+        name: rig.fake.mail.add_message(MAIL, subject=name, internet_message_id=f"<test{i}@x>")
+        for i, name in enumerate(("Before report", "Other session", "After report"))
+    }
+    set_schedule(rig.ctx, MORNING)
+    rig.clock.advance(hours=2)
+    run_tick(rig.app)
+    [run] = runs_repo.recent_runs(rig.ctx.db, 1)
+    started = rig.start(purpose="scheduled", scheduled_day=run.day)
+    event = next(work for work in started["data"]["work"] if work["kind"] == "mail.new_unmatched")
+    assert rig.call("find", **event["next"]["args"])["ok"]
+    handles = {
+        row["locator"]: row["handle"] for row in rig.rows("SELECT locator, handle FROM mail_seen")
+    }
+
+    def decision(name: str) -> list[dict[str, str]]:
+        return [{"message": handles[locators[name]], "disposition": "handled"}]
+
+    assert rig.call("next", handled=[event["event"]], mail_decisions=decision("Before report"))[
+        "ok"
+    ]
+    assert rig.call("next", session=chat, mail_decisions=decision("Other session"))["ok"]
+    session = started["data"]["session"]
+    [other] = rig.rows(
+        "SELECT delivered_session, decided_session FROM mail_seen WHERE locator = ?",
+        locators["Other session"],
+    )
+    assert tuple(other) == (session, chat)
+    assert rig.call(
+        "keep", kind="artifact", owner=run.handle, reason="Morning report", text="One item."
+    )["ok"]
+    assert all(rig.fake.mail.is_unread(MAIL, loc) for loc in locators.values())
+
+    def stop_after_settlement(*_: object) -> None:
+        raise SystemExit("simulated interruption")
+
+    with monkeypatch.context() as interrupted:
+        interrupted.setattr(plan, "finish_report_reads", stop_after_settlement)
+        with pytest.raises(SystemExit, match="simulated interruption"):
+            plan.plan_runs(rig.ctx)
+    finished = runs_repo.get_run(rig.ctx.db, run.handle)
+    assert finished is not None
+    assert finished.state is RunState.FINISHED
+    assert all(rig.fake.mail.is_unread(MAIL, loc) for loc in locators.values())
+
+    # Hold the resumed sweep until the later decision arrives at the exact report timestamp.
+    with monkeypatch.context() as interrupted:
+        interrupted.setattr(plan, "finish_report_reads", lambda _: None)
+        assert rig.call("next", mail_decisions=decision("After report"))["ok"]
+    run_tick(rig.app)
+    assert {name for name, loc in locators.items() if not rig.fake.mail.is_unread(MAIL, loc)} == {
+        "Before report"
+    }
+    assert rig.rows(
+        "SELECT read_marked_at FROM mail_seen WHERE locator = ?", locators["Before report"]
+    )[0][0]
+
+
+def test_interrupted_report_read_dispatch_reconciles_the_original_operation(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _enable_report_reads(rig)
+    locator = rig.fake.mail.add_message(
+        MAIL, subject="Read after report", internet_message_id="<receipt@x>"
+    )
+    set_schedule(rig.ctx, MORNING)
+    rig.clock.advance(hours=2)
+    run_tick(rig.app)
+    [run] = runs_repo.recent_runs(rig.ctx.db, 1)
+    started = rig.start(purpose="scheduled", scheduled_day=run.day)
+    event = next(work for work in started["data"]["work"] if work["kind"] == "mail.new_unmatched")
+    [hit] = rig.call("find", **event["next"]["args"])["data"]["hits"]
+    assert rig.call(
+        "next",
+        handled=[event["event"]],
+        mail_decisions=[{"message": hit["handle"], "disposition": "handled"}],
+    )["ok"]
+    assert rig.call(
+        "keep", kind="artifact", owner=run.handle, reason="Morning report", text="One item."
+    )["ok"]
+
+    dispatch = rig.fake.mail.dispatch
+    dispatched: list[str] = []
+
+    def lose_ack(prepared: Prepared, key: str, attachments: Mapping[str, bytes]) -> DispatchResult:
+        dispatched.append(key)
+        dispatch(prepared, key, attachments)
+        raise SystemExit("response lost")
+
+    monkeypatch.setattr(rig.fake.mail, "dispatch", lose_ack)
+    with pytest.raises(SystemExit, match="response lost"):
+        plan.plan_runs(rig.ctx)
+    [original] = rig.rows("SELECT handle, state FROM operations WHERE kind = 'mail.mark_read'")
+    assert original["state"] == "dispatched"
+    assert not rig.fake.mail.is_unread(MAIL, locator)
+    assert rig.rows("SELECT read_marked_at FROM mail_seen WHERE locator = ?", locator)[0][0] is None
+
+    # In particular, recovery cannot depend on the regular repeat-detection window.
+    rig.clock.advance(hours=25)
+    run_tick(rig.app)
+    [reconciled] = rig.rows("SELECT handle, state FROM operations WHERE kind = 'mail.mark_read'")
+    assert tuple(reconciled) == (original["handle"], "confirmed")
+    assert rig.rows("SELECT read_marked_at FROM mail_seen WHERE locator = ?", locator)[0][0]
+    run_tick(rig.app)
+    assert len(dispatched) == 1

@@ -352,13 +352,15 @@ text below says "send" where the rule is about sends only.
   re-check result, when and where it looked, and any redo. The agent gets unresolved
   work via W-39 and records the outcome in the daily report.
 
-- **W-43** Marking mail read after a report. When a run finishes with a kept report and
-  `read_state.reporting_marks_read` is on, the harness marks read each message of that run's session
-  that was shown to the agent in a mail batch, was individually decided by report time
-(or has a legacy triaged record), was not sent mail and has no confirmed read mark
-  (`mail_seen.read_marked_at`); "shown to the session" is `mail_seen.delivered_session`. Mail that arrived after the batch was shown is never in it. The write
-  is an ordinary `mail.mark_read` operation with per-message results (W-24), authorised by the
-  covering standing grant (05, G-24), actor `system:read_state`. Only confirmed successful items receive a timestamp. A missing grant is logged. An uncertain operation stays in recovery.
+- **W-43** Marking mail read after a report. Keeping the first report update by a scheduled pass
+  records the received messages shown in its mail batch and individually decided by its session
+  by that point. The option `read_state.reporting_marks_read` must be on. Both the delivered and
+  deciding session must match the pass. Legacy decisions without an author supply no authority
+  to mark mail read. The tick processes these recorded messages after the run finishes and uses
+  an ordinary `mail.mark_read` operation with the covering standing grant (05, G-24) and actor
+  `system:read_state`. It records the operation before dispatch. A later tick can resume a
+  pending operation or reconcile an uncertain one. Only confirmed successful items receive
+  a timestamp. A missing grant is logged.
 
 ## Outside actions (track o-outside)
 

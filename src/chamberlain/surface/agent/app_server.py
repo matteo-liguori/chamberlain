@@ -50,6 +50,7 @@ def _start_command(executable: Path, root: Path, token_file: Path) -> list[str]:
         "approvals_reviewer": "auto_review",
         "mcp_servers.chamberlain.command": mcp_command[0],
         "mcp_servers.chamberlain.args": mcp_command[1:],
+        "mcp_servers.chamberlain.env.PYTHONPATH": str(Path(__file__).resolve().parents[3]),
         "mcp_servers.chamberlain.default_tools_approval_mode": "approve",
         "mcp_servers.chamberlain.required": True,
         "mcp_servers.chamberlain.startup_readiness": "catalog",
@@ -159,6 +160,7 @@ def run_remote(
     text: str,
     *,
     thread_id: str,
+    codex_home: Path | None = None,
 ) -> None:
     """Resume an existing chat on a private server and wait for the bounded turn.
 
@@ -172,6 +174,8 @@ def run_remote(
     environment = {
         key: value for key, value in os.environ.items() if key not in (*_BROWSER_ENV, _TOKEN_ENV)
     }
+    if codex_home is not None:
+        environment["CODEX_HOME"] = str(codex_home)
     server: subprocess.Popen[bytes] | None = None
     turn_attempted = False
     try:

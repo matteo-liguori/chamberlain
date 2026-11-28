@@ -205,7 +205,7 @@ def next_work(ctx: Context, request: NextRequest) -> Result:
         page = triage.continue_page(ctx, request.cursor, repo.count_candidates(ctx.db, session))
     if request.handled or request.older_mail or request.mail_decisions:
         with transaction(ctx.db):
-            _record_mail_decisions(ctx, request)
+            _record_mail_decisions(ctx, request, session)
             older.next_with_answers(
                 ctx, request.handled, request.older_mail, actor=f"agent:{session}"
             )
@@ -214,7 +214,7 @@ def next_work(ctx: Context, request: NextRequest) -> Result:
     return page if page is not None else _offer(ctx, NextResponse(), request.limit)
 
 
-def _record_mail_decisions(ctx: Context, request: NextRequest) -> None:
+def _record_mail_decisions(ctx: Context, request: NextRequest, session: str) -> None:
     decided = set[int]()
     for decision in request.mail_decisions:
         row = repo.mail_decision_row(ctx.db, decision.message)
@@ -242,7 +242,7 @@ def _record_mail_decisions(ctx: Context, request: NextRequest) -> None:
                 field="mail_decisions",
             )
         decided.add(seq)
-        repo.save_mail_decision(ctx.db, seq, decision.disposition, stamp(ctx.clock))
+        repo.save_mail_decision(ctx.db, seq, decision.disposition, stamp(ctx.clock), session)
 
 
 def _encode(offset: int) -> str:

@@ -46,7 +46,7 @@ This page is for the person setting up Chamberlain on their own computer. The co
    available. Existing version-1 layouts in `config/report-template.yaml` keep their per-pass
    reports, harness sections and next-pass freeze until the owner switches to the daily guide.
 
-### Local Desktop dispatch
+### Local scheduled dispatch
 
 Codex automations are the default. For an isolated local test, pause the Chamberlain automations in
 Codex first and set `tick.dispatch_passes: true` in the test profile. Preview `schedule install`
@@ -59,6 +59,11 @@ Desktop chat with the opening line prefilled. Send that line once to identify th
 documented Desktop link prefills the composer and the CLI can queue to an existing session, so
 starting the day's chat still requires the owner. Set the chat to GPT 6.2 Sol, Medium in Codex.
 Queued prompts inherit its model. [Desktop commands](https://learn.chatgpt.com/docs/app/commands#chats)
+
+If the operating-system tick confirms Desktop could not start, it can resume the verified
+day chat for one bounded turn through Chamberlain's private Codex server. This uses GPT 6.2 Sol,
+Medium and has no browser control. An uncertain Desktop delivery still needs to be checked in
+Codex before another pass can start. Manual **Run now** and **Run again** require Desktop.
 
 **Pause** stops future automatic deliveries. **Run now** can still start today's pass on a
 scheduled weekday if it has no started or completed run. **Run again** is for an ended, current-day
@@ -97,7 +102,7 @@ chamberlain schedule prompts                              the agent-app automati
 `install` without `--apply` changes nothing. With it:
 
 - Windows: a hidden Task Scheduler task "Chamberlain tick" runs
-  `pythonw.exe -m chamberlain.surface.cli --data <data root> tick --quiet` every N minutes
+  `pythonw.exe -m chamberlain.surface.cli --data <data root> tick --quiet` at sign-in and every N minutes
   (default: the profile's `tick.every_minutes`) and once before each pass, only while you are
   logged on, and skips a run while the last is still going. A task of that name is
   saved under `<data root>/backups/` and replaced.
@@ -107,8 +112,8 @@ chamberlain schedule prompts                              the agent-app automati
 `tick --quiet` prints nothing: under `pythonw` there is no console, and printing fails. Its exit
 status is unchanged (10 when events wait and no session is active, else 0).
 
-The tick records runs, syncs folders and raises reminders. It does not start your agent. Create
-one automation per pass in your agent app, with the text from `chamberlain schedule prompts`:
+With the default automation mode, the tick records runs, syncs folders and raises reminders.
+Create one automation per pass in your agent app with the text from `chamberlain schedule prompts`:
 for each enabled schedule it prints the name, the time, the working folder (this checkout) and
 the prompt. The prompt tells the agent to call `start` with purpose "scheduled" and
 `scheduled_day` set to today's date in the profile's time zone, follow `next`, and keep the report
@@ -144,6 +149,10 @@ keeps the message queued as it waits for a response in the log.
 Chat and Schedule show the operator tick's current dispatch problem, including an explicit
 signed-out status from Codex. The report for a stopped pass uses Chamberlain's operation
 ledger and links to the activity timeline when there is work to check.
+
+The next tick settles a dispatched pass when the exact Codex turn has ended and the session
+has no live operation lease. A saved report takes precedence. The viewer offers **Run again**
+only under the same write-ledger checks as a Schedule retry.
 
 ```text
 chamberlain viewer            opens http://127.0.0.1:<random port>/ in your browser

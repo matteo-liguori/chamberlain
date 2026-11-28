@@ -36,6 +36,7 @@ from chamberlain.runs.updates import TagLister
 from chamberlain.schema.base import ToolName
 from chamberlain.schema.safelog import log_failure
 from chamberlain.store.migrate import open_store
+from chamberlain.surface.agent.codex import CodexAdapter
 from chamberlain.surface.viewer import presence as viewer_presence
 from chamberlain.writes import maintenance as write_maintenance
 from chamberlain.writes.handlers import DOCTOR_CHECKS as WRITE_DOCTOR_CHECKS
@@ -176,6 +177,9 @@ def build_app(
         rehearsal=rehearsal is not None,
         notify_owner_on_pass=notify_owner_on_pass,
         dispatch_passes=dispatch_passes and rehearsal is None,
+        dispatch_turn_ended=(
+            CodexAdapter().dispatch_turn_ended if dispatch_passes and rehearsal is None else None
+        ),
     )
     return App(context, app_handlers(), attention_handlers.HOOKS, rehearsal=rehearsal)
 

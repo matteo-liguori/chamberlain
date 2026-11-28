@@ -164,6 +164,8 @@ def test_fallback_passes_token_only_via_private_file_and_client_env(
         assert 'approval_policy="on-request"' in args
         assert 'approvals_reviewer="auto_review"' in args
         assert 'mcp_servers.chamberlain.default_tools_approval_mode="approve"' in args
+        source = str(Path(app_server.__file__).resolve().parents[3])
+        assert f"mcp_servers.chamberlain.env.PYTHONPATH={json.dumps(source)}" in args
         file = Path(args[7])
         assert file.is_relative_to(run)
         assert file.exists()

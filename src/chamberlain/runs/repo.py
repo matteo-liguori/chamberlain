@@ -338,7 +338,8 @@ def report_update(db: sqlite3.Connection, owner: str) -> ReportUpdate | None:
 
 def record_report_update(
     db: sqlite3.Connection, owner: str, artifact: str, now: str, session: str | None
-) -> None:
+) -> str | None:
+    """Record the latest report text and identify the pass on its first update."""
     row = db.execute(
         "SELECT handle FROM runs WHERE report_owner = ? AND session = ? "
         "AND state IN ('running', 'finished')",
@@ -352,11 +353,15 @@ def record_report_update(
         "session = excluded.session, pass_run = excluded.pass_run",
         (owner, artifact, now, session, pass_run),
     )
-    if pass_run is not None:
-        db.execute(
+    if (
+        pass_run is not None
+        and db.execute(
             "UPDATE runs SET report_kept_at = ? WHERE handle = ? AND report_kept_at IS NULL",
             (now, pass_run),
-        )
+        ).rowcount
+    ):
+        return pass_run
+    return None
 
 
 def outline_handle(db: sqlite3.Connection, run: str) -> str | None:

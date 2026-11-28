@@ -74,6 +74,7 @@ def test_windows_apply_registers_a_hidden_non_overlapping_task_and_verifies(
     assert "<Hidden>true</Hidden>" in xml
     assert "<MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>" in xml
     assert "<LogonType>InteractiveToken</LogonType>" in xml
+    assert "<LogonTrigger>" in xml
     assert "<Interval>PT5M</Interval>" in xml
     assert "pythonw.exe" in xml
     assert "-m chamberlain.surface.cli --data" in xml

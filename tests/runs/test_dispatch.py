@@ -1,9 +1,10 @@
 """The opt-in Desktop dispatcher over local storage and a synthetic queue."""
 
+import json
 import re
 from collections.abc import Callable
 from contextlib import closing
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -11,9 +12,12 @@ import pytest
 
 from chamberlain.app.context import Context
 from chamberlain.app.wiring import build_app, run_tick
-from chamberlain.attention.repo import end_session
+from chamberlain.attention.repo import end_session, get_session
 from chamberlain.domain.intents import IntentKind
+from chamberlain.domain.operations import OperationState
+from chamberlain.domain.timefmt import ts
 from chamberlain.ports.clock import ManualClock
+from chamberlain.review.homes import agent_homes
 from chamberlain.runs import dispatch_repo, repo
 from chamberlain.runs.models import PassKind, RunState
 from chamberlain.runs.schedule import ScheduleSpec, set_schedule
@@ -68,6 +72,137 @@ class LocalDays(DayChats):
             "Codex Desktop",
             None,
         )
+
+
+@pytest.mark.parametrize("outcome", ["retryable", "write_recorded", "report_kept"])
+def test_native_end_only_settles_its_own_started_dispatch(tmp_path: Path, outcome: str) -> None:
+    clock = ManualClock(datetime(2026, 1, 5, 8, 58, tzinfo=UTC))
+    codex = LocalCodex()
+    days = LocalDays(tmp_path, codex)
+    spec = ScheduleSpec("morning", PassKind.MAIL, "09:00", "UTC")
+
+    def row(kind: str, **payload: object) -> str:
+        return json.dumps({"type": kind, "payload": payload}) + "\n"
+
+    with closing(build_app(tmp_path, clock=clock, dispatch_passes=True)) as app:
+        ctx = app.context
+        set_schedule(ctx, spec)
+        clock.advance(minutes=2)
+        run_tick(app)
+        dispatched = dispatch.tick(ctx, days)
+        assert dispatched is not None
+        assert dispatched["state"] == "queued"
+        request = codex.start_request()
+        assert app.call("start", request).ok
+        run = repo.run_for_day(ctx.db, spec.name, DAY)
+        assert run is not None
+        assert run.session is not None
+        attempt = dispatch_repo.find(ctx.db, request["scheduled_dispatch"])
+        assert attempt is not None
+        session = run.session
+        directory = agent_homes().codex_transcripts
+        directory.mkdir(parents=True)
+        path = directory / f"rollout-{DAY}-{attempt.thread}.jsonl"
+
+        def header(source: str) -> str:
+            return row(
+                "session_meta",
+                id=attempt.thread,
+                cwd=str(tmp_path),
+                timestamp=stamp(clock),
+                source=source,
+                originator="Codex Desktop",
+            )
+
+        def started(result_session: str) -> str:
+            return row(
+                "event_msg",
+                type="item_completed",
+                thread_id=attempt.thread,
+                turn_id="scheduled-turn",
+                item={
+                    "type": "McpToolCall",
+                    "server": "chamberlain",
+                    "tool": "start",
+                    "arguments": request,
+                    "result": {
+                        "isError": False,
+                        "structuredContent": {"ok": True, "data": {"session": result_session}},
+                    },
+                    "status": "completed",
+                },
+            )
+
+        terminal = row("event_msg", type="task_complete", turn_id="scheduled-turn")
+        if outcome == "retryable":
+            for non_proof in (
+                header("exec") + started(session) + terminal,
+                header("vscode") + started("different-session") + terminal,
+                header("vscode") + started(session) + terminal.rstrip("\n"),
+                header("vscode")
+                + started(session)
+                + row("event_msg", type="task_complete", turn_id="owner-chat-turn"),
+            ):
+                path.write_text(non_proof, encoding="utf-8")
+                run_tick(app)
+                assert repo.runs_in_states(ctx.db, (RunState.RUNNING.value,)) == [run]
+
+        if outcome == "report_kept":
+            assert app.call(
+                "keep",
+                {
+                    "kind": "artifact",
+                    "owner": run.handle,
+                    "reason": "Pass",
+                    "text": "Done.",
+                    "session": session,
+                },
+            ).ok
+        if outcome == "write_recorded":
+            terminal = row("event_msg", type="turn_aborted", turn_id="scheduled-turn")
+            writes_repo.insert_operation(
+                ctx.db,
+                handle="op_leased",
+                idempotency_key="leased",
+                kind=IntentKind.MAIL_SEND,
+                source_id="mail:test",
+                card=None,
+                session=session,
+                intent_sha256="0" * 64,
+                intent_json="{}",
+                refs_json="[]",
+                at=stamp(clock),
+            )
+            assert writes_repo.update_operation(
+                ctx.db,
+                "op_leased",
+                expected_state=OperationState.PROPOSED,
+                state=OperationState.DISPATCHED.value,
+                lease_owner="worker",
+                lease_expires_at=ts(clock.now() + timedelta(seconds=30)),
+            )
+
+        path.write_text(header("vscode") + started(session) + terminal, encoding="utf-8")
+        run_tick(app)
+        if outcome == "write_recorded":
+            assert repo.runs_in_states(ctx.db, (RunState.RUNNING.value,)) == [run]
+            clock.advance(seconds=31)
+            run_tick(app)
+            op = writes_repo.get_operation(ctx.db, "op_leased")
+            assert op is not None
+            assert op.state == OperationState.UNCERTAIN
+
+        settled = repo.get_run(ctx.db, run.handle)
+        current_session = get_session(ctx.db, session)
+        assert settled is not None
+        assert current_session is not None
+        if outcome == "report_kept":
+            assert settled.state is RunState.FINISHED
+            assert current_session.ended_at is None
+        else:
+            assert settled.state is RunState.INCOMPLETE
+            assert current_session.ended_at == stamp(clock)
+            assert schedule_api.retry_state(ctx, settled) == (outcome == "retryable")
 
 
 def test_reservation_blocks_a_second_delivery_and_exactly_one_start(tmp_path: Path) -> None:

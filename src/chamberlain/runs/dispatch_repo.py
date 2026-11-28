@@ -88,3 +88,11 @@ def started_session(db: sqlite3.Connection, session: str) -> bool:
         ).fetchone()
         is not None
     )
+
+
+def started_attempt(db: sqlite3.Connection, run: str, session: str) -> Dispatch | None:
+    rows = db.execute(
+        "SELECT * FROM pass_dispatches WHERE run = ? AND session = ? AND state = 'started' LIMIT 2",
+        (run, session),
+    ).fetchall()
+    return Dispatch(*rows[0]) if len(rows) == 1 else None

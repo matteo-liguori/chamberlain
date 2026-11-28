@@ -151,12 +151,13 @@ class Engine:
         pause: Callable[[float], None] | None = None,
         worker: str | None = None,
         actor: str | None = None,
+        only_grant: str | None = None,
     ) -> None:
         self.ctx = ctx
         self.db: sqlite3.Connection = ctx.db
         self.policy = ctx.write_policy if policy is None else policy
         self._actor = actor
-        self._only_grant: str | None = None
+        self._only_grant = only_grant
         self.pause = pause or clock_pause(ctx)
         self.worker = worker or process_token()
         self.grants = GrantService(ctx.db, ctx.clock, ctx.services.audit, self.policy)
@@ -247,16 +248,34 @@ class Engine:
         return self._actor or agent_actor(self.ctx.session)
 
     def run(
-        self, intent: WriteIntent, *, actor: str, grant: str, card: str | None = None
+        self,
+        intent: WriteIntent,
+        *,
+        actor: str,
+        grant: str,
+        card: str | None = None,
+        record_operation: Callable[[OperationRow], bool] | None = None,
     ) -> OperationRow | None:
-        """Execute an internal write using exactly the caller's selected grant and audit actor."""
-        worker = Engine(self.ctx, self.policy, pause=self.pause, worker=self.worker, actor=actor)
-        worker._only_grant = grant
+        """Execute under the selected grant, optionally recording the operation before dispatch."""
+        worker = Engine(
+            self.ctx,
+            self.policy,
+            pause=self.pause,
+            worker=self.worker,
+            actor=actor,
+            only_grant=grant,
+        )
         proposal = worker.propose_intent(intent, card=card)
         op = proposal.operation
-        if not proposal.ready or op is None or op.card != card or op.grant not in (None, grant):
+        if op is None or op.card != card or op.grant not in (None, grant):
             return None
-        return worker.do(op.handle)
+        if not proposal.ready and (
+            record_operation is None or op.state not in MAY_HAVE_HAPPENED_STATES | TERMINAL_STATES
+        ):
+            return None
+        if record_operation is not None and not record_operation(op):
+            return None
+        return worker.do(op.handle) if proposal.ready else op
 
     def now(self) -> str:
         return stamp(self.ctx.clock)

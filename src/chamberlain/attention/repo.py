@@ -20,6 +20,7 @@ from chamberlain.attention.models import (
 from chamberlain.domain.capabilities import HealthState
 from chamberlain.domain.events import EventKind, EventState
 from chamberlain.domain.mail import message_key
+from chamberlain.store.db import transaction
 
 _EVENT_COLUMNS = (
     "handle, kind, subject, dedupe_key, priority, summary, attrs_json, state, detected_at, "
@@ -526,11 +527,69 @@ def pending_mail_keys(
     return dict(rows)
 
 
-def save_mail_decision(db: sqlite3.Connection, seq: int, disposition: str, now: str) -> None:
+def save_mail_decision(
+    db: sqlite3.Connection, seq: int, disposition: str, now: str, session: str
+) -> None:
     db.execute(
-        "UPDATE mail_seen SET triaged = 1, deferred = 0, disposition = ?, decided_at = ? "
-        "WHERE seq = ? AND disposition IS NOT ?",
-        (disposition, now, seq, disposition),
+        "UPDATE mail_seen SET triaged = 1, deferred = 0, disposition = ?, decided_at = ?, "
+        "decided_session = ? WHERE seq = ? AND disposition IS NOT ?",
+        (disposition, now, session, seq, disposition),
+    )
+
+
+@dataclass(frozen=True)
+class ReportRead:
+    seq: int
+    source: str
+    handle: str
+    operation: str | None
+
+
+def stage_report_reads(db: sqlite3.Connection, run: str, session: str) -> None:
+    """Snapshot eligible decisions at report keep, before later calls can change them."""
+    db.execute(
+        "UPDATE mail_seen SET report_read_run = ?, report_read_operation = NULL "
+        "WHERE delivered_session = ? AND decided_session = ? AND sent = 0 "
+        "AND disposition IN ('linked', 'handled', 'dismissed') "
+        "AND read_marked_at IS NULL AND report_read_run IS NULL",
+        (run, session, session),
+    )
+
+
+def pending_report_reads(db: sqlite3.Connection) -> list[ReportRead]:
+    return [
+        ReportRead(*row)
+        for row in db.execute(
+            "SELECT s.seq, s.source_id, s.handle, s.report_read_operation "
+            "FROM mail_seen s JOIN runs r ON s.report_read_run = r.handle "
+            "WHERE s.report_read_run IS NOT NULL AND r.state = 'finished' ORDER BY s.seq"
+        )
+    ]
+
+
+def link_report_reads(db: sqlite3.Connection, seqs: list[int], operation: str) -> bool:
+    """Attach a journal record before calling do, or leave a racing batch untouched."""
+    marks = ",".join("?" for _ in seqs)
+    where = f"seq IN ({marks}) AND report_read_run IS NOT NULL AND report_read_operation IS NULL"
+    with transaction(db):
+        if db.execute(f"SELECT count(*) FROM mail_seen WHERE {where}", seqs).fetchone()[0] != len(
+            seqs
+        ):
+            return False
+        db.execute(
+            f"UPDATE mail_seen SET report_read_operation = ? WHERE {where}", [operation, *seqs]
+        )
+    return True
+
+
+def finish_report_read(
+    db: sqlite3.Connection, seq: int, operation: str | None, marked_at: str | None
+) -> None:
+    db.execute(
+        "UPDATE mail_seen SET report_read_run = NULL, report_read_operation = NULL, "
+        "read_marked_at = COALESCE(read_marked_at, ?) "
+        "WHERE seq = ? AND report_read_operation IS ?",
+        (marked_at, seq, operation),
     )
 
 

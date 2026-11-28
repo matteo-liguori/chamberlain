@@ -237,8 +237,10 @@ harness syncs every folder the scan reads and waits (owner ruling 2026-11-24 nig
   `session.stale`, the port of the old wrong-day guard (`Hooks.guard`).
 - **A-10a** With `tick.dispatch_passes` enabled, new scheduled sessions must provide the
   token from a current-day dispatch reservation. Its session and exact run attach in the
-  same transaction that consumes the token. Reserve before queuing and retain uncertainty
-  after an ambiguous outcome. A retry requires an ended pass in its original due window
+  same transaction that consumes the token. Reserve before delivery and retain uncertainty after
+  an ambiguous outcome. Only the operating-system tick can resume an existing verified day chat
+  through the private server after checking that Desktop is unavailable, before any native
+  delivery attempt. A retry requires an ended pass in its original due window
   without a kept report, a later started pass, or recorded operations since the attempt began.
 
 ## Guidance rules
