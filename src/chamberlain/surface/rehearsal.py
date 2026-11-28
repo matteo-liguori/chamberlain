@@ -118,7 +118,7 @@ def run(root: Path, out: TextIO, *, selection: str | None, model: str, effort: s
             selected, prepared = rehearsal.prepare(app.context, selection)
         prompt = (
             pass_prompt(selected.name, selected.kind.value, selected.zone, day=prepared.day)
-            + f" Set the start agent to {REHEARSAL_AGENT}. The rehearsal run is {prepared.handle}. "
+            + f" Set the start agent to {REHEARSAL_AGENT} and omit resume on the first start. "
             "Use only the connected Chamberlain tools. Process the real cached mail and "
             "calendar context normally in this copy. Follow normal approval behavior and leave "
             "held replies for the owner. Skip any outside action. Never switch connections or "
