@@ -19,6 +19,9 @@ from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
 
+REHEARSAL_SCHEDULE = "rehearsal"
+REHEARSAL_AGENT = "rehearsal"
+
 _NAME = re.compile(r"^[a-z0-9_.-]{1,40}$")
 _TIME = re.compile(r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
 
@@ -102,9 +105,21 @@ def apply_schedules(ctx: Context, specs: Sequence[ScheduleSpec]) -> list[Schedul
         for spec in valid:
             set_schedule(ctx, spec)
         for row in repo.schedules(ctx.db):
+            if ctx.rehearsal and row.name == REHEARSAL_SCHEDULE:
+                continue
             if row.name not in names:
                 repo.delete_schedule(ctx.db, row.name)
     return repo.schedules(ctx.db)
+
+
+def pass_prompt(name: str, kind: str, zone: str, *, day: str | None = None) -> str:
+    local_day = f"today's date in {zone} (YYYY-MM-DD)" if day is None else f"{day} ({zone})"
+    return (
+        f"Do the scheduled {name} pass ({kind}) with the chamberlain tools. "
+        f'Call `start` with purpose "scheduled" and scheduled_day set to {local_day}. '
+        "Then follow `next` until the pass is done, and keep the report under the run "
+        "when `report.due` arrives. Stop when done."
+    )
 
 
 def list_schedules(ctx: Context) -> list[ScheduleRow]:

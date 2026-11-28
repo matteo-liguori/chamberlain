@@ -63,8 +63,9 @@ def build_router(
     *,
     secrets: SecretStore | None = None,
     include_test: bool = False,
+    live_root: Path | None = None,
 ) -> SourceRouter:
-    """The real connectors for every enabled source. `secrets` defaults to the OS store."""
+    """Bind enabled sources. A rehearsal borrows the live bridge and credential lookup."""
     mail_sources = connections.of_kind(ThunderbirdMailSource)
     contacts_sources = connections.of_kind(ThunderbirdContactsSource)
     owl_sources = connections.of_kind(OwlCalendarSource)
@@ -75,10 +76,14 @@ def build_router(
     contacts: dict[str, ContactsPort] = {}
     calendar: dict[str, CalendarPort] = {}
 
-    client = BridgeClient(RuntimeConnector(bridge_directory(connections, data_root)))
+    cache_only = live_root is not None
+    runtime_root = data_root if live_root is None else live_root
+    client = BridgeClient(
+        RuntimeConnector(bridge_directory(connections, runtime_root)), cache_only=cache_only
+    )
     if mail_sources or contacts_sources:
         if mail_sources:
-            mail_port = ThunderbirdMail(client, mail_sources, clock)
+            mail_port = ThunderbirdMail(client, mail_sources, clock, cache_only=cache_only)
             mail = dict.fromkeys(mail_sources, mail_port)
         if contacts_sources:
             contacts_port = ThunderbirdContacts(client, contacts_sources, clock)
@@ -89,13 +94,13 @@ def build_router(
             OwlCalendarConfig(bindings={**owl_sources}),
             client,
             clock,
-            freshness_store=OwlFreshnessStore(data_root / DB_NAME, clock),
+            freshness_store=None if cache_only else OwlFreshnessStore(data_root / DB_NAME, clock),
         )
         calendar.update(dict.fromkeys(owl_sources, owl))
 
     store = secrets
     if (google_sources or caldav_sources) and store is None:
-        store = default_store(data_root)
+        store = default_store(runtime_root)
     if google_sources and store is not None:
         google = GoogleCalendar(
             GoogleCalendarConfig(bindings={**google_sources}),
@@ -148,6 +153,7 @@ def build_runtime(
     *,
     secrets: SecretStore | None = None,
     include_test: bool = False,
+    live_root: Path | None = None,
 ) -> Runtime:
     policy = policy_of(connections)
     budgets = Budgets(
@@ -156,7 +162,12 @@ def build_runtime(
     )
     return Runtime(
         sources=build_router(
-            connections, data_root, clock, secrets=secrets, include_test=include_test
+            connections,
+            data_root,
+            clock,
+            secrets=secrets,
+            include_test=include_test,
+            live_root=live_root,
         ),
         policy=policy,
         budgets=budgets,

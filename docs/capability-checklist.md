@@ -168,3 +168,10 @@ Regression tests include `tests/importer/test_import.py::test_s14_a_second_impor
 The local gate passed 1,070 tests with 20 skips. The installed Thunderbird add-on is 3.0.4. The two harness scenarios passed, and the targeted test-mailbox Message-ID lookup and cross-account watermark suggestion passed after Thunderbird restarted. The mail-only scheduled pass stored its report on a disposable profile using the real test mailbox. An authenticated headless Edge session opened all ten viewer pages, and all fifteen API reads returned HTTP 200. See live runs 20261126T014932-9255 and 20261126T015115-df44.
 
 Owl freshness is settled by the owner on 2026-11-26, including KCL. The owner also confirmed that a fresh authorized move or trash after restoration proceeds within 24 hours without another confirmation. Restoring an item alone requests no action.
+
+## C18 — Rehearsal
+
+- [x] Isolated SQLite snapshot, guarded reset and 24-hour expiry, simulated write kinds and
+  summary, cache-only mail and a marked viewer: `tests/rehearsal/test_snapshot.py`,
+  `tests/rehearsal/test_writes.py`, `tests/rehearsal/test_reads.py`,
+  `tests/rehearsal/test_command.py`, and `tests/viewer/test_pages.py`.

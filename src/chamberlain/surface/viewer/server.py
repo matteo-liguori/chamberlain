@@ -11,15 +11,18 @@ the thread that made them.
 import contextlib
 import socket
 import socketserver
+import webbrowser
 from collections.abc import Callable
 from pathlib import Path
+from threading import Timer
 from typing import TextIO
 from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 
+from chamberlain.app.context import Context
 from chamberlain.app.core import App
 from chamberlain.connections import load_connections, open_app, policy_of
-from chamberlain.dataroot import refuse_inside_checkout
-from chamberlain.ports.clock import Clock
+from chamberlain.dataroot import refuse_inside_checkout, rehearsal_info
+from chamberlain.ports.clock import Clock, SystemClock
 from chamberlain.surface.viewer import presence
 from chamberlain.surface.viewer.app import ViewerApp
 from chamberlain.writes.confirm import create_token
@@ -86,17 +89,31 @@ class Viewer:
     def serve_forever(self) -> None:
         """Serve until `shutdown`. Opens the store in this thread and closes it afterwards."""
         app = self._open_app()
+        expiry: Timer | None = None
+
+        def current_context() -> Context:
+            app.require_active()
+            return app.context
+
         try:
+            info = rehearsal_info(self._data_root, clock=app.context.clock)
             self._server.set_app(
                 ViewerApp(
-                    lambda: app.context,
+                    current_context,
                     token=self._token,
                     origin=self.origin,
                     policy=self._policy,
                 )
             )
+            if info is not None:
+                seconds = (info.expires_at - app.context.clock.now()).total_seconds()
+                expiry = Timer(max(0.0, seconds), self.shutdown)
+                expiry.daemon = True
+                expiry.start()
             self._server.serve_forever(poll_interval=0.2)
         finally:
+            if expiry is not None:
+                expiry.cancel()
             app.close()
 
     def shutdown(self) -> None:
@@ -141,6 +158,7 @@ def launch(
     policy, schedules and update check. Without `policy` the profile's own is used.
     """
     refuse_inside_checkout(data_root)
+    rehearsal = rehearsal_info(data_root, clock=clock or SystemClock())
     if policy is None and app_factory is None:
         policy = policy_of(load_connections(data_root))
     server = _bind(port)
@@ -153,7 +171,7 @@ def launch(
     presence.record(data_root, viewer.port)
     if out is not None and not print_url:
         out.write(f"Viewer: {viewer.url}\n")
-    show = opener or presence.window_opener(data_root)
+    show = opener or (webbrowser.open if rehearsal else presence.window_opener(data_root))
     opened = open_browser and bool(show(viewer.url_with_token))
     if out is not None:
         if print_url:

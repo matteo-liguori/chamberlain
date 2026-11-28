@@ -5,7 +5,6 @@ from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 from tempfile import mkdtemp
-from time import monotonic
 from typing import Any
 
 import yaml
@@ -16,8 +15,7 @@ from chamberlain.ports.clock import Clock, SystemClock
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import DB_NAME, MEMORY, connect
 from chamberlain.store.migrate import applied_versions, migrate
-
-_SNAPSHOT_SECONDS = 30
+from chamberlain.store.snapshot import SnapshotError, backup_readonly
 
 
 @dataclass(frozen=True)
@@ -108,7 +106,7 @@ def _validate_profile(raw: bytes | None) -> None:
 def _preview_store(path: Path, clock: Clock) -> tuple[int, tuple[int, ...]]:
     try:
         with closing(connect(MEMORY)) as scratch:
-            _snapshot(path, scratch)
+            backup_readonly(path, scratch)
             check = scratch.execute("PRAGMA quick_check(1)").fetchone()
             if check[0] != "ok":
                 raise _store_error("The installed SQLite store did not pass its integrity check.")
@@ -119,43 +117,10 @@ def _preview_store(path: Path, clock: Clock) -> tuple[int, tuple[int, ...]]:
                     "Use chamberlain migrate detect for a v1 installation."
                 )
             return version, tuple(migrate(scratch, clock, backup_dir=None))
+    except SnapshotError as error:
+        raise _store_error(str(error)) from error
     except (OSError, sqlite3.Error) as error:
         raise _store_error("The installed SQLite store could not be previewed.", error) from error
-
-
-def _snapshot(path: Path, target: sqlite3.Connection) -> None:
-    wal = path.with_name(path.name + "-wal")
-    shm = path.with_name(path.name + "-shm")
-    sidecars = (wal.exists(), shm.exists())
-    if sidecars[0] != sidecars[1]:
-        raise _store_error(
-            "The store has incomplete SQLite sidecars. Close other Chamberlain processes and "
-            "open the store with its installed version to recover it before previewing again."
-        )
-    # A normal read-only SQLite open can create WAL sidecars even for a closed store.
-    # With no WAL, read a stable immutable image and reject a concurrent writer.
-    quiet = not sidecars[0]
-    before = path.stat()
-    deadline = monotonic() + _SNAPSHOT_SECONDS
-
-    def progress(status: int, _left: int, _total: int) -> None:
-        if status != sqlite3.SQLITE_DONE and monotonic() >= deadline:
-            raise _store_error(
-                "The SQLite snapshot timed out. Try again after other writes finish."
-            )
-
-    uri = path.resolve().as_uri() + "?mode=ro" + ("&immutable=1" if quiet else "")
-    with closing(sqlite3.connect(uri, uri=True)) as source:
-        source.backup(target, pages=256, progress=progress)
-    if quiet:
-        after = path.stat()
-        if (
-            (before.st_ino, before.st_size, before.st_mtime_ns)
-            != (after.st_ino, after.st_size, after.st_mtime_ns)
-            or wal.exists()
-            or shm.exists()
-        ):
-            raise _store_error("The store changed during preview. Run config migrate again.")
 
 
 def _store_error(message: str, error: Exception | None = None) -> ChamberlainError:

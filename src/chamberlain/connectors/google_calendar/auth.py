@@ -23,7 +23,7 @@ from chamberlain.connectors.calendar_support.http import (
     calendar_unavailable,
     read_http,
 )
-from chamberlain.connectors.calendar_support.secrets import SecretStore
+from chamberlain.connectors.calendar_support.secrets import SecretReader, SecretStore
 from chamberlain.ports.clock import Clock
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
@@ -47,7 +47,7 @@ def _client_fix() -> str:
     return "Run the Google calendar setup: client, then link."
 
 
-def load_client(store: SecretStore) -> tuple[str, str]:
+def load_client(store: SecretReader) -> tuple[str, str]:
     raw = store.get(SERVICE, CLIENT_NAME)
     if raw is None:
         raise ChamberlainError(
@@ -93,7 +93,7 @@ def save_refresh_token(store: SecretStore, email: str, refresh_token: str, scope
         store.set(SERVICE, ACCOUNTS_NAME, json.dumps([*known, email]))
 
 
-def stored_refresh_token(store: SecretStore, email: str) -> str | None:
+def stored_refresh_token(store: SecretReader, email: str) -> str | None:
     """Read the saved refresh token without attempting Google sign-in or refreshing it."""
     raw = store.get(SERVICE, _token_name(email))
     if raw is None:
@@ -233,7 +233,7 @@ def authorize(
 class AccessTokens:
     """Short-lived access tokens, cached until a minute before they expire."""
 
-    def __init__(self, store: SecretStore, clock: Clock, post: TokenPost = post_form) -> None:
+    def __init__(self, store: SecretReader, clock: Clock, post: TokenPost = post_form) -> None:
         self._store = store
         self._clock = clock
         self._post = post

@@ -379,6 +379,12 @@ def insert_action(
     )
 
 
+def actions_created_since(db: sqlite3.Connection, at: str) -> int:
+    return int(
+        db.execute("SELECT count(*) FROM actions WHERE created_at >= ?", (at,)).fetchone()[0]
+    )
+
+
 def open_actions(db: sqlite3.Connection, card: str) -> list[Row]:
     return _all(
         db,

@@ -19,7 +19,6 @@ from chamberlain.attention.models import (
 )
 from chamberlain.domain.capabilities import HealthState
 from chamberlain.domain.events import EventKind, EventState
-from chamberlain.store.schema import get_state
 
 _EVENT_COLUMNS = (
     "handle, kind, subject, dedupe_key, priority, summary, attrs_json, state, detected_at, "
@@ -291,10 +290,6 @@ def write_health(
 def read_health(db: sqlite3.Connection) -> dict[str, HealthState]:
     rows = db.execute("SELECT source_id, state FROM source_health")
     return {r["source_id"]: HealthState(r["state"]) for r in rows}
-
-
-def last_tick(db: sqlite3.Connection) -> str | None:
-    return get_state(db, "attention.last_tick_at")
 
 
 # --- mail watermark and the batch awaiting triage (0060, 0120) ----------------------------

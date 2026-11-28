@@ -318,3 +318,11 @@ never lose a true condition).
   over `RULE_MAX_CHARS` is never put in a reply: it arrives as a pointer (`guide owner.<where>`
   returns the whole text), so one pass carries at most 60 characters per group until the agent reads
   it. A file that cannot be read is skipped and shows in `doctor --check guidance`.
+
+## Rehearsal reads
+
+- **A-29** A rehearsal uses Thunderbird's current mail cache without requesting folder
+  refreshes. Mail scans cover the cached rows in the copy and source health remains unverified.
+  Rehearsal reads Owl calendar events without running its active freshness probe. A simulated
+  delivery check with an approved grant records its send without waiting for or claiming real
+  delivery. Rehearsal does not automatically open the viewer or manage Thunderbird's process.

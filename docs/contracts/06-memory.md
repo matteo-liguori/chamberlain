@@ -348,3 +348,7 @@ The written report is the owner's front page in the viewer. Three parts make it:
   4. *The old read-state settings* become profile options (docs/configuration.md, `read_state`) and
      a proposed standing grant per mailbox (05, G-24).
   Not carried: the weekly sign-in notice roundup (docs/cutover.md).
+
+- **M-42** Rehearsal write summaries, synthetic receipts and transcripts belong to the
+  rehearsal copy. The write journal omits message bodies. These records are removed with
+  the copy on reset or at its 24-hour expiry.

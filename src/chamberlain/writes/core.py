@@ -59,7 +59,7 @@ from chamberlain.schema.safelog import log_failure
 from chamberlain.schema.tools import OperationView
 from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
-from chamberlain.writes import held, kinds, outside, repo, resend
+from chamberlain.writes import held, kinds, outside, rehearsal, repo, resend
 from chamberlain.writes.authorise import (
     Allow,
     Decision,
@@ -288,6 +288,8 @@ class Engine:
         if hold_for is not None:
             card = held.check_hold(self.db, intent, card, hold_for)
         if isinstance(intent, OutsideAction):
+            if self.ctx.rehearsal:
+                raise rehearsal.refuse_outside()
             # No connector stands behind it: nothing to locate, complete or limit (W-44).
             outside.check_outside(self, intent, card)
             completed, located = intent, kinds.Located()
@@ -433,6 +435,8 @@ class Engine:
     def propose_standing(self, scope: StandingScope, *, card: str | None = None) -> Proposal:
         """Ask for a standing grant. Only the viewer can activate it (G-12, G-14)."""
         if IntentKind.OUTSIDE_ACTION in scope.intent_kinds:
+            if self.ctx.rehearsal:
+                raise rehearsal.refuse_outside()
             if card is not None and card != scope.card:
                 raise ChamberlainError(
                     ErrorCode.REQUEST_INVALID,
@@ -474,6 +478,8 @@ class Engine:
     def attach_approval(self, operation: str, evidence: str) -> Proposal:
         """Attach the user's in-chat approval to an earlier proposal (G-13, G-14)."""
         op = self.get(operation)
+        if self.ctx.rehearsal and op.kind is IntentKind.OUTSIDE_ACTION:
+            raise rehearsal.refuse_outside()
         intent = op.intent()
         if op.state is not OperationState.PROPOSED:
             return self.proposal_for(op, intent)
@@ -681,6 +687,8 @@ class Engine:
         the second, with `report`, records what the assistant did (W-46)."""
         op = self.get(handle)
         if op.kind is IntentKind.OUTSIDE_ACTION:
+            if self.ctx.rehearsal:
+                raise rehearsal.refuse_outside()
             return outside.do_outside(self, op, report)
         if report is not None:
             raise ChamberlainError(
@@ -862,22 +870,31 @@ class Engine:
         except ChamberlainError as error:
             self._fail_clean(op, error.code)
             raise
-        now = self.ctx.clock.now()
-        journal = self.transition_required(
+        if self.ctx.rehearsal:
+            with transaction(self.db):
+                journal = self._journal_dispatch(op)
+                result = rehearsal.record(self.db, journal, intent, self.now())
+        else:
+            journal = self._journal_dispatch(op)
+            try:
+                result = kinds.port_dispatch(
+                    self.ctx, intent, prepared, journal.idempotency_key, payloads
+                )
+            except Exception:
+                log_failure(log, "dispatch raised for %s", journal.handle)
+                result = DispatchResult(outcome=DispatchOutcome.UNKNOWN, detail="exception")
+        return self._settle_dispatch(journal, prepared, result)
+
+    def _journal_dispatch(self, op: OperationRow) -> OperationRow:
+        return self.transition_required(
             op,
             OperationState.DISPATCHED,
-            "Journalled before the one mutation call.",
-            dispatched_at=ts(now),
+            "Journalled for rehearsal."
+            if self.ctx.rehearsal
+            else "Journalled before the one mutation call.",
+            dispatched_at=self.now(),
             worker=self.worker,
         )
-        try:
-            result = kinds.port_dispatch(
-                self.ctx, intent, prepared, journal.idempotency_key, payloads
-            )
-        except Exception:
-            log_failure(log, "dispatch raised for %s", journal.handle)
-            result = DispatchResult(outcome=DispatchOutcome.UNKNOWN, detail="exception")
-        return self._settle_dispatch(journal, prepared, result)
 
     def _settle_dispatch(
         self, journal: OperationRow, prepared: Prepared, result: DispatchResult
@@ -887,7 +904,7 @@ class Engine:
             row = self.confirm_receipt(
                 journal,
                 result.receipt,
-                summary="Dispatch applied.",
+                summary="Rehearsal write recorded." if self.ctx.rehearsal else "Dispatch applied.",
             )
             if row is None:
                 return self._late_applied(journal, result.receipt)
@@ -959,7 +976,7 @@ class Engine:
 
         Never changes the state; failure is silent.
         """
-        if op.server_verified or op.intent_json is None:
+        if self.ctx.rehearsal or op.server_verified or op.intent_json is None:
             return
         intent = op.intent()
         try:
@@ -998,6 +1015,8 @@ class Engine:
         self, op: OperationRow, intent: WriteIntent, prepared: Prepared, window: tuple[int, int]
     ) -> ReconcileResult:
         """Bounded, read-only reconciles (R6). Stops at the first `present`."""
+        if self.ctx.rehearsal:
+            return rehearsal.reconcile(self.db, op.handle)
         attempts, seconds = window
         started = self.ctx.clock.now()
         reading = ReconcileResult(status=ReconcileStatus.UNKNOWN)

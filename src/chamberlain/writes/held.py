@@ -141,7 +141,8 @@ def _outcome(
     state = op.state.value
     if op.state is OperationState.CONFIRMED:
         at = ctx.clock.now().astimezone(policy.tz).strftime("%H:%M")
-        return SendOutcome(op.handle, state, "sent", f"Sent as approved at {at} (local)")
+        words = "Rehearsal recorded the approved send" if ctx.rehearsal else "Sent as approved"
+        return SendOutcome(op.handle, state, "sent", f"{words} at {at} (local)")
     if op.state in MAY_HAVE_HAPPENED_STATES:
         return SendOutcome(
             op.handle,

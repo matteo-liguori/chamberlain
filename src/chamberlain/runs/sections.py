@@ -75,8 +75,9 @@ class Facts:
         self.filing = repo.filing_facts(ctx.db, self.since)
         self.outside = repo.outside_facts(ctx.db, self.since)
         self.unsynced: dict[str, list[str]] = {}
-        for source, folder in attention_repo.sync_failures(ctx.db):
-            self.unsynced.setdefault(source, []).append(folder.name)
+        if not ctx.rehearsal:
+            for source, folder in attention_repo.sync_failures(ctx.db):
+                self.unsynced.setdefault(source, []).append(folder.name)
         for names in self.unsynced.values():
             names.sort()
         self.checks = delivery_check.records(ctx.db)
@@ -120,7 +121,10 @@ def access_problems(facts: Facts) -> str:
     for source in facts.sources:
         who = f"**{facts.name(source)}** ({source.id})"
         checked = when(source.checked_at, facts.zone)
-        if source.health is None:
+        if facts.ctx.rehearsal and source.kind == "mail" and source.health == "stale":
+            lines.append(f"- {who}: read from Thunderbird's current cache.")
+            facts.gaps.append(f"{source.id} was read from the Thunderbird cache")
+        elif source.health is None:
             lines.append(f"- {who}: it has not been checked yet.")
             facts.gaps.append(f"{source.id} was not checked")
         elif source.kind == "mail" and _catching_up(source) and not facts.failed_check(source):
@@ -237,6 +241,9 @@ def verification(facts: Facts) -> str:
         if source.health == "ok" and (at := facts.confirmed_by_check(source)):
             state = f"fresh, confirmed by a delivery check at {at[-5:]}"
         if source.kind == "mail":
+            if facts.ctx.rehearsal and source.health == "stale":
+                state = "Thunderbird cache only"
+                facts.gaps.append(f"{source.id} was read from the Thunderbird cache")
             newest = when(source.newest_mail, facts.zone) if source.newest_mail else "none seen"
             through = (
                 when(source.covered_through, facts.zone) if source.covered_through else "not read"
@@ -255,7 +262,8 @@ def verification(facts: Facts) -> str:
     for fact in facts.filing:
         by_source[fact.source].append(fact)
     if by_source:
-        lines += ["", "**Filing during this pass**", ""]
+        filing_heading = "Simulated filing" if facts.ctx.rehearsal else "Filing during this pass"
+        lines += ["", f"**{filing_heading}**", ""]
         lines += [_filing_line(source, by_source[source], facts) for source in sorted(by_source)]
     if facts.outside:
         lines += ["", "**Outside actions during this pass**", ""]
@@ -272,10 +280,12 @@ def verification(facts: Facts) -> str:
         )
         facts.gaps.append("outside actions were reported by the assistant, not checked")
     lines.append("")
+    if facts.ctx.rehearsal:
+        lines.append("The rehearsal recorded simulated writes.")
     if facts.gaps:
         reasons = "; ".join(dict.fromkeys(facts.gaps))
         lines.append(f"**Partially verified**: {reasons}.")
-    else:
+    elif not facts.ctx.rehearsal:
         lines.append("Every source was readable and every change was verified.")
     return "\n".join(lines)
 

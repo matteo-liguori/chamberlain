@@ -106,7 +106,12 @@ class ViewerApp:
         if path in STATIC_FILES:
             return self._static(environ, start_response, path)
         if path == "/api/grants" or path.startswith("/api/grants/"):
-            return self._confirm(environ, _with_headers(start_response))
+            try:
+                return self._confirm(environ, _with_headers(start_response))
+            except ChamberlainError as error:
+                return self._reply(
+                    start_response, _status(error), _error(error.code.value, error.message)
+                )
         if path.startswith("/api/"):
             return self._api(environ, start_response, path)
         return self._reply(start_response, 404, _error("not_found", "No such page."))
@@ -247,6 +252,7 @@ def _arg(query: _Query, name: str, default: str | None = None) -> str | None:
 
 
 _READS: dict[str, Callable[[Context, str, _Query], dict[str, Any]]] = {
+    "/api/startup": lambda c, z, q: {"rehearsal": c.rehearsal},
     "/api/overview": lambda c, z, q: views.overview(c),
     "/api/work": lambda c, z, q: views.work(c),
     "/api/uncertain": lambda c, z, q: views.uncertain(c),

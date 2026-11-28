@@ -13,7 +13,7 @@ from chamberlain.connections.load import load_connections
 from chamberlain.connections.model import Connections
 from chamberlain.connections.repo import sync_sources
 from chamberlain.connectors.calendar_support.secrets import SecretStore
-from chamberlain.dataroot import checkout_root
+from chamberlain.dataroot import checkout_root, rehearsal_info
 from chamberlain.ports.clock import Clock, SystemClock
 from chamberlain.review.homes import agent_homes
 from chamberlain.review.rounds import RoundRule
@@ -76,9 +76,15 @@ def open_app(
     normally and live-test-marked calendar events are not hidden.
     """
     the_clock = clock or SystemClock()
+    rehearsal = rehearsal_info(data_root, clock=the_clock)
     connections = load_connections(data_root)
     runtime = build_runtime(
-        connections, data_root, the_clock, secrets=secrets, include_test=include_test
+        connections,
+        data_root,
+        the_clock,
+        secrets=secrets,
+        include_test=include_test,
+        live_root=None if rehearsal is None else rehearsal.of,
     )
     app = build_app(
         data_root,
@@ -90,6 +96,7 @@ def open_app(
         review=_review(connections),
         cleanup=connections.cleanup,
         open_viewer=connections.viewer.open_on_start,
+        rehearsal=rehearsal,
     )
     try:
         with transaction(app.context.db) as db:

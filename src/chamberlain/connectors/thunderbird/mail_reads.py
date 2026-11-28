@@ -152,6 +152,7 @@ class MailReads:
         bindings: Mapping[str, ThunderbirdBinding],
         clock: Clock,
         *,
+        cache_only: bool = False,
         limits: MailLimits | None = None,
         sleep: Callable[[float], None] = time.sleep,
         monotonic: Callable[[], float] = time.monotonic,
@@ -162,6 +163,7 @@ class MailReads:
         self.limits = limits or MailLimits()
         self._sleep = sleep
         self._monotonic = monotonic
+        self._cache_only = cache_only
         self._fresh: dict[str, datetime] = {}
 
     # --- description ------------------------------------------------------------------
@@ -202,7 +204,9 @@ class MailReads:
         checked = self.clock.now()
         state = HealthState.STALE
         try:
-            if self._refresh_health_folders(binding):
+            if self._cache_only:
+                self._inbox_sample(binding, checked)
+            elif self._refresh_health_folders(binding):
                 first = self._inbox_sample(binding, checked)
                 if first.complete:
                     self._sleep(self.limits.sample_interval_seconds)
@@ -353,7 +357,7 @@ class MailReads:
         binding = self.binding(source)
         decoded = None if cursor is None else _decode_cursor(cursor, query)
         gaps: list[Gap] = []
-        if not self._vouched(source, binding):
+        if not self._cache_only and not self._vouched(source, binding):
             gaps.append(
                 Gap(source=source, reason="The mail store was not confirmed to be in sync.")
             )

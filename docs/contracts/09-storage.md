@@ -57,6 +57,7 @@ Binding for every track that touches SQLite. Code:
 | `grants` | Records | writes | Grants |
 | `known_recipients` | Records | writes | Known recipients per source: confirmed by a grant, or seeded from Sent history (`origin`) |
 | `operations` | Records | writes | Write operations |
+| `rehearsal_writes` | Ephemeral | writes | Ordered rehearsal write summaries and synthetic receipts, one per operation (W-51, M-42) |
 | `audit_log` | System | writes | Hash-chained audit rows |
 | `mail_watermarks` | Records | attention | Per source: mail covered through a time, an in-progress oldest-first scan, the uncovered span, and the older span held for the owner's answer (A-23) |
 | `mail_seen` | Records | attention | One row per message (message key, whatever folders hold copies): time, suggested card, sent or received; the batch awaiting triage |
@@ -123,6 +124,8 @@ Column definitions are in `0270_baseline.sql`; that file is normative.
   option; there is no default inside the repository, and tests always use a
   temporary directory.
 
+Migration 0310 adds `rehearsal_writes`, empty in live stores (W-51).
+
 Migration 0300 adds `grants.action`: the owner's card action a held send waits on (W-48);
 existing grants name none.
 
@@ -130,3 +133,11 @@ Migration 0290 adds `actions.for_owner` (0 for existing actions) and `run_report
 (set when the next scheduled pass starts and freezes the report).
 
 Migration 0280 converts old single-message move and trash intents to one-item batches. It preserves the original approval text and hash, checks the original Message-ID before dispatch and keeps pending operations discoverable under either representation. A legacy Thunderbird recovery plan that lacks the new batch evidence blocks upgrade. Doctor names the affected operation so its matching bridge can reconcile it before upgrading.
+
+## Rehearsal
+
+- **S-21** A rehearsal is a private sibling of the live data root. SQLite's backup API
+  takes the store snapshot. Configuration and artifacts are copied without sharing writable
+  files. Runtime state, logs and backups are excluded. Rehearsal sessions, events, watermarks,
+  reports and audit records stay in the copy. An explicit reset checks the copy's marker and
+  sibling identity before removing it. A copy expires 24 hours after it starts.

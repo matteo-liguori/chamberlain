@@ -22,6 +22,7 @@ Contract: docs/contracts/02-tools.md (T-14, T-16). No business logic here.
                                         close it normally and wait (never a kill), or start it
     chamberlain schedule install|uninstall [--apply] [--every-minutes N]
                                         the hidden operating system tick (dry run without --apply)
+    chamberlain rehearsal start|run|summary|reset  work a pass on an isolated copy
     chamberlain schedule prompts        the agent-app automation text for each schedule
     chamberlain setup agent codex|claude [--apply] [--project DIR]
                                         connect the agent app to the MCP server
@@ -38,6 +39,7 @@ import io
 import json
 import os
 import sys
+import webbrowser
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, TextIO
@@ -61,7 +63,7 @@ from chamberlain.connectors.thunderbird.update import (
     thunderbird_home,
     update_addon,
 )
-from chamberlain.dataroot import refuse_inside_checkout
+from chamberlain.dataroot import refuse_inside_checkout, rehearsal_info
 from chamberlain.export.thread import export_thread, parse_ids
 from chamberlain.importer.run import run_import
 from chamberlain.livetest.commands import main as live_test_main
@@ -73,6 +75,7 @@ from chamberlain.schema.envelope import Reply, error_reply
 from chamberlain.schema.errors import ChamberlainError, ErrorCategory, ErrorCode
 from chamberlain.schema.registry import BY_NAME, STANDING_PROMPT, TOOLS, get_tool
 from chamberlain.schema.tools import DoctorCheck
+from chamberlain.surface import rehearsal
 from chamberlain.surface.config_updates import config_migrate, updates
 from chamberlain.surface.migration import migration_command, migration_parser
 from chamberlain.surface.runner import DATA_ENV, configured_caller, data_root
@@ -83,7 +86,7 @@ from chamberlain.surface.schedule_install import (
     uninstall,
 )
 from chamberlain.surface.viewer import presence as viewer_presence
-from chamberlain.surface.viewer.server import launch
+from chamberlain.surface.viewer.server import TOKEN_FILE, launch
 from chamberlain.writes.seed import DEFAULT_MONTHS, seed_all
 
 SESSION_ENV = "CHAMBERLAIN_SESSION"
@@ -229,6 +232,11 @@ def _parser() -> argparse.ArgumentParser:
         default=None,
         help="tick interval in minutes (default: the profile's tick.every_minutes, 60)",
     )
+    ghost = commands.add_parser("rehearsal", help="work a pass on a private copy")
+    ghost.add_argument("action", choices=["start", "run", "summary", "reset"])
+    ghost.add_argument("--pass", dest="selection", help="run: enabled schedule name")
+    ghost.add_argument("--model", default=rehearsal.DEFAULT_MODEL, help="run: Codex model")
+    ghost.add_argument("--effort", default=rehearsal.DEFAULT_EFFORT, help="run: reasoning effort")
     viewer = commands.add_parser(
         "viewer", help="serve the local viewer on 127.0.0.1 and open it in the browser"
     )
@@ -541,8 +549,13 @@ def _viewer(root: Path, args: argparse.Namespace, out: TextIO) -> int:
             if viewer_presence.page_alive(root):
                 out.write("The viewer is already running and its window is open.\n")
             else:
-                viewer_presence.window_opener(root)(running)
-                out.write("The viewer is already running; it has been opened in its window.\n")
+                opener = viewer_presence.window_opener(root)
+                if rehearsal_info(root) is not None:
+                    token = (root / "run" / TOKEN_FILE).read_text(encoding="utf-8").strip()
+                    webbrowser.open(f"{running}#token={token}")
+                else:
+                    opener(running)
+                out.write("The viewer is already running; it has been opened in the browser.\n")
         else:
             out.write("The viewer is already running.\n")
         return EXIT_OK
@@ -560,6 +573,13 @@ def _viewer(root: Path, args: argparse.Namespace, out: TextIO) -> int:
     finally:
         viewer.close()
     return EXIT_OK
+
+
+@_rooted()
+def _rehearsal(root: Path, args: argparse.Namespace, out: TextIO) -> int:
+    return rehearsal.operate(
+        root, args.action, out, selection=args.selection, model=args.model, effort=args.effort
+    )
 
 
 @_rooted(plain=True, missing=EXIT_INVALID)
@@ -599,6 +619,7 @@ _COMMANDS = {
     "tick": _tick,
     "thunderbird": _thunderbird,
     "schedule": _schedule,
+    "rehearsal": _rehearsal,
     "config": _config,
     "import": _import,
     "recipients": _recipients,
@@ -636,6 +657,23 @@ def main(argv: Sequence[str] | None = None, out: TextIO | None = None) -> int:
     if data:
         try:
             refuse_inside_checkout(data)
+            if args.command != "rehearsal" and rehearsal_info(Path(data)) is not None:
+                blocked = {
+                    "addon",
+                    "config",
+                    "import",
+                    "live-test",
+                    "migrate",
+                    "recipients",
+                    "schedule",
+                    "setup",
+                    "thunderbird",
+                }
+                if args.command in blocked:
+                    raise ChamberlainError(
+                        ErrorCode.REQUEST_INVALID,
+                        "This operator command is unavailable in rehearsal.",
+                    )
         except ChamberlainError as error:
             return _fail(stream, error)
     command = _COMMANDS.get(args.command, _call_tool)

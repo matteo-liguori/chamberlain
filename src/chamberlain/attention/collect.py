@@ -148,7 +148,8 @@ def _calendars(
     slots: list[CalendarSlot] = []
     unreadable: set[str] = set()
     for source in ctx.sources.daily_calendars():
-        if states.get(source) is not HealthState.OK:
+        state = states.get(source)
+        if state is not HealthState.OK and not (ctx.rehearsal and state is HealthState.STALE):
             unreadable.add(source)
             continue
         try:

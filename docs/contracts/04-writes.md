@@ -418,3 +418,14 @@ owner folder. Multi-message actions follow the bulk rule above.
 `export thread` accepts IDs, handles or `--file`, with `--keep-quotes` as an
 option. It produces a zip with manifest in temporary storage, never on a card;
 the cleaner removes it after seven days.
+
+## Rehearsal writes
+
+- **W-51** In a rehearsal, a connector write never reaches its dispatch port. The write engine
+  retains read-only preparation, applies ordinary approval rules in the copy, records the intent
+  once at dispatch and returns a synthetic client-verified receipt marked `rehearsal`.
+  Batch receipts name the original locators so later real reads can still use their handles.
+  New drafts and calendar events receive copy-only result handles over synthetic locators.
+  Reconciliation uses the simulated receipt when present. An inherited unresolved operation
+  with no simulation receipt remains unknown to rehearsal reconciliation. The engine refuses
+  outside-action authorisation. Grant use and held send approvals affect only the copy.

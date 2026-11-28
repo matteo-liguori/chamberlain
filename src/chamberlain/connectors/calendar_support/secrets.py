@@ -19,9 +19,11 @@ from keyring.backends import fail
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
 
-class SecretStore(Protocol):
+class SecretReader(Protocol):
     def get(self, service: str, name: str) -> str | None: ...
 
+
+class SecretStore(SecretReader, Protocol):
     def set(self, service: str, name: str, value: str) -> None: ...
 
     def delete(self, service: str, name: str) -> bool: ...
