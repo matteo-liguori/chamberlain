@@ -58,7 +58,8 @@ or recorded transport only), `known_broken`.
   example Thunderbird stopping at its scan limit of 2,000 messages). The watermark scan uses
   it to halve its time slices (A-20). `Folder.role` is one of `inbox`, `sent`, `drafts`,
   `trash`, `junk`, `archive`, `other`; a scan that covers every folder skips trash, junk and
-  drafts.
+  drafts. `Folder.system` marks other special-use folders such as Templates, which the
+  triage index omits from filing destinations (T-7a).
   A Thunderbird mail search that one query cannot scan completely walks back in date windows,
   newest first, so a long-range search may take a while. It stops after about 90 seconds with a
   gap that names the date reached and a cursor that continues from there.

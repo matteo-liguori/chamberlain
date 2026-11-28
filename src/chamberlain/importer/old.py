@@ -9,6 +9,7 @@ the old harness is still open or crashed, and the owner must work from a copy.
 
 import json
 import sqlite3
+from contextlib import closing
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, cast
@@ -249,33 +250,54 @@ def _count(db: sqlite3.Connection, table: str) -> int:
         return 0
 
 
+def _check_schema(db: sqlite3.Connection) -> int:
+    version = int(db.execute("PRAGMA user_version").fetchone()[0])
+    if version != SUPPORTED_SCHEMA:
+        raise _refuse(
+            f"The old database is schema {version}; only {SUPPORTED_SCHEMA} can be imported.",
+            "Open the old harness once to bring it to the current schema, on a copy.",
+        )
+    return version
+
+
+def _read_cases(db: sqlite3.Connection) -> list[OldCase]:
+    return [
+        OldCase(
+            row["id"],
+            row["title"],
+            row["position"],
+            row["status"],
+            row["updated_at"],
+            _json(row["details"], f"case {row['id']}"),
+        )
+        for row in db.execute("SELECT id, title, position, status, updated_at, details FROM cases")
+    ]
+
+
+def read_case_database(path: Path) -> list[OldCase]:
+    """Read v1 cases from a closed database without requiring the rest of the installation."""
+    try:
+        with closing(open_readonly(path)) as db:
+            _check_schema(db)
+            return _read_cases(db)
+    except (OSError, sqlite3.Error) as error:
+        raise _refuse(
+            "The old database's cases could not be read.",
+            "Pass a readable copy of the v1 monitor database with --from-v1.",
+        ) from error
+
+
 def read_installation(root: Path) -> OldInstallation:
     """Everything the importer needs from the old root. Nothing is written anywhere."""
     db = open_readonly(root / DB_RELATIVE)
     try:
-        version = int(db.execute("PRAGMA user_version").fetchone()[0])
-        if version != SUPPORTED_SCHEMA:
-            raise _refuse(
-                f"The old database is schema {version}; only {SUPPORTED_SCHEMA} can be imported.",
-                "Open the old harness once to bring it to the current schema, on a copy.",
-            )
         old = OldInstallation(
             root=root,
-            schema_version=version,
+            schema_version=_check_schema(db),
             profile=_load_profile(root),
             customisations=_load_customisations(root),
+            cases=_read_cases(db),
         )
-        for row in db.execute("SELECT id, title, position, status, updated_at, details FROM cases"):
-            old.cases.append(
-                OldCase(
-                    row["id"],
-                    row["title"],
-                    row["position"],
-                    row["status"],
-                    row["updated_at"],
-                    _json(row["details"], f"case {row['id']}"),
-                )
-            )
         for row in db.execute("SELECT id, case_id, status, next_review, details FROM actions"):
             old.actions.append(
                 OldAction(

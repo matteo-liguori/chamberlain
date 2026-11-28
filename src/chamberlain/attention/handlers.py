@@ -7,10 +7,11 @@ this track fills them and never edits the app package.
 import base64
 import binascii
 import logging
+from dataclasses import replace
 from typing import Literal
 
 from chamberlain.app.context import Context, DoctorCheckFn, Handler, Hooks, Result
-from chamberlain.attention import inbox, older, repo, sessions, sync
+from chamberlain.attention import inbox, older, repo, sessions, sync, triage
 from chamberlain.attention.collect import source_health
 from chamberlain.attention.hooks import HOOKS as _HOOKS
 from chamberlain.attention.overrides import apply_overrides
@@ -19,12 +20,13 @@ from chamberlain.attention.sent_copies import sent_copy_checks
 from chamberlain.attention.tuning import GUIDE_PAGE
 from chamberlain.attention.work import work_item
 from chamberlain.domain.capabilities import HealthState
+from chamberlain.domain.events import EventKind
 from chamberlain.domain.timefmt import parse
-from chamberlain.limits import START_WORK_ITEMS, SUMMARY_MAX
+from chamberlain.limits import MAX_REPLY_CHARS, START_WORK_ITEMS, SUMMARY_MAX
 from chamberlain.runs import repo as runs_repo
 from chamberlain.runs import report_repo
 from chamberlain.schema.base import ToolName
-from chamberlain.schema.envelope import Coverage
+from chamberlain.schema.envelope import Coverage, ok_reply
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.schema.safelog import log_failure
 from chamberlain.schema.tools import (
@@ -40,8 +42,8 @@ from chamberlain.schema.tools import (
     SourceStatus,
     StartRequest,
     StartResponse,
-    WorkItem,
 )
+from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
 
 SourceKind = Literal["mail", "calendar", "contacts"]
@@ -57,11 +59,42 @@ _SETUP_GUIDE = GuideRule(
 )
 
 
-def _offer(ctx: Context, session: str, limit: int) -> tuple[tuple[WorkItem, ...], int]:
-    """The next events this session has not seen; marks them delivered (A-9)."""
+def _offer(ctx: Context, response: StartResponse | NextResponse, limit: int) -> Result:
+    """Fit the work and triage index before marking the offered events delivered (A-9)."""
+    session = ctx.session
+    assert session is not None
     events = repo.candidates(ctx.db, session, limit)
-    inbox.deliver(ctx.db, ctx.clock, session, events)
-    return tuple(work_item(e) for e in events), repo.count_candidates(ctx.db, session)
+    total = repo.count_candidates(ctx.db, session)
+    start_reply = isinstance(response, StartResponse)
+    more_field = "more_work" if start_reply else "remaining"
+    snapshot = (
+        triage.gather(ctx)
+        if any(e.kind is EventKind.MAIL_NEW_UNMATCHED for e in events)
+        and not repo.has_delivered_mail(ctx.db, session)
+        else None
+    )
+    with transaction(ctx.db):
+        for count in range(len(events), -1, -1):
+            offered = events[:count]
+            work = tuple(work_item(event) for event in offered)
+            data = response.model_copy(update={"work": work, more_field: max(0, total - count)})
+            steps = (work[0].next,) if start_reply and work else ()
+            if snapshot is not None and any(
+                e.kind is EventKind.MAIL_NEW_UNMATCHED for e in offered
+            ):
+                page = triage.first_page(ctx, data, (work[0].next,), snapshot)
+                if page is None:
+                    continue
+                result = page
+            else:
+                if len(ok_reply(data, next_steps=steps).model_dump_json(exclude_none=True)) > (
+                    MAX_REPLY_CHARS
+                ):
+                    continue
+                result = Result(data, next=steps)
+            inbox.deliver(ctx.db, ctx.clock, session, offered)
+            return result
+    raise ChamberlainError(ErrorCode.REPLY_TOO_LARGE, "The work reply was too large to return.")
 
 
 def _capabilities(ctx: Context, source: str) -> tuple[SourceKind, list[str]]:
@@ -97,15 +130,12 @@ def start(ctx: Context, request: StartRequest) -> Result:
         zone=sessions.configured_zone(ctx.data_root),
     )
     housekeeping = _on_start(ctx, request.agent or "")
-    work, more = _offer(ctx, row.handle, START_WORK_ITEMS)
     asks = report_repo.waiting_for_owner(ctx.db)
     live = None if request.purpose == "scheduled" else runs_repo.live_run(ctx.db)
     response = StartResponse(
         session=row.handle,
         now=ctx.clock.now(),
         sources=_sources(ctx),
-        work=work,
-        more_work=more,
         housekeeping=housekeeping,
         waiting_for_you=tuple(
             OwnerAsk(action=a.action, card=a.card, title=a.title, since=parse(a.since))
@@ -118,7 +148,7 @@ def start(ctx: Context, request: StartRequest) -> Result:
         if live is None
         else _newest(runs_repo.report_handles(ctx.db, live.handle)),
     )
-    return Result(response, next=(work[0].next,) if work else ())
+    return _offer(replace(ctx, session=row.handle), response, START_WORK_ITEMS)
 
 
 def _newest(handles: list[str]) -> str | None:
@@ -145,10 +175,12 @@ def next_work(ctx: Context, request: NextRequest) -> Result:
         row, ctx.clock, sessions.configured_zone(ctx.data_root)
     ):
         raise sessions.stop_error()
+    page = None
+    if request.cursor is not None:
+        page = triage.continue_page(ctx, request.cursor, repo.count_candidates(ctx.db, session))
     if request.handled or request.older_mail:
         older.next_with_answers(ctx, request.handled, request.older_mail, actor=f"agent:{session}")
-    work, more = _offer(ctx, session, request.limit)
-    return Result(NextResponse(work=work, remaining=more))
+    return page if page is not None else _offer(ctx, NextResponse(), request.limit)
 
 
 def _encode(offset: int) -> str:

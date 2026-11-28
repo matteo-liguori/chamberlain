@@ -80,10 +80,11 @@ def test_a_second_import_adds_the_owners_knowledge_and_keeps_what_v2_changed(
     _run(old, data_root, clock, secrets)
     add_owner_knowledge(old)
     _as_the_live_root_was(data_root)
-    # v2 moves on: the agent writes its own rules on one card and reschedules one action.
+    # v2 moves on: the agent updates the cards and reschedules one action.
     db = _db(data_root)
     try:
         db.execute("UPDATE cards SET rules = 'Agent wrote this' WHERE title = 'Oversized card'")
+        db.execute("UPDATE cards SET recognise = 'AB1234' WHERE title = 'Alpha supplier contract'")
         db.execute("UPDATE actions SET due_at = '2026-02-01T09:00:00Z' WHERE title = 'Step act-2'")
         db.commit()
     finally:
@@ -93,11 +94,14 @@ def test_a_second_import_adds_the_owners_knowledge_and_keeps_what_v2_changed(
     report = _run(old, data_root, clock, secrets)
 
     # Card rules: the owner's instructions then the decision, verbatim; the agent's rules stay.
-    alpha = _one(data_root, "SELECT rules FROM cards WHERE title = 'Alpha supplier contract'")
+    alpha = _one(
+        data_root, "SELECT rules, recognise FROM cards WHERE title = 'Alpha supplier contract'"
+    )
     assert alpha["rules"] == (
         "supplier: Always copy the finance team on supplier mail.\n"
         "Decided: Pay by bank transfer, never card."
     )
+    assert alpha["recognise"] == "AB1234"
     big = _one(data_root, "SELECT rules FROM cards WHERE title = 'Oversized card'")
     assert big["rules"] == "Agent wrote this"
     assert any("rules" in item for item in report.kept_as_changed)

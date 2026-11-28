@@ -56,6 +56,23 @@ def card_of(reply: Reply[Model]) -> Any:
     return reply.data.card
 
 
+def test_the_card_hint_round_trips_and_is_cleared_at_close(app: App) -> None:
+    card = card_of(
+        call(app, "card", op="create", fields={"title": "Evidence only", "recognise": "AB-1234"})
+    )
+    assert card.recognise == "AB-1234"
+    card = card_of(call(app, "card", op="update", card=card.handle, fields={"goal": "File it"}))
+    assert card.recognise == "AB-1234"
+    card = card_of(
+        call(app, "card", op="update", card=card.handle, fields={"recognise": "case@example.org"})
+    )
+    opened = call(app, "open", handle=card.handle)
+    assert opened.data is not None
+    assert opened.data.model_dump(mode="json")["view"]["recognise"] == "case@example.org"
+    closed = card_of(call(app, "card", op="close", card=card.handle, outcome="Filed."))
+    assert closed.recognise == ""
+
+
 def test_t10_keep_without_a_live_owner_is_refused_with_a_fix_golden(app: App, ctx: Context) -> None:
     unknown = call(
         app, "keep", kind="artifact", owner="act_0123456789abcdef", reason="r", text="orphan bytes"

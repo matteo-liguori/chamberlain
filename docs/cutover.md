@@ -178,3 +178,14 @@ start Thunderbird. v1 was never changed. Anything v2 sent is in the audit log
   old harness (`abandoned`, counted in the report); nothing is resent. Old one-off approvals are
   inert (their hash cannot match a new intent): ask the agent to propose the write again if it is
   still wanted.
+
+## Seed card recognition hints after import
+
+Run `chamberlain --data <v2 root> cards seed-recognise --from-v1 <archived monitor.db>` to preview
+the backfill. Use a copy of the v1 database taken after the old harness was closed. If the selected
+v2 store needs a schema upgrade, run `chamberlain --data <v2 root> config migrate --apply` first.
+
+The seed uses the importer's card identity first and falls back to an unambiguous exact title.
+It fills empty hints on open cards from archived aliases and match keys, up to 200 characters.
+The preview lists candidate handles and counts. Add `--apply` to save the SQLite backup under
+`backups/` and write the hints.

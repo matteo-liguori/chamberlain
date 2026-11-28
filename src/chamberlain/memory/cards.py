@@ -18,6 +18,7 @@ from chamberlain.limits import (
     CARD_MAX_CHARS,
     CARD_OPEN_ACTIONS_MAX,
     CARD_OUTCOME_DAYS,
+    CARD_RECOGNISE_MAX,
     CARD_RULES_MAX,
     CARD_TITLE_MAX,
     NOTE_MAX,
@@ -38,10 +39,8 @@ def _field_caps(caps: Caps) -> dict[str, int]:
         "goal": CARD_GOAL_MAX,
         "position": caps.position,
         "rules": CARD_RULES_MAX,
+        "recognise": CARD_RECOGNISE_MAX,
     }
-
-
-_FIELD_NAMES = ("title", "goal", "position", "rules")
 
 
 def _over(field: str, size: int, limit: int) -> ChamberlainError:
@@ -75,6 +74,7 @@ class CardService:
             goal=str(row["goal"]),
             position=str(row["position"]),
             rules=str(row["rules"]),
+            recognise=str(row["recognise"]),
             state="open" if str(row["state"]) == "open" else "closed",
             version=int(row["version"]),
             over_cap=bool(row["over_cap"]),
@@ -141,10 +141,17 @@ class CardService:
         goal: str = "",
         position: str = "",
         rules: str = "",
+        recognise: str = "",
         imported: bool = False,
     ) -> CardView:
         """Create a card. An imported one over a cap is stored flagged (M-13)."""
-        fields = {"title": title, "goal": goal, "position": position, "rules": rules}
+        fields = {
+            "title": title,
+            "goal": goal,
+            "position": position,
+            "rules": rules,
+            "recognise": recognise,
+        }
         flagged = self._fields_over(fields, NORMAL)
         if flagged and not imported:
             name, size, limit = flagged[0]
@@ -157,6 +164,7 @@ class CardService:
             goal=goal,
             position=position,
             rules=rules,
+            recognise=recognise,
             state="open",
             version=1,
         )
@@ -171,6 +179,7 @@ class CardService:
                 goal=goal,
                 position=position,
                 rules=rules,
+                recognise=recognise,
                 over_cap=over,
                 review_at=ts(now) if over else None,
                 now=ts(now),
@@ -181,18 +190,18 @@ class CardService:
         self, handle: str, expected_version: int | None, fields: dict[str, str | None]
     ) -> CardView:
         """Replace the named fields. A card flagged over cap must come under (M-13)."""
-        row = self._open_card(handle, expected_version)
-        caps = caps_for(self._db, handle)
-        merged = {name: str(row[name]) for name in _FIELD_NAMES}
-        for name, value in fields.items():
-            if value is not None:
-                merged[name] = value
-        flagged = self._fields_over(merged, caps)
-        if flagged:
-            name, size, limit = flagged[0]
-            raise _over(name, size, limit)
         now = self._clock.now()
         with transaction(self._db):
+            row = self._open_card(handle, expected_version)
+            caps = caps_for(self._db, handle)
+            merged = {name: str(row[name]) for name in _field_caps(caps)}
+            for name, value in fields.items():
+                if value is not None:
+                    merged[name] = value
+            flagged = self._fields_over(merged, caps)
+            if flagged:
+                name, size, limit = flagged[0]
+                raise _over(name, size, limit)
             repo.update_card(
                 self._db,
                 handle=handle,
@@ -200,6 +209,7 @@ class CardService:
                 goal=merged["goal"],
                 position=merged["position"],
                 rules=merged["rules"],
+                recognise=merged["recognise"],
                 over_cap=False,
                 review_at=None,
                 now=ts(now),
@@ -207,7 +217,7 @@ class CardService:
             view = self.view(handle)
             if card_over_cap(view, caps.card):
                 raise _over("card", card_size(view), caps.card)
-        return self.view(handle)
+        return view
 
     def close(self, handle: str, expected_version: int | None, outcome: str) -> CardView:
         """Compact to the outcome line and delete everything the card held (lifetime table)."""

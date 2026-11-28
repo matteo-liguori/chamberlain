@@ -70,8 +70,8 @@ def _scope(rule: Rule, situation: Situation, event: EventRow | None) -> str:
                 return event.attrs.card
             if (event.subject or "").startswith("card_"):
                 return event.subject or "session"
-        named = situation.request.get("card")
-        return named if isinstance(named, str) else "session"
+        named = situation.request.get("card", situation.request.get("handle"))
+        return named if isinstance(named, str) and named.startswith("card_") else "session"
     return "session"
 
 

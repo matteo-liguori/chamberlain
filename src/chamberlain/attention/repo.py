@@ -250,6 +250,14 @@ def count_candidates(db: sqlite3.Connection, session: str) -> int:
     return int(row["n"])
 
 
+def has_delivered_mail(db: sqlite3.Connection, session: str) -> bool:
+    row = db.execute(
+        "SELECT 1 FROM events WHERE kind = 'mail.new_unmatched' AND delivered_to = ? LIMIT 1",
+        (session,),
+    ).fetchone()
+    return row is not None
+
+
 def count_undelivered(db: sqlite3.Connection) -> int:
     row = db.execute("SELECT COUNT(*) AS n FROM events WHERE state = 'new'").fetchone()
     return int(row["n"])

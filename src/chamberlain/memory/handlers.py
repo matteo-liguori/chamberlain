@@ -261,6 +261,7 @@ def card(ctx: Context, request: CardRequest) -> Result:
                 goal=fields.get("goal", ""),
                 position=fields.get("position", ""),
                 rules=fields.get("rules", ""),
+                recognise=fields.get("recognise", ""),
             )
         case CardOp.UPDATE:
             if not fields:

@@ -328,7 +328,11 @@ class MailReads:
                 role = _ROLE_BY_USE.get(use, role)
             found.append(
                 Folder(
-                    id=item.id, name=item.name, path=item.path, role=bound_roles.get(item.id, role)
+                    id=item.id,
+                    name=item.name,
+                    path=item.path,
+                    role=bound_roles.get(item.id, role),
+                    system=bool(item.special_use) and role is FolderRole.OTHER,
                 )
             )
         return found

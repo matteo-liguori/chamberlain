@@ -120,10 +120,12 @@ Detector = Callable[[DetectorInput], Iterable[EventDraft]]
   event triages only the rows shown with it, in its own direction (received or sent); mail that
   arrived later raises a fresh event. A mail
   event no longer ends because the message was marked read; it ends when the agent handles it.
-- **A-22** The harness only suggests a card (reply headers first, then a sender who
-  corresponds with exactly one open card; for sent mail, recipients that all point to one
-  card). It MUST NOT write `card_links`; the agent links. `find` shows the suggestion on every
-  copy of the message, found by message key.
+- **A-22** The harness checks received mail against reply headers, then a sender who corresponds
+  with exactly one open card, then recognition hints. A hint matches the sender's email address
+  or a full reference token in the subject. Hints suggest a card when they match exactly one
+  open card. Sent mail uses reply headers or recipients that all point to one card. The harness
+  MUST NOT write `card_links`; the agent links. `find` shows the suggestion on every copy of the
+  message, found by message key.
 - **A-23** Older mail needs the owner's word. When a scan starts and the uncovered span
   (now minus the watermark) is more than `MAIL_STANDARD` (24 hours), it reads the last 24
   hours as normal and **holds** the older part (`held_from`..`held_to` on `mail_watermarks`,
@@ -207,6 +209,8 @@ harness syncs every folder the scan reads and waits (owner ruling 2026-11-24 nig
 
 - **A-9** `start` returns at most 5 work items; `next` at most 10. Neither
   returns bodies. A work item's `next` MUST be a valid call (E-4).
+  The first offered mail-triage work includes the open cards and filing folders (T-7a).
+  The pull records delivery only after it fits the work and any first index page in the reply.
 - **A-10** A session is a row: `handle`, `agent`, `purpose`, `started_at`,
   `last_seen_at`, `ended_at`. It ends after 4 idle hours or when a new
   `start` supersedes it for the same agent label. Ending a session deletes
@@ -249,7 +253,8 @@ priority: 90
 Triggers: `event: <EventKind>` (the reply delivers or concerns such an
 event); `tool: <name>` (that tool is being called); `result: <path> <op>
 <value>` (a condition on the reply, for example
-`coverage.complete == false`); `error: <code or category>`.
+`coverage.complete == false`); `error: <code or category>`. Result filters
+use dotted reply paths and match by equality.
 
 - **A-11** Guidance MUST NOT contain command syntax, field names, JSON,
   code or example calls. Syntax comes from the schema and from errors

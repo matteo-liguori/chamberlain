@@ -43,6 +43,7 @@ HARNESS_OR_USER_TEXT = frozenset(
         "goal",
         "position",
         "rules",
+        "recognise",
         "outcome",
         "reason",
         "more",

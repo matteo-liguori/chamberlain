@@ -27,7 +27,7 @@ Every table and every file under the data root belongs to exactly one class.
 
 | Item | Limit | Then |
 | --- | --- | --- |
-| Closed card | at close | Compact to `outcome` (240 chars); delete position, goal, rules, closed actions' notes |
+| Closed card | at close | Compact to `outcome` (240 chars); delete position, goal, rules, recognise hint, closed actions' notes |
 | Card outcome line | 365 days | Delete row |
 | Finished action | at finish | Notes deleted, artifacts released; outcome line 90 days |
 | Note | owner action open | Deleted with the action; hard cap 30 days untouched |
@@ -118,12 +118,13 @@ An artifact row: `handle`, `kind` (`mail_body`, `attachment`, `download`,
 | Card `goal` | 400 |
 | Card `position` | 1,500 |
 | Card `rules` | 600 |
+| Card `recognise` | 200 |
 | Open actions per card | 7 |
 | Action `title` | 160 |
 | Note `text` | 1,000; 5 notes per action |
 | Evidence `text` | 2,000; 15 per open card (target) |
 | Outcome line | 240 |
-| Whole open card, serialised | 3,000 |
+| Whole open card, serialised (excluding an empty `recognise` field) | 3,000 |
 
 - **M-12** A write that would exceed a cap is refused (`card.over_cap`,
   `note.over_cap`, `evidence.over_cap`) with a `fix` naming the field, its

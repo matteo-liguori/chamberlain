@@ -35,7 +35,9 @@ def evidence_owner_kind(handle: str) -> EvidenceOwnerKind | None:
 
 def card_size(card: CardView) -> int:
     """Characters of the serialised card with its open actions (M-12)."""
-    return len(card.model_dump_json(exclude_none=True, exclude=_NOT_COUNTED))
+    # Cards without a hint retain the size they had before the field was added.
+    excluded = _NOT_COUNTED if card.recognise else _NOT_COUNTED | {"recognise"}
+    return len(card.model_dump_json(exclude_none=True, exclude=excluded))
 
 
 _NOT_COUNTED = {"context", "complex"}

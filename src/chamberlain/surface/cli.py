@@ -12,6 +12,8 @@ Contract: docs/contracts/02-tools.md (T-14, T-16). No business logic here.
     chamberlain config validate|show    check or print config/connections.yaml (no secrets)
     chamberlain config add-test-calendar <source>  enroll a configured calendar for live tests
     chamberlain import <old data root>  one-shot, read-only import of the old harness
+    chamberlain cards seed-recognise --from-v1 DB [--apply]
+                                        backfill recognition hints from archived v1 cases
     chamberlain recipients seed [--months N]
                                         learn known recipients from each Sent folder (read-only)
     chamberlain cleanup plan|grant|run   move old mail to Trash by the cleanup rules
@@ -41,6 +43,7 @@ import os
 import sys
 import webbrowser
 from collections.abc import Callable, Sequence
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any, TextIO
 
@@ -66,6 +69,7 @@ from chamberlain.connectors.thunderbird.update import (
 from chamberlain.dataroot import refuse_inside_checkout, rehearsal_info
 from chamberlain.export.thread import export_thread, parse_ids
 from chamberlain.importer.run import run_import
+from chamberlain.importer.seed_recognise import seed_recognise
 from chamberlain.livetest.commands import main as live_test_main
 from chamberlain.livetest.runner import DEFAULT_WORKERS, RunOptions
 from chamberlain.ports.clock import SystemClock
@@ -177,6 +181,11 @@ def _parser() -> argparse.ArgumentParser:
         "import", help="import the old harness's data (the old folder is only read)"
     )
     importing.add_argument("old_root", help="the old data root (use a copy)")
+    cards = commands.add_parser("cards", help="maintain the local card store")
+    card_actions = cards.add_subparsers(dest="action", required=True)
+    seed = card_actions.add_parser("seed-recognise", help="backfill hints from archived v1 cases")
+    seed.add_argument("--from-v1", required=True, type=Path, help="archived v1 monitor.db")
+    seed.add_argument("--apply", action="store_true", help="back up and write (default: preview)")
     recipients = commands.add_parser(
         "recipients", help="known recipients: seed them from each mail source's Sent folder"
     )
@@ -421,6 +430,13 @@ def _import(root: Path, args: argparse.Namespace, out: TextIO) -> int:
     return EXIT_OK
 
 
+@_rooted()
+def _cards(root: Path, args: argparse.Namespace, out: TextIO) -> int:
+    result = seed_recognise(root, args.from_v1, SystemClock(), apply=args.apply)
+    _print(out, {"dry_run": not args.apply, **asdict(result)})
+    return EXIT_OK
+
+
 @_rooted(plain=True)
 def _cleanup(root: Path, args: argparse.Namespace, out: TextIO) -> int:
     """`plan` counts, `grant` proposes the owner's grant, `run` moves to Trash (docs/cleanup.md)."""
@@ -622,6 +638,7 @@ _COMMANDS = {
     "rehearsal": _rehearsal,
     "config": _config,
     "import": _import,
+    "cards": _cards,
     "recipients": _recipients,
     "addon": _addon,
     "export": _export,

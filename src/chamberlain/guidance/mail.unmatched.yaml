@@ -1,17 +1,15 @@
 id: mail.unmatched
-version: 5
+version: 6
 title: New mail to triage
 when: {event: mail.new_unmatched, reason: received}
 text: >
-  Open only what you need; suggested cards are guesses. A message that needs
-  anything done becomes an action on its card as you read it, never a note.
-  The owner's part (a reply to approve, a question, a decision): an action
-  for the owner, titled with the ask itself; propose a drafted reply with
-  that action. Covered by a grant or standing
-  permission: do it, then finish the action with the outcome. Outside these
-  tools (a portal, a website): log the action, do it if allowed and finish
-  it with the outcome, or mark it for the owner if only they can. Routine
-  mail needs no card.
+  Check new mail against the open cards first. Link what belongs and keep each
+  card's recognise hint current. Open only what you need; suggestions are guesses.
+  Record work as an action on its card. For a reply to approve, a question or
+  a decision, make an owner action titled with the ask; propose a reply with
+  that action. Do permitted work and finish the action with the outcome.
+  Record outside work and do it if allowed, or leave it for the owner.
+  Routine mail needs no card.
 max_chars: 600
 once_per: session
 priority: 40

@@ -88,14 +88,26 @@ def first_page(ctx: Context, tool: str, qhash: str, snapshot: Snapshot, limit: i
     shown = _fit(snapshot.hits, 0, limit)
     cursor: str | None = None
     if len(shown) < len(snapshot.hits):
-        cursor = _store(ctx, tool, qhash, snapshot) + f".{len(shown)}"
+        cursor = store_cursor(ctx, tool, qhash, snapshot) + f".{len(shown)}"
     return Page(shown, _coverage(snapshot, len(shown), 0, cursor, len(snapshot.hits)))
 
 
 def next_page(ctx: Context, tool: str, qhash: str, cursor: str, limit: int) -> Page:
     """Continue a cursor: same session, same question, within two hours (M-17)."""
+    cursor_id, start, snapshot = load_cursor(ctx, tool, qhash, cursor, Snapshot)
+    shown = _fit(snapshot.hits, start, limit)
+    if not shown:
+        raise ChamberlainError(ErrorCode.REQUEST_BAD_CURSOR, "That cursor is past the end.")
+    following = f"{cursor_id}.{start + len(shown)}"
+    return Page(shown, _coverage(snapshot, len(shown), start, following, len(snapshot.hits)))
+
+
+def load_cursor[SnapshotT: Model](
+    ctx: Context, tool: str, qhash: str, cursor: str, snapshot_type: type[SnapshotT]
+) -> tuple[str, int, SnapshotT]:
+    """Load the stored question and offset for a session-bound page."""
     cursor_id, _, raw = cursor.partition(".")
-    if not raw.isdigit():
+    if not (raw.isascii() and raw.isdecimal() and len(raw) <= 10):
         raise ChamberlainError(ErrorCode.REQUEST_BAD_CURSOR, "That cursor is not valid.")
     row = repo.get(ctx.db, "cursors", cursor_id)
     if row is None:
@@ -110,16 +122,10 @@ def next_page(ctx: Context, tool: str, qhash: str, cursor: str, limit: int) -> P
         raise ChamberlainError(
             ErrorCode.REQUEST_BAD_CURSOR, "That cursor belongs to a different question."
         )
-    snapshot = Snapshot.model_validate_json(str(row["payload_json"]))
-    start = int(raw)
-    shown = _fit(snapshot.hits, start, limit)
-    if not shown:
-        raise ChamberlainError(ErrorCode.REQUEST_BAD_CURSOR, "That cursor is past the end.")
-    following = f"{cursor_id}.{start + len(shown)}"
-    return Page(shown, _coverage(snapshot, len(shown), start, following, len(snapshot.hits)))
+    return cursor_id, int(raw), snapshot_type.model_validate_json(str(row["payload_json"]))
 
 
-def _store(ctx: Context, tool: str, qhash: str, snapshot: Snapshot) -> str:
+def store_cursor(ctx: Context, tool: str, qhash: str, snapshot: Model) -> str:
     if ctx.session is None or repo.get(ctx.db, "sessions", ctx.session) is None:
         raise ChamberlainError(ErrorCode.SESSION_REQUIRED, "That session is not open.")
     cursor_id = f"cur{secrets.token_hex(8)}"
