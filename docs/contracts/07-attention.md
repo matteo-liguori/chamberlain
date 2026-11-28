@@ -326,3 +326,5 @@ never lose a true condition).
   Rehearsal reads Owl calendar events without running its active freshness probe. A simulated
   delivery check with an approved grant records its send without waiting for or claiming real
   delivery. Rehearsal does not automatically open the viewer or manage Thunderbird's process.
+  A rehearsal emits its report prompt as soon as the scheduled session is attached, even
+  before the next source collection is due.

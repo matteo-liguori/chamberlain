@@ -10,10 +10,11 @@ from chamberlain.app.context import Context, TickStep
 from chamberlain.attention import inbox, repo, sessions, sync
 from chamberlain.attention.collect import collect
 from chamberlain.attention.detectors import DETECTORS
-from chamberlain.attention.models import EventDraft
+from chamberlain.attention.models import DetectorInput, EventDraft
 from chamberlain.domain.events import EventKind
 from chamberlain.domain.timefmt import parse
 from chamberlain.limits import TICK_MIN_INTERVAL_SECONDS
+from chamberlain.runs import repo as runs_repo
 from chamberlain.schema.safelog import log_failure
 from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
@@ -56,6 +57,13 @@ def _claim(ctx: Context) -> bool:
     return True
 
 
+def _refresh_rehearsal_report(ctx: Context) -> None:
+    """Deliver a newly attached pass's report outline without polling its providers again."""
+    kind = EventKind.REPORT_DUE
+    data = DetectorInput(now=ctx.clock.now(), runs_due=tuple(runs_repo.due_runs(ctx.db)))
+    inbox.reconcile(ctx.db, ctx.clock, DETECTORS[kind](data), evaluated=frozenset({kind}))
+
+
 def tick(ctx: Context, *, force: bool = False) -> bool:
     """Run one tick. Returns True when detectors ran, False when it was skipped."""
     _run_steps(ctx, ctx.tick_steps.always)
@@ -67,6 +75,8 @@ def tick(ctx: Context, *, force: bool = False) -> bool:
         log_failure(log, "session upkeep failed")
     try:
         if not force and not _claim(ctx):
+            if ctx.rehearsal:
+                _refresh_rehearsal_report(ctx)
             return False
         try:
             sync.presync(ctx)

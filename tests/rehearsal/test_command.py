@@ -9,7 +9,9 @@ from types import SimpleNamespace
 import pytest
 
 from chamberlain.app.wiring import build_app
-from chamberlain.attention import sessions
+from chamberlain.attention import repo as attention_repo
+from chamberlain.attention import sessions, tick
+from chamberlain.domain.events import EventKind
 from chamberlain.ports.clock import SystemClock
 from chamberlain.runs import plan, rehearsal
 from chamberlain.runs.models import PassKind, RunState
@@ -29,12 +31,14 @@ def test_rehearsal_uses_its_own_scheduled_run_and_reports_it(
         _, run = rehearsal.prepare(ctx, "afternoon")
         apply_schedules(ctx, [spec])
         sessions.start(ctx.db, now, agent="inherited", purpose="scheduled", resume=None)
-        plan.plan_runs(ctx)
+        assert tick.tick(ctx)
         assert rehearsal.latest(ctx) == run
         session = sessions.start(
             ctx.db, now, agent=REHEARSAL_AGENT, purpose="scheduled", resume=None
         )
-        plan.plan_runs(ctx)
+        assert not tick.tick(replace(ctx, session=session.handle))
+        work = attention_repo.candidates(ctx.db, session.handle, 10)
+        assert EventKind.REPORT_DUE in {item.kind for item in work}
         running = rehearsal.latest(ctx)
         assert running is not None
         assert running.session == session.handle
