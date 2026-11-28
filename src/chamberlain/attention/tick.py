@@ -57,7 +57,7 @@ def _claim(ctx: Context) -> bool:
     return True
 
 
-def _refresh_rehearsal_report(ctx: Context) -> None:
+def _refresh_report(ctx: Context) -> None:
     """Deliver a newly attached pass's report outline without polling its providers again."""
     kind = EventKind.REPORT_DUE
     data = DetectorInput(now=ctx.clock.now(), runs_due=tuple(runs_repo.due_runs(ctx.db)))
@@ -85,8 +85,7 @@ def tick(ctx: Context, *, force: bool = False) -> bool:
         log_failure(log, "session upkeep failed")
     try:
         if not force and not _claim(ctx):
-            if ctx.rehearsal:
-                _refresh_rehearsal_report(ctx)
+            _refresh_report(ctx)
             return False
         try:
             sync.presync(ctx)

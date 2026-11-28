@@ -8,7 +8,8 @@ actions belong to other tracks. Callers wrap writes in `store.db.transaction`.
 import sqlite3
 from dataclasses import dataclass
 
-from chamberlain.domain.operations import outside_details
+from chamberlain.domain.operations import MAY_HAVE_HAPPENED_STATES, outside_details
+from chamberlain.writes.delivery_check import ACTOR as DELIVERY_CHECK_ACTOR
 
 Row = sqlite3.Row
 
@@ -122,20 +123,80 @@ class OutsideFact:
     reported: str
 
 
-def outside_facts(db: sqlite3.Connection, since: str) -> list[OutsideFact]:
+def outside_facts(
+    db: sqlite3.Connection, since: str, until: str | None = None
+) -> list[OutsideFact]:
     """Outside actions of the pass: what the assistant was allowed to do outside (W-47)."""
     rows = db.execute(
         "SELECT o.state, o.intent_json, o.receipt_json, c.title AS card_title FROM operations o "
         "LEFT JOIN cards c ON c.handle = o.card WHERE o.kind = 'outside.action' "
         "AND o.state <> 'proposed' AND COALESCE(o.settled_at, o.created_at) >= ? "
+        "AND (? IS NULL OR COALESCE(o.settled_at, o.created_at) <= ?) "
         "ORDER BY o.created_at, o.handle",
-        (since,),
+        (since, until, until),
     )
     found: list[OutsideFact] = []
     for r in rows:
         where, what, reported = outside_details(r["intent_json"], r["receipt_json"])
         found.append(OutsideFact(r["state"], where, what, r["card_title"], reported))
     return found
+
+
+@dataclass(frozen=True)
+class ChangeFact:
+    source: str
+    kind: str
+    state: str
+    detail: str
+    count: int
+    failed: int
+
+
+def change_facts(db: sqlite3.Connection, since: str, until: str) -> list[ChangeFact]:
+    """Body-free current-pass outcomes. Count successful messages, not filing batches."""
+    uncertain = tuple(sorted(MAY_HAVE_HAPPENED_STATES))
+    marks = ",".join("?" for _ in uncertain)
+    rows = db.execute(
+        "SELECT o.source_id, o.kind, o.state, "
+        "COALESCE(c.title, json_extract(o.intent_json, '$.subject'), "
+        "json_extract(o.intent_json, '$.event.title'), '') AS detail, "
+        "COALESCE(json_extract(o.receipt_json, '$.summary.items_ok'), 0) AS items_ok, "
+        "COALESCE(json_extract(o.receipt_json, '$.summary.items_failed'), 0) AS items_failed "
+        "FROM operations o LEFT JOIN cards c ON c.handle = o.card "
+        "WHERE o.kind <> 'outside.action' AND ("
+        " (o.state IN ('confirmed', 'failed_clean', 'confirmed_absent') "
+        "AND o.settled_at BETWEEN ? AND ?) OR "
+        f" (o.state IN ({marks}) AND o.dispatched_at BETWEEN ? AND ?)) "
+        "AND NOT EXISTS (SELECT 1 FROM rehearsal_writes r WHERE r.operation = o.handle) "
+        "AND NOT EXISTS (SELECT 1 FROM audit_log a WHERE a.subject = o.handle "
+        "AND a.actor = ? AND a.kind = 'operation.dispatched') "
+        "ORDER BY o.settled_at, o.dispatched_at, o.handle",
+        (since, until, *uncertain, since, until, DELIVERY_CHECK_ACTOR),
+    )
+    return [
+        ChangeFact(
+            r["source_id"],
+            r["kind"],
+            r["state"],
+            r["detail"],
+            int(r["items_ok"]),
+            int(r["items_failed"]),
+        )
+        for r in rows
+    ]
+
+
+def held_drafts(db: sqlite3.Connection) -> set[str]:
+    """Action handles attached to a reply awaiting the owner's confirmation."""
+    return {
+        str(row["action"])
+        for row in db.execute(
+            "SELECT g.action FROM grants g WHERE g.action IS NOT NULL "
+            "AND g.state = 'proposed' AND EXISTS (SELECT 1 FROM operations o "
+            "WHERE o.source_id = g.source_id AND o.intent_sha256 = g.content_sha256 "
+            "AND o.kind = 'mail.send' AND o.state = 'proposed')"
+        )
+    }
 
 
 @dataclass(frozen=True)

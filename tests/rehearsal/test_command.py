@@ -15,7 +15,6 @@ from chamberlain.domain.events import EventKind
 from chamberlain.ports.clock import SystemClock
 from chamberlain.runs import plan, rehearsal
 from chamberlain.runs.models import PassKind, RunState
-from chamberlain.runs.reports import store_report
 from chamberlain.runs.schedule import REHEARSAL_AGENT, ScheduleSpec, apply_schedules
 from chamberlain.surface import rehearsal as cli
 
@@ -42,7 +41,17 @@ def test_rehearsal_uses_its_own_scheduled_run_and_reports_it(
         running = rehearsal.latest(ctx)
         assert running is not None
         assert running.session == session.handle
-        store_report(ctx, run.handle, "Synthetic afternoon report.")
+        kept = app.call(
+            "keep",
+            {
+                "session": session.handle,
+                "kind": "artifact",
+                "owner": running.report_owner or running.handle,
+                "reason": "Rehearsal report",
+                "text": "Synthetic afternoon report.",
+            },
+        )
+        assert kept.ok, kept
         plan.plan_runs(ctx)
         completed = rehearsal.latest(ctx)
         assert completed is not None

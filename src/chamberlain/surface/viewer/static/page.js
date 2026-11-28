@@ -41,6 +41,7 @@
   var main = document.getElementById("main");
   var tabsBar = document.getElementById("tabs");
   var current = "needs";
+  var selectedCard = null;
 
   function el(tag, props) {
     var node = document.createElement(tag);
@@ -292,11 +293,15 @@
 
   function cardsView() {
     var box = el("div", {});
-    box.appendChild(el("h2", { text: "Open cards" }));
+    var chosen = selectedCard;
+    box.appendChild(el("h2", { text: chosen ? "Card" : "Open cards" }));
+    if (chosen) {
+      box.appendChild(el("button", { class: "act", text: "All cards", onclick: function () { selectedCard = null; render(); } }));
+    }
     var grid = el("div", { class: "grid" });
     box.appendChild(grid);
-    api("GET", "/api/cards").then(function (data) {
-      if (!data.cards.length) { box.replaceChild(empty("No open cards."), grid); return; }
+    api("GET", "/api/cards" + (chosen ? "?card=" + encodeURIComponent(chosen) : "")).then(function (data) {
+      if (!data.cards.length) { box.replaceChild(empty(chosen ? "This card is no longer open." : "No open cards."), grid); return; }
       data.cards.forEach(function (c) {
         var strip = c.status === "over its size cap" ? "cap" : c.status === "action overdue" ? "overdue" : c.status === "review due" ? "review" : "";
         var card = el("section", { class: "thread-card" }, el("span", { class: "colour-strip " + strip }));
@@ -359,8 +364,8 @@
       box.appendChild(el("h2", { text: "Recent passes" }));
       data.runs.forEach(function (r) {
         var card = el("section", { class: "card" }, el("h3", { text: r.schedule + " on " + r.day }), el("div", { class: r.state === "finished" ? "ok" : "muted", text: r.state }));
-        if (r.reports) {
-          card.appendChild(el("button", { class: "act", text: "Show in the calendar", onclick: function () { window.ChamberlainViewer.pendingDay = r.day; current = "calendar"; render(); } }));
+        if (r.report_day || r.reports) {
+          card.appendChild(el("button", { class: "act", text: "Show this day", onclick: function () { window.ChamberlainViewer.pendingDay = r.report_day || r.day; current = "calendar"; render(); } }));
         }
         box.appendChild(card);
       });
@@ -491,7 +496,7 @@
 
   function showViews() {
     VIEWS.forEach(function (entry) {
-      var button = el("button", { text: entry[1], "data-view": entry[0], onclick: function () { current = entry[0]; render(); } });
+      var button = el("button", { text: entry[1], "data-view": entry[0], onclick: function () { selectedCard = null; current = entry[0]; render(); } });
       tabsBar.appendChild(button);
     });
     render();
@@ -508,6 +513,8 @@
     when: when,
     problem: problem,
     empty: empty,
+    openGrant: openGrant,
+    openCard: function (handle) { selectedCard = handle; current = "cards"; render(); },
     register: function (id, title, build, after) {
       if (after === "first") {
         // The report is the front page: it comes first and is the page the viewer opens on.

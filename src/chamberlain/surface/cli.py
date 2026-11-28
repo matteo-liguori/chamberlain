@@ -80,7 +80,7 @@ from chamberlain.schema.errors import ChamberlainError, ErrorCategory, ErrorCode
 from chamberlain.schema.registry import BY_NAME, STANDING_PROMPT, TOOLS, get_tool
 from chamberlain.schema.tools import DoctorCheck
 from chamberlain.surface import rehearsal
-from chamberlain.surface.config_updates import config_migrate, updates
+from chamberlain.surface.config_updates import config_migrate, report_guide, updates
 from chamberlain.surface.migration import migration_command, migration_parser
 from chamberlain.surface.runner import DATA_ENV, configured_caller, data_root
 from chamberlain.surface.schedule_install import (
@@ -138,6 +138,10 @@ def _parser() -> argparse.ArgumentParser:
     config_actions = config.add_subparsers(dest="action", required=True)
     config_actions.add_parser("validate", help="check the connection profile")
     config_actions.add_parser("show", help="print the connection profile")
+    guide = config_actions.add_parser("report-guide", help="upgrade a private report layout")
+    guide.add_argument(
+        "--apply", action="store_true", help="back up and upgrade the private layout"
+    )
     migration = config_actions.add_parser(
         "migrate", help="preview or apply the local store upgrade"
     )
@@ -398,6 +402,8 @@ class _NoSecrets:
 def _config(root: Path, args: argparse.Namespace, out: TextIO) -> int:
     if args.action == "migrate":
         return config_migrate(root, apply=args.apply, out=out)
+    if args.action == "report-guide":
+        return report_guide(root, apply=args.apply, out=out)
     if args.action == "add-test-calendar":
         backup = add_test_calendar(root, args.source)
         result = {"ok": True, "source": args.source, "changed": backup is not None}
@@ -686,7 +692,8 @@ def main(argv: Sequence[str] | None = None, out: TextIO | None = None) -> int:
                     "setup",
                     "thunderbird",
                 }
-                if args.command in blocked:
+                private_guide = args.command == "config" and args.action == "report-guide"
+                if args.command in blocked and not private_guide:
                     raise ChamberlainError(
                         ErrorCode.REQUEST_INVALID,
                         "This operator command is unavailable in rehearsal.",

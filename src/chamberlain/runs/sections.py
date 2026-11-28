@@ -1,4 +1,4 @@
-"""The sections of a pass report that the harness writes itself, from its own records.
+"""Harness-written sections for legacy version-1 report layouts.
 
 Contract: docs/contracts/06-memory.md (the report section). Nothing here asks the assistant:
 what waits for the owner, sources and their newest times, how far mail was read, the changes made
@@ -10,43 +10,20 @@ then left out). All times are shown in the schedule's own zone.
 
 from collections import defaultdict
 from datetime import timedelta
-from zoneinfo import ZoneInfo
 
-from chamberlain.app.context import Context
-from chamberlain.attention import delivery_check
-from chamberlain.attention import repo as attention_repo
 from chamberlain.domain.grants import GrantState
 from chamberlain.domain.operations import OUTSIDE_STATE_WORDS
 from chamberlain.domain.timefmt import parse
 from chamberlain.runs import appointments
 from chamberlain.runs import report_repo as repo
-from chamberlain.runs.models import RunRow
-from chamberlain.store.migrate import stamp
+from chamberlain.runs.facts import HEALTH_TEXT, KIND_TEXT, catching_up, mail_gap, when
+from chamberlain.runs.facts import Facts as Facts
 from chamberlain.writes import repo as writes_repo
 
-HEALTH_TEXT = {
-    "stale": "its data may be out of date",
-    "sign_in_needed": "it needs you to sign in again",
-    "unavailable": "it could not be reached",
-}
-KIND_TEXT = {"mail.move": "moved", "mail.trash": "trashed", "mail.mark_read": "marked read"}
 UNSETTLED = frozenset(
     {"proposed", "authorised", "prepared", "dispatched", "uncertain", "reconciling"}
 )
 BAD_END = frozenset({"failed_clean", "confirmed_absent", "cancelled", "abandoned"})
-
-
-CATCHING_UP = timedelta(minutes=10)
-"""A stale source whose unread span is no longer than this was only catching up at report time
-(it is read at the next check): disclosed under verification, not raised as an access problem."""
-
-
-def when(value: str | None, zone: ZoneInfo) -> str:
-    """`Mon 05 Jan 09:00`, or `never` for a missing time."""
-    if not value:
-        return "never"
-    moment = parse(value).astimezone(zone)
-    return moment.strftime("%a %d %b %H:%M")
 
 
 def _cell(text: str) -> str:
@@ -63,59 +40,6 @@ def _ask(text: str) -> str:
     return " ".join(plain.split())
 
 
-class Facts:
-    """What a report is built from, read once."""
-
-    def __init__(self, ctx: Context, run: RunRow, zone: ZoneInfo) -> None:
-        self.ctx = ctx
-        self.zone = zone
-        self.now = stamp(ctx.clock)
-        self.since = run.started_at or run.due_at
-        self.sources = repo.source_facts(ctx.db, ctx.sources.test_only)
-        self.filing = repo.filing_facts(ctx.db, self.since)
-        self.outside = repo.outside_facts(ctx.db, self.since)
-        self.unsynced: dict[str, list[str]] = {}
-        if not ctx.rehearsal:
-            for source, folder in attention_repo.sync_failures(ctx.db):
-                self.unsynced.setdefault(source, []).append(folder.name)
-        for names in self.unsynced.values():
-            names.sort()
-        self.checks = delivery_check.records(ctx.db)
-        self.gaps: list[str] = []
-        """Reasons the pass is only partly verified, filled by the builders."""
-
-    def name(self, source: repo.SourceFact) -> str:
-        return _cell(source.label or source.id)
-
-    def failed_check(self, source: repo.SourceFact) -> str:
-        """` The delivery check also failed.` when the fallback check ran lately and failed."""
-        record = self.checks.get(source.id)
-        if record is None or record.result not in ("missing", "not_sent") or not record.result_at:
-            return ""
-        recent = parse(self.now) - parse(record.result_at) < delivery_check.FAILED_NOTE_FOR
-        return " The delivery check also failed." if recent else ""
-
-    def confirmed_by_check(self, source: repo.SourceFact) -> str:
-        """The time of the delivery check that made this mailbox `ok`, else empty."""
-        record = self.checks.get(source.id)
-        if record is None or record.result != "arrived" or record.result_at != source.fresh_as_of:
-            return ""
-        return when(record.result_at, self.zone)
-
-
-def _gap(source: repo.SourceFact) -> timedelta | None:
-    if not (source.gap_from and source.gap_to):
-        return None
-    return parse(source.gap_to) - parse(source.gap_from)
-
-
-def _catching_up(source: repo.SourceFact) -> bool:
-    """Only behind by a few minutes at report time, which the next check reads."""
-    gap = _gap(source)
-    short = gap is None or gap <= CATCHING_UP
-    return short and source.health in ("ok", "stale") and (source.health == "stale" or bool(gap))
-
-
 def access_problems(facts: Facts) -> str:
     lines: list[str] = []
     for source in facts.sources:
@@ -127,7 +51,7 @@ def access_problems(facts: Facts) -> str:
         elif source.health is None:
             lines.append(f"- {who}: it has not been checked yet.")
             facts.gaps.append(f"{source.id} was not checked")
-        elif source.kind == "mail" and _catching_up(source) and not facts.failed_check(source):
+        elif source.kind == "mail" and catching_up(source) and not facts.failed_check(source):
             facts.gaps.append(
                 f"{source.id} was still catching up when this was written (read at the next check)"
             )
@@ -139,7 +63,7 @@ def access_problems(facts: Facts) -> str:
                 f"{checked}; last confirmed fresh {fresh}.{facts.failed_check(source)}"
             )
             facts.gaps.append(f"{source.id} is not fully readable")
-        gap = _gap(source)
+        gap = mail_gap(source)
         if gap is not None and gap > timedelta(0):
             lines.append(
                 f"- {who}: mail from {when(source.gap_from, facts.zone)} to "

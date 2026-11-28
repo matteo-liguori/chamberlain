@@ -1,7 +1,7 @@
-"""What the agent found in a review: `keep` kind `note`, and the owner line for a worrying one.
+"""What the agent found in a review: `keep` kind `note`, and reporting facts for worrying ones.
 
 Contract: docs/contracts/02-tools.md (T-10c), 06-memory.md (M-40). An idea stays in the store for
-the coordinator. A worrying finding is shown once, as a line in the next pass report.
+the coordinator. A worrying finding is offered to the report writer.
 """
 
 from chamberlain.app.context import Context, Result

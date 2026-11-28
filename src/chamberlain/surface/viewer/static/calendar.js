@@ -1,6 +1,6 @@
 "use strict";
-// The calendar page: colour ribbons per calendar, bands for multi-day events, the gold border of
-// an important date, and the day's reports below. Events and reports are drawn with textContent
+// The front page calendar: colour ribbons per calendar, bands for multi-day events and the gold
+// border of an important date. Events and reports are drawn with textContent
 // only; a link is made only from https, http or mailto text in a report.
 (function () {
   var V = window.ChamberlainViewer;
@@ -174,7 +174,10 @@
 
   function build() {
     var page = el("div", { class: "calendar-page" });
-    var state = { selected: null, today: null, mode: "rolling", ticket: 0, reportTicket: 0, reportDays: [] };
+    var state = { selected: null, today: null, ticket: 0, reportDays: [] };
+    var initialDay = V.pendingDay;
+    V.pendingDay = null;
+    var front = V.reportFront(initialDay);
 
     var mode = el("select", { "aria-label": "Calendar view" },
       el("option", { value: "rolling", text: "7 days" }), el("option", { value: "4", text: "4 days" }),
@@ -189,13 +192,12 @@
     var coverage = el("p", { class: "coverage", role: "status" });
     var failure = el("p", { class: "error", role: "alert" });
     failure.hidden = true;
-    var reports = el("select", { id: "reports", "aria-label": "Select report date" });
-    var reportBox = el("div", { "aria-live": "polite" });
-    var waitingBox = el("div", {});
     var addLocal = el("button", { text: "Add local event" });
     var localDialog = localEventDialog(function (event) { go(civil(event.start.slice(0, 10))); });
     addLocal.addEventListener("click", function () { localDialog.open(state.selected); });
 
+    page.appendChild(front.cards);
+    page.appendChild(front.reports);
     page.appendChild(el("div", { class: "calendar-heading" }, el("h2", { text: "Calendar" }),
       el("div", { class: "controls" }, addLocal, todayButton, prev, next, date, mode)));
     page.appendChild(range);
@@ -203,8 +205,6 @@
     page.appendChild(failure);
     page.appendChild(grid);
     page.appendChild(coverage);
-    page.appendChild(el("section", { class: "report-panel", "aria-labelledby": "reports-title" },
-      el("div", { class: "calendar-heading" }, el("h2", { id: "reports-title", text: "Reports" }), reports), waitingBox, reportBox));
     page.appendChild(localDialog.node);
 
     function window_() {
@@ -272,7 +272,7 @@
         var label = dateFormat.format(d.date);
         if (state.reportDays.indexOf(d.id) >= 0) {
           var pick = el("button", { class: "has-report", text: label, title: "Show this day's reports" });
-          pick.addEventListener("click", function () { reports.value = d.id; loadReports(); reports.scrollIntoView(); });
+          pick.addEventListener("click", function () { front.showDay(d.id); });
           head.appendChild(el("h3", {}, pick));
         } else {
           head.appendChild(el("h3", { text: label }));
@@ -364,45 +364,16 @@
         V.zone = data.timezone;
         state.reportDays = data.report_days;
         draw(data, w.start, w.end);
-        var current = reports.value;
-        reports.replaceChildren.apply(reports, data.report_days.map(function (d) {
-          return el("option", { value: d, text: dateFormat.format(civil(d)) + (d === data.today ? " · Today" : "") });
-        }));
-        if (data.report_days.indexOf(current) >= 0) reports.value = current;
-        else if (data.report_days.indexOf(data.today) >= 0) reports.value = data.today;
-        reports.disabled = !data.report_days.length;
-        if (V.pendingDay && data.report_days.indexOf(V.pendingDay) >= 0) reports.value = V.pendingDay;
-        V.pendingDay = null;
-        loadReports();
-        loadWaiting();
         if (V.appointments) V.appointments.check(data.appointments_due);
       }, function (error) { if (ticket === state.ticket) showError(error); });
     }
 
-    // A pass that has started but not written its report yet is named above the reports.
-    function loadWaiting() {
-      V.api("GET", "/api/report").then(function (data) {
-        waitingBox.replaceChildren.apply(waitingBox, data.waiting.map(function (w) {
-          return el("p", { class: "muted waiting", text: "The " + w.schedule + " pass for " + w.day + " has no report yet (" + w.state + "). It appears here when the assistant finishes." });
-        }));
-      }, function () { waitingBox.replaceChildren(); });
+    function go(day) {
+      if (state.selected) front.refresh();
+      state.selected = day;
+      date.value = iso(day);
+      load();
     }
-
-    function loadReports() {
-      var ticket = ++state.reportTicket;
-      var chosen = reports.value;
-      if (!chosen) { reportBox.replaceChildren(el("p", { class: "muted", text: "No saved reports in the last two months." })); return; }
-      V.api("GET", "/api/reports?day=" + encodeURIComponent(chosen)).then(function (data) {
-        if (ticket !== state.reportTicket) return;
-        var articles = [];
-        data.runs.forEach(function (run) {
-          if (run.report) articles.push(V.drawReport(run.report));
-        });
-        reportBox.replaceChildren.apply(reportBox, articles.length ? articles : [el("p", { class: "muted", text: "The reports of this day have expired." })]);
-      }, function (error) { if (ticket === state.reportTicket) reportBox.replaceChildren(V.problem(error)); });
-    }
-
-    function go(day) { state.selected = day; date.value = iso(day); load(); }
     todayButton.addEventListener("click", function () { go(civil(state.today || iso(new Date()))); });
     prev.addEventListener("click", function () { step(-1); });
     next.addEventListener("click", function () { step(1); });
@@ -413,9 +384,7 @@
     }
     mode.addEventListener("change", load);
     date.addEventListener("change", function () { if (date.value) go(civil(date.value)); });
-    reports.addEventListener("change", loadReports);
-
-    go(civil(V.pendingDay || iso(new Date())));
+    go(civil(initialDay || iso(new Date())));
     return page;
   }
 

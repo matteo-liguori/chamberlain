@@ -31,24 +31,20 @@ This page is for the person setting up Chamberlain on their own computer. The co
 4. The agent starts with `purpose: scheduled` and `scheduled_day: <day>`. A scheduled start for
    a day that is not today, or a scheduled session from an earlier day, is stopped by every
    tool with `session.stale` (R10). A late wake therefore never works a stale day.
-5. While the agent works the pass, the harness keeps an outline under the run (which sections are
-   the agent's, in the owner's words). The last work item of the pass is `report.due`: it points at
-   the outline, and the rule `report.write` rides with it. The agent keeps its written part with
-   `keep` (kind `artifact`, `owner` the run handle named in the work item). The run owns that
-   report; it finishes when a report exists, is `incomplete` when its session ended without one
-   (the harness then stores a short note saying so), and `missed` when its day ended first.
-6. When the pass ends the harness writes its own sections (access problems, important
-   appointments, permission reviews, verification) from its records and keeps them with the run
-   (35 days). The agent's text is a stored item with a lifetime (30 days unless the agent asks for
-   less; 14 days for a note the harness writes). The sweeper removes it, and the run row goes 35
-   days after its day. The report shows below the calendar, the viewer's front page; every run and
-   its state is also listed under **Schedule**. The layout is `config/report-template.yaml` (see the README, "The
-   report").
-7. The newest pass's report is live until the next pass starts. While it is live the viewer
-   recomposes its harness sections on every read, and any session (a chat or a pass) may keep a
-   new text under its run; the newest replaces the old, which is released. When the next pass
-   starts, the harness takes the sections once more and freezes the report; later text for it is
-   refused with `artifact.owner_ended`, and the error names the live report.
+5. The last work item of the pass is `report.due`. It points to the outline with the owner's
+   writing guide and facts from the pass. The agent keeps the complete report with `keep`
+   (kind `artifact`, `owner` the run handle named in the outline). Each pass finishes when its
+   own session keeps an update. A started pass that ends without an update is `incomplete`.
+   A pass that never starts is `missed` once it is too late to run.
+6. The first pass to start on a date owns the daily report for the profile's time zone. Later
+   passes and chats replace its text under that owner's handle. The report records who kept the
+   latest text and when. Text expires after 30 days by default, with run records retained for
+   35 days. The viewer's front page shows the report and any pass that stopped before updating
+   it. Individual runs are also listed under **Schedule**.
+7. When the first pass of a later date starts, it freezes the previous daily report. Attempts to
+   edit a frozen report receive `artifact.owner_ended` with the live owner's handle when one is
+   available. Existing version-1 layouts in `config/report-template.yaml` keep their per-pass
+   reports, harness sections and next-pass freeze until the owner switches to the daily guide.
 
 ## Opening the viewer
 

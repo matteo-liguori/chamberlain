@@ -42,6 +42,19 @@ class RunRow:
     started_at: str | None
     finished_at: str | None
     session: str | None
+    report_day: str | None = None
+    report_zone: str | None = None
+    report_owner: str | None = None
+    report_frozen_at: str | None = None
+    report_kept_at: str | None = None
+
+
+@dataclass(frozen=True)
+class ReportUpdate:
+    artifact: str
+    updated_at: str
+    session: str | None
+    pass_run: str | None
 
 
 @dataclass(frozen=True)

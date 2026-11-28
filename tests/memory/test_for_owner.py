@@ -83,6 +83,7 @@ def test_the_migration_gives_existing_actions_for_owner_0(tmp_path: Path) -> Non
             310,
             320,
             330,
+            340,
         ]
         row = connection.execute("SELECT for_owner FROM actions").fetchone()
         assert row["for_owner"] == 0

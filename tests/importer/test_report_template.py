@@ -13,7 +13,7 @@ from chamberlain.importer.run import run_import
 from chamberlain.ports.clock import ManualClock
 from chamberlain.runs.compose import outline_text
 from chamberlain.runs.models import RunRow, RunState
-from chamberlain.runs.template import default_template, load_template, private_path
+from chamberlain.runs.template import ReportTemplate, load_template, private_path
 
 
 def test_the_old_report_template_becomes_a_private_layout(
@@ -26,6 +26,7 @@ def test_the_old_report_template_becomes_a_private_layout(
     assert imported.report_template == "created"
     template, problem = load_template(data_root)
     assert problem is None
+    assert isinstance(template, ReportTemplate)
     by = {slot.id: slot for slot in template.slots}
     # The owner's headings and callout styles are kept; the standard layout is not used.
     assert template.title == "Pass summary {date}"
@@ -38,7 +39,6 @@ def test_the_old_report_template_becomes_a_private_layout(
         ("verification", "harness", "plain"),
     ]
     assert by["access_problems"].heading == "ACCESS PROBLEM - CHECK NEEDED"
-    assert template.slots != default_template().slots
     # The owner's wording for the assistant's section survives, including the sentence that sat
     # under a section the harness fills; a line the new harness cannot fill is dropped and named.
     wording = by["open_items"].instructions

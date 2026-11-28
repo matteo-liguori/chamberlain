@@ -91,7 +91,7 @@ Regression tests include `tests/memory/test_sweeper.py::test_m3_other_tracks_com
 Regression tests include `tests/runs/test_runs.py::test_a_scheduled_session_that_ends_without_a_report_leaves_an_incomplete_run`, `tests/runs/test_mail_sync.py::test_a_scheduled_pass_is_synced_ahead_and_finds_fresh_folders`, `tests/runs/test_read_state.py::test_reported_mail_is_marked_read_only_with_the_option_and_the_owners_grant`.
 
 - [ ] Config schedules, pre-sync, missed/incomplete runs and stale-day guard: `tests/runs/test_runs.py`, `tests/runs/test_mail_sync.py`, `tests/runs/test_passes_not_held_back.py`.
-- [ ] Harness report sections including access, appointments, grant reviews and 'Partially verified'; agent outline, kept report, private template and outside actions: `tests/runs/test_runs.py`, `tests/importer/test_report_template.py`, `tests/writes/test_outside.py`; audit each section explicitly.
+- [ ] Daily report guide, current facts and agent-written markdown. `tests/runs/test_report_facts.py` covers facts captured at open, current-pass writes, and source problems. `tests/importer/test_report_template.py` covers the legacy private layout. `tests/writes/test_outside.py` covers legacy outside-action disclosure.
 - [ ] Mark-read only after kept report: `tests/runs/test_read_state.py`.
 
 ## C8 — Viewer

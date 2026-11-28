@@ -181,7 +181,7 @@ def runs(ctx: Context) -> dict[str, Any]:
         ],
         "runs": [
             {
-                **pick(r, "handle", "schedule", "day", "started_at", "finished_at"),
+                **pick(r, "handle", "schedule", "day", "report_day", "started_at", "finished_at"),
                 "kind": kinds.get(r.schedule, ""),
                 "state": r.state.value,
                 "reports": len(runs_repo.report_handles(ctx.db, r.handle)),

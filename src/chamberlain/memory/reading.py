@@ -7,7 +7,7 @@ Contract: docs/contracts/02-tools.md (`open`, T-6, T-9) and 06-memory.md
 
 from chamberlain.app.context import Context, Result
 from chamberlain.attention import repo as attention_repo
-from chamberlain.domain.artifacts import ArtifactKind
+from chamberlain.domain.artifacts import REPORT_OUTLINE_FILENAME, ArtifactKind
 from chamberlain.domain.canonical import sha256_bytes
 from chamberlain.domain.events import EventKind
 from chamberlain.domain.handles import HandleKind, handle_kind
@@ -20,6 +20,7 @@ from chamberlain.memory.cards import CardService
 from chamberlain.memory.retrieval import one_line
 from chamberlain.ports.mail import MailPort
 from chamberlain.review.rounds import brief
+from chamberlain.runs.compose import outline_body
 from chamberlain.schema.envelope import Content, ContentKind
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.schema.tools import (
@@ -176,6 +177,11 @@ def _artifact(ctx: Context, request: OpenRequest) -> OpenResponse:
             field="part",
         )
     text = store.read_bytes(request.handle).decode("utf-8", errors="replace")
+    if row["filename"] == REPORT_OUTLINE_FILENAME:
+        for owner in owners:
+            if handle_kind(owner) is HandleKind.RUN:
+                text = outline_body(ctx, owner, request.handle, text)
+                break
     content_kind = {
         "mail_body": ContentKind.MAIL_BODY,
         "attachment": ContentKind.ATTACHMENT_TEXT,

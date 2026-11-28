@@ -128,8 +128,8 @@
   "version": 1
  },
  "propose.check": {
-  "hash": "a816f030624ddcafd0380d1eec95a9cc018513521a0807284c79dc08614b51a0",
-  "version": 3
+  "hash": "519d8fcd746d5dced86aafcd8c597145277cac83f6a415b98b1693e8f8470a9e",
+  "version": 4
  },
  "reconcile.read": {
   "hash": "3e4f2186b5965cc29db87ce4be9cbac71b224702db713862e7fd652f87f3e1bf",
@@ -140,16 +140,16 @@
   "version": 2
  },
  "report.live": {
-  "hash": "4421984df9b6ea8506ccd2820ebcf97ec8f9d2bc76c65568cd4c6aff446f5aac",
-  "version": 1
+  "hash": "8fd5e045d68b43880443db0a969a0a59d828b64ad59a1e4877b45fa5c6f59a0c",
+  "version": 2
  },
  "report.summary": {
   "hash": "738269020fc19c4164085f31047e73a287c7f34132b048a41437e6b41dd67026",
   "version": 1
  },
  "report.write": {
-  "hash": "a69b6729fe1558c4d003f68fa75aea9b468ef77f5002ce05d5fef37da72e9ef7",
-  "version": 3
+  "hash": "4ce80ccbebd3c6a4f63b947fcc4c89064f562016d94b0117c53bf627a9d25c3c",
+  "version": 4
  },
  "send.missing": {
   "hash": "9beca542f0463ea022b624204cc6fa25d15912a844fc977b7f972bf1580ee7c9",

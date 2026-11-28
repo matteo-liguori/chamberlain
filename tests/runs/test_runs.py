@@ -196,6 +196,7 @@ def test_r10_a_scheduled_session_from_an_earlier_day_leaves_an_incomplete_run(
     assert repo.get_run(rig.ctx.db, run.handle).state is RunState.INCOMPLETE  # type: ignore[union-attr]
 
 
+@pytest.mark.usefixtures("legacy_report_layout")
 def test_a_scheduled_session_that_ends_without_a_report_leaves_an_incomplete_run(
     rig: Rig,
 ) -> None:
@@ -210,6 +211,7 @@ def test_a_scheduled_session_that_ends_without_a_report_leaves_an_incomplete_run
     assert len(read_reports(rig.ctx, run.handle)) == 1
 
 
+@pytest.mark.usefixtures("legacy_report_layout")
 def test_a_report_kept_before_any_scheduled_session_still_finishes_the_run(rig: Rig) -> None:
     due_at_eight(rig)
     run = repo.recent_runs(rig.ctx.db, 1)[0]
