@@ -11,7 +11,7 @@ from dataclasses import replace
 from typing import Literal
 
 from chamberlain.app.context import Context, DoctorCheckFn, Handler, Hooks, Result
-from chamberlain.attention import inbox, older, repo, sessions, sync, triage
+from chamberlain.attention import inbox, older, repo, sessions, sync, tick, triage
 from chamberlain.attention.collect import source_health
 from chamberlain.attention.hooks import HOOKS as _HOOKS
 from chamberlain.attention.overrides import apply_overrides
@@ -121,14 +121,18 @@ def _sources(ctx: Context) -> tuple[SourceStatus, ...]:
 def start(ctx: Context, request: StartRequest) -> Result:
     # The agent is about to read mail: folders last synced too long ago are synced first (A-24).
     sync.ensure_all_fresh(ctx)
-    row = sessions.start(
-        ctx.db,
-        ctx.clock,
-        agent=request.agent or "",
-        purpose=request.purpose,
-        resume=request.resume,
-        zone=sessions.configured_zone(ctx.data_root),
-    )
+    zone = sessions.configured_zone(ctx.data_root)
+    with transaction(ctx.db):
+        row = sessions.start(
+            ctx.db,
+            ctx.clock,
+            agent=request.agent or "",
+            purpose=request.purpose,
+            resume=request.resume,
+            zone=zone,
+        )
+        if row.purpose == "scheduled" and row.handle != request.resume:
+            tick.refresh_pass_actions(ctx)
     housekeeping = _on_start(ctx, request.agent or "")
     asks = report_repo.waiting_for_owner(ctx.db)
     live = None if request.purpose == "scheduled" else runs_repo.live_run(ctx.db)

@@ -148,11 +148,16 @@ def test_r4_repoint_merges_when_the_new_locator_already_has_a_handle(
 ) -> None:
     card = cards.create(title="Merged")
     old = refs.remember(ctx.db, ctx.clock, HandleKind.MESSAGE, "mail:test", "f-inbox/<m@x>")
-    newer = refs.remember(ctx.db, ctx.clock, HandleKind.MESSAGE, "mail:test", "f-archive/<m@x>")
-    repo.link_card(ctx.db, card.handle, newer, None, "2026-01-05T09:00:00Z")
+    newer = refs.remember(
+        ctx.db, ctx.clock, HandleKind.MESSAGE, "mail:test", "f-archive/<m@x>", "<m@x>"
+    )
+    cards.link(card.handle, None, old)
+    cards.link(card.handle, None, newer)
     assert refs.repoint(ctx.db, ctx.clock, "f-inbox/<m@x>", "f-archive/<m@x>") == old
     assert repo.get(ctx.db, "refs", newer) is None
     assert repo.cards_for_ref(ctx.db, old) == [card.handle]
+    links = ctx.db.execute("SELECT ref, internet_message_id FROM card_links").fetchall()
+    assert [tuple(row) for row in links] == [(old, "<m@x>")]
     again = refs.remember(ctx.db, ctx.clock, HandleKind.MESSAGE, "mail:test", "f-archive/<m@x>")
     assert again == old
 

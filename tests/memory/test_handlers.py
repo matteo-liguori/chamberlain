@@ -20,6 +20,7 @@ from chamberlain.app.core import App
 from chamberlain.app.doctor import make_doctor
 from chamberlain.connectors.fake import FakeProvider
 from chamberlain.domain.canonical import sha256_bytes
+from chamberlain.domain.handles import HandleKind
 from chamberlain.domain.mail import MailQuery
 from chamberlain.limits import MAX_REPLY_CHARS, PAGE_CHARS
 from chamberlain.memory.artifacts import Budgets
@@ -28,7 +29,14 @@ from chamberlain.ports.clock import ManualClock
 from chamberlain.schema.base import Model, ToolName
 from chamberlain.schema.envelope import Reply
 from chamberlain.schema.errors import ErrorCode
-from chamberlain.schema.tools import CardResponse, FindResponse, KeepResponse
+from chamberlain.schema.tools import (
+    CardLink,
+    CardResponse,
+    FindResponse,
+    KeepResponse,
+    OpenResponse,
+    Range,
+)
 from chamberlain.writes import repo as writes_repo
 
 GOLDEN = Path(__file__).parent / "golden"
@@ -71,6 +79,44 @@ def test_the_card_hint_round_trips_and_is_cleared_at_close(app: App) -> None:
     assert opened.data.model_dump(mode="json")["view"]["recognise"] == "case@example.org"
     closed = card_of(call(app, "card", op="close", card=card.handle, outcome="Filed."))
     assert closed.recognise == ""
+
+
+def test_t12a_card_link_stores_a_real_ref_and_can_be_retried(app: App, ctx: Context) -> None:
+    card = card_of(call(app, "card", op="create", fields={"title": "Existing matter"}))
+    ref = ctx.services.refs.remember(
+        HandleKind.MESSAGE, "mail:test", "synthetic-locator", "<new@example.org>"
+    )
+    event = ctx.services.refs.remember(HandleKind.CALENDAR_EVENT, "calendar:test", "event-42")
+    linked = card_of(call(app, "card", op="link", card=card.handle, ref=ref))
+    again = card_of(call(app, "card", op="link", card=card.handle, ref=ref))
+    assert linked.version == card.version + 1
+    assert again.version == linked.version
+    assert call(app, "card", op="link", card=card.handle, ref=event).ok
+    stored = ctx.db.execute(
+        "SELECT ref, internet_message_id, event_id FROM card_links WHERE card = ?", (card.handle,)
+    ).fetchall()
+    assert {tuple(row) for row in stored} == {
+        (ref, "<new@example.org>", None),
+        (event, None, "event-42"),
+    }
+
+    first = call(app, "open", handle=card.handle, length=1)
+    second = call(app, "open", handle=card.handle, offset=1)
+    assert isinstance(first.data, OpenResponse)
+    assert isinstance(second.data, OpenResponse)
+    assert first.data.range == Range(offset=0, length=1, total=2)
+    assert second.data.range == Range(offset=1, length=1, total=2)
+    assert first.data.linked_items == (CardLink(handle=event, kind="calendar_event"),)
+    assert second.data.linked_items == (CardLink(handle=ref, kind="message"),)
+
+    unlinked = card_of(call(app, "card", op="unlink", card=card.handle, ref=event))
+    again = card_of(call(app, "card", op="unlink", card=card.handle, ref=event))
+    assert unlinked.version == linked.version + 2
+    assert again.version == unlinked.version
+    opened = call(app, "open", handle=card.handle)
+    assert isinstance(opened.data, OpenResponse)
+    assert opened.data.linked_items == (CardLink(handle=ref, kind="message"),)
+    assert ctx.services.refs.locate(event) == ("calendar:test", "event-42")
 
 
 def test_t10_keep_without_a_live_owner_is_refused_with_a_fix_golden(app: App, ctx: Context) -> None:

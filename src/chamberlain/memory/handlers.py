@@ -278,6 +278,10 @@ def card(ctx: Context, request: CardRequest) -> Result:
             )
         case CardOp.REOPEN:
             view = service.reopen(_need(request.card), request.expected_version)
+        case CardOp.LINK:
+            view = service.link(_need(request.card), request.expected_version, _need(request.ref))
+        case CardOp.UNLINK:
+            view = service.unlink(_need(request.card), request.expected_version, _need(request.ref))
         case CardOp.ADD_ACTION:
             new = _need(action_fields)
             view = service.add_action(

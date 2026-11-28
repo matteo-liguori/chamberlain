@@ -8,11 +8,11 @@ from collections.abc import Iterable
 
 from chamberlain.app.context import Context, TickStep
 from chamberlain.attention import inbox, repo, sessions, sync
-from chamberlain.attention.collect import collect
+from chamberlain.attention.collect import collect, due_actions
 from chamberlain.attention.detectors import DETECTORS
 from chamberlain.attention.models import DetectorInput, EventDraft
 from chamberlain.domain.events import EventKind
-from chamberlain.domain.timefmt import parse
+from chamberlain.domain.timefmt import parse, ts
 from chamberlain.limits import TICK_MIN_INTERVAL_SECONDS
 from chamberlain.runs import repo as runs_repo
 from chamberlain.schema.safelog import log_failure
@@ -62,6 +62,16 @@ def _refresh_rehearsal_report(ctx: Context) -> None:
     kind = EventKind.REPORT_DUE
     data = DetectorInput(now=ctx.clock.now(), runs_due=tuple(runs_repo.due_runs(ctx.db)))
     inbox.reconcile(ctx.db, ctx.clock, DETECTORS[kind](data), evaluated=frozenset({kind}))
+
+
+def refresh_pass_actions(ctx: Context) -> None:
+    """A new scheduled pass must see still-due actions even when a full tick just ran."""
+    kind = EventKind.ACTION_DUE
+    now = ctx.clock.now()
+    data = DetectorInput(now=now, actions=tuple(due_actions(ctx.db, ts(now))))
+    inbox.reconcile(
+        ctx.db, ctx.clock, DETECTORS[kind](data), evaluated=frozenset({kind}), new_pass=True
+    )
 
 
 def tick(ctx: Context, *, force: bool = False) -> bool:

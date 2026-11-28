@@ -219,6 +219,43 @@ class CardService:
                 raise _over("card", card_size(view), caps.card)
         return view
 
+    def link(self, handle: str, expected_version: int | None, ref: str) -> CardView:
+        """Link a known message or calendar event to an open card."""
+        now = ts(self._clock.now())
+        with transaction(self._db):
+            self._open_card(handle, expected_version)
+            row = repo.get(self._db, "refs", ref)
+            if row is None:
+                raise ChamberlainError(
+                    ErrorCode.REQUEST_UNKNOWN_HANDLE,
+                    "That item is no longer known. Find it again before linking it.",
+                    field="ref",
+                )
+            kind = str(row["kind"])
+            if kind not in {"message", "calendar_event"}:
+                raise ChamberlainError(
+                    ErrorCode.REQUEST_WRONG_KIND, "Link a message or a calendar event.", field="ref"
+                )
+            if repo.link_card(
+                self._db,
+                handle,
+                ref,
+                repo.opt(row, "internet_message_id") if kind == "message" else None,
+                now,
+                event_id=str(row["locator"]) if kind == "calendar_event" else None,
+            ):
+                repo.bump_card(self._db, handle, now)
+            return self.view(handle)
+
+    def unlink(self, handle: str, expected_version: int | None, ref: str) -> CardView:
+        """Remove the link while leaving the item and any other card's links intact."""
+        now = ts(self._clock.now())
+        with transaction(self._db):
+            self._open_card(handle, expected_version)
+            if repo.unlink_card(self._db, handle, ref):
+                repo.bump_card(self._db, handle, now)
+            return self.view(handle)
+
     def close(self, handle: str, expected_version: int | None, outcome: str) -> CardView:
         """Compact to the outcome line and delete everything the card held (lifetime table)."""
         self._open_card(handle, expected_version)

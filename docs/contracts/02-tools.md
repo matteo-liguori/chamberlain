@@ -114,9 +114,13 @@ Request: `handle`, `part` (`summary` | `body` | `headers` | `attachments` |
 Response: `handle`, `view` (a record view discriminated by `kind`: `card`,
 `action`, `grant`, `operation`, `event`, `evidence`, `artifact`, `message`,
 `calendar_event`, `contact`), `content?`, `range? {offset, length, total}`,
-`attachments[]`, `lease? {path, expires_at}`, `text_info?`.
+`attachments[]`, `lease? {path, expires_at}`, `text_info?`, `linked_items?`.
 A `calendar_event` view of a repeating event carries `repeats` (`occurrence` or `series`) and, on an
 occurrence, `series`, the handle of the series (08-ports P-24).
+
+Opening a card with links lists message and calendar event handles and kinds in `linked_items`.
+The `range` counts linked items. Use `offset` and `length` to continue through the links, up to
+10 per call, in order of when they were linked.
 
 - **T-9a** `open` with a message handle, `part: body` and `attachment` reads that
   attachment's text, paged like a body (`content.kind` is `attachment.text`, so it
@@ -171,8 +175,9 @@ Response: `handle`, `released`, `deleted`, `remaining_owners`.
 
 ### card
 
-Request: `op` (`create` | `update` | `close` | `reopen` | `add_action` |
-`update_action` | `finish_action`), `card?`, `action?`, `expected_version?`,
+Request: `op` (`create` | `update` | `close` | `reopen` | `link` | `unlink` | `add_action` |
+`update_action` | `finish_action`), `card?`, `action?`, `ref?` (message or calendar event handle,
+required for `link` and `unlink`), `expected_version?`,
 `fields? {title, goal, position, rules, recognise}`, `action_fields? {title, due_at,
 snooze_until, important, for_owner}`, `outcome?` (240 chars, required for `close` and
 `finish_action`), `complex_reason?` (240 chars; only with `op: update` and no
@@ -198,6 +203,12 @@ The viewer marks it "Waiting for you", and the report lists it at the top (migra
   larger limit for that card (M-36 to M-38). A request that cannot be made (a
   fourth complex card, or a card declined in the last 30 days) is refused with
   `request.invalid` and a message naming why.
+
+- **T-12a** `link` records a known message or calendar event on an open card with its Message-ID
+  when available or its stable calendar locator. `unlink` removes that association. Both accept
+  `expected_version`. When the supplied version is current or absent, retrying a completed
+  change leaves the card version intact. Both change the card record only and need no grant.
+  Opening the card lists the links. Closing the card clears them.
 
 ### propose
 

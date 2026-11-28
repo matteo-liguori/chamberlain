@@ -19,8 +19,10 @@ from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
 
 
-def _suppressed(handled: EventRow, now: datetime) -> bool:
+def _suppressed(handled: EventRow, now: datetime, *, new_pass: bool) -> bool:
     """A handled event whose condition is still true stays quiet (A-3)."""
+    if new_pass and handled.kind is EventKind.ACTION_DUE:
+        return False
     if handled.quiet_until is None:
         return True
     return now < datetime.fromisoformat(handled.quiet_until)
@@ -34,6 +36,7 @@ def reconcile(
     evaluated: frozenset[EventKind],
     unreadable_sources: frozenset[str] = frozenset(),
     hold: frozenset[EventKind] = frozenset(),
+    new_pass: bool = False,
 ) -> None:
     """Make the inbox match what the detectors report (A-1, A-2, A-3).
 
@@ -50,7 +53,7 @@ def reconcile(
         for key, draft in sorted(reported.items()):
             quiet = handled.get(key)
             if quiet is not None:
-                if _suppressed(quiet, now):
+                if _suppressed(quiet, now, new_pass=new_pass):
                     continue
                 repo.delete_event(db, quiet.handle)
             existing = live.get(key)

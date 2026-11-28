@@ -364,13 +364,40 @@ def cards_for_ref(db: sqlite3.Connection, ref: str) -> list[str]:
 
 
 def link_card(
-    db: sqlite3.Connection, card: str, ref: str, internet_message_id: str | None, now: str
-) -> None:
-    db.execute(
-        "INSERT OR IGNORE INTO card_links (card, ref, internet_message_id, created_at) "
-        "VALUES (?, ?, ?, ?)",
-        (card, ref, internet_message_id, now),
+    db: sqlite3.Connection,
+    card: str,
+    ref: str,
+    internet_message_id: str | None,
+    now: str,
+    *,
+    event_id: str | None = None,
+) -> bool:
+    cursor = db.execute(
+        "INSERT INTO card_links (card, ref, internet_message_id, created_at, event_id) "
+        "VALUES (?, ?, ?, ?, ?) "
+        "ON CONFLICT(card, ref) DO NOTHING",
+        (card, ref, internet_message_id, now, event_id),
     )
+    return cursor.rowcount == 1
+
+
+def unlink_card(db: sqlite3.Connection, card: str, ref: str) -> bool:
+    return _exec(db, "DELETE FROM card_links WHERE card = ? AND ref = ?", (card, ref)) == 1
+
+
+def card_links_page(
+    db: sqlite3.Connection, card: str, offset: int, limit: int
+) -> tuple[list[Row], int]:
+    total = db.execute("SELECT COUNT(*) FROM card_links WHERE card = ?", (card,)).fetchone()[0]
+    if offset >= total:
+        return [], total
+    rows = _all(
+        db,
+        "SELECT r.handle, r.kind FROM card_links l JOIN refs r ON r.handle = l.ref "
+        "WHERE l.card = ? ORDER BY l.created_at, l.ref LIMIT ? OFFSET ?",
+        (card, limit, offset),
+    )
+    return rows, total
 
 
 def purge_closed_cards(db: sqlite3.Connection, now: str) -> int:
@@ -842,11 +869,23 @@ def set_ref_locator(db: sqlite3.Connection, handle: str, locator: str, now: str)
     db.execute(
         "UPDATE refs SET locator = ?, last_seen_at = ? WHERE handle = ?", (locator, now, handle)
     )
+    db.execute(
+        "UPDATE card_links SET event_id = ? WHERE ref = ? AND event_id IS NOT NULL",
+        (locator, handle),
+    )
 
 
 def rewrite_ref_users(db: sqlite3.Connection, old: str, new: str) -> None:
     """Point every record that named handle `old` at handle `new` (used by repoint)."""
-    db.execute("UPDATE OR IGNORE card_links SET ref = ? WHERE ref = ?", (new, old))
+    db.execute(
+        "INSERT INTO card_links (card, ref, internet_message_id, created_at, event_id) "
+        "SELECT card, ?, internet_message_id, created_at, event_id FROM card_links WHERE ref = ? "
+        "ON CONFLICT(card, ref) DO UPDATE SET "
+        "internet_message_id = COALESCE(NULLIF(card_links.internet_message_id, ''), "
+        "excluded.internet_message_id), "
+        "created_at = MIN(card_links.created_at, excluded.created_at)",
+        (new, old),
+    )
     db.execute("DELETE FROM card_links WHERE ref = ?", (old,))
     db.execute("UPDATE evidence SET ref = ? WHERE ref = ?", (new, old))
 

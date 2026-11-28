@@ -84,7 +84,7 @@ TOOLS: tuple[ToolSpec, ...] = (
     ),
     ToolSpec(
         _N.CARD,
-        "Create, update or close a card and its actions.",
+        "Manage cards and actions. Use link or unlink with a card and a message or calendar event.",
         t.CardRequest,
         t.CardResponse,
     ),

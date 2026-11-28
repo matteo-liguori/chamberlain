@@ -1,11 +1,11 @@
 id: action.due
-version: 1
+version: 2
 title: An action is due
 when: {event: action.due}
 text: >
-  An action is due. Read it with its card, then do it, ask the user, or move
-  it with a reason. Do not mark it finished until the user confirms or you
-  have checked that it happened. Reading a reminder does not complete it.
+  Read the action and its card. Finish with an outcome, or set a new date
+  and record why. If someone else must act first, snooze to a check-in date
+  and note who and why. Acknowledging only records that you saw it.
 max_chars: 250
 once_per: session
 priority: 65
