@@ -17,7 +17,7 @@ from chamberlain.limits import TICK_MIN_INTERVAL_SECONDS
 from chamberlain.schema.safelog import log_failure
 from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
-from chamberlain.store.schema import set_state
+from chamberlain.store.schema import get_state, set_state
 
 log = logging.getLogger("chamberlain.attention")
 
@@ -32,8 +32,12 @@ def _run_steps(ctx: Context, steps: Iterable[TickStep]) -> None:
             log_failure(log, "tick step %s failed", getattr(step, "__name__", "step"))
 
 
+def _tick_key(ctx: Context) -> str:
+    return "attention.rehearsal_last_tick_at" if ctx.rehearsal else "attention.last_tick_at"
+
+
 def _due(ctx: Context) -> bool:
-    last = repo.last_tick(ctx.db)
+    last = get_state(ctx.db, _tick_key(ctx))
     if last is None:
         return True
     elapsed = ctx.clock.now() - parse(last)
@@ -48,7 +52,7 @@ def _claim(ctx: Context) -> bool:
     with transaction(ctx.db):
         if not _due(ctx):
             return False
-        set_state(ctx.db, ctx.clock, "attention.last_tick_at", stamp(ctx.clock))
+        set_state(ctx.db, ctx.clock, _tick_key(ctx), stamp(ctx.clock))
     return True
 
 
@@ -90,7 +94,7 @@ def tick(ctx: Context, *, force: bool = False) -> bool:
             else frozenset(),
         )
         with transaction(ctx.db):
-            set_state(ctx.db, ctx.clock, "attention.last_tick_at", stamp(ctx.clock))
+            set_state(ctx.db, ctx.clock, _tick_key(ctx), stamp(ctx.clock))
         _run_steps(ctx, ctx.tick_steps.extra)
         return True
     except Exception:

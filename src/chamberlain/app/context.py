@@ -168,6 +168,8 @@ class Context:
     """The tick's extra steps belong to the context, so two apps never share them (A-6)."""
     sync_budget: SyncBudget | None = None
     """Set per tool call and per operator tick. None: each source keeps its own limit."""
+    rehearsal: bool = False
+    """The app is working in a private snapshot with simulated provider writes."""
 
 
 @dataclass(frozen=True)

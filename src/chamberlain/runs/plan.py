@@ -26,7 +26,7 @@ from chamberlain.runs import compose, repo
 from chamberlain.runs.models import RunRow, RunState
 from chamberlain.runs.read_state import mark_reported
 from chamberlain.runs.reports import store_report
-from chamberlain.runs.schedule import due_instant
+from chamberlain.runs.schedule import REHEARSAL_AGENT, REHEARSAL_SCHEDULE, due_instant
 from chamberlain.runs.tuning import MAX_LATE
 from chamberlain.schema.safelog import log_failure
 from chamberlain.store.db import transaction
@@ -96,7 +96,10 @@ def _attach_sessions(ctx: Context) -> list[RunRow]:
         if zone is None:
             continue
         session = repo.scheduled_session_between(
-            ctx.db, run.due_at, _day_end(run.day, ZoneInfo(zone))
+            ctx.db,
+            run.due_at,
+            _day_end(run.day, ZoneInfo(zone)),
+            agent=REHEARSAL_AGENT if ctx.rehearsal and run.schedule == REHEARSAL_SCHEDULE else None,
         )
         if session is not None:
             repo.set_run_state(
@@ -157,7 +160,8 @@ def plan_runs(ctx: Context) -> None:
     """The tick step (an `always` tick step). It may raise; the tick logs and goes on."""
     now = ctx.clock.now()
     with transaction(ctx.db):
-        _create_due(ctx, now)
+        if not ctx.rehearsal:
+            _create_due(ctx, now)
         live = repo.live_run(ctx.db)
         started = _attach_sessions(ctx)
         _miss_late(ctx, now)

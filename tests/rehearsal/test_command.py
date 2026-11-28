@@ -1,0 +1,73 @@
+"""A rehearsal keeps its Codex connection and completed report in the copy (S-21)."""
+
+from contextlib import closing
+from dataclasses import replace
+from io import StringIO
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from chamberlain.app.wiring import build_app
+from chamberlain.attention import sessions
+from chamberlain.ports.clock import SystemClock
+from chamberlain.runs import plan, rehearsal
+from chamberlain.runs.models import PassKind, RunState
+from chamberlain.runs.reports import store_report
+from chamberlain.runs.schedule import REHEARSAL_AGENT, ScheduleSpec, apply_schedules
+from chamberlain.surface import rehearsal as cli
+
+
+def test_rehearsal_uses_its_own_scheduled_run_and_reports_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    now = SystemClock()
+    with closing(build_app(tmp_path, clock=now)) as app:
+        ctx = replace(app.context, rehearsal=True)
+        spec = ScheduleSpec("afternoon", PassKind.MAIL, "00:00", "Europe/London")
+        apply_schedules(ctx, [spec])
+        _, run = rehearsal.prepare(ctx, "afternoon")
+        apply_schedules(ctx, [spec])
+        sessions.start(ctx.db, now, agent="inherited", purpose="scheduled", resume=None)
+        plan.plan_runs(ctx)
+        assert rehearsal.latest(ctx) == run
+        session = sessions.start(
+            ctx.db, now, agent=REHEARSAL_AGENT, purpose="scheduled", resume=None
+        )
+        plan.plan_runs(ctx)
+        running = rehearsal.latest(ctx)
+        assert running is not None
+        assert running.session == session.handle
+        store_report(ctx, run.handle, "Synthetic afternoon report.")
+        plan.plan_runs(ctx)
+        completed = rehearsal.latest(ctx)
+        assert completed is not None
+        assert completed.state is RunState.FINISHED
+
+        out = StringIO()
+        monkeypatch.setattr(cli, "rehearsal_info", lambda _: SimpleNamespace(started_at=now.now()))
+        monkeypatch.setattr(
+            cli, "open_app", lambda _: SimpleNamespace(context=ctx, close=lambda: None)
+        )
+        monkeypatch.setattr(
+            cli, "list_intents", lambda _: [{"summary": "Would have filed 2 emails"}]
+        )
+        cli.summary(tmp_path, out)
+        assert "Would have filed 2 emails" in out.getvalue()
+        assert "Synthetic afternoon report." in out.getvalue()
+
+
+def test_codex_launcher_cannot_inherit_live_connections(tmp_path: Path) -> None:
+    live = tmp_path / "live"
+    copy = tmp_path / "data-rehearsal"
+    command = cli._command("codex", copy, live, "gpt-6.2-sol", "medium")
+    assert command[command.index("-C") + 1] == str(live)
+    assert "--ephemeral" in command
+    assert "--ignore-user-config" in command
+    assert "shell_tool" in command
+    assert "plugins" in command
+    assert any(
+        part.startswith("mcp_servers.chamberlain.args=")
+        and str(copy).replace(chr(92), chr(92) * 2) in part
+        for part in command
+    )

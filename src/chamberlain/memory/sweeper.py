@@ -17,6 +17,7 @@ from pathlib import Path
 from pydantic import Field
 
 from chamberlain.app.context import Context
+from chamberlain.dataroot import PENDING_REHEARSAL_MARKER, REHEARSAL_MARKER
 from chamberlain.domain.canonical import sha256_text
 from chamberlain.domain.timefmt import minus, plus, ts
 from chamberlain.limits import (
@@ -53,6 +54,8 @@ DATA_ROOT_LAYOUT = frozenset(
         DB_NAME,
         f"{DB_NAME}-wal",
         f"{DB_NAME}-shm",
+        REHEARSAL_MARKER,
+        PENDING_REHEARSAL_MARKER,
         "config",
         ARTIFACTS_DIR,
         LEASES_DIR,

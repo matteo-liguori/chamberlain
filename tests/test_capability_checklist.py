@@ -12,7 +12,7 @@ REFERENCE = re.compile(r"`(tests/[\w/]+\.py)(?:::(test_\w+))?`")
 def test_capability_checklist_test_references_are_current() -> None:
     checklist = CHECKLIST.read_text(encoding="utf-8")
     assert re.findall(r"^## C(\d+) ", checklist, re.MULTILINE) == [
-        str(number) for number in range(1, 18)
+        str(number) for number in range(1, 19)
     ]
     references = set(REFERENCE.findall(checklist))
     assert references

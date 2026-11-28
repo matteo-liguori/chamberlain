@@ -148,6 +148,17 @@ pre {
 }
 a { color: inherit; text-underline-offset: 0.19em; }
 
+.rehearsal-banner {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  padding: 0.55rem;
+  color: #1f1a0d;
+  background: #ffd770;
+  text-align: center;
+  font-weight: 700;
+}
+
 /* masthead and tabs */
 .masthead {
   display: flex;

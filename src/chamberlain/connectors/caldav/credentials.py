@@ -8,7 +8,7 @@ from typing import Final
 
 from chamberlain.connectors.caldav.calendar import PasswordSource
 from chamberlain.connectors.caldav.config import CalDavBinding
-from chamberlain.connectors.calendar_support.secrets import SecretStore
+from chamberlain.connectors.calendar_support.secrets import SecretReader
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
 SERVICE: Final = "chamberlain.caldav"
@@ -18,7 +18,7 @@ def credential_name(username: str) -> str:
     return f"password:{username.strip().lower()}"
 
 
-def password_source(store: SecretStore) -> PasswordSource:
+def password_source(store: SecretReader) -> PasswordSource:
     """The function the connector calls to get a password at the moment it needs it."""
 
     def lookup(binding: CalDavBinding) -> str:

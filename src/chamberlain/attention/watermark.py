@@ -266,7 +266,7 @@ def _read(
             current is not None
             and current.state == "approved"
             and walked.clean
-            and health is HealthState.OK
+            and (health is HealthState.OK or ctx.rehearsal)
         ):
             try:
                 catch_up = _walk(
@@ -330,7 +330,9 @@ def _plan(
     """Pick cards and calculate progress before locking the store for the scan commit."""
     rows, learned = _plan_messages(ctx, source, read, suggester)
     complete = (
-        read.walked.clean and health is HealthState.OK and read.walked.frontier >= window.started
+        read.walked.clean
+        and (health is HealthState.OK or ctx.rehearsal)
+        and read.walked.frontier >= window.started
     )
     catchups = {
         folder: (
@@ -340,9 +342,9 @@ def _plan(
     }
     if complete:
         return _Plan(True, read.held, rows, learned, catchups, None, None, None)
-    # When health remains stale, keep the old frontier and name only uncovered newer mail.
+    # Keep live coverage at the old frontier when provider freshness is unverified.
     frontier = read.walked.frontier
-    if health is not HealthState.OK:
+    if health is not HealthState.OK and not ctx.rehearsal:
         frontier = window.resume or frontier
     begin = max(frontier, window.through)
     gap = (ts(begin), ts(max(window.now, begin)))

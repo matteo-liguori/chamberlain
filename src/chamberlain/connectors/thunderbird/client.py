@@ -41,6 +41,22 @@ UPDATE_FIX: Final = (
     "and keep it running."
 )
 
+_CACHE_COMMANDS: Final = frozenset(
+    {
+        Command.STATUS,
+        Command.FOLDERS,
+        Command.QUERY,
+        Command.READ,
+        Command.ATTACHMENT,
+        Command.CONTACTS,
+        Command.CONTACT_READ,
+        Command.COPIES,
+        Command.CALENDAR_LIST,
+        Command.CALENDAR_QUERY,
+        Command.CALENDAR_READ,
+    }
+)
+
 _CODE_MAP: Final[dict[BridgeErrorCode, ErrorCode]] = {
     BridgeErrorCode.BAD_REQUEST: ErrorCode.REQUEST_INVALID,
     BridgeErrorCode.UNKNOWN_COMMAND: ErrorCode.CAPABILITY_UNSUPPORTED,
@@ -192,11 +208,13 @@ class BridgeClient:
         connector: Connector,
         deadlines: Deadlines | None = None,
         *,
+        cache_only: bool = False,
         monotonic: Callable[[], float] = time.monotonic,
         new_id: Callable[[], str] = lambda: secrets.token_hex(16),
     ) -> None:
         self._connector = connector
         self.deadlines = deadlines or Deadlines()
+        self._cache_only = cache_only
         self._monotonic = monotonic
         self._new_id = new_id
 
@@ -254,6 +272,15 @@ class BridgeClient:
 
         Calendar commands require the add-on's calendar helper to be available.
         """
+        if self._cache_only and (
+            cmd not in _CACHE_COMMANDS
+            or (cmd is Command.COPIES and getattr(args, "refresh", False))
+        ):
+            raise BridgeFailure(
+                ErrorCode.CAPABILITY_UNSUPPORTED,
+                "A rehearsal can only read the Thunderbird cache.",
+                sent=False,
+            )
         is_write = cmd in protocol.WRITE_COMMANDS
         limit = self.deadlines.client_write if is_write else self.deadlines.client_read
         connection = self._connector.open(timeout=5)

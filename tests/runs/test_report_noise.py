@@ -25,6 +25,7 @@ class Clock:
 
 @dataclass
 class Ctx:
+    rehearsal: bool = False
     clock: Clock = field(default_factory=Clock)
 
 

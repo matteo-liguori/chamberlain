@@ -475,8 +475,21 @@
   }
 
   function start() {
-    startHeartbeat();
+    api("GET", "/api/startup").then(function (data) {
+      if (data.rehearsal) {
+        document.body.prepend(el("div", { class: "rehearsal-banner", text: "Rehearsal" }));
+        document.title = "Rehearsal | " + baseTitle;
+      } else {
+        startHeartbeat();
+      }
+      showViews();
+    }, function (error) {
+      if (error.status === 403) askToken("Paste the current viewer token.");
+      else show(problem(error));
+    });
+  }
 
+  function showViews() {
     VIEWS.forEach(function (entry) {
       var button = el("button", { text: entry[1], "data-view": entry[0], onclick: function () { current = entry[0]; render(); } });
       tabsBar.appendChild(button);

@@ -108,6 +108,14 @@ def runs_in_states(db: sqlite3.Connection, states: tuple[str, ...]) -> list[RunR
     return [_run(row) for row in rows]
 
 
+def latest_run_for_schedule(db: sqlite3.Connection, schedule: str) -> RunRow | None:
+    row = db.execute(
+        f"SELECT {_RUN_COLUMNS} FROM runs WHERE schedule = ? ORDER BY day DESC LIMIT 1",
+        (schedule,),
+    ).fetchone()
+    return None if row is None else _run(row)
+
+
 def recent_runs(db: sqlite3.Connection, limit: int) -> list[RunRow]:
     rows = db.execute(
         f"SELECT {_RUN_COLUMNS} FROM runs ORDER BY due_at DESC, handle LIMIT ?", (limit,)
@@ -155,7 +163,9 @@ def delete_runs_before(db: sqlite3.Connection, day: str) -> int:
     return db.execute("DELETE FROM runs WHERE day < ?", (day,)).rowcount
 
 
-def scheduled_session_between(db: sqlite3.Connection, since: str, before: str) -> str | None:
+def scheduled_session_between(
+    db: sqlite3.Connection, since: str, before: str, *, agent: str | None = None
+) -> str | None:
     """The first scheduled session in `[since, before)` that no run owns yet.
 
     A read of attention's table. One session works one pass, so a session already attached
@@ -163,9 +173,10 @@ def scheduled_session_between(db: sqlite3.Connection, since: str, before: str) -
     """
     row = db.execute(
         "SELECT handle FROM sessions WHERE purpose = 'scheduled' AND started_at >= ? "
-        "AND started_at < ? AND handle NOT IN (SELECT session FROM runs WHERE session IS NOT NULL) "
+        "AND started_at < ? AND (? IS NULL OR agent = ?) "
+        "AND handle NOT IN (SELECT session FROM runs WHERE session IS NOT NULL) "
         "ORDER BY started_at, handle LIMIT 1",
-        (since, before),
+        (since, before, agent, agent),
     ).fetchone()
     return None if row is None else str(row["handle"])
 

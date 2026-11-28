@@ -20,6 +20,7 @@ from chamberlain.attention import handlers as attention_handlers
 from chamberlain.attention import tick as attention_tick
 from chamberlain.cleanup.rules import CleanupConfig
 from chamberlain.cleanup.run import daily_cleanup
+from chamberlain.dataroot import RehearsalInfo
 from chamberlain.memory import handlers as memory_handlers
 from chamberlain.memory.artifacts import Budgets
 from chamberlain.memory.sweeper import Compactor, sweep
@@ -147,6 +148,7 @@ def build_app(
     review: ReviewSettings | None = None,
     cleanup: CleanupConfig | None = None,
     open_viewer: bool = False,
+    rehearsal: RehearsalInfo | None = None,
 ) -> App:
     """Open the store under `data_root` and assemble the app (S-18).
 
@@ -164,10 +166,14 @@ def build_app(
         services=Services.bind(db, the_clock, data_root, policy=configured_policy, budgets=budgets),
         write_policy=configured_policy,
         tick_steps=tick_steps(
-            update_lister=update_lister, review=review, cleanup=cleanup, open_viewer=open_viewer
+            update_lister=update_lister,
+            review=review,
+            cleanup=cleanup,
+            open_viewer=open_viewer and rehearsal is None,
         ),
+        rehearsal=rehearsal is not None,
     )
-    return App(context, app_handlers(), attention_handlers.HOOKS)
+    return App(context, app_handlers(), attention_handlers.HOOKS, rehearsal=rehearsal)
 
 
 def run_tick(app: App, *, force: bool = True) -> tuple[bool, int]:
@@ -176,5 +182,6 @@ def run_tick(app: App, *, force: bool = True) -> tuple[bool, int]:
     The wake status is 10 when events wait for a session and none is active, so a
     scheduler can start one (07-attention.md, delivery 3); 0 otherwise.
     """
+    app.require_active()
     ran = attention_tick.tick(replace(app.context, sync_budget=SyncBudget()), force=force)
     return ran, attention_tick.wake_status(app.context)

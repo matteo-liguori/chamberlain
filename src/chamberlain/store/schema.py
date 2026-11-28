@@ -61,6 +61,7 @@ TABLES: dict[str, tuple[DataClass, Track]] = {
     "grants": (_D.RECORDS, _T.WRITES),
     "known_recipients": (_D.RECORDS, _T.WRITES),
     "operations": (_D.RECORDS, _T.WRITES),
+    "rehearsal_writes": (_D.EPHEMERAL, _T.WRITES),
     "audit_log": (_D.SYSTEM, _T.WRITES),
     "mail_watermarks": (_D.RECORDS, _T.ATTENTION),
     "mail_seen": (_D.RECORDS, _T.ATTENTION),
@@ -84,6 +85,7 @@ TABLE_WRITERS: dict[str, Track] = {name: pair[1] for name, pair in TABLES.items(
 SYSTEM_KEYS: frozenset[str] = frozenset(
     {
         "attention.last_tick_at",
+        "attention.rehearsal_last_tick_at",
         "attention.last_wake_at",
         "memory.last_sweep_at",
         "memory.last_backup_at",
