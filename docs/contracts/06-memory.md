@@ -50,6 +50,7 @@ Every table and every file under the data root belongs to exactly one class.
 | Report outline | 72 hours, kept under a running pass | The writing guide, with facts added when the agent opens its body (M-39) |
 | Report metadata and legacy harness sections (`run_reports`) | with its run, 35 days after the run's day | Deleted with the run row (cascade) |
 | Latest report update, with time and author (`report_updates`) | with its owner run, 35 days after the run's day | Deleted with the run row (cascade) |
+| Review concern offered in a daily outline (`report_review_offers`) | until the same pass and session first saves its report | Unused offers are deleted with the session, run or finding (cascade) |
 | Local event (`local_events`) | 365 days after it ends | Deleted (`local_events_trimmed`) |
 | Event label (`event_labels`) | 365 days after the event ends | Deleted (`event_labels_trimmed`) |
 | Improvisation pattern (`improv_patterns`) | 365 days after last seen; at most 500 kept | Oldest-seen dropped (`review_pruned`, M-40) |
@@ -180,8 +181,8 @@ the owner may agree, to raise two of them for that one card:
   4,000) and a cursor. Cursors are opaque, bound to the session and the
   query, immutable (a continuation sees the same collection it started
   with), and expire after 2 hours (`cursor.expired`). If a combined source
-  search reaches its aggregate limit, coverage names the affected sources
-  and stays incomplete through the final page.
+  search omits results at its aggregate limit, coverage names the affected
+  sources and stays incomplete through the final page.
 - **M-18** Lists return handles and one-line summaries, never bodies.
   `open` returns one bounded range. `find` with `within` returns matching
   lines and offsets.
@@ -298,7 +299,10 @@ crash-mid-sweep, checking after each sweep:
   the harness opens a round and raises
   `harness.review` (07, A-1c). Findings go in with `keep` kind `finding` (02, T-10c). A worrying
   finding is offered to the report writer, who can include it when it matters to the owner or
-  affects coverage. Ideas stay in the store for the coordinator.
+  affects coverage. With a daily report it stops being offered only after the assigned scheduled
+  session receives the complete concern line from its pass's outline and saves a report. A partial
+  page, an unfinished pass or a separate chat update leaves it eligible. The harness does not check
+  the agent's prose. Ideas stay in the store for the coordinator.
 
 ### The daily report (track d-dashboard)
 

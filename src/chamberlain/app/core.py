@@ -5,7 +5,7 @@ docs/contracts/03-envelope-errors.md (E-1, E-2, E-14). Shared file.
 """
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from typing import Any
 
@@ -79,10 +79,11 @@ class App:
             log_failure(log, "rehearsal validation failed")
             return error_reply(ChamberlainError(ErrorCode.INTERNAL_UNEXPECTED, "Harness fault."))
         spec: ToolSpec | None = None
+        on_reply: Callable[[], None] | None = None
         try:
             spec = get_tool(tool)
             request = parse_request(spec, dict(raw))
-            reply = self._run(spec, request)
+            reply, on_reply = self._run(spec, request)
         except ChamberlainError as error:
             reply = error_reply(error)
         except Exception:
@@ -90,13 +91,26 @@ class App:
             reply = error_reply(ChamberlainError(ErrorCode.INTERNAL_UNEXPECTED, "Harness fault."))
         size = _reply_size(reply)
         reply = self._bounded(reply, size)
+        if reply.ok and on_reply is not None:
+            try:
+                on_reply()
+            except ChamberlainError as error:
+                reply = error_reply(error)
+            except Exception:
+                log_failure(log, "recording delivery for %s failed", tool)
+                reply = error_reply(
+                    ChamberlainError(ErrorCode.INTERNAL_UNEXPECTED, "Harness fault.")
+                )
         self._audit(spec, raw, reply, size)
         return reply
 
-    def _run(self, spec: ToolSpec, request: ToolRequest) -> Reply[Model]:
+    def _run(
+        self, spec: ToolSpec, request: ToolRequest
+    ) -> tuple[Reply[Model], Callable[[], None] | None]:
         if spec.needs_session and request.session is None:
             raise ChamberlainError(ErrorCode.SESSION_REQUIRED, "This tool needs a session.")
         ctx = replace(self._context, session=request.session, sync_budget=SyncBudget())
+        on_reply = None
         try:
             if self._hooks is not None:
                 self._hooks.guard(ctx, spec, request)
@@ -117,9 +131,10 @@ class App:
             reply = Reply[Model](
                 ok=True, data=result.data, coverage=result.coverage, next=result.next
             )
+            on_reply = result.on_reply
         if self._hooks is not None:
             reply = self._hooks.decorate(ctx, spec, request, reply)
-        return reply
+        return reply, on_reply
 
     def _tick(self, ctx: Context) -> None:
         """A tick never fails a tool call (A-7)."""

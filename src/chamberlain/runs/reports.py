@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from chamberlain.app.context import Context, Handler, Result
 from chamberlain.domain.artifacts import REPORT_OUTLINE_FILENAME, ArtifactKind
 from chamberlain.domain.handles import HandleKind, handle_kind
+from chamberlain.review import findings as review_findings
 from chamberlain.runs import repo
 from chamberlain.runs.models import RunRow, RunState
 from chamberlain.runs.read_state import stage_report_reads
@@ -143,6 +144,9 @@ def report_keep(inner: Handler) -> Handler:
             elif row.state is RunState.RUNNING and row.session == ctx.session and not earlier:
                 pass_run = row.handle
             if pass_run is not None and ctx.session is not None:
+                if row.report_day is not None:
+                    offered = repo.take_review_offers(ctx.db, pass_run, ctx.session)
+                    review_findings.mark_reported(ctx, offered)
                 stage_report_reads(ctx, pass_run, ctx.session)
             for handle in earlier:
                 if handle != kept:

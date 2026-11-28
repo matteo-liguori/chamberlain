@@ -1,6 +1,7 @@
 """Read the facts an agent needs when it writes the report (06-memory.md)."""
 
 from collections import Counter
+from dataclasses import dataclass
 from datetime import timedelta
 from functools import cached_property
 from zoneinfo import ZoneInfo
@@ -268,12 +269,21 @@ def _simulated_changes(facts: Facts) -> list[str]:
     return lines
 
 
-def report_facts(ctx: Context, run: RunRow) -> list[str]:
+@dataclass(frozen=True)
+class ReportFact:
+    text: str
+    finding: int | None = None
+
+
+def report_facts(ctx: Context, run: RunRow) -> list[ReportFact]:
     """One line per applicable fact, with recorded coverage problems first."""
     facts = Facts(ctx, run, zone_of(ctx, run))
-    worrying, _ = review_findings.report_lines(ctx)
     concerns = [
-        f"Review concern (include if material) — {line.removeprefix('- ')}"
-        for line in worrying.splitlines()
+        ReportFact(f"Review concern (include if material) — {text}", finding=ident)
+        for ident, text in review_findings.pending_concerns(ctx)
     ]
-    return [*_coverage(facts), *concerns, *_actions(facts), *_dates(facts), *_changes(facts)]
+    return [
+        *(ReportFact(text) for text in _coverage(facts)),
+        *concerns,
+        *(ReportFact(text) for text in [*_actions(facts), *_dates(facts), *_changes(facts)]),
+    ]

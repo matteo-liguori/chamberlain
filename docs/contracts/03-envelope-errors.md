@@ -24,8 +24,9 @@ Every tool reply, on every surface, is one JSON object:
 - **E-1** `ok == (error is null)` and `ok == false` implies `data is null`.
   The model rejects anything else.
 - **E-2** A serialised reply MUST NOT exceed `MAX_REPLY_CHARS` (6,000). The
-  app enforces it last; a handler that would exceed it has a paging bug and
-  the reply becomes `internal / reply.too_large`.
+  app enforces the limit after decorating the reply. A handler that would exceed it has a
+  paging bug and the reply becomes `internal / reply.too_large`. A handler's delivery receipt runs only
+  after the response hooks finish and the final success reply passes the size check.
 - **E-3** `Coverage` is `{complete, returned, total?, cursor?, gaps[]}`. A
   reply that lists or searches MUST set it. `complete: false` MUST come with
   a `cursor` (more pages) or at least one gap `{source, reason}` (something

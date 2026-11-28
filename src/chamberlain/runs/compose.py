@@ -1,5 +1,6 @@
 """Agent-written daily reports, their outlines, and legacy report snapshots (06-memory.md)."""
 
+from dataclasses import dataclass
 from datetime import date
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
@@ -272,20 +273,43 @@ def outline_text(template: Template, run: RunRow) -> str:
     return "\n".join(lines).strip() + "\n"
 
 
-def outline_body(ctx: Context, owner: str, handle: str, text: str) -> str:
-    """Add facts at open time so the outline reflects work done during the pass."""
+@dataclass(frozen=True)
+class ConcernLine:
+    finding: int
+    start: int
+    end: int
+
+
+@dataclass(frozen=True)
+class Outline:
+    text: str
+    concerns: tuple[ConcernLine, ...] = ()
+
+
+def outline_body(ctx: Context, owner: str, handle: str, text: str) -> Outline:
+    """Add current facts and track the ranges occupied by complete concern lines."""
     if not text.startswith(_DAILY_OUTLINE) or outline_handle(ctx.db, owner) != handle:
-        return text
+        return Outline(text)
     run = get_run(ctx.db, owner)
     if run is None:
-        return text
+        return Outline(text)
     prior = report_handles(ctx.db, run.report_owner or owner)
     if prior:
         text += f"\nOpen {prior[-1]} for the existing report before updating it.\n"
     current = report_facts(ctx, run)
-    if current:
-        text += "\nFacts at report time\n" + "".join(f"- {line}\n" for line in current)
-    return text
+    if not current:
+        return Outline(text)
+    parts = [text + "\nFacts at report time\n"]
+    position = len(parts[0])
+    concerns: list[ConcernLine] = []
+    for fact in current:
+        line = f"- {fact.text}"
+        end = position + len(line)
+        if fact.finding is not None:
+            concerns.append(ConcernLine(fact.finding, position, end))
+        parts.append(line + "\n")
+        position = end + 1
+    return Outline("".join(parts), tuple(concerns))
 
 
 def ensure_outline(ctx: Context, run: RunRow) -> str | None:

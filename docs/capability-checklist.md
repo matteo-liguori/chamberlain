@@ -159,7 +159,7 @@ Regression tests include `tests/runs/test_mail_sync.py::test_folders_synced_too_
 
 Regression tests include `tests/review/test_review.py::test_the_log_keeps_tool_names_and_short_summaries_only`, `tests/review/test_review.py::test_a_review_round_reaches_the_agent_and_only_worrying_reaches_the_owner`.
 
-- [ ] Transcript improvisation log, review rounds, worrying findings, simplified onto shared code: `tests/review/test_review.py::test_the_log_keeps_tool_names_and_short_summaries_only`, `tests/review/test_review.py::test_a_review_round_reaches_the_agent_and_only_worrying_reaches_the_owner`. Guard test is obsolete and must be removed with guard.
+- [ ] Transcript improvisation log, review rounds, worrying findings, simplified onto shared code: `tests/review/test_review.py::test_the_log_keeps_tool_names_and_short_summaries_only`, `tests/review/test_review.py::test_a_review_round_reaches_the_agent_and_only_worrying_reaches_the_owner`. Daily reports consume only complete concerns offered to the same scheduled session, checked by `tests/runs/test_report_facts.py::test_concerns_settle_only_after_the_pass_receives_complete_lines_and_saves`. Guard test is obsolete and must be removed with guard.
 
 ## C16 — Permanent v1 import
 
@@ -190,3 +190,5 @@ Owl freshness is settled by the owner on 2026-11-26, including KCL. The owner al
   summary, cache-only mail and a marked viewer: `tests/rehearsal/test_snapshot.py`,
   `tests/rehearsal/test_writes.py`, `tests/rehearsal/test_reads.py`,
   `tests/rehearsal/test_command.py`, and `tests/viewer/test_pages.py`.
+- [x] Reopening the rehearsal preserves simulated draft and calendar lifecycles, cached-mail
+  flags and folders, and the local Sent copy without a delivery claim: `tests/rehearsal/test_projection.py`.

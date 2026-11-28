@@ -185,6 +185,8 @@ class Result:
     data: Model
     coverage: Coverage | None = None
     next: tuple[NextStep, ...] = ()
+    on_reply: Callable[[], None] | None = None
+    # Record delivery only after the reply and its decoration pass the final size check.
 
 
 Handler = Callable[[Context, Any], Result]

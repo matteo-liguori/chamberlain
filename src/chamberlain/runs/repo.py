@@ -5,6 +5,7 @@ artifacts, artifact_owners) are only read (S-3). Callers wrap writes in
 `store.db.transaction`; timestamps arrive as D-7 strings.
 """
 
+import json
 import sqlite3
 from dataclasses import dataclass
 
@@ -386,6 +387,27 @@ def record_report_update(
     ):
         return pass_run
     return None
+
+
+def record_review_offers(
+    db: sqlite3.Connection, run: str, session: str, findings: tuple[int, ...]
+) -> None:
+    db.execute(
+        "INSERT OR IGNORE INTO report_review_offers (run, session, finding) "
+        "SELECT r.handle, r.session, f.id FROM runs r CROSS JOIN review_findings f "
+        "WHERE r.handle = ? AND r.session = ? AND r.state = 'running' "
+        "AND r.report_day IS NOT NULL AND r.report_kept_at IS NULL "
+        "AND f.reported_at IS NULL AND f.id IN (SELECT value FROM json_each(?))",
+        (run, session, json.dumps(findings)),
+    )
+
+
+def take_review_offers(db: sqlite3.Connection, run: str, session: str) -> list[int]:
+    rows = db.execute(
+        "DELETE FROM report_review_offers WHERE run = ? AND session = ? RETURNING finding",
+        (run, session),
+    )
+    return [int(row["finding"]) for row in rows]
 
 
 def outline_handle(db: sqlite3.Connection, run: str) -> str | None:

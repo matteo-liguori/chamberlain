@@ -6,6 +6,8 @@ from dataclasses import replace
 from runs_rig import MAIL, Rig
 
 from chamberlain.app.wiring import run_tick
+from chamberlain.review import findings
+from chamberlain.review import repo as review_repo
 from chamberlain.runs import compose, repo
 from chamberlain.runs.facts import report_facts
 from chamberlain.runs.models import PassKind, RunRow, RunState
@@ -91,7 +93,7 @@ def test_facts_count_messages_in_this_pass_and_distinguish_simulated_writes(rig:
     now = stamp(rig.clock)
     prior = "2026-01-05T05:00:00Z"
     run = RunRow("run_today", "morning", "2026-01-05", RunState.RUNNING, now, now, None, None)
-    assert report_facts(rig.ctx, run) == []
+    assert [fact.text for fact in report_facts(rig.ctx, run)] == []
     _write(rig, "old", "mail.send", prior, detail="Previous pass")
     _write(rig, "send", "mail.send", now, detail="Quote accepted")
     _write(rig, "batch", "mail.move", now, count=4)
@@ -105,11 +107,11 @@ def test_facts_count_messages_in_this_pass_and_distinguish_simulated_writes(rig:
             now,
         ),
     )
-    assert report_facts(rig.ctx, run) == [
+    assert [fact.text for fact in report_facts(rig.ctx, run)] == [
         "This pass — email send confirmed: Quote accepted.",
         "This pass — filing: 4 filed",
     ]
-    assert report_facts(replace(rig.ctx, rehearsal=True), run) == [
+    assert [fact.text for fact in report_facts(replace(rig.ctx, rehearsal=True), run)] == [
         "Simulated this pass — Would send rehearsed reply."
     ]
 
@@ -128,7 +130,86 @@ def test_facts_explain_only_source_coverage_problems_with_time_and_cause(rig: Ri
         "INSERT INTO source_health VALUES (?, ?, ?, ?)",
         ((MAIL, "sign_in_needed", now, fresh), ("calendar:personal", "ok", now, now)),
     )
-    assert report_facts(rig.ctx, run) == [
+    assert [fact.text for fact in report_facts(rig.ctx, run)] == [
         "Explain first — Work mail: it needs you to sign in again, "
         "last checked Mon 05 Jan 06:00, last confirmed fresh Mon 05 Jan 05:30."
     ]
+
+
+def test_concerns_settle_only_after_the_pass_receives_complete_lines_and_saves(rig: Rig) -> None:
+    now = stamp(rig.clock)
+    round_id = review_repo.insert_round(rig.ctx.db, now, 0)
+    for text in ("A complete concern.", "A concern that spans the requested page boundary."):
+        review_repo.add_finding(rig.ctx.db, round_id, "worrying", text, now)
+    set_schedule(rig.ctx, ScheduleSpec("morning", PassKind.MAIL, "08:00", "UTC"))
+    set_schedule(rig.ctx, ScheduleSpec("afternoon", PassKind.MAIL, "14:00", "UTC"))
+
+    def start_pass(name: str) -> tuple[str, RunRow]:
+        run_tick(rig.app)
+        started = rig.start(purpose="scheduled", scheduled_day="2026-01-05")
+        assert started["ok"], started
+        run = repo.run_for_day(rig.ctx.db, name, "2026-01-05")
+        assert run is not None
+        assert run.state is RunState.RUNNING
+        item = next(w for w in rig.call("next")["data"]["work"] if w["kind"] == "report.due")
+        return item["next"]["args"]["handle"], run
+
+    rig.clock.advance(hours=2)
+    morning_outline, morning = start_pass("morning")
+    morning_body = rig.call("open", handle=morning_outline, part="body")
+    assert morning_body["ok"], morning_body
+    assert morning_body["data"]["content"]["text"].count("Review concern") == 2
+
+    # An unrelated chat can read the text and update the same report while the morning pass
+    # remains active. That update cannot clear concerns offered to the scheduled session.
+    scheduled_session = rig.session
+    assert rig.start()["ok"]
+    chat_body = rig.call("open", handle=morning_outline, part="body")
+    assert chat_body["ok"], chat_body
+    chat_update = rig.call(
+        "keep", kind="artifact", owner=morning.handle, reason="Chat report", text="Chat update."
+    )
+    assert chat_update["ok"], chat_update
+    assert len(findings.pending_concerns(rig.ctx)) == 2
+    rig.session = scheduled_session
+
+    rig.clock.advance(hours=6)
+    afternoon_outline, afternoon = start_pass("afternoon")
+    ended = repo.get_run(rig.ctx.db, morning.handle)
+    assert ended is not None
+    assert ended.state is RunState.INCOMPLETE
+    assert len(findings.pending_concerns(rig.ctx)) == 2
+
+    # Locate the line boundary without accidentally giving the scheduled pass the full read.
+    second_text = "A concern that spans the requested page boundary."
+    private_outline = compose.outline_body(
+        rig.ctx,
+        afternoon.handle,
+        afternoon_outline,
+        rig.app.context.services.artifacts.read_bytes(afternoon_outline).decode("utf-8"),
+    )
+    line_end = private_outline.text.index(second_text) + len(second_text)
+    line_start = private_outline.concerns[1].start
+    first = rig.call("open", handle=afternoon_outline, part="body", length=line_end - 5)
+    assert first["ok"], first
+    assert first["data"]["range"]["length"] == line_start
+    assert "A complete concern." in first["data"]["content"]["text"]
+    partial = rig.call("open", handle=afternoon_outline, part="body", offset=line_start, length=15)
+    assert partial["ok"], partial
+    assert partial["data"]["content"]["truncated"]
+
+    # Saving marks the first concern offered to this run. It does not inspect the report prose.
+    kept = rig.call(
+        "keep",
+        kind="artifact",
+        owner=morning.handle,
+        reason="Daily report",
+        text="Afternoon update.",
+    )
+    assert kept["ok"], kept
+    assert [text for _, text in findings.pending_concerns(rig.ctx)] == [second_text]
+    remaining = rig.call("open", handle=afternoon_outline, part="body")
+    assert remaining["ok"], remaining
+    body = remaining["data"]["content"]["text"]
+    assert "A complete concern." not in body
+    assert second_text in body

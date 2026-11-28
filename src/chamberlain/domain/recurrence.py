@@ -19,6 +19,15 @@ _ID_TIME = "%Y%m%dT%H%M%SZ"
 _ID_DATE = "%Y%m%d"
 
 
+def instance_locator(base: str, recurrence_id: str | None) -> str:
+    return base if recurrence_id is None else f"{base}#{recurrence_id}"
+
+
+def split_locator(locator: str) -> tuple[str, str | None]:
+    base, _, recurrence = locator.partition("#")
+    return base, recurrence or None
+
+
 def occurrence_id(start: datetime, *, all_day: bool) -> str:
     """The stable name of one occurrence: its original start, as `20261130T090000Z` (a date
     for an all-day event). It does not change when the occurrence is moved."""

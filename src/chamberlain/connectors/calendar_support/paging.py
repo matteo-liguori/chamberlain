@@ -5,7 +5,8 @@ from collections.abc import Sequence
 
 from pydantic import BaseModel
 
-from chamberlain.domain.calendar import CalendarEvent, CalendarQuery, EventFields, EventStatus
+from chamberlain.domain.calendar import CalendarEvent
+from chamberlain.domain.calendar import matches_window as matches_window
 from chamberlain.ports.page import Gap, Page
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
@@ -43,17 +44,6 @@ def offset_cursor(cursor: str | None, prefix: str) -> int:
         return int(number)
     except ValueError:
         raise bad_cursor() from None
-
-
-def matches_window(query: CalendarQuery, fields: EventFields, status: EventStatus) -> bool:
-    if status is EventStatus.CANCELLED and not query.include_cancelled:
-        return False
-    if fields.end < query.start or fields.start > query.end:
-        return False
-    return (
-        not query.text
-        or query.text.casefold() in f"{fields.title}\n{fields.description}".casefold()
-    )
 
 
 def slice_page[T: BaseModel](

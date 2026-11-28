@@ -77,11 +77,14 @@ def _plain(text: str) -> str:
     return " ".join(cleaned.split())
 
 
+def pending_concerns(ctx: Context) -> list[tuple[int, str]]:
+    return [(f.id, _plain(f.text)) for f in repo.unreported_worrying(ctx.db)]
+
+
 def report_lines(ctx: Context) -> tuple[str, list[int]]:
     """The owner's line for each worrying finding not yet shown, and their ids."""
-    found = repo.unreported_worrying(ctx.db)
-    text = "\n".join(f"- {_plain(f.text)}" for f in found)
-    return text, [f.id for f in found]
+    found = pending_concerns(ctx)
+    return "\n".join(f"- {text}" for _, text in found), [ident for ident, _ in found]
 
 
 def mark_reported(ctx: Context, ids: list[int]) -> None:
