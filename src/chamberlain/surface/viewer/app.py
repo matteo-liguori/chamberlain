@@ -13,8 +13,8 @@ Contract: docs/contracts/05-grants.md (G-14, G-17 to G-19). Routes:
   owner's own calendar actions (`report_api.py`).
 - `GET /api/chat`, `POST /api/chat`: read and send in the day's scheduled Codex chat.
 - `GET /api/runs`, `POST /api/runs`: show schedules and operate the opt-in dispatcher.
-- `POST /api/presence`: the page's 15-second heartbeat (`presence.py`); the reply may carry a
-  `grant` handle the page should open.
+- `POST /api/presence`: the page's 15-second heartbeat (`presence.py`). The reply may carry a
+  `grant` handle the page should open and recent passes with pending owner requests.
 - every other `/api/...` route is a read-only view, plus the person's notes.
 
 Every API request carries the token in `X-Chamberlain-Token`; a POST also needs the viewer's own
@@ -33,6 +33,7 @@ from chamberlain.dataroot import checkout_root
 from chamberlain.domain.canonical import sha256_text
 from chamberlain.livetest.viewer import recent_runs
 from chamberlain.runs.notes import add_note, withdraw_note
+from chamberlain.runs.notifications import pending_owner_passes
 from chamberlain.schema.errors import ChamberlainError, ErrorCategory, ErrorCode
 from chamberlain.surface.agent.codex import CodexAdapter
 from chamberlain.surface.agent.days import DayChats
@@ -49,6 +50,7 @@ from chamberlain.surface.viewer import (
 from chamberlain.surface.viewer.gate import SECURITY_HEADERS, Refusal, check_api, check_basics
 from chamberlain.writes import permission_tidy
 from chamberlain.writes.confirm import MAX_BODY, ConfirmationApp
+from chamberlain.writes.held import count_standalone_for_pass
 from chamberlain.writes.models import WritePolicy
 
 REJECT_ACTOR = "system:viewer"
@@ -202,9 +204,14 @@ class ViewerApp:
             return 200, self._read(ctx, path, query)
         if path.startswith("/api/complex/"):
             return 200, complex_api.decide(ctx, path)
-        if path == "/api/presence":  # the page is alive; reply with any grant waiting for it
+        if path == "/api/presence":
             closed = _json(body).get("closed") is True
-            return 200, presence.heartbeat(ctx.data_root, now=self._now, closed=closed)
+            response = presence.heartbeat(ctx.data_root, now=self._now, closed=closed)
+            if not closed and (
+                pending := pending_owner_passes(ctx, standalone_asks=count_standalone_for_pass)
+            ):
+                response["owner_passes"] = pending
+            return 200, response
         tidy = _PERMISSION_TIDY.match(path)
         if tidy:
             _json(body)

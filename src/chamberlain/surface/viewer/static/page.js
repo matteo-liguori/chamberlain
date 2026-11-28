@@ -376,6 +376,11 @@
       var dispatch = data.dispatch || {};
       if (dispatch.enabled) {
         box.appendChild(el("p", { class: "muted", text: dispatch.busy || "Chamberlain queues passes in the Codex day chat using that chat’s model." }));
+        if (dispatch.problem) {
+          var signIn = dispatch.problem.code === "source.sign_in_needed" ?
+            el("a", { href: "codex://settings", text: "Open Codex to sign in" }) : "";
+          box.appendChild(el("p", { class: "warn", role: "status" }, dispatch.problem.message, " ", signIn));
+        }
         if (dispatch.new_chat) {
           box.appendChild(el("p", { class: "muted" },
             el("a", { href: dispatch.new_chat, text: "Open today’s chat in Codex" }),
@@ -482,23 +487,62 @@
   var beating = false;
   var baseTitle = document.title;
   var flashing = null;
+  var flashText = "";
+  var ownerPassCount = 0;
+  var seenPasses = [];
+  var seenPassKey = "chamberlain.viewer.seenPasses";
+  try {
+    seenPasses = JSON.parse(window.sessionStorage.getItem(seenPassKey) || "[]");
+    if (!Array.isArray(seenPasses)) seenPasses = [];
+  } catch (_) { /* this window can still track which passes it has shown */ }
   var replyAlert = el("span", { class: "reply-alert", role: "status" });
   document.querySelector(".brand").appendChild(replyAlert);
 
-  function flashTitle() {
-    if (flashing) return;
-    replyAlert.appendChild(el("span", { class: "reply-alert-text", text: "Reply waiting for you" }));
+  function attentionText(count) {
+    return count === 1 ? "1 thing needs you" : count + " things need you";
+  }
+
+  function drawAttention() {
+    var text = ownerPassCount ? attentionText(ownerPassCount) : flashText;
+    if (replyAlert.textContent === text) return;
+    replyAlert.replaceChildren();
+    if (text) replyAlert.appendChild(el("span", { class: "reply-alert-text", text: text }));
+  }
+
+  function flashTitle(text) {
+    clearInterval(flashing);
+    flashText = text;
+    drawAttention();
     var turns = 0;
     flashing = setInterval(function () {
       turns += 1;
-      document.title = turns % 2 ? "\u25CF Reply waiting for you" : baseTitle;
+      document.title = turns % 2 ? "\u25CF " + flashText : baseTitle;
       if (turns >= 12) {
         clearInterval(flashing);
         flashing = null;
+        flashText = "";
         document.title = baseTitle;
-        replyAlert.replaceChildren();
+        drawAttention();
       }
     }, 1000);
+  }
+
+  function updatePassAttention(passes) {
+    var recent = Object.keys(passes);
+    var newCount = 0;
+    ownerPassCount = 0;
+    recent.forEach(function (run) {
+      ownerPassCount += passes[run];
+      if (!seenPasses.includes(run)) newCount += passes[run];
+    });
+    if (recent.join() !== seenPasses.join()) {
+      seenPasses = recent;
+      try {
+        window.sessionStorage.setItem(seenPassKey, JSON.stringify(recent));
+      } catch (_) { /* the current window still remembers the passes */ }
+    }
+    drawAttention();
+    return newCount;
   }
 
   function beat() {
@@ -506,10 +550,13 @@
     var owner = window.ChamberlainViewer.owner;
     if (owner && !document.hidden) owner.refresh();
     api("POST", "/api/presence", {}).then(function (reply) {
+      var count = updatePassAttention(reply.owner_passes || {});
       if (reply && /^[a-z]+_[0-9a-f]+$/.test(reply.grant || "")) {
         openGrant(reply.grant);
         try { window.focus(); } catch (ignored) { /* a browser may refuse */ }
-        flashTitle();
+        flashTitle(count ? attentionText(count) : "Reply waiting for you");
+      } else if (count) {
+        flashTitle(attentionText(count));
       }
     }).catch(function () { /* the viewer is gone or the token is old: nothing to do */ });
   }

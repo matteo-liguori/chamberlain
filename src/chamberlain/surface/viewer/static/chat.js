@@ -14,6 +14,7 @@
   var sending = false;
   var sendStatus = "";
   var sendFailed = false;
+  var sendCode = "";
 
   function dateLabel(day) {
     return dateFormat.format(new Date(day + "T00:00:00Z"));
@@ -34,6 +35,7 @@
     var shownCards = new Set();
     var dateOptions = "";
     var fallback = null;
+    var dispatchProblem = null;
     var readError = "";
     var sendingAllowed = false;
     var generation = 0;
@@ -45,6 +47,7 @@
     var desktop = el("a", { class: "chat-desktop-link", text: "Open in Codex" });
     desktop.hidden = true;
     var status = el("p", { class: "chat-status muted", role: "status" });
+    var signIn = el("a", { class: "chat-status", href: "codex://settings", text: "Open Codex to sign in" });
     var log = el("div", { class: "chat-log", role: "log", "aria-label": "Conversation", tabindex: "0" });
     var messages = el("div", { class: "chat-messages" });
     log.appendChild(messages);
@@ -64,7 +67,7 @@
     }, el("header", { class: "chat-heading" }, heading, el("div", { class: "chat-heading-actions" },
       desktop, sidebar ? el("button", { class: "act", type: "button", text: "Chat history",
         onclick: function () { V.openView("chat"); } }) : dates)),
-    status, log, form);
+    status, signIn, log, form);
 
     function live() {
       return active === panel && node.isConnected;
@@ -82,6 +85,8 @@
       send.disabled = !canSend() || sending || !draft.trim();
       notice.className = sendFailed ? "warn" : "muted";
       if (notice.textContent !== sendStatus) notice.textContent = sendStatus;
+      signIn.hidden = V.rehearsal || !!selection || (sendCode !== "source.sign_in_needed" &&
+        (!dispatchProblem || dispatchProblem.code !== "source.sign_in_needed"));
     }
 
     function updateStatus() {
@@ -99,6 +104,9 @@
         warning = fallback !== "running" && fallback !== "finished";
         text = fallback === "running" ? "The fallback is running. Browser control is unavailable." :
           fallback === "finished" ? "The fallback run has finished." : fallback;
+      } else if (dispatchProblem) {
+        text = dispatchProblem.message;
+        warning = true;
       } else if (!day) {
         text = "Loading conversation…";
       } else if (!thread) {
@@ -193,6 +201,7 @@
         after = data.after;
         if (changed || stickToEnd) log.scrollTop = log.scrollHeight;
       }
+      dispatchProblem = data.dispatch_problem || null;
       updateDates(data.days);
       sendingAllowed = !refetch;
       return refetch;
@@ -232,7 +241,7 @@
     dates.addEventListener("change", function () {
       selection = dates.value;
       generation++;
-      day = thread = fallback = null;
+      day = thread = fallback = dispatchProblem = null;
       readError = "";
       sendingAllowed = false;
       resetTranscript();
@@ -266,6 +275,7 @@
       }
       sending = true;
       sendFailed = false;
+      sendCode = "";
       sendStatus = "Sending…";
       updateComposer();
 
@@ -279,6 +289,7 @@
         sendStatus = "Message queued.";
       }, function (error) {
         sendFailed = true;
+        sendCode = error.code || "";
         sendStatus = error.status ? error.message : "Couldn’t confirm whether the message was queued.";
       }).finally(function () {
         sending = false;

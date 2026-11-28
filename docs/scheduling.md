@@ -74,6 +74,10 @@ With `viewer: open_on_start: true` in the profile, every agent session start (a 
 a follow-up or a chat) opens it too; the viewer then keeps running after the session ends.
 Live-test sessions never open it.
 
+The open viewer flashes its title once per recently finished pass with new pending owner
+requests. A gold dot stays visible while those requests are still waiting, for up to 24 hours
+after the pass. Older requests remain in Needs you.
+
 With `viewer.notify_owner_on_pass: true`, the Windows operator tick announces each finished
 pass with new requests still waiting for you. The notification contains the schedule label
 and count. It uses the built-in Windows PowerShell Start menu identity, with Chamberlain
@@ -136,6 +140,10 @@ after it wakes records the pass (or `missed` after six hours); nothing runs on a
 The Chat panel can open its conversation in the Codex desktop app. If a queued message is
 waiting for the app to pick it up, open the existing conversation from that link. The viewer
 keeps the message queued as it waits for a response in the log.
+
+Chat and Schedule show the operator tick's current dispatch problem, including an explicit
+signed-out status from Codex. The report for a stopped pass uses Chamberlain's operation
+ledger and links to the activity timeline when there is work to check.
 
 ```text
 chamberlain viewer            opens http://127.0.0.1:<random port>/ in your browser

@@ -7,7 +7,7 @@ from chamberlain.attention.repo import scheduled_pass_in_progress
 from chamberlain.dataroot import checkout_root
 from chamberlain.domain.timefmt import parse
 from chamberlain.runs import dispatch as policy
-from chamberlain.runs import dispatch_repo, repo
+from chamberlain.runs import dispatch_repo, dispatch_status, repo
 from chamberlain.runs.dispatch_repo import Dispatch
 from chamberlain.runs.models import RunRow, RunState, ScheduleRow
 from chamberlain.runs.plan import report_zone
@@ -79,8 +79,12 @@ def _send(
     try:
         days.adapter.queue(claim.thread, prompt)
     except ChamberlainError as error:
-        if error.code in (ErrorCode.SOURCE_UNAVAILABLE, ErrorCode.SOURCE_NOT_CONFIGURED):
-            # The installed adapter reports these only when the queue process could not launch.
+        if error.code in (
+            ErrorCode.SOURCE_UNAVAILABLE,
+            ErrorCode.SOURCE_NOT_CONFIGURED,
+            ErrorCode.SOURCE_SIGN_IN_NEEDED,
+        ):
+            # These are failures before the queue accepted any message.
             with transaction(ctx.db):
                 dispatch_repo.queue_did_not_start(ctx.db, claim.token)
         raise
@@ -131,6 +135,9 @@ def tick(ctx: Context, days: DayChats | None = None) -> dict[str, str] | None:
     if not policy.enabled(ctx):
         return None
     try:
-        return dispatch(ctx, days or DayChats(checkout_root(), CodexAdapter()), "automatic")
+        status = dispatch(ctx, days or DayChats(checkout_root(), CodexAdapter()), "automatic")
     except ChamberlainError as error:
+        dispatch_status.record(ctx, error)
         return {"state": error.code.value, "message": error.message}
+    dispatch_status.record(ctx, None)
+    return status

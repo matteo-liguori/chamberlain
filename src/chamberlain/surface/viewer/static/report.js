@@ -105,6 +105,16 @@
       subject + (running ? " running, started " : " stopped at "),
       el("time", { datetime: at, text: localTime(at, pass.zone || V.zone) }),
       running ? "" : " without a report update.");
+    if (!running) {
+      if (pass.write_activity === false) line.append(" Chamberlain recorded no write activity.");
+      else if (pass.write_activity === true) line.append(" Review the write activity before continuing.");
+      else line.append(" Check the activity timeline for writes.");
+      if (pass.write_activity !== false || !pass.run_again) {
+        line.appendChild(el("button", { class: "act", text: "View activity", onclick: function () {
+          V.openView("timeline");
+        } }));
+      }
+    }
     if (pass.run_again) {
       var feedback = el("span", { class: "warn", role: "status" });
       var button = el("button", { class: "act", text: "Run again", onclick: function () {

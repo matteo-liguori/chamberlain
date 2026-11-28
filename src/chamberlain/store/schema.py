@@ -105,6 +105,7 @@ SYSTEM_KEYS: frozenset[str] = frozenset(
         "importer.last_import",
         "runs.update_tag",
         "runs.update_checked_at",
+        "runs.dispatch_problem",
         "review.last_scan_at",
         "cleanup.last_run_at",
         "cleanup.card",
@@ -123,6 +124,8 @@ MAIL_SYNC_KEY = "app.mail_sync"
 """The profile's `mail_sync` (how fresh folders must be, the sync time limit), mirrored at start."""
 CHAT_DAYS_KEY = "chat.days"
 """Local dates and the Codex chats that Chamberlain uses for them."""
+DISPATCH_PROBLEM_KEY = "runs.dispatch_problem"
+"""The current scheduled dispatch failure, for the chat and Schedule views."""
 
 
 def get_state(connection: sqlite3.Connection, key: str) -> str | None:
