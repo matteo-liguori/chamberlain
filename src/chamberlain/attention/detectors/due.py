@@ -18,15 +18,19 @@ def _actions(
     data: DetectorInput,
     kind: EventKind,
     tail: str,
-    wanted: Callable[[datetime | None, datetime | None, datetime], bool],
+    wanted: Callable[[datetime | None, datetime | None, datetime, bool], bool],
 ) -> Iterable[EventDraft]:
     for action in data.actions:
-        if wanted(_at(action.due_at), _at(action.snooze_until), data.now):
+        if wanted(_at(action.due_at), _at(action.snooze_until), data.now, action.important):
+            reminder = kind is EventKind.REMINDER_DUE and action.important
             yield draft(
                 kind,
                 action.handle,
-                f"Action {action.handle} on card {action.card} {tail}",
-                EventAttrs(card=action.card),
+                f"Important appointment reminder {action.handle} on card {action.card} "
+                "is waiting for the owner's acknowledgement."
+                if reminder
+                else f"Action {action.handle} on card {action.card} {tail}",
+                EventAttrs(card=action.card, reason="appointment" if reminder else None),
             )
 
 
@@ -36,22 +40,28 @@ def action_due(data: DetectorInput) -> Iterable[EventDraft]:
         data,
         EventKind.ACTION_DUE,
         "is due.",
-        lambda due, snooze, now: (
-            due is not None and due <= now and (snooze is None or snooze <= now)
+        lambda due, snooze, now, important: (
+            not important and due is not None and due <= now and (snooze is None or snooze <= now)
         ),
     )
 
 
 def reminder_due(data: DetectorInput) -> Iterable[EventDraft]:
-    """A snoozed action whose snooze has ended and which is not yet due."""
+    """Snoozed work that has come back, including reminders before an appointment starts."""
     return _actions(
         data,
         EventKind.REMINDER_DUE,
         "is back from its snooze.",
-        lambda due, snooze, now: (
-            snooze is not None and snooze <= now and (due is None or due > now)
-        ),
+        _reminder_due,
     )
+
+
+def _reminder_due(
+    due: datetime | None, snooze: datetime | None, now: datetime, important: bool
+) -> bool:
+    if important:
+        return due is not None and now < due and (snooze is None or snooze <= now)
+    return snooze is not None and snooze <= now and (due is None or now < due)
 
 
 def card_review_due(data: DetectorInput) -> Iterable[EventDraft]:

@@ -25,6 +25,7 @@ from chamberlain.domain.timefmt import parse
 from chamberlain.limits import MAX_REPLY_CHARS, START_WORK_ITEMS, SUMMARY_MAX
 from chamberlain.memory.repo import cards_for_ref
 from chamberlain.runs import dispatch as pass_dispatch
+from chamberlain.runs import notes as owner_notes
 from chamberlain.runs import plan as runs_plan
 from chamberlain.runs import repo as runs_repo
 from chamberlain.runs import report_repo
@@ -66,6 +67,7 @@ def _offer(ctx: Context, response: StartResponse | NextResponse, limit: int) -> 
     """Fit the work and triage index before marking the offered events delivered (A-9)."""
     session = ctx.session
     assert session is not None
+    tick.refresh_action_work(ctx)
     events = repo.candidates(ctx.db, session, limit)
     total = repo.count_candidates(ctx.db, session)
     start_reply = isinstance(response, StartResponse)
@@ -155,7 +157,7 @@ def start(ctx: Context, request: StartRequest) -> Result:
         except Exception:
             log_failure(log, "attaching the scheduled pass at start failed")
     housekeeping = _on_start(ctx, request.agent or "")
-    asks = report_repo.waiting_for_owner(ctx.db)
+    asks = report_repo.waiting_for_owner(ctx.db, stamp(ctx.clock))
     live = None if request.purpose == "scheduled" else runs_repo.live_run(ctx.db)
     response = StartResponse(
         session=row.handle,
@@ -208,9 +210,18 @@ def next_work(ctx: Context, request: NextRequest) -> Result:
     if request.handled or request.older_mail or request.mail_decisions:
         with transaction(ctx.db):
             _record_mail_decisions(ctx, request, session)
-            older.next_with_answers(
-                ctx, request.handled, request.older_mail, actor=f"agent:{session}"
-            )
+            actor = f"agent:{session}"
+            for event in older.next_with_answers(
+                ctx, request.handled, request.older_mail, actor=actor
+            ):
+                if (
+                    event.kind is EventKind.USER_NOTE
+                    and event.subject is not None
+                    and event.attrs.note_id is not None
+                ):
+                    owner_notes.acknowledge_card_note(
+                        ctx, event.attrs.note_id, event.subject, actor=actor
+                    )
             if request.mail_decisions:
                 tick.refresh_mail_work(ctx)
     return page if page is not None else _offer(ctx, NextResponse(), request.limit)

@@ -1,13 +1,15 @@
 id: appointments.important
-version: 4
+version: 5
 title: Important appointments
 when: {tool: card, op: add_action}
 text: >
-  Decide whether an appointment is important: medical, marked by the owner,
-  or by the card's rules. For each, add one action per
-  reminder with important set, due at its start and snoozed to the day it
-  should surface: seven, two and one day ahead. The owner acknowledges it
-  in the viewer; do not finish it unless the appointment is cancelled.
-max_chars: 380
+  Mark medical appointments important, and any other appointments the owner or card flags.
+  Use one action per reminder on the same card, with the same title and the
+  appointment start as its due time. Snooze each to local midnight five, two and
+  one calendar days before, and on the day itself if midnight precedes the start.
+  If learned late, use only the latest elapsed reminder and those still ahead.
+  The owner acknowledges in the viewer. If cancelled, finish every open reminder
+  with the cancellation as its outcome.
+max_chars: 525
 once_per: session
 priority: 35

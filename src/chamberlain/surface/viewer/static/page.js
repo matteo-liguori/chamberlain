@@ -297,6 +297,27 @@
     return box;
   }
 
+  function withdrawNote(id) {
+    post("/api/notes/" + id + "/withdraw", {}, render);
+  }
+
+  function cardNotes(card) {
+    var notes = el("section", { class: "card-notes action-preview" }, el("h3", { text: "Notes for the assistant" }));
+    card.owner_notes.forEach(function (note) {
+      notes.appendChild(el("div", { class: "action-line" },
+        el("p", { class: "owner-note-text", text: note.text }),
+        el("span", { class: "muted", text: when(note.created_at) }),
+        el("button", { class: "act", text: "Withdraw", onclick: function () { withdrawNote(note.id); } })
+      ));
+    });
+    var input = el("textarea", { rows: "3", maxlength: String(card.owner_note_max), "aria-label": "Note for the assistant" });
+    notes.appendChild(input);
+    notes.appendChild(el("button", { class: "act primary", text: "Send note", onclick: function () {
+      post("/api/notes", { text: input.value, card: card.handle }, render);
+    } }));
+    return notes;
+  }
+
   function cardsView() {
     var box = el("div", {});
     var chosen = selectedCard;
@@ -327,6 +348,8 @@
           card.appendChild(preview);
         }
         runSections("card", card, c);
+        if (chosen) card.appendChild(cardNotes(c));
+        else card.appendChild(el("button", { class: "act", text: "Open card", "aria-label": "Open " + c.title, onclick: function () { selectedCard = c.handle; render(); } }));
         card.appendChild(el("div", { class: "card-date" }, el("span", { text: "Updated " + day(c.updated_at) }), c.review_at ? el("span", { class: "badge", text: "Review " + day(c.review_at) }) : null));
         grid.appendChild(card);
       });
@@ -462,7 +485,7 @@
       data.notes.forEach(function (n) {
         var card = el("section", { class: "card" }, el("div", { text: n.text }), el("div", { class: "muted", text: when(n.created_at) + ", " + n.state }));
         if (n.state === "open") {
-          card.appendChild(el("button", { class: "act", text: "Withdraw", onclick: function () { post("/api/notes/" + n.id + "/withdraw", {}, render); } }));
+          card.appendChild(el("button", { class: "act", text: "Withdraw", onclick: function () { withdrawNote(n.id); } }));
         }
         box.appendChild(card);
       });

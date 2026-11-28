@@ -63,14 +63,14 @@ def test_presence_reports_new_pending_pass_asks_independently_of_the_grant_hando
     chat = tools(rig, "start", agent="test").data.session
     card = tools(rig, "card", session=chat, op="create", fields={"title": "Trip"}).data.card.handle
 
-    def ask(session: str, title: str) -> str:
+    def ask(session: str, title: str, snooze_until: str | None = None) -> str:
         added = tools(
             rig,
             "card",
             session=session,
             op="add_action",
             card=card,
-            action_fields={"title": title, "for_owner": True},
+            action_fields={"title": title, "for_owner": True, "snooze_until": snooze_until},
         )
         return next(action.handle for action in added.data.card.actions if action.title == title)
 
@@ -82,6 +82,7 @@ def test_presence_reports_new_pending_pass_asks_independently_of_the_grant_hando
     started = tools(rig, "start", agent="test", purpose="scheduled", scheduled_day=run.day)
     session = started.data.session
     waiting = ask(session, "Where should we stay?")
+    ask(session, "Choose the train", snooze_until=ts(rig.clock.now() + timedelta(hours=2)))
     resolve = f"/api/owner/{waiting}/done"
     assert post(rig, "/api/presence") == {"grant": None}
 
@@ -101,6 +102,8 @@ def test_presence_reports_new_pending_pass_asks_independently_of_the_grant_hando
     current = get(rig, f"/api/owner/{waiting}")["card"]
     post(rig, resolve, {"version": current["version"]})
     assert post(rig, "/api/presence") == {"grant": None}
+    rig.clock.advance(hours=2)
+    assert post(rig, "/api/presence") == {"grant": None, "owner_passes": {run.handle: 1}}
 
 
 def important_reminder(
@@ -425,3 +428,154 @@ def test_reminders_of_one_date_are_one_mark_one_popup_and_one_acknowledgement(ri
     [later] = get(rig, "/api/calendar?start=2026-01-03&until=2026-01-17")["important"]
     assert later["due"] is False
     assert later["next_reminder"] is not None
+
+
+def test_snoozed_owner_ask_returns_after_seen_until_the_owner_answers(rig: Rig) -> None:
+    session = tools(rig, "start").data.session
+    card = tools(rig, "card", session=session, op="create", fields={"title": "Materials"})
+    wake = rig.clock.now() + timedelta(days=1)
+    added = tools(
+        rig,
+        "card",
+        session=session,
+        op="add_action",
+        card=card.data.card.handle,
+        action_fields={
+            "title": "Choose the floor colour",
+            "for_owner": True,
+            "snooze_until": ts(wake),
+        },
+    )
+    [action] = added.data.card.actions
+
+    def scheduled() -> Any:
+        return tools(rig, "start", purpose="scheduled").data
+
+    before = scheduled()
+    assert before.waiting_for_you is None
+    assert all(w.subject != action.handle for w in before.work)
+    assert get(rig, "/api/owner")["cards"] == []
+
+    rig.clock.set(wake)
+    first = scheduled()
+    [alert] = [w for w in first.work if w.subject == action.handle]
+    assert alert.kind.value == "reminder.due"
+    assert alert.next.args == {"handle": card.data.card.handle, "part": "summary"}
+    [ask] = first.waiting_for_you
+    assert ask.action == action.handle
+    handled = tools(rig, "next", session=first.session, handled=[alert.event])
+    assert all(w.subject != action.handle for w in handled.data.work)
+    resumed = tools(rig, "start", resume=first.session, purpose="scheduled")
+    assert all(w.subject != action.handle for w in resumed.data.work)
+
+    second = scheduled()
+    [again] = [w for w in second.work if w.subject == action.handle]
+    assert again.event != alert.event
+    [pending] = get(rig, "/api/owner")["cards"]
+    post(
+        rig,
+        f"/api/owner/{action.handle}/answer",
+        {"version": pending["version"], "answer": "The owner chose ivory."},
+    )
+    settled = scheduled()
+    assert settled.waiting_for_you is None
+    assert all(w.subject != action.handle for w in settled.work)
+
+
+def test_important_appointment_milestones_return_until_acknowledged_or_started(rig: Rig) -> None:
+    rig.fake.mail.add_message(
+        MAIL,
+        internet_message_id="<check-up@example.org>",
+        subject="Dentist check-up",
+        body="Your check-up is on 14 January at 09:00.",
+    )
+    session = tools(rig, "start", purpose="scheduled").data.session
+    found = tools(rig, "find", session=session, scope="mail", query="Dentist check-up")
+    assert "Dentist check-up" in found.model_dump_json()
+    card = tools(rig, "card", session=session, op="create", fields={"title": "Dental care"})
+    card_handle = card.data.card.handle
+    start = rig.clock.now() + timedelta(days=9)
+    midnight = start.replace(hour=0)
+    milestones = [midnight - timedelta(days=days) for days in (5, 2, 1, 0)]
+    reminders: list[str] = []
+    for milestone in milestones:
+        saved = tools(
+            rig,
+            "card",
+            session=session,
+            op="add_action",
+            card=card_handle,
+            action_fields={
+                "title": "Dentist check-up",
+                "due_at": ts(start),
+                "snooze_until": ts(milestone),
+                "important": True,
+            },
+        )
+        [action] = [a for a in saved.data.card.actions if a.snooze_until == milestone]
+        reminders.append(action.handle)
+        if milestone == milestones[0]:
+            [rule] = [g for g in saved.guidance if g.id == "appointments.important"]
+            assert "local midnight five, two and one calendar days" in rule.text
+            assert "on the day itself" in rule.text
+
+    calendar = "/api/calendar?start=2026-01-05&until=2026-01-18"
+    [marker] = get(rig, calendar)["important"]
+    assert marker["due"] is False
+    assert [item["at"] for item in marker["reminders"]] == [ts(m) for m in milestones]
+
+    def scheduled_reminders() -> tuple[str, list[Any]]:
+        data = tools(rig, "start", purpose="scheduled").data
+        return data.session, [w for w in data.work if w.subject in reminders]
+
+    rig.clock.set(milestones[0])
+    _, first = scheduled_reminders()
+    assert [w.subject for w in first] == reminders[:1]
+    post(rig, f"/api/appointments/{reminders[0]}/acknowledge")
+
+    rig.clock.set(milestones[1])
+    session, second = scheduled_reminders()
+    [alert] = second
+    assert alert.subject == reminders[1]
+    assert alert.kind.value == "reminder.due"
+    tools(rig, "next", session=session, handled=[alert.event])
+    _, second_again = scheduled_reminders()
+    [again] = second_again
+    assert again.subject == alert.subject
+    assert again.event != alert.event
+    [popup] = get(rig, "/api/report")["appointments_due"]
+    assert popup["action"] == reminders[1]
+
+    rig.clock.set(milestones[2])
+    _, third = scheduled_reminders()
+    assert {w.subject for w in third} == set(reminders[1:3])
+    post(rig, f"/api/appointments/{reminders[2]}/acknowledge")
+    assert get(rig, "/api/report")["appointments_due"] == []
+
+    rig.clock.set(milestones[3])
+    session, day_of = scheduled_reminders()
+    assert [w.subject for w in day_of] == reminders[3:]
+    cancelled = important_reminder(rig, session, "Eye check-up", 1, 0)
+    tools(
+        rig,
+        "card",
+        session=session,
+        op="finish_action",
+        action=cancelled,
+        outcome="The clinic cancelled the appointment.",
+    )
+    assert [item["action"] for item in get(rig, "/api/report")["appointments_due"]] == reminders[3:]
+    assert all(
+        item.subject != cancelled for item in tools(rig, "start", purpose="scheduled").data.work
+    )
+
+    due = important_reminder(rig, session, "Ordinary appointment paperwork", 0, 0, important=False)
+    rig.clock.set(start)
+    _, started = scheduled_reminders()
+    assert started == []
+    assert get(rig, "/api/report")["appointments_due"] == []
+    assert get(rig, calendar)["important"] == []
+    assert [item["action"] for item in get(rig, calendar)["dated"]] == [due]
+    data = tools(rig, "start", purpose="scheduled").data
+    assert any(w.subject == due and w.kind.value == "action.due" for w in data.work)
+    post(rig, f"/api/appointments/{reminders[3]}/acknowledge", status=400)

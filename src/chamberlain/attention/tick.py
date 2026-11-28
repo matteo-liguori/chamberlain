@@ -74,12 +74,22 @@ def refresh_pass_work(ctx: Context) -> None:
     """A new scheduled pass sees deferred mail and still-due actions even between ticks."""
     repo.release_deferred_mail(ctx.db)
     refresh_mail_work(ctx)
-    kind = EventKind.ACTION_DUE
-    now = ctx.clock.now()
-    data = DetectorInput(now=now, actions=tuple(due_actions(ctx.db, ts(now))))
-    inbox.reconcile(
-        ctx.db, ctx.clock, DETECTORS[kind](data), evaluated=frozenset({kind}), new_pass=True
-    )
+    refresh_action_work(ctx, new_pass=True)
+
+
+def refresh_action_work(ctx: Context, *, new_pass: bool = False) -> None:
+    """Recheck stored actions before offering them, even between provider ticks."""
+    kinds = (EventKind.ACTION_DUE, EventKind.REMINDER_DUE)
+    with transaction(ctx.db):
+        now = ctx.clock.now()
+        data = DetectorInput(now=now, actions=tuple(due_actions(ctx.db, ts(now))))
+        inbox.reconcile(
+            ctx.db,
+            ctx.clock,
+            (draft for kind in kinds for draft in DETECTORS[kind](data)),
+            evaluated=frozenset(kinds),
+            new_pass=new_pass,
+        )
 
 
 def tick(ctx: Context, *, force: bool = False) -> bool:

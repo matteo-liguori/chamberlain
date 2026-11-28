@@ -174,11 +174,12 @@ def claim_owner_toast(db: sqlite3.Connection, run: str, now: str) -> bool:
     )
 
 
-def new_open_owner_action_count(db: sqlite3.Connection, run: str) -> int:
+def new_open_owner_action_count(db: sqlite3.Connection, run: str, now: str) -> int:
     row = db.execute(
         "SELECT count(*) FROM actions a JOIN cards c ON c.handle = a.card "
-        "WHERE a.owner_ask_run = ? AND a.for_owner = 1 AND a.state = 'open' AND c.state = 'open'",
-        (run,),
+        "WHERE a.owner_ask_run = ? AND a.for_owner = 1 AND a.state = 'open' AND c.state = 'open' "
+        "AND a.important = 0 AND (a.snooze_until IS NULL OR a.snooze_until <= ?)",
+        (run, now),
     ).fetchone()
     return int(row[0])
 
@@ -400,25 +401,72 @@ def outline_handle(db: sqlite3.Connection, run: str) -> str | None:
 # --- notes ---------------------------------------------------------------------------------
 
 
-def insert_note(db: sqlite3.Connection, text: str, now: str) -> int:
-    cursor = db.execute("INSERT INTO user_notes (text, created_at) VALUES (?, ?)", (text, now))
+def insert_note(db: sqlite3.Connection, text: str, now: str, card: str | None) -> int:
+    cursor = db.execute(
+        "INSERT INTO user_notes (text, created_at, card) VALUES (?, ?, ?)", (text, now, card)
+    )
     return int(cursor.lastrowid or 0)
 
 
-def set_note_state(db: sqlite3.Connection, note: int, state: str) -> int:
-    return db.execute("UPDATE user_notes SET state = ? WHERE id = ?", (state, note)).rowcount
+def withdraw_note(db: sqlite3.Connection, note: int) -> NoteRow | None:
+    row = db.execute(
+        "UPDATE user_notes SET state = 'withdrawn' WHERE id = ? AND state IN ('open', 'withdrawn') "
+        "RETURNING id, text, state, created_at, card",
+        (note,),
+    ).fetchone()
+    return None if row is None else NoteRow(*row)
+
+
+def acknowledge_card_note(db: sqlite3.Connection, note: int, card: str) -> bool:
+    return bool(
+        db.execute(
+            "UPDATE user_notes SET state = 'acknowledged' "
+            "WHERE id = ? AND card = ? AND state = 'open'",
+            (note, card),
+        ).rowcount
+    )
+
+
+def card_notes(db: sqlite3.Connection, card: str) -> list[NoteRow]:
+    rows = db.execute(
+        "SELECT id, text, state, created_at, card FROM user_notes "
+        "WHERE card = ? AND state = 'open' ORDER BY id",
+        (card,),
+    )
+    return [NoteRow(*r) for r in rows]
+
+
+def pending_card_note(db: sqlite3.Connection, note: int, card: str) -> str | None:
+    row = db.execute(
+        "SELECT text FROM user_notes WHERE id = ? AND card = ? AND state = 'open'",
+        (note, card),
+    ).fetchone()
+    return None if row is None else str(row["text"])
+
+
+def has_pending_card_note(db: sqlite3.Connection, card: str) -> bool:
+    return (
+        db.execute(
+            "SELECT 1 FROM user_notes WHERE card = ? AND state = 'open' LIMIT 1", (card,)
+        ).fetchone()
+        is not None
+    )
 
 
 def notes_since(db: sqlite3.Connection, since: str) -> list[NoteRow]:
     rows = db.execute(
-        "SELECT id, text, state, created_at FROM user_notes WHERE created_at >= ? ORDER BY id DESC",
+        "SELECT id, text, state, created_at, card FROM user_notes "
+        "WHERE card IS NULL AND created_at >= ? ORDER BY id DESC",
         (since,),
     )
     return [NoteRow(*r) for r in rows]
 
 
 def delete_notes_before(db: sqlite3.Connection, before: str) -> int:
-    return db.execute("DELETE FROM user_notes WHERE created_at < ?", (before,)).rowcount
+    return db.execute(
+        "DELETE FROM user_notes WHERE created_at < ? AND (card IS NULL OR state <> 'open')",
+        (before,),
+    ).rowcount
 
 
 @dataclass(frozen=True)
@@ -456,8 +504,8 @@ def due_runs(db: sqlite3.Connection) -> list[DueRun]:
 
 def open_notes(db: sqlite3.Connection, since: str) -> list[NoteRow]:
     rows = db.execute(
-        "SELECT id, text, state, created_at FROM user_notes "
-        "WHERE state = 'open' AND created_at >= ? ORDER BY id",
+        "SELECT id, text, state, created_at, card FROM user_notes "
+        "WHERE state = 'open' AND (card IS NOT NULL OR created_at >= ?) ORDER BY id",
         (since,),
     )
     return [NoteRow(*r) for r in rows]

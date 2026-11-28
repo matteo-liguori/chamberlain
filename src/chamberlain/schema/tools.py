@@ -507,6 +507,11 @@ class CardLink(Model):
     kind: Literal["message", "calendar_event"]
 
 
+class CardOwnerNote(Model):
+    id: int
+    preview: ContentLine
+
+
 class OpenResponse(Model):
     handle: Handle
     view: View
@@ -516,6 +521,8 @@ class OpenResponse(Model):
     attachments: tuple[AttachmentInfo, ...] = ()
     lease: Lease | None = None
     linked_items: tuple[CardLink, ...] | None = None
+    owner_notes: tuple[CardOwnerNote, ...] | None = None
+    owner_notes_total: int | None = None
 
 
 class KeepKind(StrEnum):

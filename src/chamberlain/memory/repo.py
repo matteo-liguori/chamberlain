@@ -1136,6 +1136,7 @@ class ActionLine:
     snooze_until: str | None
     for_owner: bool = False
     created_at: str = ""
+    important: bool = False
 
 
 def action_lines(
@@ -1148,9 +1149,12 @@ def action_lines(
     """Open actions with their card's title; `where` and `order` are the caller's own SQL."""
     rows = db.execute(
         "SELECT a.handle, a.card, c.title AS card_title, a.title, a.due_at, a.snooze_until, "
-        "a.for_owner, a.created_at FROM actions a JOIN cards c ON c.handle = a.card "
+        "a.for_owner, a.created_at, a.important FROM actions a JOIN cards c ON c.handle = a.card "
         f"WHERE a.state = 'open' AND {where} "
         f"ORDER BY {order} LIMIT ?",
         (*params, limit),
     )
-    return [ActionLine(r[0], r[1], r[2], r[3], r[4], r[5], bool(r[6]), str(r[7])) for r in rows]
+    return [
+        ActionLine(r[0], r[1], r[2], r[3], r[4], r[5], bool(r[6]), str(r[7]), bool(r[8]))
+        for r in rows
+    ]

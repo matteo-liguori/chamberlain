@@ -65,7 +65,7 @@ Binding for every track that touches SQLite. Code:
 | `mail_sync_folders` | Records | attention | Per source and folder: name, role, last sync, last failure and where an on-its-own catch-up read starts (A-25, A-27) |
 | `schedules` | Records | runs | When passes are due and when the planner last observed the current eligible schedule |
 | `runs` | Records | runs | One row per scheduled pass and day; carries the daily report owner's handle, first update time for the pass and freeze time for the owner |
-| `user_notes` | Ephemeral | runs | Short notes from the viewer, raised as `user.note` |
+| `user_notes` | Ephemeral | runs | Viewer notes raised as `user.note`, with card notes retained while pending |
 | `run_reports` | Records | runs | The daily report title and legacy harness report snapshots (M-39) |
 | `report_updates` | Records | runs | Latest text handle, time and author for each daily report owner (M-39) |
 | `local_events` | Records | runs | Events the owner adds in the viewer; no calendar holds them (M-39) |

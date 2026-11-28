@@ -16,7 +16,7 @@ from chamberlain.domain.calendar import CalendarEvent, CalendarQuery
 from chamberlain.domain.operations import OUTSIDE_STATE_WORDS
 from chamberlain.domain.same_event import same_event
 from chamberlain.domain.timefmt import parse, ts
-from chamberlain.limits import CARD_POSITION_MAX
+from chamberlain.limits import CARD_OWNER_NOTE_MAX, CARD_POSITION_MAX
 from chamberlain.memory import repo as memory_repo
 from chamberlain.memory.labels import event_identity
 from chamberlain.runs import appointments
@@ -273,7 +273,6 @@ def calendar(ctx: Context, zone: str, start: str | None, until: str | None) -> d
         )
     everything = appointments.dates(ctx)
     wanted = [d for d in everything if ts(window.start) <= d.start < ts(window.end)]
-    important_handles = {r.action for d in everything for r in d.reminders}
     marks = [
         {**appointment_line(d), "day": _stored_to_local(d.start, tz).date().isoformat()}
         for d in wanted
@@ -288,9 +287,12 @@ def calendar(ctx: Context, zone: str, start: str | None, until: str | None) -> d
             "due": a.due_at <= ts(ctx.clock.now()),
         }
         for a in memory_repo.action_lines(
-            ctx.db, "a.due_at >= ? AND a.due_at < ?", (ts(window.start), ts(window.end)), limit=200
+            ctx.db,
+            "a.important = 0 AND a.due_at >= ? AND a.due_at < ?",
+            (ts(window.start), ts(window.end)),
+            limit=200,
         )
-        if a.due_at is not None and a.handle not in important_handles
+        if a.due_at is not None
     ]
     return {
         "timezone": zone,
@@ -342,7 +344,13 @@ def cards(ctx: Context, handle: str | None = None) -> dict[str, Any]:
     items: list[dict[str, Any]] = []
     for card in details:
         actions = by_card.get(card.handle, [])
-        overdue = any(a.due_at is not None and a.due_at <= now for a in actions)
+        overdue = any(
+            not a.important
+            and a.due_at is not None
+            and a.due_at <= now
+            and (a.snooze_until is None or a.snooze_until <= now)
+            for a in actions
+        )
         if card.over_cap:
             status = "over its size cap"
         elif overdue:
@@ -368,6 +376,11 @@ def cards(ctx: Context, handle: str | None = None) -> dict[str, Any]:
                 ],
             }
         )
+    if handle is not None and items:
+        items[0]["owner_notes"] = [
+            pick(note, "id", "text", "created_at") for note in runs_repo.card_notes(ctx.db, handle)
+        ]
+        items[0]["owner_note_max"] = CARD_OWNER_NOTE_MAX
     return {"cards": items}
 
 

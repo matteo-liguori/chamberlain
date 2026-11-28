@@ -1,12 +1,11 @@
 id: card.reminder
-version: 1
+version: 2
 title: Setting a reminder
 when: {tool: card, op: add_action}
 text: >
-  A reminder is an action with a time on the relevant card. Reuse the action
-  for the same obligation. Tell the user it surfaces in the next regular
-  check, not at the exact minute. A separate scheduled job only when the user
-  asks for one.
-max_chars: 250
+  Reuse the action, keep its deadline and snooze to the requested date. If the
+  owner must act, mark it as waiting for them. The next regular check after the
+  snooze shows it. Set up a separate job only if the owner asks.
+max_chars: 230
 once_per: session
 priority: 40

@@ -216,12 +216,15 @@ class OwnerAsk:
     since: str
 
 
-def waiting_for_owner(db: sqlite3.Connection) -> list[OwnerAsk]:
-    """Open actions waiting for the owner on open cards, oldest first."""
+def waiting_for_owner(db: sqlite3.Connection, now: str) -> list[OwnerAsk]:
+    """Visible owner asks on open cards, oldest first."""
     rows = db.execute(
         "SELECT a.handle, a.card, a.title, c.title AS card_title, a.created_at FROM actions a "
         "JOIN cards c ON c.handle = a.card WHERE a.state = 'open' AND a.for_owner = 1 "
-        "AND c.state = 'open' ORDER BY a.created_at, a.handle"
+        "AND c.state = 'open' AND a.important = 0 "
+        "AND (a.snooze_until IS NULL OR a.snooze_until <= ?) "
+        "ORDER BY a.created_at, a.handle",
+        (now,),
     )
     return [
         OwnerAsk(r["handle"], r["card"], r["title"], r["card_title"], r["created_at"]) for r in rows

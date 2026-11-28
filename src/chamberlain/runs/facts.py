@@ -176,21 +176,19 @@ def _actions(facts: Facts) -> list[str]:
     held = repo.held_drafts(db)
     rows = memory_repo.action_lines(
         db,
-        "c.state = 'open' AND (a.for_owner = 1 OR "
-        "(a.due_at <= ? AND (a.snooze_until IS NULL OR a.snooze_until <= ?)))",
+        "c.state = 'open' AND a.important = 0 "
+        "AND (a.snooze_until IS NULL OR a.snooze_until <= ?) "
+        "AND (a.for_owner = 1 OR a.due_at <= ?)",
         (facts.now, facts.now),
     )
     result: list[str] = []
     for row in rows:
-        snoozed = row.snooze_until is not None and row.snooze_until > facts.now
-        due = bool(row.due_at and row.due_at <= facts.now and not snoozed)
+        due = bool(row.due_at and row.due_at <= facts.now)
         label = "Draft awaiting approval" if row.handle in held else "Needs owner"
         if not row.for_owner:
             label = "Overdue action"
         note = ""
-        if snoozed:
-            note = f" — reminder snoozed until {when(row.snooze_until, facts.zone)}"
-        elif row.due_at:
+        if row.due_at:
             note = f" — {'overdue since' if due else 'due'} {when(row.due_at, facts.zone)}"
         result.append(f"{label} — {_one_line(row.card_title, 80)}: {_one_line(row.title)}{note}")
     return result

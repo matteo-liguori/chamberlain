@@ -90,7 +90,8 @@ def _open_cards(db: sqlite3.Connection) -> list[memory_repo.CardRow]:
 
 def work(ctx: Context) -> dict[str, Any]:
     """Open cards and the actions due within a week."""
-    until = ts(ctx.clock.now() + DUE_WINDOW)
+    now = ctx.clock.now()
+    until = ts(now + DUE_WINDOW)
     return {
         "cards": [
             pick(c, "handle", "title", "review_at", "over_cap", "open_actions")
@@ -98,7 +99,12 @@ def work(ctx: Context) -> dict[str, Any]:
         ],
         "actions": [
             pick(a, "handle", "card", "card_title", "title", "due_at", "snooze_until")
-            for a in memory_repo.action_lines(ctx.db, "a.due_at <= ?", (until,), limit=LIST_LIMIT)
+            for a in memory_repo.action_lines(
+                ctx.db,
+                "a.due_at <= ? AND (a.important = 0 OR a.due_at > ?)",
+                (until, ts(now)),
+                limit=LIST_LIMIT,
+            )
         ],
     }
 

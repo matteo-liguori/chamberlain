@@ -43,6 +43,7 @@ class EventAttrs(Model):
     until: str | None = None
     """A calendar conflict: when the overlap ends."""
     permissions: tuple[PermissionUse, ...] | None = None
+    note_id: int | None = None
 
 
 @dataclass(frozen=True)
