@@ -90,7 +90,10 @@ def parse_ids(values: Iterable[str]) -> list[str]:
 
 
 def _locate(
-    ctx: Context, wanted: str, roles_of: dict[str, dict[str, FolderRole]], read: dict[str, Message]
+    ctx: Context,
+    wanted: str,
+    roles_of: dict[str, dict[str, FolderRole]],
+    read: dict[tuple[str, str], Message],
 ) -> Copy | None:
     """The best copy of one message: a handle names it; a Message-ID is looked up everywhere.
 
@@ -103,7 +106,7 @@ def _locate(
         except ChamberlainError:
             return None
         message = ctx.sources.mail_port(source).read(source, locator)
-        read[locator] = message
+        read[source, locator] = message
         return Copy(source, locator, bare_id(message.internet_message_id))
     best: tuple[int, Copy] | None = None
     for source in sorted(ctx.sources.mail):
@@ -215,7 +218,7 @@ def export_thread(
     copies: dict[str, Copy] = {}
     missing: list[str] = []
     roles_of: dict[str, dict[str, FolderRole]] = {}
-    read: dict[str, Message] = {}
+    read: dict[tuple[str, str], Message] = {}
     for wanted in ids:
         found = _locate(ctx, wanted, roles_of, read)
         if found is None:
@@ -224,7 +227,7 @@ def export_thread(
             copies[found.message_id] = found
     messages: list[tuple[Copy, Message]] = []
     for copy in copies.values():
-        message = read.get(copy.locator) or ctx.sources.mail_port(copy.source).read(
+        message = read.get((copy.source, copy.locator)) or ctx.sources.mail_port(copy.source).read(
             copy.source, copy.locator
         )
         messages.append((copy, message))

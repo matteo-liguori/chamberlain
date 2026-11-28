@@ -179,7 +179,9 @@ the owner may agree, to raise two of them for that one card:
 - **M-17** Every list is paged with a character budget (`PAGE_CHARS`,
   4,000) and a cursor. Cursors are opaque, bound to the session and the
   query, immutable (a continuation sees the same collection it started
-  with), and expire after 2 hours (`cursor.expired`).
+  with), and expire after 2 hours (`cursor.expired`). If a combined source
+  search reaches its aggregate limit, coverage names the affected sources
+  and stays incomplete through the final page.
 - **M-18** Lists return handles and one-line summaries, never bodies.
   `open` returns one bounded range. `find` with `within` returns matching
   lines and offsets.
