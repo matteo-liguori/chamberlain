@@ -507,7 +507,13 @@ class FakeMail:
             return unknown
         if all(found[0].unread == wanted_unread for found in states):
             return ReconcileResult(
-                status=ReconcileStatus.PRESENT, receipt=ProviderReceipt(verification=_VERIFIED)
+                status=ReconcileStatus.PRESENT,
+                receipt=ProviderReceipt(
+                    verification=_VERIFIED,
+                    items=tuple(
+                        ItemResult(locator=locator, ok=True) for locator in _texts(data, "locators")
+                    ),
+                ),
             )
         return absent
 

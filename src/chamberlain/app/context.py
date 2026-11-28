@@ -174,6 +174,8 @@ class Context:
     """The private profile allows Windows notifications from the operator tick."""
     dispatch_passes: bool = False
     """This profile has moved its scheduled starts from Codex automations to the tick."""
+    dispatch_turn_ended: Callable[[str, str, str], bool] | None = None
+    """Read terminal-turn evidence for an exact Codex thread, dispatch token and session."""
 
 
 @dataclass(frozen=True)

@@ -45,6 +45,18 @@ def has_operation_since(db: sqlite3.Connection, since: str, session: str) -> boo
     )
 
 
+def session_has_active_lease(db: sqlite3.Connection, session: str, now: str) -> bool:
+    """Whether a worker still owns a provider write or reconciliation for this session."""
+    return (
+        db.execute(
+            "SELECT 1 FROM operations WHERE session = ? AND lease_expires_at > ? "
+            "AND state IN ('dispatched', 'reconciling') LIMIT 1",
+            (session, now),
+        ).fetchone()
+        is not None
+    )
+
+
 def _row_values(row: sqlite3.Row, columns: tuple[str, ...]) -> dict[str, Any]:
     """Storage timestamps share one UTC format. Plain columns retain their SQLite values."""
     values = {column: row[column] for column in columns}

@@ -14,7 +14,8 @@ from chamberlain.runs.plan import report_zone
 from chamberlain.runs.schedule import pass_prompt
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import transaction
-from chamberlain.surface.agent.codex import CodexAdapter
+from chamberlain.surface.agent import app_server
+from chamberlain.surface.agent.codex import CodexAdapter, Thread
 from chamberlain.surface.agent.days import DayChats
 
 
@@ -65,8 +66,15 @@ def _select(
 
 
 def _send(
-    ctx: Context, days: DayChats, run: RunRow, schedule: ScheduleRow, claim: Dispatch
-) -> None:
+    ctx: Context,
+    days: DayChats,
+    run: RunRow,
+    schedule: ScheduleRow,
+    claim: Dispatch,
+    thread: Thread,
+    *,
+    private: bool,
+) -> dict[str, str]:
     late = ctx.clock.now().replace(second=0, microsecond=0) > parse(run.due_at)
     prompt = pass_prompt(
         schedule.name,
@@ -77,19 +85,40 @@ def _send(
         late=late,
     )
     try:
-        days.adapter.queue(claim.thread, prompt)
+        if private:
+            days.adapter.require_login()
+            app_server.run_remote(
+                days.adapter.executable,
+                thread.cwd,
+                ctx.data_root / "run",
+                prompt,
+                thread_id=claim.thread,
+                codex_home=days.adapter.home,
+            )
+        else:
+            days.adapter.queue(claim.thread, prompt)
     except ChamberlainError as error:
         if error.code in (
             ErrorCode.SOURCE_UNAVAILABLE,
             ErrorCode.SOURCE_NOT_CONFIGURED,
             ErrorCode.SOURCE_SIGN_IN_NEEDED,
         ):
-            # These are failures before the queue accepted any message.
+            # Both routes use these codes only when prompt delivery could not start.
             with transaction(ctx.db):
                 dispatch_repo.queue_did_not_start(ctx.db, claim.token)
         raise
+    if private:
+        delivered = dispatch_repo.find(ctx.db, claim.token)
+        if delivered is None or delivered.state != "started":
+            raise ChamberlainError(
+                ErrorCode.OPERATION_UNCERTAIN,
+                "The private Codex turn ended without starting the scheduled pass. "
+                "Check the Codex day chat before continuing.",
+            )
+        return {"state": "started", "run": run.handle, "route": "private"}
     with transaction(ctx.db):
         dispatch_repo.confirm_queue(ctx.db, claim.token)
+    return {"state": "queued", "run": run.handle}
 
 
 def dispatch(
@@ -97,6 +126,8 @@ def dispatch(
     days: DayChats,
     action: Literal["automatic", "run_now", "retry"],
     target: str = "",
+    *,
+    allow_private: bool = False,
 ) -> dict[str, str] | None:
     if not policy.enabled(ctx):
         if action == "automatic":
@@ -109,8 +140,14 @@ def dispatch(
         return None
     schedule, _ = selected
     day = policy.today(ctx, schedule)
-    if not days.adapter.ensure_app():
-        raise ChamberlainError(ErrorCode.SOURCE_UNAVAILABLE, "Codex Desktop could not start.")
+    # A failed probe raises. Only a definite negative before any native queue can switch routes.
+    private = not days.adapter.ensure_app()
+    if private and (action != "automatic" or not allow_private):
+        raise ChamberlainError(
+            ErrorCode.SOURCE_UNAVAILABLE,
+            "Manual passes require Codex Desktop. Open it and try again. "
+            "The scheduled tick can use the private server for an unpaused due pass.",
+        )
     thread = days.resolve(ctx, day, report_zone(ctx), allow_manual=True)
     if thread is None:
         raise ChamberlainError(
@@ -126,8 +163,7 @@ def dispatch(
         if run is None:
             run = policy.get_or_create_run_now(ctx, schedule)
         claimed = policy.reserve(ctx, run, thread.id)
-    _send(ctx, days, run, schedule, claimed)
-    return {"state": "queued", "run": run.handle}
+    return _send(ctx, days, run, schedule, claimed, thread, private=private)
 
 
 def tick(ctx: Context, days: DayChats | None = None) -> dict[str, str] | None:
@@ -135,7 +171,9 @@ def tick(ctx: Context, days: DayChats | None = None) -> dict[str, str] | None:
     if not policy.enabled(ctx):
         return None
     try:
-        status = dispatch(ctx, days or DayChats(checkout_root(), CodexAdapter()), "automatic")
+        status = dispatch(
+            ctx, days or DayChats(checkout_root(), CodexAdapter()), "automatic", allow_private=True
+        )
     except ChamberlainError as error:
         dispatch_status.record(ctx, error)
         return {"state": error.code.value, "message": error.message}

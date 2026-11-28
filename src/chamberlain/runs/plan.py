@@ -19,6 +19,7 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from chamberlain.app.context import Context
+from chamberlain.attention.repo import end_session
 from chamberlain.attention.sessions import configured_zone
 from chamberlain.domain.handles import HandleKind, new_handle
 from chamberlain.domain.timefmt import parse, ts
@@ -26,7 +27,7 @@ from chamberlain.limits import SESSION_IDLE_HOURS
 from chamberlain.runs import compose, dispatch_repo, repo
 from chamberlain.runs.dispatch_repo import Dispatch
 from chamberlain.runs.models import RunRow, RunState
-from chamberlain.runs.read_state import mark_reported
+from chamberlain.runs.read_state import finish_report_reads
 from chamberlain.runs.reports import store_report
 from chamberlain.runs.schedule import REHEARSAL_AGENT, REHEARSAL_SCHEDULE, due_instant
 from chamberlain.runs.template import load_template
@@ -34,6 +35,7 @@ from chamberlain.runs.tuning import MAX_LATE
 from chamberlain.schema.safelog import log_failure
 from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
+from chamberlain.writes.repo import session_has_active_lease
 
 log = logging.getLogger("chamberlain.runs")
 
@@ -175,7 +177,24 @@ def _miss_late(ctx: Context, now: datetime) -> None:
             )
 
 
-def _settle_running(ctx: Context, now: datetime) -> tuple[list[RunRow], list[RunRow]]:
+def _ended_by_desktop(ctx: Context) -> dict[str, Dispatch]:
+    """Read Codex logs before taking the store's write lock."""
+    probe = ctx.dispatch_turn_ended
+    ended: dict[str, Dispatch] = {}
+    if probe is None or not ctx.dispatch_passes or ctx.rehearsal:
+        return ended
+    for run in repo.runs_in_states(ctx.db, (RunState.RUNNING.value,)):
+        if run.session is None or repo.report_kept_at(ctx.db, run.handle) is not None:
+            continue
+        attempt = dispatch_repo.started_attempt(ctx.db, run.handle, run.session)
+        if attempt is not None and probe(attempt.thread, attempt.token, run.session):
+            ended[run.handle] = attempt
+    return ended
+
+
+def _settle_running(
+    ctx: Context, now: datetime, desktop_ended: dict[str, Dispatch]
+) -> tuple[list[RunRow], list[RunRow]]:
     """Finish runs that have a report; end running ones whose session is gone.
 
     Returns `(finished, ended)`: the runs that just got a report, and those that ended without.
@@ -189,13 +208,23 @@ def _settle_running(ctx: Context, now: datetime) -> tuple[list[RunRow], list[Run
                 ctx.db, run.handle, RunState.FINISHED.value, finished_at=stamp(ctx.clock)
             )
             finished.append(run)
-        elif run.state is RunState.RUNNING and (
-            run.session is None or repo.session_has_ended(ctx.db, run.session, idle_edge)
-        ):
-            repo.set_run_state(
-                ctx.db, run.handle, RunState.INCOMPLETE.value, finished_at=stamp(ctx.clock)
-            )
-            ended.append(run)
+            continue
+        if run.state is not RunState.RUNNING:
+            continue
+        session = run.session
+        if session is not None and not repo.session_has_ended(ctx.db, session, idle_edge):
+            attempt = desktop_ended.get(run.handle)
+            if (
+                attempt is None
+                or attempt != dispatch_repo.started_attempt(ctx.db, run.handle, session)
+                or session_has_active_lease(ctx.db, session, ts(now))
+            ):
+                continue
+            end_session(ctx.db, session, stamp(ctx.clock))
+        repo.set_run_state(
+            ctx.db, run.handle, RunState.INCOMPLETE.value, finished_at=stamp(ctx.clock)
+        )
+        ended.append(run)
     return finished, ended
 
 
@@ -208,13 +237,14 @@ def _keep_outlines(ctx: Context) -> None:
 def plan_runs(ctx: Context) -> None:
     """The tick step (an `always` tick step). It may raise; the tick logs and goes on."""
     now = ctx.clock.now()
+    desktop_ended = _ended_by_desktop(ctx)
     with transaction(ctx.db):
         if not ctx.rehearsal:
             _create_due(ctx, now)
         live = repo.live_run(ctx.db)
         started = [] if ctx.dispatch_passes else _attach_sessions(ctx)
         _miss_late(ctx, now)
-        finished, ended = _settle_running(ctx, now)
+        finished, ended = _settle_running(ctx, now, desktop_ended)
         _close_old_days(ctx)
     if started and live is not None and live.report_day is None:
         freeze_legacy(ctx, live)
@@ -225,8 +255,7 @@ def plan_runs(ctx: Context) -> None:
             store_report(ctx, run.handle, INCOMPLETE_REPORT)
         except Exception:
             log_failure(log, "storing the report of %s failed", run.handle)
-    for run in finished:
-        mark_reported(ctx, run)
+    finish_report_reads(ctx)
     for run in [*finished, *ended]:
         if run.report_day is not None:
             continue

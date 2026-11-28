@@ -139,10 +139,10 @@ class ViewerConfig(Model):
     """The local viewer (`chamberlain viewer`)."""
 
     open_on_start: bool = False
-    notify_owner_on_pass: bool = False
-    """On Windows, the operator tick announces new asks after a scheduled pass finishes."""
     """Open the viewer in the owner's browser whenever an agent session starts (a scheduled pass,
     a follow-up or a chat). One viewer is reused; it keeps running after the session ends."""
+    notify_owner_on_pass: bool = False
+    """On Windows, the operator tick announces new asks after a scheduled pass finishes."""
 
 
 class TickConfig(Model):

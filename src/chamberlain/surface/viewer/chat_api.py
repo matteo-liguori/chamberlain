@@ -99,7 +99,14 @@ class ChatAPI:
         def work() -> None:
             status = "finished"
             try:
-                app_server.run_remote(executable, thread.cwd, run_dir, text, thread_id=thread.id)
+                app_server.run_remote(
+                    executable,
+                    thread.cwd,
+                    run_dir,
+                    text,
+                    thread_id=thread.id,
+                    codex_home=adapter.home,
+                )
             except ChamberlainError as exc:
                 status = exc.message
             finally:

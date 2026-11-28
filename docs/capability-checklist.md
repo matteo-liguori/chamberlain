@@ -134,6 +134,7 @@ Regression tests include `tests/livetest/test_run.py::test_the_whole_suite_runs_
 Regression tests include `tests/schema/test_registry.py::test_t2_there_are_exactly_twelve_tools`, `tests/surface/test_mcp_stdio.py::test_the_server_over_a_real_stdio_process_on_a_minimal_profile`, `tests/livetest/test_cli.py::test_it_is_off_until_switched_on_and_a_dry_run_changes_nothing`, `tests/viewer/test_server.py::test_tick_prints_the_passes_a_wake_adapter_should_start`.
 
 - [ ] Twelve tools plus `tools`, `schema`, `prompt`, `config validate|show`, `cleanup`, `export`, `addon update [--restart]`, `import`, `recipients seed`, `live-test`, `tick`, `viewer`, Thunderbird/Google/CalDAV setup and `dev check|fix`: `tests/surface/test_surfaces.py`, `tests/livetest/test_cli.py`, `tests/thunderbird/test_setup.py`, `tests/thunderbird/test_update.py`, `tests/calendars/test_google_setup.py`, `tests/calendars/test_caldav_setup.py`; audit each command. `demo init` and `guard` are explicitly dropped.
+- [ ] Scheduled private fallback with one-use start, verified Desktop chat, and no second delivery after an uncertain native queue: `tests/runs/test_dispatch_fallback.py`. Live private-server delivery remains a release check.
 
 ## C13 — Connectors
 

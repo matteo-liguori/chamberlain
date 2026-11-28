@@ -148,6 +148,9 @@ def task_xml(
     <Description>Chamberlain tick for {escape(str(root))}</Description>
   </RegistrationInfo>
   <Triggers>
+    <LogonTrigger>
+      <Enabled>true</Enabled>
+    </LogonTrigger>
     <TimeTrigger>
       <StartBoundary>{start.astimezone().strftime("%Y-%m-%dT%H:%M:%S")}</StartBoundary>
       <Enabled>true</Enabled>

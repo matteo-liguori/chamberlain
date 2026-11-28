@@ -367,6 +367,18 @@ class CodexAdapter:
                 ErrorCode.SOURCE_UNAVAILABLE, "The Codex sessions are unavailable."
             ) from None
 
+    def dispatch_turn_ended(self, thread_id: str, token: str, session: str) -> bool:
+        try:
+            thread = self.thread(thread_id)
+        except ChamberlainError:
+            return False
+        return (
+            thread is not None
+            and thread.app_owned
+            and thread.id == thread_id
+            and rollout.dispatch_turn_ended(thread.path, thread_id, token, session)
+        )
+
 
 _default = CodexAdapter()
 app_running = _default.app_running

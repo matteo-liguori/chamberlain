@@ -12,6 +12,7 @@ from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
 _MAX_LINE_BYTES = 256 * 1024
 _MAX_PAGE_BYTES = 1024 * 1024
+_MAX_TURN_BYTES = 4 * _MAX_PAGE_BYTES
 _MAX_PAGE_ITEMS = 32
 _MAX_TEXT = 12_000
 _QUIET_TURNS = 3
@@ -69,14 +70,16 @@ def session_meta(path: Path) -> dict[str, object]:
     return _object(row.get("payload")) if row.get("type") == "session_meta" else {}
 
 
-def _records(stream: BinaryIO, offset: int) -> Iterator[tuple[dict[str, object], int]]:
+def _records(
+    stream: BinaryIO, offset: int, budget: int = _MAX_PAGE_BYTES
+) -> Iterator[tuple[dict[str, object], int]]:
     """Yield complete records and consumed offsets, including skipped oversized records."""
     if offset:
         stream.seek(offset - 1)
         skipping = stream.read(1) != b"\n"
     else:
         skipping = False
-    end = offset + _MAX_PAGE_BYTES
+    end = offset + budget
     while offset < end:
         limit = min(_MAX_LINE_BYTES + 1, end - offset)
         line = stream.readline(limit)
@@ -216,6 +219,55 @@ def has_opening_line(path: Path, marker: str) -> bool:
     except OSError:
         raise _unavailable() from None
     return False
+
+
+def _is_dispatch_start(payload: dict[str, object], thread: str, token: str, session: str) -> bool:
+    if payload.get("thread_id") != thread:
+        return False
+    item = _object(payload.get("item"))
+    if (
+        item.get("type") not in ("McpToolCall", "mcp_tool_call")
+        or item.get("server") not in ("chamberlain", "mcp__chamberlain")
+        or item.get("tool") != "start"
+        or item.get("status") != "completed"
+    ):
+        return False
+    request = _object(item.get("arguments"))
+    result = _object(item.get("result"))
+    reply = _object(result.get("structuredContent") or result.get("structured_content"))
+    return (
+        request.get("purpose") == "scheduled"
+        and request.get("scheduled_dispatch") == token
+        and result.get("isError") is not True
+        and reply.get("ok") is True
+        and _object(reply.get("data")).get("session") == session
+    )
+
+
+def dispatch_turn_ended(path: Path, thread: str, token: str, session: str) -> bool:
+    """Prove one native turn bound the exact dispatch and later ended, within a bounded tail."""
+    bound: set[str] = set()
+    ended: set[str] = set()
+    try:
+        with path.open("rb") as stream:
+            size = stream.seek(0, 2)
+            offset = max(0, size - _MAX_TURN_BYTES)
+            stream.seek(offset)
+            for row, _ in _records(stream, offset, size - offset):
+                if row.get("type") != "event_msg":
+                    continue
+                payload = _object(row.get("payload"))
+                turn_id = _string(payload.get("turn_id"))
+                if not turn_id:
+                    continue
+                kind = payload.get("type")
+                if kind == "item_completed" and _is_dispatch_start(payload, thread, token, session):
+                    bound.add(turn_id)
+                if kind in ("task_complete", "turn_complete", "turn_aborted") and turn_id in bound:
+                    ended.add(turn_id)
+    except OSError:
+        return False
+    return len(bound) == 1 and bound == ended
 
 
 def read(path: Path, after_offset: int = 0) -> tuple[list[ChatItem], int]:
