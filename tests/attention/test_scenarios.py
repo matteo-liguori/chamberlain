@@ -130,6 +130,46 @@ def test_t7_start_returns_at_most_five_items_and_counts_the_rest(full_app: App, 
     assert second.data.remaining == 0
 
 
+def test_a3_acknowledged_overdue_actions_return_in_the_next_scheduled_pass(
+    full_app: App, seed: Any, clock: ManualClock
+) -> None:
+    card = seed.card()
+    still_open, snoozed, finished = [seed.action(card, due_at=seed.ts(hours=-1)) for _ in range(3)]
+    scheduled = {"agent": "daily", "purpose": "scheduled"}
+    first = full_app.call("start", scheduled)
+    assert first.ok
+    assert {w.subject for w in first.data.work} == {still_open, snoozed, finished}
+    handled = full_app.call(
+        "next",
+        {"session": first.data.session, "handled": [w.event for w in first.data.work]},
+    )
+    assert handled.ok
+    assert handled.data.work == ()
+
+    seed.db.execute(
+        "UPDATE actions SET snooze_until = ? WHERE handle = ?", (seed.ts(hours=4), snoozed)
+    )
+    seed.finish_action(finished)
+    clock.advance(minutes=2)
+    assert full_app.call("next", {"session": first.data.session}).data.work == ()
+    assert full_app.call("start", {**scheduled, "resume": first.data.session}).data.work == ()
+    assert full_app.call("start", {"agent": "interactive"}).data.work == ()
+
+    next_pass = full_app.call("start", scheduled)
+    assert next_pass.ok
+    assert next_pass.data.session != first.data.session
+    assert [(w.kind.value, w.subject) for w in next_pass.data.work] == [("action.due", still_open)]
+    assert next_pass.data.work[0].event not in {w.event for w in first.data.work}
+
+    seed.finish_action(still_open)
+    clock.advance(hours=5)
+    after_check_in = full_app.call("start", scheduled)
+    assert after_check_in.ok
+    assert [(w.kind.value, w.subject) for w in after_check_in.data.work] == [
+        ("action.due", snoozed)
+    ]
+
+
 def test_e4_a19_every_work_item_names_a_valid_call_and_1_related_checks(
     full_app: App, seed: Any, clock: ManualClock
 ) -> None:

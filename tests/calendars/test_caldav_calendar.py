@@ -156,6 +156,17 @@ def test_p16_p4_update_keeps_alarms_recurrence_and_time_zone_and_1_related_check
     with pytest.raises(ChamberlainError) as raised:
         port.prepare(delete, {handle: occurrence.locator})
     assert raised.value.code is ErrorCode.CAPABILITY_UNSUPPORTED
+    update = prepare_edit(
+        port,
+        occurrence.locator,
+        occurrence.etag,
+        occurrence.fields.model_copy(update={"title": "Named occurrence"}),
+        "occurrence",
+    )
+    edited = port.dispatch(update, "k")
+    assert edited.outcome is DispatchOutcome.APPLIED, edited.detail
+    assert edited.receipt is not None
+    assert edited.receipt.locator == occurrence.locator
 
 
 def test_p16_someone_elses_invitation_is_never_changed_or_cancelled(world: World) -> None:

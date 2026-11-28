@@ -35,8 +35,10 @@ def _reference_tokens(text: str) -> Iterator[str]:
 def card_links(db: sqlite3.Connection) -> dict[str, str]:
     """Linked message handle and Message-ID to card, for open cards."""
     rows = db.execute(
-        "SELECT l.ref, l.internet_message_id, l.card FROM card_links l "
-        "JOIN cards c ON c.handle = l.card WHERE c.state = 'open'"
+        "SELECT l.ref, COALESCE(NULLIF(l.internet_message_id, ''), r.internet_message_id) "
+        "AS internet_message_id, l.card FROM card_links l "
+        "JOIN cards c ON c.handle = l.card LEFT JOIN refs r ON r.handle = l.ref "
+        "WHERE c.state = 'open' AND l.event_id IS NULL"
     )
     found: dict[str, str] = {}
     for r in rows:

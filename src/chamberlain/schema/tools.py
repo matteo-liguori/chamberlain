@@ -453,6 +453,11 @@ class TextInfo(Model):
     """True when a page, size or character limit stopped the reading early."""
 
 
+class CardLink(Model):
+    handle: MessageHandle | CalendarEventHandle
+    kind: Literal["message", "calendar_event"]
+
+
 class OpenResponse(Model):
     handle: Handle
     view: View
@@ -461,6 +466,7 @@ class OpenResponse(Model):
     text_info: TextInfo | None = None
     attachments: tuple[AttachmentInfo, ...] = ()
     lease: Lease | None = None
+    linked_items: tuple[CardLink, ...] | None = None
 
 
 class KeepKind(StrEnum):
@@ -524,6 +530,8 @@ class CardOp(StrEnum):
     UPDATE = "update"
     CLOSE = "close"
     REOPEN = "reopen"
+    LINK = "link"
+    UNLINK = "unlink"
     ADD_ACTION = "add_action"
     UPDATE_ACTION = "update_action"
     FINISH_ACTION = "finish_action"
@@ -569,7 +577,10 @@ class ActionFields(Model):
     )
 
 
-_NEEDS_CARD = frozenset({CardOp.UPDATE, CardOp.CLOSE, CardOp.REOPEN, CardOp.ADD_ACTION})
+_NEEDS_CARD = frozenset(
+    {CardOp.UPDATE, CardOp.CLOSE, CardOp.REOPEN, CardOp.LINK, CardOp.UNLINK, CardOp.ADD_ACTION}
+)
+_NEEDS_REF = frozenset({CardOp.LINK, CardOp.UNLINK})
 _NEEDS_ACTION = frozenset({CardOp.UPDATE_ACTION, CardOp.FINISH_ACTION})
 _NEEDS_OUTCOME = frozenset({CardOp.CLOSE, CardOp.FINISH_ACTION})
 
@@ -577,6 +588,9 @@ _NEEDS_OUTCOME = frozenset({CardOp.CLOSE, CardOp.FINISH_ACTION})
 class CardRequest(ToolRequest):
     op: CardOp
     card: CardHandle | None = None
+    ref: MessageHandle | CalendarEventHandle | None = Field(
+        default=None, description="The message or calendar event to link or unlink."
+    )
     action: ActionHandle | None = None
     expected_version: int | None = Field(default=None, ge=1)
     fields: CardFields | None = None
@@ -598,6 +612,10 @@ class CardRequest(ToolRequest):
             raise ValueError("complex_reason goes with op update and no fields")
         if self.op in _NEEDS_CARD and self.card is None:
             raise ValueError(f"{self.op.value} needs card")
+        if self.op in _NEEDS_REF and self.ref is None:
+            raise ValueError(f"{self.op.value} needs the message or calendar event handle in ref")
+        if self.op not in _NEEDS_REF and self.ref is not None:
+            raise ValueError("ref is only used by link and unlink")
         if self.op in _NEEDS_ACTION and self.action is None:
             raise ValueError(f"{self.op.value} needs action")
         if self.op in _NEEDS_OUTCOME and self.outcome is None:

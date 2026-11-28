@@ -275,7 +275,8 @@ class CalDavCalendar(CalendarWritePort):
             return Observation.missing(deleted=deleted)
         text, etag = fetched
         master = ics.master_of(text)
-        receipt = _receipt(name, etag)
+        locator = ics.instance_locator(name, occurrence) if isinstance(occurrence, str) else name
+        receipt = _receipt(locator, etag)
         if kind is IntentKind.CALENDAR_CREATE:
             return _created(master, prepared, binding, receipt)
         present = True

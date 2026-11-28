@@ -34,7 +34,7 @@ PRIORITY: Final[dict[EventKind, int]] = {
 RERAISE: Final[dict[EventKind, timedelta]] = {
     EventKind.GRANT_REVIEW_DUE: timedelta(days=7),
 }
-"""Kinds with a re-raise interval after being handled (A-3). Others never re-raise."""
+"""Kinds with a time-based re-raise after acknowledgement (A-3)."""
 
 NOTE_OPEN: Final = timedelta(days=7)
 """A viewer note keeps raising `user.note` this long (runs track `user_notes`)."""

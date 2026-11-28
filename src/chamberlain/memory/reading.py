@@ -26,6 +26,7 @@ from chamberlain.schema.tools import (
     ArtifactView,
     AttachmentInfo,
     CalendarEventView,
+    CardLink,
     ContactView,
     EventView,
     EvidenceView,
@@ -41,6 +42,7 @@ from chamberlain.writes import repo as writes_repo
 from chamberlain.writes.core import Engine
 
 _ATTACHMENTS_SHOWN = 10
+_CARD_LINKS_SHOWN = 10
 _TEXT_TYPES = ("text/", "application/json", "application/xml")
 
 
@@ -55,8 +57,7 @@ def open_handle(ctx: Context, request: OpenRequest) -> Result:
         )
     match kind:
         case HandleKind.CARD:
-            card = CardService(ctx.db, ctx.clock).view(request.handle)
-            return Result(OpenResponse(handle=request.handle, view=card))
+            return Result(_card(ctx, request))
         case HandleKind.ACTION:
             service = CardService(ctx.db, ctx.clock)
             row = repo.get_action(ctx.db, request.handle)
@@ -90,6 +91,22 @@ def open_handle(ctx: Context, request: OpenRequest) -> Result:
 
 def _unknown() -> ChamberlainError:
     return ChamberlainError(ErrorCode.REQUEST_UNKNOWN_HANDLE, "No such item.")
+
+
+def _card(ctx: Context, request: OpenRequest) -> OpenResponse:
+    card = CardService(ctx.db, ctx.clock).view(request.handle)
+    rows, total = repo.card_links_page(
+        ctx.db, card.handle, request.offset, min(request.length, _CARD_LINKS_SHOWN)
+    )
+    if not total:
+        return OpenResponse(handle=card.handle, view=card)
+    links = tuple(CardLink(handle=row["handle"], kind=row["kind"]) for row in rows)
+    return OpenResponse(
+        handle=card.handle,
+        view=card,
+        linked_items=links,
+        range=Range(offset=request.offset, length=len(links), total=total),
+    )
 
 
 def _page(text: str, request: OpenRequest, kind: ContentKind) -> tuple[Content, Range]:

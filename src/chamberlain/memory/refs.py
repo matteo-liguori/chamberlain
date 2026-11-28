@@ -121,6 +121,8 @@ def repoint(
         clash = repo.find_ref(db, str(old["source_id"]), str(old["kind"]), new_locator)
         if clash is not None and str(clash["handle"]) != handle:
             clashing = str(clash["handle"])
+            if not old["internet_message_id"] and clash["internet_message_id"]:
+                repo.touch_ref(db, handle, str(clash["internet_message_id"]), now)
             repo.delete(db, "refs", "handle", clashing)
             repo.rewrite_ref_users(db, clashing, handle)
         repo.set_ref_locator(db, handle, new_locator, now)

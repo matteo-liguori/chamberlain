@@ -15,8 +15,11 @@ from chamberlain.domain.intents import (
     CalendarUpdate,
     IntentKind,
 )
-from chamberlain.domain.operations import OperationState
+from chamberlain.domain.operations import DispatchResult, OperationState
+from chamberlain.memory.cards import CardService
+from chamberlain.memory.reading import open_handle
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
+from chamberlain.schema.tools import OpenRequest, OpenResponse
 from chamberlain.writes.authorise import authorise, requirement_needed
 from chamberlain.writes.confirm import confirm_grant
 from chamberlain.writes.render import EVENT_ATTENDEES_REF, describe_intent
@@ -151,6 +154,11 @@ def test_w33_changing_the_time_resets_answers_and_cancelling_removes_the_copy(
     mine.participants[OWNER_B] = Response.ACCEPTED
 
     event_ref = handle_on(owned, CALENDAR, uid)
+    invitee_ref = handle_on(owned, CALENDAR_B, uid)
+    cards = CardService(owned.db, owned.clock)
+    card = cards.create(title="Arrange lunch")
+    cards.link(card.handle, None, event_ref)
+    cards.link(card.handle, None, invitee_ref)
     later = fields(OWNER_B, start=datetime(2026, 2, 1, 15, tzinfo=UTC))
     update = CalendarUpdate(
         source=CALENDAR,
@@ -163,9 +171,30 @@ def test_w33_changing_the_time_resets_answers_and_cancelling_removes_the_copy(
     assert "Also told of the change: " + OWNER_B in proposal.preview
     approved = owned.agent_approves(proposal, "Yes, move it.")
     assert approved.operation is not None
+
+    def repoint_updated_event(result: DispatchResult) -> DispatchResult:
+        assert result.receipt is not None
+        events = owned.fake.world.events[CALENDAR]
+        del events[mine.id]
+        mine.id = "event-new-locator"
+        events[mine.id] = mine
+        theirs.invite_of = (CALENDAR, mine.id)
+        return result.model_copy(
+            update={"receipt": result.receipt.model_copy(update={"locator": mine.id})}
+        )
+
+    owned.calendar.result_transform = repoint_updated_event
     assert owned.engine().do(approved.operation.handle).state is OperationState.CONFIRMED
+    owned.calendar.result_transform = None
     assert theirs.fields.start == later.start
     assert theirs.my_response is Response.NEEDS_ACTION
+    linked = open_handle(owned.ctx, OpenRequest(handle=card.handle)).data
+    assert isinstance(linked, OpenResponse)
+    assert {link.handle for link in linked.linked_items or ()} == {event_ref, invitee_ref}
+    assert owned.refs.locate(event_ref) == (CALENDAR, mine.id)
+    assert owned.refs.locate(invitee_ref) == (CALENDAR_B, theirs.id)
+    identities = owned.db.execute("SELECT ref, event_id FROM card_links").fetchall()
+    assert dict(map(tuple, identities)) == {event_ref: mine.id, invitee_ref: theirs.id}
 
     delete = CalendarDelete(
         source=CALENDAR,

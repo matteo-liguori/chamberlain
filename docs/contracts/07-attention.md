@@ -44,7 +44,13 @@ States: `new -> delivered -> handled`, and `new | delivered -> expired`.
   (the agent listed it in `next.handled`) or `expired` does.
 - **A-3** A handled event whose condition is still true MUST NOT reappear
   until the condition has been false once, or its kind's re-raise interval
-  passes (`grant.review_due`: 7 days; others: never).
+  passes (`grant.review_due`: 7 days). For `action.due`, handling only acknowledges that
+  the agent saw the alert. At each new scheduled pass, an open action on an open card
+  whose deadline has passed and whose snooze has ended or is unset is offered again.
+  Ordinary ticks and resuming a session do not re-raise an acknowledged alert while it
+  is still due. Finish the action with an outcome, or reschedule it and record why.
+  When waiting on someone, keep the deadline, set a dated snooze for the check-in,
+  and leave a short action note saying who must act and why.
 - **A-4** `source.sign_in_needed` cannot be marked handled by the agent; it closes only when the
   condition ends. `operation.uncertain` and `send.missing` can be handled, once, and then never
   come back for the same write (owner ruling 2026-11-25: uncertain writes never need the owner).

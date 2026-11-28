@@ -261,10 +261,15 @@ def result_ref(ctx: Context, op: OperationRow, receipt: ProviderReceipt) -> str 
 def after_confirmed(
     ctx: Context, op: OperationRow, intent: WriteIntent, located: Located, receipt: ProviderReceipt
 ) -> None:
-    """Keep handles alive after filing or updating drafts (R4)."""
+    """Keep handles alive after filing or updating drafts and calendar events (R4)."""
     moves = [(item.locator, item.moved_to) for item in receipt.items if item.moved_to is not None]
-    if isinstance(intent, MailDraftUpdate) and receipt.locator is not None:
-        before = located.refs.get(intent.draft)
+    changed = None
+    if isinstance(intent, MailDraftUpdate):
+        changed = intent.draft
+    elif isinstance(intent, CalendarUpdate | CalendarRespond):
+        changed = intent.event_ref
+    if changed is not None and receipt.locator is not None:
+        before = located.refs.get(changed)
         if before is not None:
             moves.append((before, receipt.locator))
     for before, after in moves:
