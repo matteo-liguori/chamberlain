@@ -217,6 +217,21 @@ class RehearsalCalendar:
             return _ProviderSeries(original, event)
         return None
 
+    def _provider_occurrence(
+        self, source: str, event: CalendarEvent, changes: dict[str, list[Change]]
+    ) -> CalendarEvent:
+        series = event.series_locator
+        if not event.is_occurrence or series is None or series not in changes:
+            return event
+        current = self._current(source, series, changes)
+        if provider := self._provider_series(source, current, changes[series]):
+            return provider.occurrence(event)
+        raise ChamberlainError(
+            ErrorCode.REQUEST_UNKNOWN_HANDLE,
+            "The rehearsal cannot locate this provider occurrence after changing its schedule.",
+            fix="List the rehearsal calendar again for the projected dates.",
+        )
+
     def _current(
         self,
         source: str,
@@ -227,7 +242,8 @@ class RehearsalCalendar:
 
         def baseline() -> CalendarEvent:
             if occurrence is None or base not in changes:
-                return self.real.read(source, locator)
+                event = self.real.read(source, locator)
+                return self._provider_occurrence(source, event, changes)
             series = self._current(source, base, changes)
             if provider := self._provider_series(source, series, changes[base]):
                 return provider.occurrence(self.real.read(source, locator))
@@ -253,6 +269,7 @@ class RehearsalCalendar:
             return self.real.events(source, query, cursor)
         projected: dict[str, CalendarEvent] = {}
         retained: dict[str, _ProviderSeries] = {}
+        reexpanded_provider_series = False
         for locator in changes:
             try:
                 event = self._current(source, locator, changes)
@@ -263,6 +280,13 @@ class RehearsalCalendar:
             if provider := self._provider_series(source, event, changes[locator]):
                 retained[event.locator] = provider
             elif event.is_series:
+                # A plain RRULE cannot describe existing provider exceptions. The
+                # generated dates are useful, but are not a complete readback of a
+                # provider series after changing its schedule.
+                if not isinstance(changes[locator][0].intent, CalendarCreate) and (
+                    event.status is not EventStatus.CANCELLED or query.include_cancelled
+                ):
+                    reexpanded_provider_series = True
                 for start, end in _slots(event, query.start, query.end):
                     occurrence = _occurrence(event, start, end)
                     if occurrence.locator not in changes:
@@ -309,12 +333,15 @@ class RehearsalCalendar:
         )
 
         if any(provider.timing_unverified for provider in retained.values()):
-            gap = Gap(
-                source=source,
-                reason="The rehearsal could not project new dates for a provider-specific series.",
+            reason = "The rehearsal could not project new dates for a provider-specific series."
+        elif reexpanded_provider_series:
+            reason = (
+                "Projected dates may omit provider exceptions after changing a series schedule."
             )
-            return merged.model_copy(update={"complete": False, "gaps": (*merged.gaps, gap)})
-        return merged
+        else:
+            return merged
+        gap = Gap(source=source, reason=reason)
+        return merged.model_copy(update={"complete": False, "gaps": (*merged.gaps, gap)})
 
     def prepare(self, intent: CalendarIntent, refs: Mapping[str, str]) -> Prepared:
         if isinstance(intent, CalendarCreate):
@@ -322,9 +349,15 @@ class RehearsalCalendar:
         locator = refs[intent.event_ref]
         changes = self._changes(intent.source)
         base, _ = split_locator(locator)
-        if locator not in changes and base not in changes:
+        if not changes:
             return self.real.prepare(intent, refs)
-        event = self._current(intent.source, locator, changes)
+        if locator in changes or base in changes:
+            event = self._current(intent.source, locator, changes)
+        else:
+            original = self.real.read(intent.source, locator)
+            event = self._provider_occurrence(intent.source, original, changes)
+            if event is original:
+                return self.real.prepare(intent, refs)
         if event.etag != intent.expected_etag or event.status is EventStatus.CANCELLED:
             raise ChamberlainError(ErrorCode.REMOTE_CHANGED, "The event changed since it was read.")
         return Prepared(source=intent.source, intent_kind=intent.kind)
