@@ -8,15 +8,19 @@ from types import SimpleNamespace
 
 import pytest
 
+from chamberlain.app.context import SourceRouter
 from chamberlain.app.wiring import build_app
 from chamberlain.attention import repo as attention_repo
 from chamberlain.attention import sessions, tick
+from chamberlain.connectors.fake import FakeProvider
 from chamberlain.domain.events import EventKind
-from chamberlain.ports.clock import SystemClock
+from chamberlain.domain.intents import MailSend
+from chamberlain.ports.clock import ManualClock, SystemClock
 from chamberlain.runs import plan, rehearsal
 from chamberlain.runs.models import PassKind, RunState
 from chamberlain.runs.schedule import REHEARSAL_AGENT, ScheduleSpec, apply_schedules
 from chamberlain.surface import rehearsal as cli
+from chamberlain.writes.core import Engine
 
 
 def test_rehearsal_uses_its_own_scheduled_run_and_reports_it(
@@ -84,3 +88,29 @@ def test_codex_launcher_cannot_inherit_live_connections(tmp_path: Path) -> None:
         and str(copy).replace(chr(92), chr(92) * 2) in part
         for part in command
     )
+
+
+def test_rehearsal_summary_names_the_draft_waiting_for_approval(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clock = ManualClock()
+    provider = FakeProvider(clock)
+    source = "mail:test"
+    provider.mail.add_source(source)
+    with closing(
+        build_app(tmp_path, clock=clock, sources=SourceRouter(mail={source: provider.mail}))
+    ) as app:
+        intent = MailSend(
+            source=source, to=("owner@example.org",), subject="Approval example", body="Draft body"
+        )
+        Engine(app.context).propose_intent(intent, hold_for_owner=True)
+        monkeypatch.setattr(
+            cli, "rehearsal_info", lambda _: SimpleNamespace(started_at=clock.now())
+        )
+        monkeypatch.setattr(
+            cli, "open_app", lambda _: SimpleNamespace(context=app.context, close=lambda: None)
+        )
+        out = StringIO()
+        cli.summary(tmp_path, out)
+        assert "Held for approval: Approval example" in out.getvalue()
+        assert "Draft body" not in out.getvalue()
