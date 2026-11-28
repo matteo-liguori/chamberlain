@@ -7,6 +7,12 @@
   var V = window.ChamberlainViewer;
   if (!V) return;
   var el = V.el;
+  var activeFront;
+  var REFRESH_MS = 15000;
+
+  document.addEventListener("visibilitychange", function () {
+    if (activeFront) activeFront.visibilityChanged();
+  });
 
   // A stored UTC time shown in the owner's own zone (set from each API reply).
   V.local = function (stamp) {
@@ -100,6 +106,10 @@
     var running = pass.state === "running";
     var name = passName(pass.schedule);
     var subject = name.charAt(0).toUpperCase() + name.slice(1);
+    if (pass.state === "missed") {
+      return el("p", { class: "report-status muted" }, subject + " missed. Scheduled for ",
+        el("time", { datetime: pass.due_at, text: localTime(pass.due_at, pass.zone || V.zone) }), ".");
+    }
     var at = running ? pass.started_at : pass.finished_at;
     var line = el("p", { class: "report-status muted" },
       subject + (running ? " running, started " : " stopped at "),
@@ -141,67 +151,172 @@
     var cards = el("section", { class: "needs-you", "aria-labelledby": "needs-you-title" },
       el("h2", { id: "needs-you-title", text: "Needs you" }), needs, permissions, empty);
     var dates = el("select", { id: "reports", "aria-label": "Select report date" });
-    var body = el("div", { "aria-live": "polite" });
+    var status = el("div", {});
+    var current = el("div", {});
+    var history = el("div", {});
+    var earlier = el("details", {}, el("summary", { text: "Earlier reports from this day" }), history);
+    earlier.hidden = true;
+    var noReport = V.empty("No report is available for this day.");
+    noReport.hidden = true;
+    var feedback = el("div", {});
+    var body = el("div", { "aria-live": "polite" }, status, current, earlier, noReport, feedback);
     var reports = el("section", { class: "report-panel", "aria-labelledby": "reports-title" },
       el("div", { class: "calendar-heading" }, el("h2", { id: "reports-title", text: "Report" }), dates), body);
-    var day = initialDay;
+    var day = initialDay || ""; // An empty selection follows today's report.
+    var latest;
     var ticket = 0;
+    var pending = false;
+    var refreshAgain = false;
+    var timer;
+    var shownDay, shownOptions, shownPermissions, shownCurrent, shownHistory;
+    var passRows = new Map();
     var dateFormat = new Intl.DateTimeFormat("en-GB", {
       weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC",
     });
 
-    function drawDay(data) {
-      var items = data.passes.map(function (pass) { return drawPass(pass, refresh); });
-      var daily = data.runs.some(function (run) { return run.report && run.report.version === 2 && run.report.blocks.length; });
-      var earlier = el("details", {}, el("summary", { text: "Earlier reports from this day" }));
-      data.runs.forEach(function (run) {
-        var report = run.report;
-        if (!report || (report.version === 2 && !report.blocks.length)) return;
-        var shown = V.drawReport(report);
-        if (daily && report.version === 1) earlier.appendChild(shown);
-        else items.push(shown);
+    function live() { return activeFront === front && reports.isConnected; }
+
+    function drawPasses(passes) {
+      var next = new Map();
+      passes.forEach(function (pass) {
+        var previous = passRows.get(pass.run);
+        var key = JSON.stringify(pass);
+        next.set(pass.run, previous && previous.key === key ? previous : { key: key, node: drawPass(pass, refreshFront) });
       });
-      if (earlier.childElementCount > 1) items.push(earlier);
-      body.replaceChildren.apply(body, items.length ? items : [V.empty("No report is available for this day.")]);
+      passRows.forEach(function (row, run) {
+        if (next.get(run) !== row) row.node.remove();
+      });
+      var before = status.firstChild;
+      next.forEach(function (row) {
+        if (row.node === before) before = before.nextSibling;
+        else status.insertBefore(row.node, before);
+      });
+      passRows = next;
     }
 
-    function loadDay(date) {
-      day = date;
+    function drawDay(data) {
+      var items = data.runs.map(function (run) { return run.report; }).filter(function (report) {
+        return report && (report.version === 1 || report.blocks.length);
+      });
+      var daily = items.some(function (report) { return report.version === 2; });
+      var older = daily ? items.filter(function (report) { return report.version === 1; }) : [];
+      var newest = daily ? items.filter(function (report) { return report.version === 2; }) : items;
+      var currentKey = JSON.stringify(newest);
+      var historyKey = JSON.stringify(older);
+      drawPasses(data.passes);
+      if (currentKey !== shownCurrent) {
+        current.replaceChildren.apply(current, newest.map(V.drawReport));
+        shownCurrent = currentKey;
+      }
+      if (historyKey !== shownHistory) {
+        history.replaceChildren.apply(history, older.map(V.drawReport));
+        shownHistory = historyKey;
+      }
+      if (shownDay !== data.day) earlier.open = false;
+      shownDay = data.day;
+      earlier.hidden = !older.length;
+      noReport.hidden = !!(items.length || data.passes.length);
+      if (feedback.firstChild) feedback.replaceChildren();
+    }
+
+    function loadDay() {
       var request = ++ticket;
-      V.api("GET", "/api/reports?day=" + encodeURIComponent(date)).then(function (data) {
-        if (request === ticket) drawDay(data);
-      }, function (error) { if (request === ticket) body.replaceChildren(V.problem(error)); });
+      V.api("GET", "/api/reports?day=" + encodeURIComponent(day)).then(function (data) {
+        if (live() && request === ticket) drawDay(data);
+      }, function (error) {
+        if (live() && request === ticket) feedback.replaceChildren(V.problem(error));
+      });
     }
 
-    function refresh() {
-      V.api("GET", "/api/report").then(function (data) {
-        V.zone = data.timezone;
-        var tidy = data.permission_tidy || [];
-        hasPermissions = tidy.length > 0;
-        V.drawPermissionTidy(permissions, tidy);
-        V.owner.refresh();
-        showEmpty();
-        var options = Array.from(new Set([data.today].concat(data.report_days)));
-        if (options.indexOf(day) < 0) day = null;
+    function drawDates(data) {
+      var options = Array.from(new Set([data.today].concat(data.report_days, day ? [day] : [])));
+      var key = JSON.stringify(options);
+      if (key !== shownOptions) {
         dates.replaceChildren.apply(dates, options.map(function (date) {
           return el("option", { value: date, text: date === data.today ? "Today" : dateFormat.format(new Date(date + "T00:00:00Z")) });
         }));
-        dates.value = day || data.today;
-        if (dates.value === data.day) {
-          ticket++;
-          drawDay(data);
-        } else {
-          loadDay(dates.value);
-        }
-      }, function (error) { body.replaceChildren(V.problem(error)); });
+        shownOptions = key;
+      }
+      if (dates.value !== (day || data.today)) dates.value = day || data.today;
     }
 
-    dates.addEventListener("change", function () { loadDay(dates.value); });
-    refresh();
-    return { cards: cards, reports: reports, refresh: refresh, showDay: function (date) {
-      dates.value = date;
-      loadDay(date);
-      reports.scrollIntoView();
-    } };
+    function drawFront(data) {
+      var first = !latest;
+      latest = data;
+      V.zone = data.timezone;
+      var tidy = data.permission_tidy || [];
+      var key = JSON.stringify(tidy);
+      if (key !== shownPermissions) {
+        hasPermissions = tidy.length > 0;
+        V.drawPermissionTidy(permissions, tidy);
+        shownPermissions = key;
+        showEmpty();
+      }
+      if (day === data.today) day = "";
+      drawDates(data);
+      if (!day) {
+        ticket++;
+        drawDay(data);
+      } else if (first) {
+        loadDay();
+      }
+    }
+
+    function refresh() {
+      clearTimeout(timer);
+      if (!live() || document.hidden || pending) return;
+      pending = true;
+      V.api("GET", "/api/report").then(function (data) {
+        if (live()) drawFront(data);
+      }, function (error) {
+        if (live() && !latest) feedback.replaceChildren(V.problem(error));
+      }).finally(function () {
+        pending = false;
+        if (!live() || document.hidden) return;
+        var delay = refreshAgain ? 0 : REFRESH_MS;
+        refreshAgain = false;
+        timer = setTimeout(refresh, delay);
+      });
+    }
+
+    function refreshNow() {
+      if (pending) refreshAgain = true;
+      refresh();
+    }
+
+    function refreshFront() {
+      V.owner.refresh();
+      if (latest && day) loadDay();
+      refreshNow();
+    }
+
+    function selectDate(date) {
+      day = latest && date === latest.today ? "" : date;
+      if (!latest) return;
+      drawDates(latest);
+      if (day) {
+        loadDay();
+      } else {
+        ticket++;
+        drawDay(latest);
+        refreshNow();
+      }
+    }
+
+    dates.addEventListener("change", function () { selectDate(dates.value); });
+    var front = {
+      cards: cards, reports: reports,
+      refresh: refreshFront,
+      showDay: function (date) { selectDate(date); reports.scrollIntoView(); },
+      visibilityChanged: function () {
+        if (document.hidden) clearTimeout(timer);
+        else refreshNow();
+      },
+      pause: function () { clearTimeout(timer); },
+    };
+    if (activeFront) activeFront.pause();
+    activeFront = front;
+    queueMicrotask(function () { if (live()) V.owner.refresh(); refresh(); });
+    return front;
   };
 })();

@@ -6,6 +6,7 @@ from typing import Any
 from runs_rig import Rig
 
 from chamberlain.app.wiring import run_tick
+from chamberlain.attention.sessions import configured_zone
 from chamberlain.domain.timefmt import ts
 from chamberlain.runs import repo
 from chamberlain.runs.models import PassKind, RunRow, RunState
@@ -20,7 +21,8 @@ def begin_pass(rig: Rig, schedule: str, at: datetime) -> RunRow:
     assert due is not None
     assert due.state == RunState.DUE
     rig.session = None
-    started = rig.start(purpose="scheduled", scheduled_day=due.day)
+    zone = configured_zone(rig.ctx.data_root) or UTC
+    started = rig.start(purpose="scheduled", scheduled_day=at.astimezone(zone).date().isoformat())
     assert started["ok"], started
     running = repo.get_run(rig.ctx.db, due.handle)
     assert running is not None

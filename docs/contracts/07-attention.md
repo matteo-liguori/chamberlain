@@ -236,12 +236,19 @@ harness syncs every folder the scan reads and waits (owner ruling 2026-11-24 nig
   adapter) with no live user turn is stopped on every tool with
   `session.stale`, the port of the old wrong-day guard (`Hooks.guard`).
 - **A-10a** With `tick.dispatch_passes` enabled, new scheduled sessions must provide the
-  token from a current-day dispatch reservation. Its session and exact run attach in the
-  same transaction that consumes the token. Reserve before delivery and retain uncertainty after
+  token from a dispatch reservation for the current date in the schedule's zone. This zone
+  also governs the stale-day guard for the bound session. Chats and daily reports use the
+  profile's zone. The session and exact run attach in the same transaction that consumes
+  the token. Reserve before delivery and retain uncertainty after
   an ambiguous outcome. Only the operating-system tick can resume an existing verified day chat
   through the private server after checking that Desktop is unavailable, before any native
   delivery attempt. A retry requires an ended pass in its original due window
   without a kept report, a later started pass, or recorded operations since the attempt began.
+- **A-10b** Planning records elapsed occurrences on earlier schedule-local days as `missed`
+  within the run retention window. History starts after a successful planner observation of
+  the current schedule while enabled and eligible for automatic planning. The observation and
+  run rows commit together. A changed schedule rule, pause or resume starts a fresh history
+  boundary. Historical misses never raise `schedule.pass_due` or receive a session.
 
 ## Guidance rules
 

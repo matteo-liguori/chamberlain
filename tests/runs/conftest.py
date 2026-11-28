@@ -1,7 +1,8 @@
 """Fixtures for the runs tests.
 
 The clock starts on a Monday, 2026-01-05 06:00 UTC. Attention's wrong-day guard reads the
-operating system's zone (a board question), so the tests pin it to UTC to stay deterministic.
+operating system's zone for legacy sessions without a profile zone. Tests use UTC for that
+fallback and keep explicit zones.
 """
 
 import sys
@@ -22,7 +23,7 @@ from chamberlain.runs.template import private_path
 @pytest.fixture(autouse=True)
 def utc_guard(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
-        sessions, "_local_day", lambda moment, zone=None: moment.astimezone(UTC).date()
+        sessions, "_local_day", lambda moment, zone=None: moment.astimezone(zone or UTC).date()
     )
 
 

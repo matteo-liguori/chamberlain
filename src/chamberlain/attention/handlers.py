@@ -124,7 +124,7 @@ def _sources(ctx: Context) -> tuple[SourceStatus, ...]:
 def start(ctx: Context, request: StartRequest) -> Result:
     # The agent is about to read mail: folders last synced too long ago are synced first (A-24).
     sync.ensure_all_fresh(ctx)
-    zone = sessions.configured_zone(ctx.data_root)
+    zone = pass_dispatch.session_zone(ctx, request.resume) if request.resume is not None else None
     freeze = None
     with transaction(ctx.db):
         if request.scheduled_dispatch is None:
@@ -196,8 +196,10 @@ def next_work(ctx: Context, request: NextRequest) -> Result:
     if session is None:
         raise ChamberlainError(ErrorCode.SESSION_REQUIRED, "This tool needs a session.")
     row = repo.get_session(ctx.db, session)
-    if row is not None and sessions.is_stale_scheduled(
-        row, ctx.clock, sessions.configured_zone(ctx.data_root)
+    if (
+        row is not None
+        and row.purpose == "scheduled"
+        and sessions.is_stale_scheduled(row, ctx.clock, pass_dispatch.session_zone(ctx, row.handle))
     ):
         raise sessions.stop_error()
     page = None

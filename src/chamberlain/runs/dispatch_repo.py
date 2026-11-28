@@ -81,13 +81,15 @@ def previous_attempts(db: sqlite3.Connection, run: str) -> list[dict[str, str]]:
     return [dict(row) for row in rows]
 
 
-def started_session(db: sqlite3.Connection, session: str) -> bool:
-    return (
-        db.execute(
-            "SELECT 1 FROM pass_dispatches WHERE state = 'started' AND session = ?", (session,)
-        ).fetchone()
-        is not None
-    )
+def started_session_zone(db: sqlite3.Connection, session: str) -> str | None:
+    row = db.execute(
+        "SELECT schedules.zone FROM pass_dispatches "
+        "JOIN runs ON runs.handle = pass_dispatches.run "
+        "JOIN schedules ON schedules.name = runs.schedule "
+        "WHERE pass_dispatches.state = 'started' AND pass_dispatches.session = ?",
+        (session,),
+    ).fetchone()
+    return None if row is None else str(row[0])
 
 
 def started_attempt(db: sqlite3.Connection, run: str, session: str) -> Dispatch | None:

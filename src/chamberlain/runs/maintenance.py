@@ -9,13 +9,13 @@ from datetime import datetime
 from chamberlain.app.context import Context
 from chamberlain.domain.timefmt import ts
 from chamberlain.runs import local_events, repo
-from chamberlain.runs.tuning import NOTE_KEEP, RUN_KEEP
+from chamberlain.runs.tuning import NOTE_KEEP, earliest_retained_run_day
 from chamberlain.store.db import transaction
 
 
 def trim_runs(ctx: Context, now: datetime) -> int:
     """Delete run rows 35 days past their day."""
-    edge = (now - RUN_KEEP).date().isoformat()
+    edge = earliest_retained_run_day(now).isoformat()
     with transaction(ctx.db):
         return repo.delete_runs_before(ctx.db, edge)
 

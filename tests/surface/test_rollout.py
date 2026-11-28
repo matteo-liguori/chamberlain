@@ -159,3 +159,13 @@ def test_truncated_log_expires_cursor(tmp_path: Path) -> None:
     with pytest.raises(ChamberlainError) as caught:
         rollout.read(log, 20)
     assert caught.value.code is ErrorCode.CURSOR_EXPIRED
+
+
+def test_schedule_model_readout_uses_only_a_complete_native_turn_context(tmp_path: Path) -> None:
+    log = tmp_path / "rollout.jsonl"
+    log.write_bytes(
+        _record("turn_context", model="gpt-6.2-sol", effort="medium")
+        + _record("response_item", type="message", role="user", model="user-supplied")
+        + _record("turn_context", model="gpt-6.2-astra", effort="high")[:-1]
+    )
+    assert rollout.latest_turn_model(log) == {"model": "gpt-6.2-sol", "effort": "medium"}

@@ -15,7 +15,7 @@ day.
 """
 
 import logging
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from chamberlain.app.context import Context
@@ -26,12 +26,12 @@ from chamberlain.domain.timefmt import parse, ts
 from chamberlain.limits import SESSION_IDLE_HOURS
 from chamberlain.runs import compose, dispatch_repo, repo
 from chamberlain.runs.dispatch_repo import Dispatch
-from chamberlain.runs.models import RunRow, RunState
+from chamberlain.runs.models import RunRow, RunState, ScheduleRow
 from chamberlain.runs.read_state import finish_report_reads
 from chamberlain.runs.reports import store_report
 from chamberlain.runs.schedule import REHEARSAL_AGENT, REHEARSAL_SCHEDULE, due_instant
 from chamberlain.runs.template import load_template
-from chamberlain.runs.tuning import MAX_LATE
+from chamberlain.runs.tuning import MAX_LATE, earliest_retained_run_day
 from chamberlain.schema.safelog import log_failure
 from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
@@ -55,30 +55,47 @@ def report_zone(ctx: Context) -> ZoneInfo:
     return configured_zone(ctx.data_root) or ZoneInfo("Europe/London")
 
 
-def _create_due(ctx: Context, now: datetime) -> None:
-    for schedule in repo.schedules(ctx.db):
-        if not schedule.enabled or (ctx.dispatch_passes and schedule.paused):
+def _record_occurrences(ctx: Context, schedule: ScheduleRow, now: datetime, earliest: date) -> None:
+    zone = ZoneInfo(schedule.zone)
+    today = now.astimezone(zone).date()
+    # A newly recorded schedule or upgraded store has no basis for earlier history.
+    observed = parse(schedule.last_planned_at) if schedule.last_planned_at else now
+    created = parse(schedule.created_at) if schedule.created_at else None
+    first = min(today, max(earliest, observed.astimezone(zone).date()))
+    for offset in range((today - first).days + 1):
+        occurrence_day = first + timedelta(days=offset)
+        if occurrence_day.isoweekday() not in schedule.weekdays:
             continue
-        zone = ZoneInfo(schedule.zone)
-        local = now.astimezone(zone)
-        if local.isoweekday() not in schedule.weekdays:
-            continue
-        day = local.date().isoformat()
+        day = occurrence_day.isoformat()
         due = due_instant(schedule.at_local, day, zone)
-        if now < due or repo.run_for_day(ctx.db, schedule.name, day) is not None:
+        stale = occurrence_day < today
+        if due > now or (stale and due <= observed):
             continue
-        if schedule.created_at and due < parse(schedule.created_at):
-            continue  # its time today passed before the schedule existed: not a missed pass
-        late = now - due > MAX_LATE
+        if (created is not None and due < created) or repo.run_for_day(ctx.db, schedule.name, day):
+            continue
+        missed = stale or now - due > MAX_LATE
         repo.insert_run(
             ctx.db,
             handle=new_handle(HandleKind.RUN),
             schedule=schedule.name,
             day=day,
-            state=(RunState.MISSED if late else RunState.DUE).value,
+            state=(RunState.MISSED if missed else RunState.DUE).value,
             due_at=ts(due),
-            finished_at=stamp(ctx.clock) if late else None,
+            finished_at=ts(now) if missed else None,
         )
+
+
+def _create_due(ctx: Context, now: datetime) -> None:
+    earliest = earliest_retained_run_day(now)
+    planned_at = ts(now)
+    for schedule in repo.schedules(ctx.db):
+        if not schedule.enabled or (ctx.dispatch_passes and schedule.paused):
+            if schedule.last_planned_at is not None:
+                repo.set_last_planned_at(ctx.db, schedule.name, None)
+            continue
+        _record_occurrences(ctx, schedule, now, earliest)
+        if schedule.last_planned_at is None or schedule.last_planned_at < planned_at:
+            repo.set_last_planned_at(ctx.db, schedule.name, planned_at)
 
 
 def _close_old_days(ctx: Context) -> None:

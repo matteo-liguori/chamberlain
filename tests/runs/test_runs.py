@@ -4,6 +4,8 @@ Rules: docs/contracts/07-attention.md (`schedule.pass_due`, A-2, R10) and
 docs/contracts/06-memory.md (M-4, M-10, lifetime table).
 """
 
+from dataclasses import replace
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -13,6 +15,7 @@ from chamberlain.app.wiring import COMPACTORS, run_tick
 from chamberlain.memory.artifacts import blob_path
 from chamberlain.memory.sweeper import sweep
 from chamberlain.runs import repo
+from chamberlain.runs.maintenance import trim_runs
 from chamberlain.runs.models import PassKind, RunState
 from chamberlain.runs.plan import INCOMPLETE_REPORT, due_passes, plan_runs
 from chamberlain.runs.reports import read_reports, store_report
@@ -77,18 +80,91 @@ def test_a_pass_is_due_from_its_time_on_its_weekdays_once_a_day(rig: Rig) -> Non
     assert len(pass_events(rig)) == 1
     assert [p["kind"] for p in due_passes(rig.ctx)] == ["mail"]
     rig.clock.advance(hours=5 * 24)  # Saturday 2026-01-10: no run on a weekend
+    apply_schedules(rig.ctx, [MORNING])  # normal startup reapplies unchanged configuration
     run_tick(rig.app)
-    assert states(rig) == ["missed"]  # Monday's unworked pass ended with its day
-    assert all(run.day != "2026-01-10" for run in repo.recent_runs(rig.ctx.db, 10))
-
-
-def test_a_pass_first_noticed_much_too_late_is_recorded_missed_not_run(rig: Rig) -> None:
-    set_schedule(rig.ctx, MORNING)
-    rig.clock.advance(hours=12)  # 18:00
-    run_tick(rig.app)
-    assert states(rig) == ["missed"]
+    expected = [(f"2026-01-0{day}", RunState.MISSED) for day in range(9, 4, -1)]
+    runs = repo.recent_runs(rig.ctx.db, 10)
+    assert [(run.day, run.state) for run in runs] == expected
     assert pass_events(rig) == []
     assert due_passes(rig.ctx) == []
+    run_tick(rig.app)
+    assert repo.recent_runs(rig.ctx.db, 10) == runs
+
+
+def test_an_offline_pass_crossing_its_local_midnight_is_history_even_within_six_hours(
+    rig: Rig,
+) -> None:
+    evening = ScheduleSpec("evening", PassKind.MAIL, "23:30", "Asia/Tokyo")
+    rig.clock.set(datetime(2026, 1, 5, 14, 0, tzinfo=UTC))  # Monday 23:00 in Tokyo
+    set_schedule(rig.ctx, evening)
+    run_tick(rig.app)
+    assert states(rig) == []
+    rig.clock.advance(hours=1)  # Tokyo is now Tuesday, while UTC is still Monday
+    run_tick(rig.app)
+    run = repo.run_for_day(rig.ctx.db, evening.name, "2026-01-05")
+    assert run is not None
+    assert run.state is RunState.MISSED
+    assert run.due_at == "2026-01-05T14:30:00Z"
+    assert run.finished_at == "2026-01-05T15:00:00Z"
+    assert due_passes(rig.ctx) == []
+    assert pass_events(rig) == []
+
+
+def test_first_planner_observation_establishes_the_history_boundary(rig: Rig) -> None:
+    set_schedule(rig.ctx, MORNING)
+    rig.clock.advance(hours=24)  # Monday's pass falls before the first observation.
+    plan_runs(rig.ctx)
+    assert states(rig) == []
+    rig.clock.advance(hours=24)
+    plan_runs(rig.ctx)
+    assert [(run.day, run.state) for run in repo.recent_runs(rig.ctx.db, 10)] == [
+        ("2026-01-06", RunState.MISSED)
+    ]
+
+
+@pytest.mark.parametrize("disabled", [False, True], ids=["reschedule", "reenable"])
+def test_revised_schedule_does_not_infer_history_from_its_previous_configuration(
+    rig: Rig, disabled: bool
+) -> None:
+    set_schedule(rig.ctx, MORNING)
+    plan_runs(rig.ctx)
+    if disabled:
+        set_schedule(rig.ctx, replace(MORNING, enabled=False))
+    rig.clock.advance(hours=48)
+    set_schedule(rig.ctx, MORNING if disabled else replace(MORNING, at_local="09:00"))
+    plan_runs(rig.ctx)
+    assert states(rig) == []
+    rig.clock.advance(hours=24)
+    plan_runs(rig.ctx)
+    assert [(run.day, run.state) for run in repo.recent_runs(rig.ctx.db, 10)] == [
+        ("2026-01-07", RunState.MISSED)
+    ]
+
+
+def test_backfill_stops_at_the_existing_run_retention_boundary(rig: Rig) -> None:
+    set_schedule(rig.ctx, replace(MORNING, weekdays=frozenset(range(1, 8))))
+    plan_runs(rig.ctx)
+    rig.clock.advance(hours=60 * 24)
+    plan_runs(rig.ctx)
+    runs = repo.recent_runs(rig.ctx.db, 100)
+    assert len(runs) == 35
+    assert runs[-1].day == "2026-01-30"
+    assert runs[0].day == "2026-03-05"
+    assert all(run.state is RunState.MISSED for run in runs)
+    assert trim_runs(rig.ctx, rig.clock.now()) == 0
+
+
+@pytest.mark.parametrize(
+    ("seconds_late", "expected"), [(6 * 3600, "due"), (6 * 3600 + 1, "missed")]
+)
+def test_a_pass_can_start_through_six_hours_late_on_its_own_day(
+    rig: Rig, seconds_late: int, expected: str
+) -> None:
+    set_schedule(rig.ctx, MORNING)
+    rig.clock.advance(hours=2, seconds=seconds_late)
+    run_tick(rig.app)
+    assert states(rig) == [expected]
+    assert bool(pass_events(rig)) == bool(due_passes(rig.ctx)) == (expected == "due")
 
 
 def test_the_due_pass_reaches_the_scheduled_start_as_a_work_item(rig: Rig) -> None:

@@ -12,7 +12,7 @@ from chamberlain.runs.plan import report_zone
 from chamberlain.runs.tuning import VIEWER_ACTOR
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import transaction
-from chamberlain.surface.agent import dispatch
+from chamberlain.surface.agent import dispatch, rollout
 from chamberlain.surface.agent.days import DayChats, manual_marker
 
 
@@ -34,10 +34,16 @@ def state(ctx: Context, days: DayChats | None = None) -> dict[str, Any]:
         return {"enabled": False}
     busy = _busy(ctx)
     link = None
-    if busy is None and days is not None and days.checkout is not None:
+    native_chat = None
+    model = None
+    if days is not None and days.checkout is not None:
         zone = report_zone(ctx)
         day = ctx.clock.now().astimezone(zone).date()
-        if days.resolve(ctx, day, zone, allow_manual=True) is None:
+        thread = days.resolve(ctx, day, zone, allow_manual=True)
+        if thread is not None:
+            native_chat = f"codex://threads/{thread.id}"
+            model = rollout.latest_turn_model(thread.path)
+        elif busy is None:
             query = urlencode({"path": str(days.checkout), "prompt": manual_marker(day)})
             link = f"codex://threads/new?{query}"
     problem = dispatch_status.read(ctx)
@@ -45,6 +51,8 @@ def state(ctx: Context, days: DayChats | None = None) -> dict[str, Any]:
         "enabled": True,
         "busy": busy,
         "new_chat": link,
+        "native_chat": native_chat,
+        "last_model": model,
         "problem": problem.model_dump(mode="json") if problem else None,
     }
 

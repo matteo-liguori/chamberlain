@@ -14,10 +14,19 @@ from chamberlain.store.schema import get_state
 
 
 def _schedule(row: sqlite3.Row) -> ScheduleRow:
-    name, kind, at_local, weekdays, zone, enabled, presync, created_at, paused = row
+    name, kind, at_local, weekdays, zone, enabled, presync, created_at, paused, planned = row
     days = frozenset(int(day) for day in weekdays.split(","))
     return ScheduleRow(
-        name, PassKind(kind), at_local, days, zone, bool(enabled), presync, created_at, bool(paused)
+        name,
+        PassKind(kind),
+        at_local,
+        days,
+        zone,
+        bool(enabled),
+        presync,
+        created_at,
+        bool(paused),
+        planned,
     )
 
 
@@ -52,7 +61,11 @@ def upsert_schedule(
         "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (name) DO UPDATE "
         "SET kind = excluded.kind, at_local = excluded.at_local, weekdays = excluded.weekdays, "
         "zone = excluded.zone, enabled = excluded.enabled, "
-        "presync_minutes = excluded.presync_minutes, updated_at = excluded.updated_at",
+        "presync_minutes = excluded.presync_minutes, updated_at = excluded.updated_at, "
+        "last_planned_at = CASE WHEN schedules.kind = excluded.kind "
+        "AND schedules.at_local = excluded.at_local AND schedules.weekdays = excluded.weekdays "
+        "AND schedules.zone = excluded.zone AND schedules.enabled = excluded.enabled "
+        "THEN schedules.last_planned_at END",
         (name, kind, at_local, weekdays, zone, int(enabled), presync_minutes, now, now),
     )
 
@@ -63,14 +76,24 @@ def delete_schedule(db: sqlite3.Connection, name: str) -> int:
 
 def schedules(db: sqlite3.Connection) -> list[ScheduleRow]:
     rows = db.execute(
-        "SELECT name, kind, at_local, weekdays, zone, enabled, presync_minutes, created_at, paused "
-        "FROM schedules ORDER BY name"
+        "SELECT name, kind, at_local, weekdays, zone, enabled, presync_minutes, created_at, "
+        "paused, last_planned_at FROM schedules ORDER BY name"
     )
     return [_schedule(row) for row in rows]
 
 
 def pause_schedule(db: sqlite3.Connection, name: str, *, paused: bool) -> None:
-    db.execute("UPDATE schedules SET paused = ? WHERE name = ?", (int(paused), name))
+    db.execute(
+        "UPDATE schedules SET paused = ?, last_planned_at = NULL WHERE name = ? AND paused != ?",
+        (int(paused), name, int(paused)),
+    )
+
+
+def set_last_planned_at(db: sqlite3.Connection, name: str, now: str | None) -> None:
+    db.execute(
+        "UPDATE schedules SET last_planned_at = ? WHERE name = ?",
+        (now, name),
+    )
 
 
 # --- runs ----------------------------------------------------------------------------------

@@ -31,6 +31,8 @@ class ScheduleRow:
     """When the schedule was first recorded. A pass whose time on that day came before this is
     never recorded for that day: a mid-day switch must not invent missed passes."""
     paused: bool = False
+    last_planned_at: str | None = None
+    """The latest committed planner observation of this schedule while eligible."""
 
 
 @dataclass(frozen=True)
