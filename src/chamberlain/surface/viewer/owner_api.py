@@ -13,6 +13,7 @@ from chamberlain.memory.cards import CardService
 from chamberlain.runs.report_repo import waiting_for_owner
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import transaction
+from chamberlain.store.migrate import stamp
 from chamberlain.writes import confirm, held, repo
 from chamberlain.writes.control import release_holds
 from chamberlain.writes.core import Engine
@@ -36,6 +37,7 @@ def _action(ctx: Context, handle: str) -> tuple[memory_repo.Row, memory_repo.Row
         action is None
         or action["state"] != "open"
         or not action["for_owner"]
+        or action["important"]
         or action["permission_grant"] is not None
     ):
         return None
@@ -88,7 +90,7 @@ def listing(ctx: Context) -> dict[str, Any]:
     drafts = _active_drafts(ctx)
     linked = {grant.action for grant, _ in drafts}
     cards = [_draft_card(ctx, grant, op) for grant, op in drafts]
-    for ask in waiting_for_owner(ctx.db):
+    for ask in waiting_for_owner(ctx.db, stamp(ctx.clock)):
         if ask.action not in linked and (pair := _action(ctx, ask.action)) is not None:
             cards.append(_action_card(ctx, *pair))
     cards.sort(key=lambda item: (not item.get("important", False), item["since"], item["handle"]))

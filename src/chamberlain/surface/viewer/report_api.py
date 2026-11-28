@@ -46,7 +46,7 @@ def due_appointments(ctx: Context) -> list[dict[str, Any]]:
 
 
 def _needs_you(ctx: Context) -> list[dict[str, Any]]:
-    asks = report_repo.waiting_for_owner(ctx.db)
+    asks = report_repo.waiting_for_owner(ctx.db, ts(ctx.clock.now()))
     if not asks:
         return []
     held: dict[str, list[dict[str, Any]]] = {}

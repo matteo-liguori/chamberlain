@@ -190,7 +190,7 @@ def due_actions(db: sqlite3.Connection, now: str) -> list[ActionLine]:
     return memory_repo.action_lines(
         db,
         "c.state = 'open' AND ((a.due_at IS NOT NULL AND a.due_at <= ?) "
-        "OR (a.snooze_until IS NOT NULL AND a.snooze_until <= ?))",
+        "OR a.snooze_until <= ? OR (a.important = 1 AND a.snooze_until IS NULL))",
         (now, now),
     )
 

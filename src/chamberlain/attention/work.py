@@ -88,6 +88,12 @@ def next_step(event: EventRow) -> NextStep:
             why="Read the list, then keep what you find. Leave it out of any report.",
         )
     if kind is EventKind.USER_NOTE:
+        if event.attrs.note_id is not None:
+            return NextStep(
+                tool=ToolName.OPEN,
+                args={"handle": event.handle, "part": "body"},
+                why="Read the owner's note, open its card for context, then mark it handled.",
+            )
         return NextStep(
             tool=ToolName.NEXT,
             args={},
@@ -98,6 +104,14 @@ def next_step(event: EventRow) -> NextStep:
             tool=ToolName.OPEN,
             args={"handle": event.attrs.card, "part": "summary"},
             why="Read the card's goal and current position, then finish or reschedule the action.",
+        )
+    if kind is EventKind.REMINDER_DUE and event.attrs.card is not None:
+        return NextStep(
+            tool=ToolName.OPEN,
+            args={"handle": event.attrs.card, "part": "summary"},
+            why="Check whether the appointment changed. The owner acknowledges it in the viewer."
+            if event.attrs.reason == "appointment"
+            else "Read the card, then act or schedule another check-in.",
         )
     if kind is EventKind.OWNER_ACTION_ANSWERED and subject is not None:
         return NextStep(

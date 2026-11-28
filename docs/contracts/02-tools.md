@@ -133,6 +133,9 @@ Opening a card with links lists message and calendar event handles and kinds in 
 The `range` counts linked items. Use `offset` and `length` to continue through the links, up to
 10 per call, in order of when they were linked.
 
+- Opening a card shows the pending owner-note count and up to three short previews.
+  `open` with the note's event handle and `part: body` gives its complete text, up to
+  2,000 characters, while it is pending.
 - **T-9a** `open` with a message handle, `part: body` and `attachment` reads that
   attachment's text, paged like a body (`content.kind` is `attachment.text`, so it
   is untrusted like a body). PDF (text layer), Word `.docx` and plain text are
@@ -206,7 +209,8 @@ clears the hint.
 marks an action waiting for the owner: a reply to approve, information only they have, a
 decision, or something only they can do. Its title is the ask itself, specific enough to act on
 without opening anything; finishing it records the owner's answer or decision as the outcome.
-The viewer marks it "Waiting for you", and the report lists it at the top (migration 0290).
+The viewer marks it "Waiting for you", and the report lists it at the top once any snooze
+has ended (migration 0290).
 
 - **T-12** Updates replace fields. There is no append (M-14). An update that
   exceeds a cap is refused with `card.over_cap` and a `fix` naming the field

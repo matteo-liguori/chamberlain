@@ -24,7 +24,7 @@ def _suppressed(handled: EventRow, now: datetime, *, new_pass: bool) -> bool:
     if handled.kind is EventKind.MAIL_NEW_UNMATCHED:
         # The rows themselves are deferred. An eligible draft now represents pending work.
         return False
-    if new_pass and handled.kind is EventKind.ACTION_DUE:
+    if new_pass and handled.kind in (EventKind.ACTION_DUE, EventKind.REMINDER_DUE):
         return False
     if handled.quiet_until is None:
         return True

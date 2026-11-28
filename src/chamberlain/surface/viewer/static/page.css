@@ -246,6 +246,8 @@ input[type="text"], input[type="password"] {
 .thread-title { display: block; line-height: 1.4; font-size: 1.06rem; font-weight: 600; letter-spacing: -0.015em; }
 .purpose { display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; color: var(--muted); font-size: 0.87rem; line-height: 1.55; margin-top: 0.5rem; }
 .action-preview { padding-top: 0.8rem; margin-top: 0.8rem; border-top: 1px solid var(--line); font-size: 0.82rem; line-height: 1.5; }
+.card-notes textarea { display: block; width: 100%; margin-bottom: 0.5rem; resize: vertical; font: inherit; }
+.owner-note-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .action-line { margin: 0.4rem 0; overflow-wrap: anywhere; }
 .status-label { font-size: 0.7rem; color: var(--muted); font-weight: 600; }
 .card-date { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-top: auto; padding-top: 1rem; font-size: 0.76rem; color: var(--muted); }

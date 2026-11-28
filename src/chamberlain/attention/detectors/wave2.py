@@ -105,13 +105,18 @@ def calendar_conflict(data: DetectorInput) -> Iterable[EventDraft]:
 
 
 def user_note(data: DetectorInput) -> Iterable[EventDraft]:
-    """One event per open note; the note is the person's own words, shown as written."""
+    """Show general notes inline and point to the full text for card notes."""
     for note in data.notes:
+        summary = (
+            (NOTE_PREFIX + note.text)[:SUMMARY_MAX]
+            if note.card is None
+            else f"Owner note #{note.id} on this card."
+        )
         yield draft(
             EventKind.USER_NOTE,
-            None,
-            (NOTE_PREFIX + note.text)[:SUMMARY_MAX],
-            EventAttrs(),
+            note.card,
+            summary,
+            EventAttrs(note_id=note.id if note.card is not None else None),
             discriminator=str(note.id),
         )
 

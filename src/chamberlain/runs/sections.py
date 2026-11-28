@@ -86,7 +86,7 @@ def waiting_for_you(facts: Facts) -> str:
     return "\n".join(
         f"- **{_ask(ask.title)}** - Card: {_cell(ask.card_title)}. "
         f"Waiting since {when(ask.since, facts.zone)}."
-        for ask in repo.waiting_for_owner(facts.ctx.db)
+        for ask in repo.waiting_for_owner(facts.ctx.db, facts.now)
     )
 
 

@@ -227,10 +227,13 @@ class ViewerApp:
         if done is not None:
             return 200, done
         if path == "/api/notes":
-            text = _json(body).get("text")
+            request = _json(body)
+            text, card = request.get("text"), request.get("card")
             if not isinstance(text, str):
                 raise ChamberlainError(ErrorCode.REQUEST_INVALID, "Give the note text.")
-            return 200, {"id": add_note(ctx, text)}
+            if "card" in request and not isinstance(card, str):
+                raise ChamberlainError(ErrorCode.REQUEST_INVALID, "Choose an open card.")
+            return 200, {"id": add_note(ctx, text, card=card)}
         match = _NOTE_WITHDRAW.match(path)
         if match:
             withdraw_note(ctx, int(match.group(1)))

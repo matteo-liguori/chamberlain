@@ -43,11 +43,18 @@ States: `new -> delivered -> handled`, and `new | delivered -> expired`.
   non-terminal event whose detector no longer reports its key becomes
   `expired`. Delivery never makes an event go away; only `handled`
   (the agent listed it in `next.handled`) or `expired` does.
+  A general `user.note` puts the owner's short text on the event and expires after seven days.
+  A note left on a specific open card names that card and points to `open` of the event body.
+  The note stays pending until the agent lists the event in `next.handled` or the owner
+  withdraws it. Acknowledging the event and resolving its card note are one transaction.
 - **A-3** A handled event whose condition is still true MUST NOT reappear
   until the condition has been false once, or its kind's re-raise interval
-  passes (`grant.review_due`: 7 days). For `action.due`, handling only acknowledges that
-  the agent saw the alert. At each new scheduled pass, an open action on an open card
-  whose deadline has passed and whose snooze has ended or is unset is offered again.
+  passes (`grant.review_due`: 7 days). For `action.due` and `reminder.due`, handling only
+  acknowledges that the agent saw the alert. At each new scheduled pass, an open action on
+  an open card is offered again when its deadline has passed and its snooze has ended or is
+  unset, or when its snooze has ended ahead of its deadline. An important appointment
+  reminder is offered only between its snooze time (or immediately if unset) and the
+  appointment's start, exclusive. The owner acknowledges it in the viewer.
   Ordinary ticks and resuming a session do not re-raise an acknowledged alert while it
   is still due. Finish the action with an outcome, or reschedule it and record why.
   When waiting on someone, keep the deadline, set a dated snooze for the check-in,

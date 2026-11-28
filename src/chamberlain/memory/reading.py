@@ -20,6 +20,7 @@ from chamberlain.memory.cards import CardService
 from chamberlain.memory.retrieval import one_line
 from chamberlain.ports.mail import MailPort
 from chamberlain.review.rounds import brief
+from chamberlain.runs import repo as runs_repo
 from chamberlain.runs.compose import outline_body
 from chamberlain.schema.envelope import Content, ContentKind
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
@@ -28,6 +29,7 @@ from chamberlain.schema.tools import (
     AttachmentInfo,
     CalendarEventView,
     CardLink,
+    CardOwnerNote,
     ContactView,
     EventView,
     EvidenceView,
@@ -99,14 +101,21 @@ def _card(ctx: Context, request: OpenRequest) -> OpenResponse:
     rows, total = repo.card_links_page(
         ctx.db, card.handle, request.offset, min(request.length, _CARD_LINKS_SHOWN)
     )
-    if not total:
-        return OpenResponse(handle=card.handle, view=card)
     links = tuple(CardLink(handle=row["handle"], kind=row["kind"]) for row in rows)
+    notes = runs_repo.card_notes(ctx.db, card.handle)
     return OpenResponse(
         handle=card.handle,
         view=card,
-        linked_items=links,
-        range=Range(offset=request.offset, length=len(links), total=total),
+        linked_items=links if total else None,
+        range=Range(offset=request.offset, length=len(links), total=total) if total else None,
+        owner_notes=tuple(
+            CardOwnerNote(
+                id=note.id, preview=one_line(note.text, ContentKind.STORED_TEXT, card.handle)
+            )
+            for note in notes[:3]
+        )
+        or None,
+        owner_notes_total=len(notes) or None,
     )
 
 
@@ -243,6 +252,16 @@ def _event(ctx: Context, request: OpenRequest) -> OpenResponse:
     if row.kind is EventKind.HARNESS_REVIEW and request.part is OpenPart.BODY:
         content, window = _page(brief(ctx), request, ContentKind.STORED_TEXT)
         return OpenResponse(handle=handle, view=view, content=content, range=window)
+    if (
+        row.kind is EventKind.USER_NOTE
+        and request.part is OpenPart.BODY
+        and row.subject is not None
+        and row.attrs.note_id is not None
+    ):
+        note = runs_repo.pending_card_note(ctx.db, row.attrs.note_id, row.subject)
+        if note is not None:
+            content, window = _page(note, request, ContentKind.STORED_TEXT)
+            return OpenResponse(handle=handle, view=view, content=content, range=window)
     if row.kind is EventKind.GRANT_TIDY_DUE and request.part is OpenPart.BODY:
         lines = [
             f"{p.title} ({p.grant}): {p.uses} uses"

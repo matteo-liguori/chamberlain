@@ -66,3 +66,4 @@ class NoteRow:
     text: str
     state: str
     created_at: str
+    card: str | None

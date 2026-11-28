@@ -1,11 +1,11 @@
 id: reminder.back
-version: 2
+version: 3
 title: A snoozed action is back
 when: {event: reminder.due}
 text: >
-  A snoozed action is back. Check whether anything changed, then act or snooze
-  it again to a time that suits the user. Set up nothing separate unless the
-  user asks.
-max_chars: 190
+  Check what changed, then act or set a new check-in. Keep an owner request
+  open until they confirm. The owner acknowledges important appointments
+  in the viewer. Seeing the alert leaves it due for the next pass.
+max_chars: 225
 once_per: session
 priority: 55

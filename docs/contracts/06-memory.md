@@ -55,7 +55,8 @@ Every table and every file under the data root belongs to exactly one class.
 | Improvisation pattern (`improv_patterns`) | 365 days after last seen; at most 500 kept | Oldest-seen dropped (`review_pruned`, M-40) |
 | Transcript position (`improv_files`) | 120 days after last seen | Deleted (`review_pruned`) |
 | Review round and its findings | 365 days after the round opened | Deleted, findings with it (`review_pruned`) |
-| User note | 7 days open, 14 days kept | Stops raising `user.note` after 7 days; deleted after 14 (`notes_trimmed`) |
+| General user note | 7 days open, 14 days kept | Stops raising `user.note` after 7 days; deleted after 14 (`notes_trimmed`) |
+| Pending owner note on a card | Until acknowledged or withdrawn | The card cannot close while the note is pending. A resolved note is eligible for the 14-day trim. |
 | Event | condition true | `expired` when false; row deleted 14 days after terminal |
 | Operation | 30 days after terminal | Compacted, including the outgoing mail body in the recorded intent (W-25) |
 | Terminal grant | 90 days | Compacted (G-2) |
@@ -329,11 +330,16 @@ and the calendar below it.
   layout.
 - An important appointment is an open action on an open card with `important`
   set (migration 0140; the agent decides from the card's rules, the context and its general rules,
-  owner ruling 2026-11-24), due at the appointment's start, snoozed until its reminder shows. The owner
-  acknowledges a waiting reminder in the viewer (`POST /api/appointments/<action>/acknowledge`, the
-  viewer's usual token and Origin checks); that finishes the action and writes an audit row
-  (`appointment.acknowledged`) whose actor is `human:viewer`. No tool reaches it. Local events and
-  their removal are audited the same way (`local_event.added`, `local_event.removed`).
+  owner ruling 2026-11-24). The agent creates one action per milestone with the same card, title
+  and due time at the appointment's start. The snooze ends at local midnight five, two and one
+  calendar days before the appointment and on the day itself when midnight precedes its start.
+  At the appointment's start, any outstanding reminders stop surfacing. If the appointment is
+  cancelled, the agent finishes all open reminders with the cancellation as the outcome.
+  The owner acknowledges a waiting reminder in the viewer (`POST /api/appointments/<action>/acknowledge`,
+  with the viewer's usual token and Origin checks). That finishes the currently due reminders
+  for the appointment and writes an audit row (`appointment.acknowledged`) for each action
+  with actor `human:viewer`. Subsequent milestones stay pending until they come due. Local events
+  and their removal are audited the same way (`local_event.added`, `local_event.removed`).
 
 ### Carrying the owner's old rules across (track f-import)
 

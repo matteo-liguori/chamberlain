@@ -21,7 +21,7 @@ def trim_runs(ctx: Context, now: datetime) -> int:
 
 
 def trim_notes(ctx: Context, now: datetime) -> int:
-    """Delete notes 14 days after they were left."""
+    """Delete notes after 14 days, except pending card notes."""
     edge = ts(now - NOTE_KEEP)
     with transaction(ctx.db):
         return repo.delete_notes_before(ctx.db, edge)
