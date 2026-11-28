@@ -259,7 +259,7 @@ _READS: dict[str, Callable[[Context, str, _Query], dict[str, Any]]] = {
     "/api/calendar": lambda c, z, q: pages.calendar(c, z, _arg(q, "start"), _arg(q, "until")),
     "/api/report": lambda c, z, q: report_api.front(c, _arg(q, "run"), z),
     "/api/reports": lambda c, z, q: pages.reports_of_day(c, _arg(q, "day", "") or ""),
-    "/api/cards": lambda c, z, q: complex_api.with_complex(c, pages.cards(c)),
+    "/api/cards": lambda c, z, q: complex_api.with_complex(c, pages.cards(c, _arg(q, "card"))),
     "/api/complex": lambda c, z, q: complex_api.overview(c),
     "/api/timeline": lambda c, z, q: pages.timeline(c, z, _arg(q, "until"), _count(q, "days", 7)),
     "/api/activity": lambda c, z, q: views.activity(c, z, _arg(q, "day")),

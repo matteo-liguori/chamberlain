@@ -13,10 +13,16 @@ from typing import Any
 
 from viewer_rig import CALENDAR, MAIL, Rig
 
+from chamberlain.app.wiring import run_tick
+from chamberlain.attention.repo import end_session
 from chamberlain.domain.calendar import EventFields
 from chamberlain.domain.capabilities import HealthState
+from chamberlain.domain.intents import MailSend
+from chamberlain.domain.timefmt import ts
+from chamberlain.runs import repo as runs_repo
 from chamberlain.runs.models import PassKind
 from chamberlain.runs.schedule import ScheduleSpec, set_schedule
+from chamberlain.runs.template import private_path
 
 MORNING = ScheduleSpec("morning", PassKind.MAIL, "08:00", "UTC")
 
@@ -76,6 +82,20 @@ def important_reminder(
 
 def test_a_scheduled_pass_ends_with_the_owners_report_as_the_front_page(rig: Rig) -> None:
     add_sources(rig)
+    layout = private_path(rig.ctx.data_root)
+    layout.parent.mkdir(parents=True, exist_ok=True)
+    layout.write_text(
+        """version: 1
+title: 'Mail check {date}'
+slots:
+  - {id: access_problems, by: harness, heading: Access problems, style: red}
+  - {id: important_appointments, by: harness, heading: Important appointments, style: orange}
+  - {id: email_and_tasks, by: agent, heading: Email and tasks}
+  - {id: permission_reviews, by: harness, heading: Permission reviews}
+  - {id: verification, by: harness, heading: Verification}
+""",
+        encoding="utf-8",
+    )
     set_schedule(rig.ctx, MORNING)
     rig.ctx.db.execute("UPDATE schedules SET created_at = '2026-01-01T00:00:00Z'")
     # an older schedule: its 08:00 pass today is owed (a new one would not be)
@@ -140,6 +160,82 @@ def test_a_scheduled_pass_ends_with_the_owners_report_as_the_front_page(rig: Rig
     expired = get(rig, "/api/report")["report"]
     assert "expired" in expired["note"]
     assert any(b["id"] == "verification" for b in expired["blocks"])
+
+
+def test_daily_report_front_page_keeps_the_agents_text_after_a_followup_stops(rig: Rig) -> None:
+    add_sources(rig)
+    set_schedule(rig.ctx, MORNING)
+    set_schedule(rig.ctx, ScheduleSpec("afternoon", PassKind.MAIL, "14:00", "UTC"))
+    rig.ctx.db.execute("UPDATE schedules SET created_at = '2026-01-01T00:00:00Z'")
+
+    day = "2026-01-05"
+    morning = tools(rig, "start", agent="morning", purpose="scheduled", scheduled_day=day)
+    run_tick(rig.app)
+    owner = runs_repo.run_for_day(rig.ctx.db, "morning", day)
+    assert owner is not None
+    page = get(rig, "/api/report")
+    assert page["day"] == day
+    assert page["report"] is None
+    assert [(p["schedule"], p["state"], p["started_at"]) for p in page["passes"]] == [
+        ("morning", "running", "2026-01-05T09:00:00Z")
+    ]
+
+    session = morning.data.session
+    card = tools(rig, "card", session=session, op="create", fields={"title": "Boiler"})
+    card_handle = card.data.card.handle
+    asked = tools(
+        rig,
+        "card",
+        session=session,
+        op="add_action",
+        card=card_handle,
+        action_fields={"title": "Approve the reply", "for_owner": True},
+    )
+    action = asked.data.card.actions[-1].handle
+    held = rig.engine().propose_intent(
+        MailSend(source=MAIL, to=("owner@example.org",), subject="Boiler", body="A held reply."),
+        hold_for=action,
+    )
+    assert held.grant is not None
+    text = "## Today in brief\nThe repair estimate arrived."
+    tools(
+        rig,
+        "keep",
+        session=session,
+        kind="artifact",
+        owner=owner.handle,
+        reason="Report",
+        text=text,
+    )
+    run_tick(rig.app)
+
+    rig.clock.advance(hours=5)
+    afternoon = tools(rig, "start", agent="afternoon", purpose="scheduled", scheduled_day=day)
+    run_tick(rig.app)
+    assert get(rig, "/api/report")["passes"] == []
+    rig.clock.advance(minutes=6)
+    end_session(rig.ctx.db, afternoon.data.session, ts(rig.clock.now()))
+    run_tick(rig.app)
+
+    page = get(rig, "/api/report")
+    assert [(p["schedule"], p["state"], p["finished_at"]) for p in page["passes"]] == [
+        ("afternoon", "incomplete", "2026-01-05T14:06:00Z")
+    ]
+    [ask] = page["needs_you"]
+    assert (ask["card"], ask["title"]) == (card_handle, "Approve the reply")
+    assert [grant["handle"] for grant in ask["held_replies"]] == [held.grant.handle]
+    assert [c["handle"] for c in get(rig, f"/api/cards?card={card_handle}")["cards"]] == [
+        card_handle
+    ]
+    history = get(rig, f"/api/reports?day={day}")
+    assert history["passes"] == page["passes"]
+    [report] = [run["report"] for run in history["runs"] if run["report"]]
+    assert (report["version"], report["updated_at"], report["updated_by"]) == (
+        2,
+        "2026-01-05T09:00:00Z",
+        "morning",
+    )
+    assert [(b["by"], b["markdown"]) for b in report["blocks"]] == [("agent", text)]
 
 
 def test_categories_local_events_and_the_owners_acknowledgement(rig: Rig) -> None:

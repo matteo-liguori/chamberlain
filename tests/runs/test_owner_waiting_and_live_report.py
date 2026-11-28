@@ -18,8 +18,10 @@ from chamberlain.runs import compose, repo
 from chamberlain.runs.models import PassKind, RunRow, RunState
 from chamberlain.runs.reports import read_reports
 from chamberlain.runs.schedule import ScheduleSpec, set_schedule
-from chamberlain.runs.template import load_template, private_path
+from chamberlain.runs.template import ReportTemplate, load_template, private_path
 from chamberlain.schema.tools import OWNER_ASKS_MAX
+
+pytestmark = pytest.mark.usefixtures("legacy_report_layout")
 
 MORNING = ScheduleSpec("morning-mail", PassKind.MAIL, "08:00", "UTC")
 ASK = "Sam (landlord, 05 Jan 06:00) asks which day the boiler engineer can come in"
@@ -115,6 +117,7 @@ def test_a_private_layout_without_the_section_gets_it_first(rig: Rig) -> None:
     )
     template, problem = load_template(rig.ctx.data_root)
     assert problem is None
+    assert isinstance(template, ReportTemplate)
     assert [s.id for s in template.slots] == ["waiting_for_you", "notes", "verification"]
     path.write_text(
         "version: 1\nslots:\n  - {id: notes, by: agent, heading: Notes}\n"
@@ -122,6 +125,7 @@ def test_a_private_layout_without_the_section_gets_it_first(rig: Rig) -> None:
         encoding="utf-8",
     )
     template, _ = load_template(rig.ctx.data_root)
+    assert isinstance(template, ReportTemplate)
     assert [(s.id, s.heading) for s in template.slots] == [
         ("notes", "Notes"),
         ("waiting_for_you", "Asks"),

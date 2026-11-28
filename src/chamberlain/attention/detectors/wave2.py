@@ -133,21 +133,26 @@ def schedule_pass_due(data: DetectorInput) -> Iterable[EventDraft]:
         yield draft(
             EventKind.SCHEDULE_PASS_DUE,
             run.handle,
-            f"The {run.kind} pass {run.schedule} for {run.day} is due. "
-            f"Keep its report under {run.handle}.",
+            f"The {run.kind} pass {run.schedule} for {run.day} is due ({run.handle}). "
+            "Use the final report item to finish the pass.",
             EventAttrs(reason=run.kind),
         )
 
 
 def report_due(data: DetectorInput) -> Iterable[EventDraft]:
-    """The last item of a pass being worked: its report. It ends when a report is kept."""
+    """Ask each running pass to keep its own update, even when earlier text exists."""
     for run in data.runs_due:
         if run.state == "running" and not run.has_report and run.outline is not None:
+            target = (
+                f"update the daily report under {run.report_owner}"
+                if run.report_owner
+                else f"write its report under {run.handle}"
+            )
             yield draft(
                 EventKind.REPORT_DUE,
                 run.outline,
-                f"Last step of the {run.schedule} pass for {run.day}: write its report and "
-                f"keep it under {run.handle}. Open this item for what to write.",
+                f"Last step of the {run.schedule} pass for {run.day}: {target}. "
+                "Open this item for what to write.",
                 EventAttrs(reason=run.kind),
             )
 

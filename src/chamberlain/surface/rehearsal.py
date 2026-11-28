@@ -191,7 +191,11 @@ def summary(copy: Path, out: TextIO) -> None:
             out.write(f"- Held for approval: {grant.title}\n")
         run_row = rehearsal.latest(ctx)
         if run_row is not None:
-            reports = read_reports(ctx, run_row.handle)
+            reports = (
+                read_reports(ctx, run_row.report_owner or run_row.handle)
+                if run_row.report_day is None or run_row.report_kept_at is not None
+                else []
+            )
             if reports:
                 out.write(f"\nRehearsal report\n\n{reports[-1].text}\n")
             else:

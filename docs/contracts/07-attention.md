@@ -28,8 +28,9 @@ States: `new -> delivered -> handled`, and `new | delivered -> expired`.
   `running` (a scheduled session works it), no report is kept yet and the
   harness has stored the report outline. Its subject is the outline item (06,
   M-39), its priority is 5 so every other item comes first, it is never a
-  notice, and it expires when a report is kept. The rule `report.write` rides
-  with it.
+  notice, and it expires when that pass keeps a report. Opening the daily outline
+  adds current facts and points to the shared report owner. The rule `report.write`
+  rides with the item.
 - **A-1c** `harness.review` (priority 4, below `report.due`, never a notice) is raised once per open
   review round (06, M-40); the discriminator is the round. It has no subject. Its next call is
   `open` of the item itself with `part: body`. The round ends when the agent marks the item handled,

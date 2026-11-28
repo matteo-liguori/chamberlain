@@ -23,6 +23,7 @@ from chamberlain.domain.capabilities import HealthState
 from chamberlain.domain.events import EventKind
 from chamberlain.domain.timefmt import parse
 from chamberlain.limits import MAX_REPLY_CHARS, START_WORK_ITEMS, SUMMARY_MAX
+from chamberlain.runs import plan as runs_plan
 from chamberlain.runs import repo as runs_repo
 from chamberlain.runs import report_repo
 from chamberlain.schema.base import ToolName
@@ -133,6 +134,11 @@ def start(ctx: Context, request: StartRequest) -> Result:
         )
         if row.purpose == "scheduled" and row.handle != request.resume:
             tick.refresh_pass_actions(ctx)
+    if row.purpose == "scheduled" and row.handle != request.resume:
+        try:
+            runs_plan.plan_runs(ctx)
+        except Exception:
+            log_failure(log, "attaching the scheduled pass at start failed")
     housekeeping = _on_start(ctx, request.agent or "")
     asks = report_repo.waiting_for_owner(ctx.db)
     live = None if request.purpose == "scheduled" else runs_repo.live_run(ctx.db)

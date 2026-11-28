@@ -9,7 +9,7 @@ import sqlite3
 from dataclasses import dataclass
 
 from chamberlain.domain.artifacts import REPORT_OUTLINE_FILENAME
-from chamberlain.runs.models import NoteRow, PassKind, RunRow, RunState, ScheduleRow
+from chamberlain.runs.models import NoteRow, PassKind, ReportUpdate, RunRow, RunState, ScheduleRow
 from chamberlain.store.schema import get_state
 
 
@@ -21,7 +21,10 @@ def _schedule(row: sqlite3.Row) -> ScheduleRow:
     )
 
 
-_RUN_COLUMNS = "handle, schedule, day, state, due_at, started_at, finished_at, session"
+_RUN_COLUMNS = (
+    "handle, schedule, day, state, due_at, started_at, finished_at, session, "
+    "report_day, report_zone, report_owner, report_frozen_at, report_kept_at"
+)
 
 
 def _run(row: sqlite3.Row) -> RunRow:
@@ -141,16 +144,19 @@ def set_run_state(
 
 
 def live_run(db: sqlite3.Connection) -> RunRow | None:
-    """The pass whose report is live: the newest pass worked, once it has settled, until the next
-    one starts. None while a pass is being worked, or when the newest report is frozen."""
+    """The current daily report owner, or the latest settled legacy pass while it is live."""
     row = db.execute(
         f"SELECT {_RUN_COLUMNS} FROM runs WHERE state IN (?, ?, ?) "
-        "ORDER BY due_at DESC, handle DESC LIMIT 1",
+        "ORDER BY CASE WHEN report_day IS NULL THEN due_at ELSE started_at END DESC, "
+        "due_at DESC, handle DESC LIMIT 1",
         (RunState.RUNNING.value, RunState.FINISHED.value, RunState.INCOMPLETE.value),
     ).fetchone()
     if row is None:
         return None
     run = _run(row)
+    if run.report_day is not None:
+        owner = get_run(db, run.report_owner) if run.report_owner else None
+        return owner if owner is not None and owner.report_frozen_at is None else None
     if run.state is RunState.RUNNING:
         return None
     frozen = db.execute(
@@ -159,26 +165,57 @@ def live_run(db: sqlite3.Connection) -> RunRow | None:
     return None if frozen else run
 
 
+def daily_report_owner(db: sqlite3.Connection, day: str) -> RunRow | None:
+    row = db.execute(
+        f"SELECT {_RUN_COLUMNS} FROM runs WHERE report_day = ? AND report_owner = handle",
+        (day,),
+    ).fetchone()
+    return None if row is None else _run(row)
+
+
+def link_daily_report(db: sqlite3.Connection, run: str, *, day: str, zone: str, owner: str) -> None:
+    db.execute(
+        "UPDATE runs SET report_day = ?, report_zone = ?, report_owner = ? WHERE handle = ?",
+        (day, zone, owner, run),
+    )
+
+
+def freeze_daily_report(db: sqlite3.Connection, owner: str, now: str) -> None:
+    db.execute(
+        "UPDATE runs SET report_frozen_at = ? WHERE handle = ? AND report_frozen_at IS NULL",
+        (now, owner),
+    )
+
+
+def report_passes(db: sqlite3.Connection, owner: str) -> list[RunRow]:
+    rows = db.execute(
+        f"SELECT {_RUN_COLUMNS} FROM runs WHERE report_owner = ? "
+        "ORDER BY started_at, due_at, handle",
+        (owner,),
+    )
+    return [_run(row) for row in rows]
+
+
 def delete_runs_before(db: sqlite3.Connection, day: str) -> int:
     return db.execute("DELETE FROM runs WHERE day < ?", (day,)).rowcount
 
 
 def scheduled_session_between(
     db: sqlite3.Connection, since: str, before: str, *, agent: str | None = None
-) -> str | None:
+) -> tuple[str, str] | None:
     """The first scheduled session in `[since, before)` that no run owns yet.
 
     A read of attention's table. One session works one pass, so a session already attached
     to a run is never given to a second one.
     """
     row = db.execute(
-        "SELECT handle FROM sessions WHERE purpose = 'scheduled' AND started_at >= ? "
+        "SELECT handle, started_at FROM sessions WHERE purpose = 'scheduled' AND started_at >= ? "
         "AND started_at < ? AND (? IS NULL OR agent = ?) "
         "AND handle NOT IN (SELECT session FROM runs WHERE session IS NOT NULL) "
         "ORDER BY started_at, handle LIMIT 1",
         (since, before, agent, agent),
     ).fetchone()
-    return None if row is None else str(row["handle"])
+    return None if row is None else (str(row["handle"]), str(row["started_at"]))
 
 
 def session_has_ended(db: sqlite3.Connection, handle: str, idle_edge: str) -> bool:
@@ -208,9 +245,43 @@ def report_handles(db: sqlite3.Connection, run: str) -> list[str]:
 
 
 def report_kept_at(db: sqlite3.Connection, run: str) -> str | None:
-    """When the run's first report was kept."""
+    """When this pass first kept its own report or daily report update."""
+    row = get_run(db, run)
+    if row is not None and row.report_day is not None:
+        return row.report_kept_at
     rows = _reports(db, run)
     return str(rows[0]["created_at"]) if rows else None
+
+
+def report_update(db: sqlite3.Connection, owner: str) -> ReportUpdate | None:
+    row = db.execute(
+        "SELECT artifact, updated_at, session, pass_run FROM report_updates WHERE owner = ?",
+        (owner,),
+    ).fetchone()
+    return None if row is None else ReportUpdate(*row)
+
+
+def record_report_update(
+    db: sqlite3.Connection, owner: str, artifact: str, now: str, session: str | None
+) -> None:
+    row = db.execute(
+        "SELECT handle FROM runs WHERE report_owner = ? AND session = ? "
+        "AND state IN ('running', 'finished')",
+        (owner, session),
+    ).fetchone()
+    pass_run = None if row is None else str(row["handle"])
+    db.execute(
+        "INSERT INTO report_updates (owner, artifact, updated_at, session, pass_run) "
+        "VALUES (?, ?, ?, ?, ?) ON CONFLICT (owner) DO UPDATE SET "
+        "artifact = excluded.artifact, updated_at = excluded.updated_at, "
+        "session = excluded.session, pass_run = excluded.pass_run",
+        (owner, artifact, now, session, pass_run),
+    )
+    if pass_run is not None:
+        db.execute(
+            "UPDATE runs SET report_kept_at = ? WHERE handle = ? AND report_kept_at IS NULL",
+            (now, pass_run),
+        )
 
 
 def outline_handle(db: sqlite3.Connection, run: str) -> str | None:
@@ -259,6 +330,7 @@ class DueRun:
     """The stored item that tells the agent what to write; set once a session works the pass."""
     state: str = "due"
     has_report: bool = False
+    report_owner: str | None = None
 
 
 def due_runs(db: sqlite3.Connection) -> list[DueRun]:
@@ -272,7 +344,8 @@ def due_runs(db: sqlite3.Connection) -> list[DueRun]:
             r.day,
             outline_handle(db, r.handle),
             r.state.value,
-            bool(report_handles(db, r.handle)),
+            report_kept_at(db, r.handle) is not None,
+            r.report_owner,
         )
         for r in runs_in_states(db, (RunState.DUE.value, RunState.RUNNING.value))
     ]

@@ -64,9 +64,10 @@ Binding for every track that touches SQLite. Code:
 | `mail_sync` | Records | attention | Per source: when every folder the scan reads was last in sync, and the last try (A-24) |
 | `mail_sync_folders` | Records | attention | Per source and folder: name, role, last sync, last failure and where an on-its-own catch-up read starts (A-25, A-27) |
 | `schedules` | Records | runs | The schedule record: which passes are due, when |
-| `runs` | Records | runs | One row per scheduled pass and day; owns its report artifacts |
+| `runs` | Records | runs | One row per scheduled pass and day; carries the daily report owner's handle, first update time for the pass and freeze time for the owner |
 | `user_notes` | Ephemeral | runs | Short notes from the viewer, raised as `user.note` |
-| `run_reports` | Records | runs | What the harness wrote into a pass's report when the pass settled (M-39) |
+| `run_reports` | Records | runs | The daily report title and legacy harness report snapshots (M-39) |
+| `report_updates` | Records | runs | Latest text handle, time and author for each daily report owner (M-39) |
 | `local_events` | Records | runs | Events the owner adds in the viewer; no calendar holds them (M-39) |
 | `event_labels` | Records | memory | The category and short title the agent gave a calendar event (T-10b, M-39) |
 | `improv_patterns` | Records | review | Tools the agent used outside Chamberlain, a short command summary, count and times (M-40) |
@@ -135,6 +136,9 @@ existing grants name none.
 
 Migration 0290 adds `actions.for_owner` (0 for existing actions) and `run_reports.frozen_at`
 (set when the next scheduled pass starts and freezes the report).
+
+Migration 0340 adds daily report ownership, freeze and per-pass first-kept times to `runs`, and the
+latest update metadata to `report_updates`. Existing pass reports keep their owner and layout.
 
 Migration 0280 converts old single-message move and trash intents to one-item batches. It preserves the original approval text and hash, checks the original Message-ID before dispatch and keeps pending operations discoverable under either representation. A legacy Thunderbird recovery plan that lacks the new batch evidence blocks upgrade. Doctor names the affected operation so its matching bridge can reconcile it before upgrading.
 

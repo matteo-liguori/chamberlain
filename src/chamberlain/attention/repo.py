@@ -144,6 +144,15 @@ def live_events(db: sqlite3.Connection) -> list[EventRow]:
     return [_event(r) for r in rows]
 
 
+def current_calendar_conflicts(db: sqlite3.Connection) -> list[EventRow]:
+    """Calendar clashes still detected, including ones the agent has seen."""
+    rows = db.execute(
+        f"SELECT {_EVENT_COLUMNS} FROM events WHERE kind = 'calendar.conflict' "
+        "AND state IN ('new', 'delivered', 'handled') ORDER BY dedupe_key"
+    )
+    return [_event(r) for r in rows]
+
+
 def handled_by_key(db: sqlite3.Connection) -> dict[str, EventRow]:
     rows = db.execute(
         f"SELECT {_EVENT_COLUMNS} FROM events WHERE state = 'handled' ORDER BY closed_at"

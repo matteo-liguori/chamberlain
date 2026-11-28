@@ -340,6 +340,11 @@ def test_b5_a_request_id_already_in_flight_is_refused(tmp_path: Path) -> None:
             answer = hear(second)
             assert isinstance(answer, Refusal)
             assert answer.code is RefusalCode.DUPLICATE_ID
+            gate.set()
+            original = hear(first)
+            assert isinstance(original, ResponseFrame)
+            assert original.id == ID
+            assert original.ok
         finally:
             gate.set()
             first.close()

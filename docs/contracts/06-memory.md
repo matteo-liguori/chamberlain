@@ -46,8 +46,9 @@ Every table and every file under the data root belongs to exactly one class.
 | Seen mail | triaged and older than the overlap behind the watermark | Deleted (untriaged rows are never deleted) |
 | Schedule | until the person removes it | Kept (a record) |
 | Run | 35 days after its day | Deleted by the sweeper's records step (`runs_trimmed`); its report artifacts follow their own `expires_at` (30 days by default) |
-| Report outline | 72 hours, kept under a running pass | A stored item the harness writes; not a report (M-39) |
-| Pass report, harness part (`run_reports`) | with its run, 35 days after the run's day | Deleted with the run row (cascade) |
+| Report outline | 72 hours, kept under a running pass | The writing guide, with facts added when the agent opens its body (M-39) |
+| Report metadata and legacy harness sections (`run_reports`) | with its run, 35 days after the run's day | Deleted with the run row (cascade) |
+| Latest report update, with time and author (`report_updates`) | with its owner run, 35 days after the run's day | Deleted with the run row (cascade) |
 | Local event (`local_events`) | 365 days after it ends | Deleted (`local_events_trimmed`) |
 | Event label (`event_labels`) | 365 days after the event ends | Deleted (`event_labels_trimmed`) |
 | Improvisation pattern (`improv_patterns`) | 365 days after last seen; at most 500 kept | Oldest-seen dropped (`review_pruned`, M-40) |
@@ -291,39 +292,40 @@ crash-mid-sweep, checking after each sweep:
   `review.min_days` (3) have passed, or after `review.max_days` (60) if any pattern was added,
   the harness opens a round and raises
   `harness.review` (07, A-1c). Findings go in with `keep` kind `finding` (02, T-10c). A worrying
-  finding appears once as a line in the next pass report; ideas stay in the store for the
-  coordinator.
+  finding is offered to the report writer, who can include it when it matters to the owner or
+  affects coverage. Ideas stay in the store for the coordinator.
 
-### The pass report (track d-dashboard)
+### The daily report (track d-dashboard)
 
-The written report is the owner's front page in the viewer. Three parts make it:
+The agent writes the whole daily report. The viewer shows the owner's open asks above it
+and the calendar below it.
 
-- **The layout.** `runs/report_default.yaml` ships in Git; the owner's own layout is the one private
-  file `config/report-template.yaml` (written by `chamberlain import` from the old report template,
-  never overwritten). It lists sections in order. Each is written by the harness or by the agent,
-  and has a heading and a style (`plain`, `red` or `orange`).
-- **The harness part.** When a pass settles (a report is kept, or its session ended without one) the
-  harness writes the sections it can from its own records, and keeps them in `run_reports`: access
-  problems per source, important appointments, permission reviews due, and verification (newest
-  mail, how far it was read, calendar freshness, filing counts). They are facts as of that moment.
-- **The agent part.** The agent keeps its text with `keep` (`kind: artifact`, `owner` the run). It is
-  never copied into the database; it is read from the stored item (hash-checked) and expires with it.
-  A newer text kept under the run replaces the earlier ones, which are released.
-- **The live report.** The newest settled pass's report is live until the next pass starts
-  (`runs.repo.live_run`). Reads recompose its harness sections now (the review findings it reported
-  are carried over) and say `live: true`. Any session may replace its text. When the next pass
-  starts, the harness takes the sections once more, overwrites the stored ones and sets
-  `run_reports.frozen_at` (`compose.freeze`); from then on `keep` under that run is refused with
-  `artifact.owner_ended` and a fix naming the live report.
-- **Waiting for you.** The harness section `waiting_for_you` (orange, first in the standard layout)
-  lists every open action with `for_owner` on an open card, oldest first: the ask in bold, the card,
-  since when. An owner's layout without it gets it at the top.
+- **Guide.** The bundled version-2 `runs/report_default.yaml` gives a title and a short writing
+  guide. The owner can replace it with `config/report-template.yaml` in the data root. The guide
+  leaves section selection and wording to the agent.
+- **Text and updates.** The first started scheduled run of the day owns the report. The agent
+  saves the whole text with `keep` using `kind: artifact` and that run as the owner. Later passes
+  and chats replace the same text. Earlier artifacts are released. The viewer reads the written
+  text from the hash-checked artifact and shows the time and author of the latest update. If the
+  pass is still running or stops before writing, the viewer reads that state from the run.
+- **Freeze.** The report stays live until the next day's first pass starts. From then on
+  `keep` under the earlier report owner returns `artifact.owner_ended` with the live report
+  handle when available.
+- **Legacy layouts.** Version-1 private layouts still compose per-pass reports. They name slots,
+  their headings, styles, and whether they are written by the harness or agent. When needed the
+  harness inserts `waiting_for_you` as the first slot. The latest legacy report recomposes its
+  harness sections on read and freezes them when the next pass starts. Historical legacy
+  reports use their saved snapshot.
 
 - **M-39** While a pass is `running` the harness keeps one stored item under the run, named
-  `report-outline.txt` (72 hours), that says which sections are the agent's and the owner's wording
-  for each. It is not a report: readers of a run's reports leave it out, and it never finishes a run.
-  The viewer draws the callouts from the layout's `style`, so text from the agent or from an email can
-  never pose as one. An important appointment is an open action on an open card with `important`
+  `report-outline.txt` (72 hours). Its body gives the owner run, the guide, and the current report
+  artifact when present. At open time the harness adds the facts that apply. These include source
+  coverage problems, owner actions and held replies, unsnoozed overdue actions, important dates
+  with due reminders, calendar clashes, material review concerns, and changes recorded during
+  the pass. The outline is excluded from report readers and does not finish the pass. A legacy
+  outline names the agent's slots and their instructions. Legacy callout styles come from the
+  layout.
+- An important appointment is an open action on an open card with `important`
   set (migration 0140; the agent decides from the card's rules, the context and its general rules,
   owner ruling 2026-11-24), due at the appointment's start, snoozed until its reminder shows. The owner
   acknowledges a waiting reminder in the viewer (`POST /api/appointments/<action>/acknowledge`, the

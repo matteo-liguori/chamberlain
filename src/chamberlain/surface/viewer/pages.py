@@ -19,17 +19,23 @@ from chamberlain.domain.timefmt import parse, ts
 from chamberlain.limits import CARD_POSITION_MAX
 from chamberlain.memory import repo as memory_repo
 from chamberlain.memory.labels import event_identity
-from chamberlain.runs import appointments, compose
+from chamberlain.runs import appointments
 from chamberlain.runs import repo as runs_repo
 from chamberlain.runs import report_repo as local_repo
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
-from chamberlain.surface.viewer.report_api import appointment_line, due_appointments
+from chamberlain.surface.viewer.report_api import (
+    RUN_WINDOW,
+    appointment_line,
+    due_appointments,
+    report_day,
+    report_days,
+    reports_for_day,
+)
 from chamberlain.surface.viewer.views import pick
 from chamberlain.writes import repo as writes_repo
 
 WINDOW_MAX_DAYS = 45
 PAGES_PER_SOURCE = 4
-REPORT_DAYS = 60
 TONES = 8
 """How many calendar colours the stylesheet has."""
 CATEGORIES: tuple[tuple[str, str], ...] = (
@@ -304,51 +310,25 @@ def calendar(ctx: Context, zone: str, start: str | None, until: str | None) -> d
 # --- daily reports ------------------------------------------------------------------------------
 
 
-def report_days(ctx: Context) -> list[str]:
-    """Days (newest first) that have at least one stored report."""
-    found: list[str] = []
-    for run in runs_repo.recent_runs(ctx.db, REPORT_DAYS):
-        if run.day not in found and (
-            runs_repo.report_handles(ctx.db, run.handle)
-            or compose.stored_snapshot(ctx, run.handle) is not None
-        ):
-            found.append(run.day)
-    return sorted(found, reverse=True)
-
-
 def reports_of_day(ctx: Context, day: str) -> dict[str, Any]:
-    """Every report of the runs of one day, oldest run first. Expired ones are left out."""
+    """Reports and pass status for one day, oldest first."""
     _parse_day(day, "day")
-    kinds = {s.name: s.kind.value for s in runs_repo.schedules(ctx.db)}
-    runs = sorted(
-        (r for r in runs_repo.recent_runs(ctx.db, REPORT_DAYS) if r.day == day),
-        key=lambda r: (r.started_at or r.due_at, r.handle),
-    )
-    return {
-        "day": day,
-        "runs": [
-            {
-                **pick(r, "handle", "schedule", "started_at"),
-                "kind": kinds.get(r.schedule, ""),
-                "state": r.state.value,
-                "report": compose.read_composed(ctx, r),
-            }
-            for r in runs
-        ],
-    }
+    runs = [r for r in runs_repo.recent_runs(ctx.db, RUN_WINDOW) if report_day(r) == day]
+    return reports_for_day(ctx, day, runs)
 
 
 # --- card grid ----------------------------------------------------------------------------------
 
 
-def cards(ctx: Context) -> dict[str, Any]:
+def cards(ctx: Context, handle: str | None = None) -> dict[str, Any]:
     """Open cards as a grid: goal, position, the next actions and when it is next looked at."""
     now = ts(ctx.clock.now())
     details = memory_repo.card_rows(
         ctx.db.execute(
             "SELECT handle, title, goal, position, review_at, over_cap, updated_at FROM cards "
-            "WHERE state = 'open' ORDER BY updated_at DESC, handle LIMIT ?",
-            (CARD_LIMIT,),
+            "WHERE state = 'open' AND (? IS NULL OR handle = ?) "
+            "ORDER BY updated_at DESC, handle LIMIT ?",
+            (handle, handle, CARD_LIMIT),
         )
     )
     by_card: dict[str, list[memory_repo.ActionLine]] = {}

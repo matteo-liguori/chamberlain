@@ -1,12 +1,12 @@
 id: report.live
-version: 1
+version: 2
 title: The latest report is still open
 when: {result: data.live_report != null}
 text: >
-  The latest pass report stays open until the next pass. When you and the
-  owner settle something it mentions, open its current text from the start
-  reply, rewrite it whole and keep it as an artifact owned by the run the
-  start reply names. The newest text replaces the old.
+  When you settle something relevant to the open report, read its current text
+  from the start reply if available, rewrite it whole and keep it as an
+  artifact owned by the run the start reply names. The latest text replaces
+  the previous text.
 max_chars: 280
 once_per: session
 priority: 60
