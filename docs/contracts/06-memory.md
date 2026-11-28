@@ -308,9 +308,11 @@ and the calendar below it.
   leaves section selection and wording to the agent.
 - **Text and updates.** The first started scheduled run of the day owns the report. The agent
   saves the whole text with `keep` using `kind: artifact` and that run as the owner. Later passes
-  and chats replace the same text. Earlier artifacts are released. The viewer reads the written
-  text from the hash-checked artifact and shows the time and author of the latest update. If the
-  pass is still running or stops before writing, the viewer reads that state from the run.
+  and chats replace the same text. A separate owner request in the day chat starts an interactive
+  session so its report update has chat provenance. Earlier artifacts are released. The viewer
+  reads the text from the hash-checked artifact and shows the time and author of the latest
+  update. If the pass is still running or stops before writing, the viewer reads that state
+  from the run.
 - **Freeze.** The report stays live until the next day's first pass starts. From then on
   `keep` under the earlier report owner returns `artifact.owner_ended` with the live report
   handle when available.

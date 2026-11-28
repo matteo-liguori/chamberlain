@@ -150,7 +150,7 @@ def dispatch(
             "Manual passes require Codex Desktop. Open it and try again. "
             "The scheduled tick can use the private server for an unpaused due pass.",
         )
-    thread = days.resolve(ctx, chat_day, zone, allow_manual=True)
+    thread = days.resolve(ctx, chat_day, zone)
     if thread is None:
         raise ChamberlainError(
             ErrorCode.SOURCE_UNAVAILABLE,

@@ -6,12 +6,15 @@ report stays live until the next pass starts: its harness sections are recompose
 any session may replace its text, and the next pass's start freezes it.
 """
 
+from dataclasses import replace
 from typing import Any
 
 import pytest
 from runs_rig import MAIL, Rig
 
 from chamberlain.app.wiring import COMPACTORS, run_tick
+from chamberlain.domain.grants import GrantReview, GrantState, StandingScope
+from chamberlain.domain.intents import IntentKind
 from chamberlain.limits import ACTION_TITLE_MAX
 from chamberlain.memory.sweeper import sweep
 from chamberlain.runs import compose, repo
@@ -20,6 +23,8 @@ from chamberlain.runs.reports import read_reports
 from chamberlain.runs.schedule import ScheduleSpec, set_schedule
 from chamberlain.runs.template import ReportTemplate, load_template, private_path
 from chamberlain.schema.tools import OWNER_ASKS_MAX
+from chamberlain.writes.confirm import confirm_grant
+from chamberlain.writes.core import Engine
 
 pytestmark = pytest.mark.usefixtures("legacy_report_layout")
 
@@ -105,6 +110,39 @@ def test_waiting_for_you_lists_every_ask_oldest_first_at_the_top(rig: Rig) -> No
         "- **Approve the reply to the landlord about the boiler** - Card: Flat boiler. "
         "Waiting since Mon 05 Jan 08:05.",
     ]
+
+
+def test_legacy_report_omits_suspended_grant_reviews_when_reviews_are_off(rig: Rig) -> None:
+    ctx = rig.app.context
+    engine = Engine(ctx)
+    proposed = engine.propose_standing(
+        StandingScope(
+            source=MAIL,
+            title="Reply to a known sender",
+            intent_kinds=frozenset({IntentKind.MAIL_SEND}),
+            recipients=frozenset({"owner@example.org"}),
+            max_per_day=1,
+        )
+    )
+    assert proposed.grant is not None
+    grant = confirm_grant(ctx, proposed.grant.handle, {"content_sha256": proposed.content_sha256})
+    rig.clock.advance(hours=48 * 24)
+    engine.grants.sweep()
+    suspended = engine.grants.get(grant.handle)
+    assert suspended.state is GrantState.SUSPENDED
+    assert suspended.review_at is not None
+
+    set_schedule(ctx, MORNING)
+    run = run_pass(rig, "Mail checked.")
+    monthly = compose.snapshot(ctx, run)
+    assert monthly.version == 1
+    assert grant.title in block(monthly, "permission_reviews").markdown
+
+    off = replace(ctx, write_policy=replace(ctx.write_policy, grant_review=GrantReview.OFF))
+    off_grants = Engine(off).grants
+    off_grants.sweep()
+    assert off_grants.get(grant.handle).state is GrantState.SUSPENDED
+    assert block(compose.snapshot(off, run), "permission_reviews") is None
 
 
 def test_a_private_layout_without_the_section_gets_it_first(rig: Rig) -> None:

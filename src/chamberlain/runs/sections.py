@@ -11,7 +11,7 @@ then left out). All times are shown in the schedule's own zone.
 from collections import defaultdict
 from datetime import timedelta
 
-from chamberlain.domain.grants import GrantState
+from chamberlain.domain.grants import GrantReview, GrantState
 from chamberlain.domain.operations import OUTSIDE_STATE_WORDS
 from chamberlain.domain.timefmt import parse
 from chamberlain.runs import appointments
@@ -116,11 +116,14 @@ def important_appointments(facts: Facts) -> str:
 
 
 def permission_reviews(facts: Facts) -> str:
-    lines = [
-        f"- **{_cell(g.title)}** ({g.handle}, {g.source}): review due since "
-        f"{when(g.review_at, facts.zone)}. Keep, change or revoke it in the viewer under Grants."
-        for g in repo.grants_due_for_review(facts.ctx.db, facts.now)
-    ]
+    lines: list[str] = []
+    if facts.ctx.write_policy.grant_review is GrantReview.MONTHLY:
+        lines.extend(
+            f"- **{_cell(g.title)}** ({g.handle}, {g.source}): review due since "
+            f"{when(g.review_at, facts.zone)}. "
+            "Keep, change or revoke it in the viewer under Grants."
+            for g in repo.grants_due_for_review(facts.ctx.db, facts.now)
+        )
     waiting = len(writes_repo.grants_in_states(facts.ctx.db, [GrantState.PROPOSED]))
     if waiting:
         lines.append(

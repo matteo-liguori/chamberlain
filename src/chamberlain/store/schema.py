@@ -111,6 +111,7 @@ SYSTEM_KEYS: frozenset[str] = frozenset(
         "cleanup.card",
         "attention.delivery_check",
         "chat.days",
+        "chat.retention_scan",
     }
 )
 """The closed key set of `system_state` (M-2). Prefix is the writing track."""
@@ -124,6 +125,8 @@ MAIL_SYNC_KEY = "app.mail_sync"
 """The profile's `mail_sync` (how fresh folders must be, the sync time limit), mirrored at start."""
 CHAT_DAYS_KEY = "chat.days"
 """Local dates and the Codex chats that Chamberlain uses for them."""
+CHAT_RETENTION_SCAN_KEY = "chat.retention_scan"
+"""The profile zone and local day of the last bounded day-chat discovery."""
 DISPATCH_PROBLEM_KEY = "runs.dispatch_problem"
 """The current scheduled dispatch failure, for the chat and Schedule views."""
 

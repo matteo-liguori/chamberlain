@@ -61,10 +61,8 @@ class LocalDays(DayChats):
         self.found = True
         self.lookups: list[tuple[date, ZoneInfo]] = []
 
-    def resolve(
-        self, ctx: Context, day: date, zone: ZoneInfo, *, allow_manual: bool = False
-    ) -> Thread | None:
-        assert allow_manual
+    def resolve(self, ctx: Context, day: date, zone: ZoneInfo) -> Thread | None:
+        assert ctx.dispatch_passes
         self.lookups.append((day, zone))
         if not self.found:
             return None

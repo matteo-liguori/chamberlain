@@ -147,3 +147,77 @@ def test_parse_initialize_reads_name_and_version_or_fails() -> None:
     assert parse_initialize(ok) == ("chamberlain", "1.2.3")
     with pytest.raises(ChamberlainError):
         parse_initialize("")
+
+
+def test_codex_keeps_adjacent_comments_byte_for_byte(tmp_path: Path) -> None:
+    config = tmp_path / ".codex" / "config.toml"
+    config.parent.mkdir()
+    before_server = b'# Global defaults\r\nmodel = "keep"\r\n\r\n'
+    old_server = b'[mcp_servers.chamberlain]\r\ncommand = "old"\r\n'
+    after_server = (
+        b"\r\n# Required by the unrelated server below.\r\n"
+        b"  # Keep this spacing, too.\r\n"
+        b"[mcp_servers.other] # keep this header spelling\r\n"
+        b'command = "other"\r\n'
+    )
+    original = before_server + old_server + after_server
+    config.write_bytes(original)
+
+    codex(config, apply=True, probe=Probe())
+
+    assert config.read_bytes().startswith(before_server + after_server)
+    assert next(config.parent.glob("config.toml.bak-*")).read_bytes() == original
+
+
+def test_codex_retains_multiline_values_and_removes_the_entire_old_block() -> None:
+    before = (
+        "# Keep the Unicode line separator here\u2028[mcp_servers.chamberlain]\n"
+        'developer_instructions = """\n'
+        "[mcp_servers.chamberlain]\n"
+        "This is part of the multiline setting.\n"
+        '"""\n\n'
+    )
+    old = '[mcp_servers.chamberlain]\ncommand = "old"\nargs = ["""\n# old multiline data"""]\n'
+    after = '\n# Keep this comment.\n[mcp_servers."other]tool"]\ncommand = "other"\n'
+
+    assert replace_block(before + old + after, "") == before + after
+
+
+@pytest.mark.parametrize(
+    "header",
+    [
+        '[mcp_servers."chamberlain"]',
+        "['mcp_servers' . 'chamberlain']",
+        r'[ "mcp_servers" . "chamberl\u0061in" ] # migration',
+    ],
+)
+def test_codex_migrates_quoted_global_and_project_tables_through_safe_setup(
+    tmp_path: Path, header: str
+) -> None:
+    config = tmp_path / ".codex" / "config.toml"
+    local = tmp_path / "workspace" / ".codex" / "config.toml"
+    config.parent.mkdir()
+    local.parent.mkdir(parents=True)
+    old = (header + '\r\ncommand = "old"\r\n').encode()
+    original_global = b'[mcp_servers.other]\r\ncommand = "keep"\r\n\r\n' + old
+    original_project = b'model = "keep"\r\n\r\n' + old
+    config.write_bytes(original_global)
+    local.write_bytes(original_project)
+    probe = Probe()
+
+    lines = codex(config, apply=False, probe=probe)
+    assert any("--apply" in line for line in lines)
+    assert (config.read_bytes(), local.read_bytes()) == (original_global, original_project)
+    assert probe.commands == []
+
+    codex(config, apply=True, probe=probe)
+
+    assert next(config.parent.glob("config.toml.bak-*")).read_bytes() == original_global
+    assert next(local.parent.glob("config.toml.bak-*")).read_bytes() == original_project
+    assert tomllib.loads(config.read_bytes().decode())["mcp_servers"] == {
+        "other": {"command": "keep"}
+    }
+    server = tomllib.loads(local.read_bytes().decode())["mcp_servers"]["chamberlain"]
+    assert server["command"] == PYTHON.as_posix()
+    assert server["startup_readiness"] == "catalog"
+    assert local.read_bytes().startswith(b'model = "keep"\r\n\r\n')
