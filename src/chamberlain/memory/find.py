@@ -177,11 +177,27 @@ def _gap(source: str, reason: str) -> CoverageGap:
     return CoverageGap(source=source, reason=reason)
 
 
+def _limit_gap(source: str) -> CoverageGap:
+    return _gap(source, "More matches exist than can be listed; narrow the search.")
+
+
+def _source_snapshot(found: list[tuple[str, Hit]], gaps: list[CoverageGap]) -> Snapshot:
+    for source in sorted({source for source, _ in found[SNAPSHOT_MAX:]}):
+        gap = _limit_gap(source)
+        if gap not in gaps:
+            gaps.append(gap)
+    return Snapshot(
+        hits=tuple(hit for _, hit in found[:SNAPSHOT_MAX]),
+        gaps=tuple(gaps),
+        incomplete=bool(gaps),
+    )
+
+
 def _port_gaps(source: str, gaps: tuple[Gap, ...], more: bool) -> list[CoverageGap]:
     """Harness-written gaps: a port's own reason is remote-adjacent text and stays out (E-8)."""
     found = [_gap(g.source, "The source could not look at everything.") for g in gaps]
     if more and not found:
-        found.append(_gap(source, "More matches exist than can be listed; narrow the search."))
+        found.append(_limit_gap(source))
     return found
 
 
@@ -283,7 +299,7 @@ def _mail(ctx: Context, request: FindRequest) -> Snapshot:
                 line += f" [{', '.join(names)}]"
             found.append(
                 (
-                    ts(item.date),
+                    source,
                     Hit(
                         handle=handle,
                         kind="message",
@@ -295,12 +311,10 @@ def _mail(ctx: Context, request: FindRequest) -> Snapshot:
                     ),
                 )
             )
-    found.sort(key=lambda pair: (pair[0], pair[1].handle), reverse=True)
-    return Snapshot(
-        hits=tuple(hit for _, hit in found[:SNAPSHOT_MAX]),
-        gaps=tuple(gaps),
-        incomplete=bool(gaps),
+    found.sort(
+        key=lambda pair: (ts(pair[1].when) if pair[1].when else "", pair[1].handle), reverse=True
     )
+    return _source_snapshot(found, gaps)
 
 
 def _pending_mail_page(
@@ -356,7 +370,7 @@ def _calendar(ctx: Context, request: FindRequest) -> Snapshot:
     start = request.since or ctx.clock.now()
     end = request.until or start + timedelta(days=30)
     query = CalendarQuery(start=start, end=end, text=request.query, limit=250)
-    found: list[Hit] = []
+    found: list[tuple[str, Hit]] = []
     gaps: list[CoverageGap] = []
     for source, page, _ in _over_sources(
         request,
@@ -374,16 +388,19 @@ def _calendar(ctx: Context, request: FindRequest) -> Snapshot:
         for item in page.items:
             handle = handles[item.locator]
             found.append(
-                Hit(
-                    handle=handle,
-                    kind="calendar_event",
-                    when=item.fields.start,
-                    summary=item.status.value + (", repeats" if item.series_locator else ""),
-                    content=one_line(item.fields.title, ContentKind.CALENDAR_LINE, handle),
+                (
+                    source,
+                    Hit(
+                        handle=handle,
+                        kind="calendar_event",
+                        when=item.fields.start,
+                        summary=item.status.value + (", repeats" if item.series_locator else ""),
+                        content=one_line(item.fields.title, ContentKind.CALENDAR_LINE, handle),
+                    ),
                 )
             )
-    found.sort(key=lambda hit: (hit.when or start, hit.handle))
-    return Snapshot(hits=tuple(found[:SNAPSHOT_MAX]), gaps=tuple(gaps), incomplete=bool(gaps))
+    found.sort(key=lambda pair: (pair[1].when or start, pair[1].handle))
+    return _source_snapshot(found, gaps)
 
 
 def _contacts(ctx: Context, request: FindRequest) -> Snapshot:
@@ -395,7 +412,7 @@ def _contacts(ctx: Context, request: FindRequest) -> Snapshot:
             field="query",
         )
     query = ContactQuery(text=request.query, limit=50)
-    found: list[Hit] = []
+    found: list[tuple[str, Hit]] = []
     gaps: list[CoverageGap] = []
     for source, page, _ in _over_sources(
         request,
@@ -414,14 +431,17 @@ def _contacts(ctx: Context, request: FindRequest) -> Snapshot:
             handle = handles[item.locator]
             first = item.emails[0] if item.emails else ""
             found.append(
-                Hit(
-                    handle=handle,
-                    kind="contact",
-                    summary="contact",
-                    content=one_line(f"{item.name} {first}", ContentKind.CONTACT, handle),
+                (
+                    source,
+                    Hit(
+                        handle=handle,
+                        kind="contact",
+                        summary="contact",
+                        content=one_line(f"{item.name} {first}", ContentKind.CONTACT, handle),
+                    ),
                 )
             )
-    return Snapshot(hits=tuple(found[:SNAPSHOT_MAX]), gaps=tuple(gaps), incomplete=bool(gaps))
+    return _source_snapshot(found, gaps)
 
 
 # --- searching inside one handle (T-8) ----------------------------------------------------

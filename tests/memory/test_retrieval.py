@@ -80,6 +80,50 @@ def test_m17_pages_respect_the_character_budget_and_cover_everything(
     assert len(seen) == len(set(seen)) == 40
 
 
+@pytest.mark.parametrize("scope", ["calendar", "mail"])
+def test_final_page_reports_the_aggregate_result_cap(
+    ctx: Context, fake: FakeProvider, clock: ManualClock, scope: str
+) -> None:
+    other = f"{scope}:work"
+    if scope == "calendar":
+        fake.calendar.add_source(other)
+        sources = replace(ctx.sources, calendar={**ctx.sources.calendar, other: fake.calendar})
+    else:
+        fake.mail.add_source(other)
+        sources = replace(ctx.sources, mail={**ctx.sources.mail, other: fake.mail})
+    app = App(replace(ctx, sources=sources), HANDLERS)
+    for minute in range(1, 202):
+        source = f"{scope}:test" if minute <= 101 else other
+        offset = timedelta(minutes=minute)
+        if scope == "calendar":
+            start = clock.now() + offset
+            fake.calendar.add_event(
+                source,
+                EventFields(title=f"Event {minute}", start=start, end=start + timedelta(minutes=1)),
+            )
+        else:
+            fake.mail.add_message(
+                source,
+                internet_message_id=f"<{minute}@example.org>",
+                subject=f"Message {minute}",
+                date=clock.now() - offset,
+            )
+
+    reply = call(app, "find", scope=scope, limit=25)
+    seen = [hit.handle for hit in hits(reply)]
+    assert reply.coverage is not None
+    assert reply.coverage.cursor is not None
+    while reply.coverage.cursor is not None:
+        reply = call(app, "find", scope=scope, limit=25, cursor=reply.coverage.cursor)
+        seen.extend(hit.handle for hit in hits(reply))
+        assert reply.coverage is not None
+    assert len(seen) == len(set(seen)) == 200
+    assert not reply.coverage.complete
+    assert [(gap.source, gap.reason) for gap in reply.coverage.gaps] == [
+        (other, "More matches exist than can be listed; narrow the search.")
+    ]
+
+
 def test_t8_find_never_returns_a_body_and_hit_lines_are_single_lines(
     app: App, fake: FakeProvider
 ) -> None:

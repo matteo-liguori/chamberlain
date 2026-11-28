@@ -2,12 +2,14 @@
 
 import json
 import zipfile
+from dataclasses import replace
 from datetime import timedelta
 
 import pytest
 
 from chamberlain.app.context import Context
 from chamberlain.connectors.fake import FakeProvider
+from chamberlain.domain.handles import HandleKind
 from chamberlain.export.thread import EXPORTS_DIR, export_thread, parse_ids, trim_quotes
 from chamberlain.ports.clock import ManualClock
 from chamberlain.schema.errors import ChamberlainError
@@ -67,6 +69,43 @@ def test_a_thread_exports_once_per_message_in_order_with_people_and_tagged_files
     assert "Not found in any mailbox:" in text
     assert "missing@x" in text
     assert [m["message_id"] for m in manifest["messages"]] == ["one@x", "two@x"]
+
+
+def test_export_keeps_the_chosen_cross_mailbox_copy_when_locators_match(
+    ctx: Context, fake: FakeProvider, clock: ManualClock
+) -> None:
+    other = "mail:work"
+    fake.mail.add_source(other)
+    ctx = replace(ctx, sources=replace(ctx.sources, mail={**ctx.sources.mail, other: fake.mail}))
+    message_id = "<first@example.org>"
+    original = fake.mail.add_message(
+        SOURCE, internet_message_id=message_id, body="From the selected mailbox."
+    )
+    duplicate = fake.mail.add_message(
+        other, internet_message_id=message_id, body="From the other mailbox."
+    )
+    assert original == duplicate  # Fake mail locators are scoped to their source.
+    fake.mail.add_message(
+        other,
+        internet_message_id="<reply@example.org>",
+        body="A later reply from the second mailbox.",
+        date=clock.now() + timedelta(minutes=1),
+    )
+    original_handle = ctx.services.refs.remember(HandleKind.MESSAGE, SOURCE, original, message_id)
+    duplicate_handle = ctx.services.refs.remember(HandleKind.MESSAGE, other, duplicate, message_id)
+
+    result = export_thread(ctx, [original_handle, duplicate_handle, "<reply@example.org>"])
+    assert result.messages == 2
+    with zipfile.ZipFile(result.path) as archive:
+        text = archive.read("conversation.txt").decode()
+        manifest = json.loads(archive.read("manifest.json"))
+    assert text.count("From the selected mailbox.") == 1
+    assert "From the other mailbox." not in text
+    assert text.count("A later reply from the second mailbox.") == 1
+    assert [(item["message_id"], item["source"]) for item in manifest["messages"]] == [
+        ("first@example.org", SOURCE),
+        ("reply@example.org", other),
+    ]
 
 
 def test_quotes_can_be_kept_and_nothing_found_is_an_error(
