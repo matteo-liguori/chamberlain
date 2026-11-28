@@ -68,6 +68,7 @@ Binding for every track that touches SQLite. Code:
 | `user_notes` | Ephemeral | runs | Viewer notes raised as `user.note`, with card notes retained while pending |
 | `run_reports` | Records | runs | The daily report title and legacy harness report snapshots (M-39) |
 | `report_updates` | Records | runs | Latest text handle, time and author for each daily report owner (M-39) |
+| `report_review_offers` | Ephemeral | runs | Complete review concern lines delivered to a scheduled report attempt (M-40) |
 | `local_events` | Records | runs | Events the owner adds in the viewer; no calendar holds them (M-39) |
 | `event_labels` | Records | memory | The category and short title the agent gave a calendar event (T-10b, M-39) |
 | `improv_patterns` | Records | review | Tools the agent used outside Chamberlain, a short command summary, count and times (M-40) |

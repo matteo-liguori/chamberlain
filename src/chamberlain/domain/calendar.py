@@ -154,3 +154,14 @@ class CalendarQuery(Model):
     text: str | None = None
     include_cancelled: bool = False
     limit: int = Field(default=50, ge=1, le=250)
+
+
+def matches_window(query: CalendarQuery, fields: EventFields, status: EventStatus) -> bool:
+    if status is EventStatus.CANCELLED and not query.include_cancelled:
+        return False
+    if fields.end < query.start or fields.start > query.end:
+        return False
+    return (
+        not query.text
+        or query.text.casefold() in f"{fields.title}\n{fields.description}".casefold()
+    )

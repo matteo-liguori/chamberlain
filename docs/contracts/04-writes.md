@@ -434,6 +434,14 @@ the cleaner removes it after seven days.
   once at dispatch and returns a synthetic client-verified receipt marked `rehearsal`.
   Batch receipts name the original locators so later real reads can still use their handles.
   New drafts and calendar events receive copy-only result handles over synthetic locators.
+  The rehearsal app overlays confirmed writes for that source and locator on provider reads.
+  This makes drafts, event changes, filing, Trash and read state visible to subsequent work
+  in the copy. Existing provider items still come from the ordinary read-only source. When the
+  source defines a Sent folder, a simulated send also has a local copy in that folder. It has
+  no incoming delivery or server verification.
+  Metadata-only series edits preserve the provider's occurrence dates and detached values.
+  A timing change to a rule the rehearsal cannot expand keeps the known dates and reports a
+  coverage gap.
   Reconciliation uses the simulated receipt when present. An inherited unresolved operation
   with no simulation receipt remains unknown to rehearsal reconciliation. The engine refuses
   outside-action authorisation. Grant use and held send approvals affect only the copy.

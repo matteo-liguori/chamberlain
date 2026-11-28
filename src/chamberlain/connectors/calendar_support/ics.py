@@ -24,7 +24,9 @@ from chamberlain.domain.calendar import (
     Response,
 )
 from chamberlain.domain.canonical import sha256_text
+from chamberlain.domain.recurrence import instance_locator as instance_locator
 from chamberlain.domain.recurrence import occurrence_id, parse_occurrence_id
+from chamberlain.domain.recurrence import split_locator as split_locator
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
 Calendar: Any = icalendar.Calendar
@@ -499,12 +501,3 @@ def apply_answer(text: str, address: str, partstat: str, now: datetime) -> str:
     event.pop("DTSTAMP", None)
     event.add("dtstamp", now.astimezone(UTC))
     return calendar.to_ical().decode("utf-8")
-
-
-def instance_locator(base: str, recurrence_id: str | None) -> str:
-    return base if recurrence_id is None else f"{base}#{recurrence_id}"
-
-
-def split_locator(locator: str) -> tuple[str, str | None]:
-    base, _, recurrence = locator.partition("#")
-    return base, recurrence or None

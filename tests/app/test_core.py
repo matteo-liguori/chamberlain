@@ -96,17 +96,20 @@ def test_e14_e2_e4_the_session_reaches_the_handler_through_the_and_3_related_che
     assert crashed.error.code is ErrorCode.INTERNAL_UNEXPECTED
     assert "secret" not in crashed.model_dump_json()
 
-    # e2_an_oversized_reply_is_replaced_not_truncated
+    # e2_an_oversized_reply_is_replaced_not_truncated_or_recorded_as_delivered
+    delivered: list[str] = []
+
     def big_guide(inner: Context, request: GuideRequest) -> Result:
         rules = tuple(
             GuideRule(id=f"rule.number{i}", version=1, title="t", text="x" * 500) for i in range(20)
         )
-        return Result(GuideResponse(rules=rules))
+        return Result(GuideResponse(rules=rules), on_reply=lambda: delivered.append("guide"))
 
     reply = app_with(ctx, guide=big_guide).call("guide", {})
     assert reply.error is not None
     assert reply.error.code is ErrorCode.REPLY_TOO_LARGE
     assert len(reply.model_dump_json()) < MAX_REPLY_CHARS
+    assert delivered == []
 
     # e4_a_handler_cannot_return_an_invalid_next_step
     def start_badly(inner: Context, request: StartRequest) -> Result:

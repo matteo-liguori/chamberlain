@@ -42,6 +42,8 @@ from chamberlain.writes import maintenance as write_maintenance
 from chamberlain.writes.handlers import DOCTOR_CHECKS as WRITE_DOCTOR_CHECKS
 from chamberlain.writes.handlers import make_handlers
 from chamberlain.writes.models import WritePolicy
+from chamberlain.writes.rehearsal_calendar import RehearsalCalendar
+from chamberlain.writes.rehearsal_mail import RehearsalMail
 
 COMPACTORS: tuple[tuple[str, Compactor], ...] = (
     *write_maintenance.COMPACTORS,
@@ -161,12 +163,23 @@ def build_app(
     the_clock = clock or SystemClock()
     db = open_store(data_root, the_clock)
     configured_policy = policy if policy is not None else WritePolicy()
+    services = Services.bind(db, the_clock, data_root, policy=configured_policy, budgets=budgets)
+    routed = sources or SourceRouter()
+    if rehearsal is not None:
+        routed = replace(
+            routed,
+            mail={
+                key: RehearsalMail(port, db, services.artifacts)
+                for key, port in routed.mail.items()
+            },
+            calendar={key: RehearsalCalendar(port, db) for key, port in routed.calendar.items()},
+        )
     context = Context(
         db=db,
         clock=the_clock,
         data_root=data_root,
-        sources=sources or SourceRouter(),
-        services=Services.bind(db, the_clock, data_root, policy=configured_policy, budgets=budgets),
+        sources=routed,
+        services=services,
         write_policy=configured_policy,
         tick_steps=tick_steps(
             update_lister=update_lister,

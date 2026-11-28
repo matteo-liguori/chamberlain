@@ -5,6 +5,8 @@ Contract: docs/contracts/02-tools.md (`open`, T-6, T-9) and 06-memory.md
 `part`. Text written by others goes only into `content` (E-7).
 """
 
+from functools import partial
+
 from chamberlain.app.context import Context, Result
 from chamberlain.attention import repo as attention_repo
 from chamberlain.domain.artifacts import REPORT_OUTLINE_FILENAME, ArtifactKind
@@ -21,7 +23,7 @@ from chamberlain.memory.retrieval import one_line
 from chamberlain.ports.mail import MailPort
 from chamberlain.review.rounds import brief
 from chamberlain.runs import repo as runs_repo
-from chamberlain.runs.compose import outline_body
+from chamberlain.runs.compose import Outline, outline_body
 from chamberlain.schema.envelope import Content, ContentKind
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.schema.tools import (
@@ -70,7 +72,7 @@ def open_handle(ctx: Context, request: OpenRequest) -> Result:
         case HandleKind.EVIDENCE:
             return Result(_evidence(ctx, request.handle))
         case HandleKind.ARTIFACT:
-            return Result(_artifact(ctx, request))
+            return _artifact(ctx, request)
         case HandleKind.GRANT:
             return Result(_grant(ctx, request.handle))
         case HandleKind.OPERATION:
@@ -145,7 +147,7 @@ def _evidence(ctx: Context, handle: str) -> OpenResponse:
     return OpenResponse(handle=handle, view=view)
 
 
-def _artifact(ctx: Context, request: OpenRequest) -> OpenResponse:
+def _artifact(ctx: Context, request: OpenRequest) -> Result:
     store = ctx.services.artifacts
     row = repo.get(ctx.db, "artifacts", request.handle)
     if row is None:
@@ -165,19 +167,21 @@ def _artifact(ctx: Context, request: OpenRequest) -> OpenResponse:
     )
     if request.part is OpenPart.FILE and request.lease:
         leased = store.lease(request.handle)
-        return OpenResponse(
-            handle=request.handle,
-            view=view,
-            lease=Lease(path=leased.path, expires_at=parse(leased.expires_at)),
+        return Result(
+            OpenResponse(
+                handle=request.handle,
+                view=view,
+                lease=Lease(path=leased.path, expires_at=parse(leased.expires_at)),
+            )
         )
     if request.part is not OpenPart.BODY:
-        return OpenResponse(handle=request.handle, view=view)
+        return Result(OpenResponse(handle=request.handle, view=view))
     media = str(row["media_type"])
     kind = str(row["kind"])
     if kind == "attachment" and state == "live":
         data = store.read_bytes(request.handle)
         if attachment_text.readable(media, data):
-            return _attachment_page(request, view, attachment_text.extract(media, data))
+            return Result(_attachment_page(request, view, attachment_text.extract(media, data)))
     if kind not in ("mail_body", "text") and not media.startswith(_TEXT_TYPES):
         raise ChamberlainError(
             ErrorCode.REQUEST_WRONG_KIND,
@@ -189,14 +193,40 @@ def _artifact(ctx: Context, request: OpenRequest) -> OpenResponse:
     if row["filename"] == REPORT_OUTLINE_FILENAME:
         for owner in owners:
             if handle_kind(owner) is HandleKind.RUN:
-                text = outline_body(ctx, owner, request.handle, text)
-                break
+                return _outline_page(
+                    ctx, request, view, owner, outline_body(ctx, owner, request.handle, text)
+                )
     content_kind = {
         "mail_body": ContentKind.MAIL_BODY,
         "attachment": ContentKind.ATTACHMENT_TEXT,
     }.get(kind, ContentKind.STORED_TEXT)
     content, window = _page(text, request, content_kind)
-    return OpenResponse(handle=request.handle, view=view, content=content, range=window)
+    return Result(OpenResponse(handle=request.handle, view=view, content=content, range=window))
+
+
+def _outline_page(
+    ctx: Context, request: OpenRequest, view: ArtifactView, owner: str, outline: Outline
+) -> Result:
+    end = request.offset + request.length
+    for line in outline.concerns:
+        if request.offset < line.start < end < line.end:
+            request = request.model_copy(update={"length": line.start - request.offset})
+            break
+    content, window = _page(outline.text, request, ContentKind.STORED_TEXT)
+    findings = tuple(
+        line.finding
+        for line in outline.concerns
+        if window.offset <= line.start and line.end <= window.offset + window.length
+    )
+    on_reply = (
+        partial(runs_repo.record_review_offers, ctx.db, owner, ctx.session, findings)
+        if findings and ctx.session is not None
+        else None
+    )
+    return Result(
+        OpenResponse(handle=request.handle, view=view, content=content, range=window),
+        on_reply=on_reply,
+    )
 
 
 def _attachment_page(
