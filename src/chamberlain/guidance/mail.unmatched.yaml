@@ -1,12 +1,13 @@
 id: mail.unmatched
-version: 8
+version: 9
 title: New mail to triage
 when: {event: mail.new_unmatched, reason: received}
 text: >
   Check new mail against open cards. Open what you need, link what belongs, and
   keep recognition hints current. Record each message as linked, handled or
   dismissed. Leave unresolved mail pending. A batch acknowledgement only means
-  you saw it. Record permitted work and its outcome. Put owner questions or
+  you saw it. If mail fixes a commitment, check all calendars. Add it with
+  authority or say what needs adding. Record outcomes. Put owner questions or
   decisions on a specific action. For a one-off reply to approve, propose
   mail.send with hold_for_owner. Include action when the reply belongs to an
   existing owner action. Routine mail needs no card.

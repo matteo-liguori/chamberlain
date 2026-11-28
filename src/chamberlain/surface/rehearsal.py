@@ -13,6 +13,7 @@ from chamberlain.connections import open_app
 from chamberlain.connections.rehearsal import copy_path, reset, start
 from chamberlain.dataroot import checkout_root, rehearsal_info
 from chamberlain.domain.grants import GrantState
+from chamberlain.domain.intents import MailSend
 from chamberlain.domain.timefmt import ts
 from chamberlain.memory import repo as memory_repo
 from chamberlain.ports.clock import SystemClock
@@ -21,6 +22,7 @@ from chamberlain.runs.models import RunState
 from chamberlain.runs.reports import read_reports
 from chamberlain.runs.schedule import REHEARSAL_AGENT, pass_prompt
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
+from chamberlain.writes import held
 from chamberlain.writes import repo as writes_repo
 from chamberlain.writes.rehearsal import list_intents
 
@@ -182,13 +184,12 @@ def summary(copy: Path, out: TextIO) -> None:
         actions = memory_repo.actions_created_since(ctx.db, ts(info.started_at))
         if actions:
             out.write(f"Would have created {actions} {'action' if actions == 1 else 'actions'}.\n")
-        held = [
-            grant
-            for grant in writes_repo.grants_in_states(ctx.db, (GrantState.PROPOSED,))
-            if grant.is_held and grant.proposed_at >= info.started_at
-        ]
-        for grant in held:
-            out.write(f"- Held for approval: {grant.title}\n")
+        for grant in writes_repo.grants_in_states(ctx.db, (GrantState.PROPOSED,)):
+            if grant.proposed_at < info.started_at:
+                continue
+            draft = held.pending_draft(ctx, grant)
+            if draft is not None and isinstance(intent := draft.intent(), MailSend):
+                out.write(f"- Held for approval: {intent.subject}\n")
         run_row = rehearsal.latest(ctx)
         if run_row is not None:
             reports = (

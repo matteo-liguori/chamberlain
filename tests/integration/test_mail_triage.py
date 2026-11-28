@@ -3,7 +3,9 @@
 from datetime import timedelta
 
 import pytest
-from tests.integration.conftest import MAIL, Stack
+from tests.integration.conftest import CALENDAR, MAIL, Stack
+
+from chamberlain.writes.confirm import confirm_grant
 
 
 @pytest.mark.parametrize("count", [1, 30])
@@ -40,6 +42,57 @@ def test_the_triage_item_lists_new_mail_with_the_suggested_card_and_its_title(
     assert {h["suggested_card"] for h in suggested} == {card}
     assert all("Roof repair" in h["summary"] for h in suggested)
     assert any("A different subject" in h["content"]["text"] for h in suggested)
+
+
+def test_a_firm_date_from_new_mail_is_checked_added_and_linked(stack: Stack) -> None:
+    starts = stack.clock.now() + timedelta(days=9, hours=2)
+    ends = starts + timedelta(hours=1)
+    subject = "Roof inspection confirmed"
+    stack.fake.mail.add_message(
+        MAIL,
+        internet_message_id="<confirmed-inspection@example.org>",
+        subject=subject,
+        body=f"The inspection is booked for {starts.isoformat()} to {ends.isoformat()}.",
+    )
+    opened = stack.call("start", agent="calendarproof", purpose="scheduled")
+    assert opened["ok"], opened.get("error")
+    stack.session = opened["data"]["session"]
+    assert any("check all calendars" in part["text"] for part in opened["data"]["triage_rules"])
+    mail = next(item for item in opened["data"]["work"] if item["kind"] == "mail.new_unmatched")
+    [message] = stack.ok("find", **mail["next"]["args"])["hits"]
+    text = stack.ok("open", handle=message["handle"], part="body")["content"]["text"]
+    assert starts.isoformat() in text
+
+    window = {"since": (starts - timedelta(hours=1)).isoformat(), "until": ends.isoformat()}
+    checked = stack.call("find", scope="calendar", **window)
+    assert checked["ok"]
+    assert checked["coverage"]["complete"]
+    assert checked["data"]["hits"] == []
+    proposed = stack.ok(
+        "propose",
+        intent={
+            "kind": "calendar.create",
+            "source": CALENDAR,
+            "event": {
+                "title": subject,
+                "start": starts.isoformat(),
+                "end": ends.isoformat(),
+            },
+        },
+    )
+    assert proposed["ready"] is False
+    confirm_grant(
+        stack.app.context, proposed["grant"], {"content_sha256": proposed["content_sha256"]}
+    )
+    result = stack.ok("do", operation=proposed["operation"])
+    assert result["operation"]["state"] == "confirmed"
+    [event] = stack.ok("find", scope="calendar", **window)["hits"]
+    assert subject in event["content"]["text"]
+    card = stack.ok("card", op="create", fields={"title": subject})["card"]["handle"]
+    stack.ok("card", op="link", card=card, ref=message["handle"])
+    stack.ok("card", op="link", card=card, ref=event["handle"])
+    linked = stack.ok("open", handle=card)["linked_items"]
+    assert {item["handle"] for item in linked} == {message["handle"], event["handle"]}
 
 
 def test_pending_mail_survives_acknowledgement_and_paging(stack: Stack) -> None:
