@@ -12,11 +12,17 @@ from zoneinfo import ZoneInfo
 from chamberlain.app.context import Context
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import transaction
-from chamberlain.store.schema import CHAT_DAYS_KEY, get_state, set_state
+from chamberlain.store.schema import (
+    CHAT_DAYS_KEY,
+    CHAT_RETENTION_SCAN_KEY,
+    get_state,
+    set_state,
+)
 from chamberlain.surface.agent import rollout
 from chamberlain.surface.agent.codex import CodexAdapter, Thread
 
 RETENTION = timedelta(days=14)
+_RETENTION_DISCOVERY_WINDOW = 2 * RETENTION
 _SCAN_INTERVAL = 12.0
 _HISTORY_INTERVAL = 3600.0
 # The existing desktop automation has this exact opening line. Once a generated
@@ -97,12 +103,11 @@ class DayChats:
             return thread
         return self.adapter.thread(ident)
 
-    def resolve(
-        self, ctx: Context, day: date, zone: ZoneInfo, *, allow_manual: bool = False
-    ) -> Thread | None:
+    def resolve(self, ctx: Context, day: date, zone: ZoneInfo) -> Thread | None:
         today = ctx.clock.now().astimezone(zone).date()
         if ctx.rehearsal or self.checkout is None or not today - RETENTION < day <= today:
             return None
+        allow_manual = ctx.dispatch_passes
         ident = registry(ctx).get(day)
         if ident is not None:
             thread = self._thread(ident)
@@ -146,7 +151,7 @@ class DayChats:
 
     def _quiet_previous_day(self, ctx: Context, day: date, zone: ZoneInfo) -> Thread | None:
         yesterday = day - timedelta(days=1)
-        previous = self.resolve(ctx, yesterday, zone, allow_manual=True)
+        previous = self.resolve(ctx, yesterday, zone)
         if previous is None or previous.started_at.astimezone(zone).date() != yesterday:
             return None
         return previous if rollout.can_continue_quiet_day(previous.path) else None
@@ -163,7 +168,7 @@ class DayChats:
             since = datetime.combine(first_day, time(), zone)
             for thread in self.adapter.threads_in(self.checkout, since):
                 day = thread.started_at.astimezone(zone).date()
-                if day < today and self._owned(thread, zone):
+                if day < today and self._owned(thread, zone, allow_manual=ctx.dispatch_passes):
                     matches.setdefault(day, []).append(thread)
             if matches:
                 with transaction(ctx.db):
@@ -180,10 +185,53 @@ class DayChats:
             if first_day <= day <= today
         ]
 
+    def _discover_retained_days(
+        self, ctx: Context, checkout: Path, today: date, zone: ZoneInfo
+    ) -> bool:
+        """Record exact-owned chats from complete days, once per profile day."""
+        marker = f"{zone.key}:{today.isoformat()}"
+        previous = get_state(ctx.db, CHAT_RETENTION_SCAN_KEY)
+        if previous == marker:
+            return False
+        floor = today - _RETENTION_DISCOVERY_WINDOW
+        since = floor
+        if previous is not None:
+            previous_zone, _, previous_day = previous.rpartition(":")
+            if previous_zone == zone.key:
+                try:
+                    last_day = date.fromisoformat(previous_day)
+                except ValueError:
+                    last_day = today
+                if last_day < today:
+                    # Overlap a day in case a prior rollout had not written its opener yet.
+                    since = max(floor, last_day - timedelta(days=1))
+
+        by_day: dict[date, dict[str, Thread]] = {}
+        for thread in self.adapter.threads_in(checkout, datetime.combine(since, time(), zone)):
+            day = thread.started_at.astimezone(zone).date()
+            if day < today and self._owned(thread, zone, allow_manual=ctx.dispatch_passes):
+                by_day.setdefault(day, {})[thread.id] = thread
+
+        with transaction(ctx.db):
+            if get_state(ctx.db, CHAT_RETENTION_SCAN_KEY) != previous:
+                return False
+            mapping = registry(ctx)
+            for day, matches in by_day.items():
+                if day not in mapping and len(matches) == 1:
+                    thread = next(iter(matches.values()))
+                    mapping[day] = thread.id
+                    self._threads[thread.id] = thread
+            _write(ctx, mapping)
+            set_state(ctx.db, ctx.clock, CHAT_RETENTION_SCAN_KEY, marker)
+        return True
+
     def archive_expired(self, ctx: Context, zone: ZoneInfo) -> None:
         if ctx.rehearsal or self.checkout is None:
             return
-        cutoff = ctx.clock.now().astimezone(zone).date() - RETENTION
+        today = ctx.clock.now().astimezone(zone).date()
+        if not self._discover_retained_days(ctx, self.checkout, today, zone):
+            return
+        cutoff = today - RETENTION
         mapping = registry(ctx)
         use = {ident for day, ident in mapping.items() if day > cutoff}
         for ident in dict.fromkeys(ident for day, ident in mapping.items() if day <= cutoff):

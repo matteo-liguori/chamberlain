@@ -17,3 +17,8 @@ authority. Preserve the v1 installation. Keep commits local unless asked to publ
 
 In the Chamberlain project, use only Chamberlain for mail, calendar, contacts, and follow-ups.
 The project chat can use other tools for the rest of the owner's work.
+
+For an independent owner request in the day chat that needs Chamberlain, begin a fresh `start`
+with `purpose: interactive` and no `resume`. Scheduled pass instructions give their own start
+parameters. When the request settles something material to the live report, read its current
+text, revise it, and `keep` it under the live report's run. Relevance is your judgment.

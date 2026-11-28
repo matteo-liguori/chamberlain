@@ -39,7 +39,7 @@ def state(ctx: Context, days: DayChats | None = None) -> dict[str, Any]:
     if days is not None and days.checkout is not None:
         zone = report_zone(ctx)
         day = ctx.clock.now().astimezone(zone).date()
-        thread = days.resolve(ctx, day, zone, allow_manual=True)
+        thread = days.resolve(ctx, day, zone)
         if thread is not None:
             native_chat = f"codex://threads/{thread.id}"
             model = rollout.latest_turn_model(thread.path)

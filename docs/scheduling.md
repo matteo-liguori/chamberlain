@@ -62,7 +62,8 @@ Each day needs an existing Desktop chat in the Chamberlain project. **Schedule**
 Desktop chat with the opening line prefilled. Send that line once to identify the chat. The
 documented Desktop link prefills the composer and the CLI can queue to an existing session, so
 starting the day's chat still requires the owner. Set the chat to GPT 6.2 Sol, Medium in Codex.
-Queued prompts inherit its model. [Desktop commands](https://learn.chatgpt.com/docs/app/commands#chats)
+The viewer can find the submitted opening line before a pass runs. Queued prompts inherit the
+chat's model. [Desktop commands](https://learn.chatgpt.com/docs/app/commands#chats)
 
 If the operating-system tick confirms Desktop could not start, it can resume the verified
 day chat for one bounded turn through Chamberlain's private Codex server. This uses GPT 6.2 Sol,
@@ -151,6 +152,11 @@ after it wakes records the pass (or `missed` after six hours); nothing runs on a
 The Chat panel can open its conversation in the Codex desktop app. If a queued message is
 waiting for the app to pick it up, open the existing conversation from that link. The viewer
 keeps the message queued as it waits for a response in the log.
+
+The tick discovers day chats once per profile day and archives verified chats after 14 days,
+including chats that nobody opened in the viewer. After an offline gap, it checks up to the
+preceding 28 days for newly discovered chats. Previously registered chats stay eligible for
+archival after longer gaps.
 
 Chat and Schedule show the operator tick's current dispatch problem, including an explicit
 signed-out status from Codex. The report for a stopped pass uses Chamberlain's operation

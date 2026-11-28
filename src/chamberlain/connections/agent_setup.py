@@ -16,8 +16,10 @@ import sys
 import tempfile
 import threading
 import tomllib
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from datetime import datetime
+from io import StringIO
+from itertools import pairwise
 from pathlib import Path
 from typing import Any, Final, cast
 
@@ -48,26 +50,70 @@ def toml_block(command: Sequence[str]) -> str:
     )
 
 
-_HEADER = re.compile(r"^\s*\[\[?([^\]]+)\]\]?\s*(#.*)?$")
+def _table_key(line: str) -> tuple[str, ...] | None:
+    if not line.lstrip().startswith("["):
+        return None
+    try:
+        table = tomllib.loads(line)
+    except tomllib.TOMLDecodeError:
+        return None
+    path: list[str] = []
+    while table:
+        name, value = next(iter(table.items()))
+        path.append(name)
+        # An array-of-tables header has one empty table under its last key.
+        table = {} if isinstance(value, list) else cast(dict[str, Any], value)
+    return tuple(path)
+
+
+def _complete(lines: Sequence[str]) -> bool:
+    try:
+        tomllib.loads("".join(lines))
+    except tomllib.TOMLDecodeError:
+        return False
+    return True
+
+
+def _table_headers(lines: Sequence[str]) -> Iterator[tuple[int, tuple[str, ...]]]:
+    previous = 0
+    for index, line in enumerate(lines):
+        key = _table_key(line)
+        # A line that parses as a table by itself can occur inside a multiline value.
+        if key is not None and _complete(lines[previous:index]):
+            previous = index
+            yield index, key
+
+
+def _without_trailing_trivia(lines: Sequence[str], start: int, end: int) -> int:
+    """Keep the comments and blank lines that separate this table from the next one."""
+    boundary = end
+    while boundary > start + 1:
+        line = lines[boundary - 1].lstrip()
+        if line and not line.startswith("#"):
+            break
+        boundary -= 1
+    # A multiline value can end on a line that looks like a comment.
+    while boundary < end and not _complete(lines[start:boundary]):
+        boundary += 1
+    return boundary
 
 
 def replace_block(text: str, block: str) -> str:
-    """`text` with the chamberlain table (and its sub-tables) replaced, or the block appended."""
-    own = f"mcp_servers.{SERVER_NAME}"
-    lines = text.splitlines(keepends=True)
+    """Replace Chamberlain's table and subtables while preserving surrounding text."""
+    lines = list(StringIO(text))
+    headers = [*_table_headers(lines), (len(lines), ())]
     kept: list[str] = []
-    skipping = False
+    cursor = 0
     placed = False
-    for line in lines:
-        header = _HEADER.match(line)
-        if header:
-            name = header.group(1).strip()
-            skipping = name == own or name.startswith(own + ".")
-            if skipping and not placed:
-                kept.append(block)
-                placed = True
-        if not skipping:
-            kept.append(line)
+    for (start, key), (end, _) in pairwise(headers):
+        if key[:2] != ("mcp_servers", SERVER_NAME):
+            continue
+        kept.extend(lines[cursor:start])
+        if not placed:
+            kept.append(block)
+            placed = True
+        cursor = _without_trailing_trivia(lines, start, end)
+    kept.extend(lines[cursor:])
     out = "".join(kept)
     if block and not placed:
         if out and not out.endswith("\n"):
@@ -142,40 +188,31 @@ def _with_newlines(block: str, existing: str) -> str:
     return block.replace("\n", "\r\n") if "\r\n" in existing else block
 
 
-def _trust_header(line: str) -> str | None:
-    if not line.lstrip().startswith("[projects."):
-        return None
-    try:
-        value: object = tomllib.loads(line)["projects"]
-    except (tomllib.TOMLDecodeError, KeyError):
-        return None
-    if not isinstance(value, dict):
-        return None
-    row = cast(dict[str, Any], value)
-    if len(row) != 1:
-        return None
-    key = next(iter(row))
-    return key if row[key] == {} else None
-
-
 def _set_trust(text: str, key: str) -> str:
     """Replace the existing table's trust key while keeping its other options and comments."""
     trust = _with_newlines('trust_level = "trusted"\n', text)
-    lines = text.splitlines(keepends=True)
-    matching = next((i for i, line in enumerate(lines) if _trust_header(line) == key), None)
+    lines = list(StringIO(text))
+    headers = [*_table_headers(lines), (len(lines), ())]
+    matching = next(
+        (
+            (start, end)
+            for (start, table), (end, _) in pairwise(headers)
+            if table == ("projects", key)
+        ),
+        None,
+    )
     if matching is None:
         header = _with_newlines(f"[projects.{json.dumps(key)}]\n", text)
         join = "" if not text else _with_newlines("\n" if text.endswith("\n") else "\n\n", text)
         return text + join + header + trust
-    for index in range(matching + 1, len(lines)):
-        if _HEADER.match(lines[index]):
-            break
-        if re.match(r"^\s*trust_level\s*=", lines[index]):
+    start, end = matching
+    for index in range(start + 1, end):
+        if re.match(r"^\s*trust_level\s*=", lines[index]) and _complete(lines[start:index]):
             lines[index] = trust
             return "".join(lines)
-    if not lines[matching].endswith("\n"):
-        lines[matching] += _with_newlines("\n", text)
-    lines.insert(matching + 1, trust)
+    if not lines[start].endswith("\n"):
+        lines[start] += _with_newlines("\n", text)
+    lines.insert(start + 1, trust)
     return "".join(lines)
 
 
