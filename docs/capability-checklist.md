@@ -29,6 +29,7 @@ Regression tests include `tests/schema/test_registry.py::test_t1_standing_prompt
 - [ ] Twelve tools, prompt <400 characters, closed envelope, error `fix`, tick per call: `tests/schema/test_registry.py`, `tests/schema/test_envelope.py`, `tests/schema/test_errors.py`, `tests/surface/test_surfaces.py`; confirm prompt and tick assertions individually.
 - [ ] `start` interactive/scheduled, resume, scheduled day, source capabilities, at most five work items, housekeeping: `tests/attention/test_scenarios.py`, `tests/attention/test_sessions.py`, `tests/cleanup/test_cleanup.py::test_an_agents_start_runs_the_clean_up_and_reports_it`.
 - [ ] `next` handled, older mail and paging; `guide` index/one rule: `tests/attention/test_older_mail.py`, `tests/attention/test_handlers.py`, `tests/guidance/test_selection.py`.
+- [ ] Mail triage delivers compact open cards and daily filing folders with its first work items, with session-bound overflow: `tests/attention/test_triage_index.py`, `tests/integration/test_triage_index.py`.
 - [ ] `find` all scopes, filters, 90-day mail default and no bodies; `open` all parts, paging, leases, attachment text and series/occurrences: `tests/memory/test_retrieval.py::test_t8_mail_find_applies_every_filter_and_pages_the_filtered_hits` checks source, folder role, both flag values, query, inclusive dates, limit and cursor binding. The same file covers the seven scopes, 90-day default and `within` for mail, cards and artifacts. Attachment text and recurrence are exercised by `tests/memory/test_attachment_text.py` and `tests/calendars/test_google_calendar.py`.
 - [ ] `keep` all kinds and origins, instruction-email evidence; `forget` release/revoke/cancel; `card` lifecycle, actions, versions, caps and complex reason: `tests/memory/test_handlers.py`, `tests/memory/test_cards.py`, `tests/integration/test_instruction_email.py`, `tests/viewer/test_complex.py`.
 - [ ] `propose` intent/scope/evidence/redo, preview and requirements; `do` including report; `reconcile` including happened: `tests/writes/test_handlers.py`, `tests/writes/test_outside.py`, `tests/writes/test_uncertain_send.py`.
@@ -69,13 +70,16 @@ Regression tests include `tests/attention/test_watermark.py::test_a_nothing_is_s
 
 - [ ] All event kinds: `mail.new_unmatched`, `action.due`, `reminder.due`, `card.review_due`, `grant.needed`, `grant.review_due`, `operation.uncertain`, `send.missing`, `source.stale`, `source.sign_in_needed`, `calendar.conflict`, `user.note`, `storage.over_budget`, `storage.orphans`, `update.available`, `schedule.pass_due`, `report.due`, `harness.review`: `tests/attention/test_scenarios.py`, `tests/attention/test_tick.py`, `tests/runs/test_notes_updates.py`, `tests/review/test_review.py`. `tests/domain/test_events.py::test_a1_the_18_event_kinds_have_exact_public_names` checks all 18 public spellings and aliases. Audit each kind's dedupe, expiry and re-raise separately.
 - [ ] Pull, piggyback and wake exit 10: `tests/attention/test_handlers.py`, `tests/viewer/test_server.py::test_tick_prints_the_passes_a_wake_adapter_should_start`; verify exit code assertion.
-- [ ] 48 guidance rules, selection/budgets/once-per, private overrides and owner instruction topics: `tests/guidance/test_rules.py::test_a12_exactly_48_guidance_rules_are_shipped`, `tests/guidance/test_selection.py`, `tests/integration/test_budgets.py`; live `harness.guidance_budgets`.
+- [ ] 49 guidance rules, selection/budgets/once-per, private overrides and owner instruction topics: `tests/guidance/test_rules.py::test_a12_exactly_49_guidance_rules_are_shipped`, `tests/guidance/test_selection.py`, `tests/integration/test_budgets.py`; live `harness.guidance_budgets`.
 - [ ] Watermark all folders except Trash/Junk/Drafts, older-mail question and card suggestions: `tests/attention/test_watermark.py`, `tests/attention/test_older_mail.py`; live `mail.watermark_suggestion`.
 
 ## C6 — Memory
 
 Regression tests include `tests/memory/test_sweeper.py::test_m3_other_tracks_compactors_run_inside_the_one_sweep`, `tests/memory/test_sweeper.py::test_m24_a_backup_never_holds_bytes_and_a_restore_cannot_revive_expired_content`, `tests/memory/test_evidence_refs.py::test_r4_repoint_keeps_the_handle_across_a_move`.
 
+- [x] Open-card recognition hints, compact triage context and filing folders, with session-bound
+  paging: `tests/memory/test_handlers.py`, `tests/attention/test_mail_triage.py`,
+  `tests/attention/test_triage_index.py`, and `tests/integration/test_triage_index.py`.
 - [ ] Cards/actions, caps and per-card complex approval: `tests/memory/test_cards.py`, `tests/viewer/test_complex.py`.
 - [ ] Imported context, notes/evidence/artifacts, owners/expiry/leases, refs/handles and repoint: `tests/importer/test_context.py`, `tests/memory/test_artifacts.py`, `tests/memory/test_evidence_refs.py`, `tests/memory/test_retrieval.py`.
 - [ ] Single sweeper, orphans/quarantine, budgets, backup/restore and history: `tests/memory/test_sweeper.py`, `tests/integration/test_budgets.py`, `tests/memory/test_history.py`; check explicit backup/restore and single-sweeper proof.
@@ -152,6 +156,7 @@ Regression tests include `tests/review/test_review.py::test_the_log_keeps_tool_n
 Regression tests include `tests/importer/test_import.py::test_s14_a_second_import_changes_nothing`, `tests/importer/test_import.py::test_s17_the_old_windows_icloud_password_moves_and_its_calendars_connect`, `tests/importer/test_report_template.py::test_the_old_report_template_becomes_a_private_layout`.
 
 - [ ] Profile, cards/context, grants/authority, journals, DPAPI/iCloud credentials, report template, owner instructions and recipients: `tests/importer/test_import.py`, `tests/importer/test_context.py`, `tests/importer/test_carry_over.py`, `tests/importer/test_report_template.py`; audit each source, especially owner instructions and recipients. Retain importer after cutover.
+- [x] Recognition hint seeding previews by default, prefers the imported identity, uses unique exact titles as a fallback, and backs up before writing. `tests/importer/test_seed_recognise.py` also verifies trimming, preserving existing hints and closed cards, and safe repeat runs.
 
 ## C17 — Setup, migration and onboarding
 

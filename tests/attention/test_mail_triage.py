@@ -10,6 +10,7 @@ from chamberlain.app.context import Context
 from chamberlain.app.core import App
 from chamberlain.attention import tick
 from chamberlain.connectors.fake import FakeProvider
+from chamberlain.memory.cards import CardService
 from chamberlain.ports.clock import ManualClock
 from chamberlain.writes.repo import known_recipients
 
@@ -72,7 +73,8 @@ def test_a_a_sender_who_writes_to_exactly_one_card_is_suggested_and_two_cards_is
     ctx: Context, seed: Any, fake: FakeProvider, clock: ManualClock
 ) -> None:
     one = seed.card("One")
-    two = seed.card("Two")
+    two = CardService(ctx.db, clock).create(title="Two", recognise="ann@example.org REF123").handle
+    link(ctx, two, "<orig@x>")
     pairs = ((one, "ann@example.org"), (one, "bob@example.org"), (two, "bob@example.org"))
     for index, (card, to) in enumerate(pairs):
         ctx.db.execute(
@@ -83,10 +85,40 @@ def test_a_a_sender_who_writes_to_exactly_one_card_is_suggested_and_two_cards_is
         )
     ann = fake.mail.add_message(SOURCE, internet_message_id="<a@x>", sender="ann@example.org")
     bob = fake.mail.add_message(SOURCE, internet_message_id="<b@x>", sender="bob@example.org")
+    reply = fake.mail.add_message(
+        SOURCE, internet_message_id="<reply@x>", sender="ann@example.org", in_reply_to="<orig@x>"
+    )
     go(ctx, clock)
     found = suggestions(ctx)
     assert found[ann] == one
     assert found[bob] is None
+    assert found[reply] == two
+
+
+def test_a_recognise_hint_suggests_only_a_unique_open_card(
+    ctx: Context, seed: Any, fake: FakeProvider, clock: ManualClock
+) -> None:
+    cards = CardService(ctx.db, clock)
+    one = cards.create(title="One", recognise="Dana <Project@example.org> AB-1234 SHARED12")
+    cards.create(title="Two", recognise="SHARED12 Other@example.org")
+    closed = cards.create(title="Closed", recognise="AB-1234")
+    cards.close(closed.handle, closed.version, "Done.")
+    cases = [
+        ("project@example.org", "Scanned copy", one.handle),
+        ("new@example.org", "Document (ab-1234)", one.handle),
+        ("new@example.org", "Document XAB-1234", None),
+        ("new@example.org", "Document SHARED12", None),
+        ("other@example.org", "Document AB-1234", None),
+    ]
+    expected = {}
+    for n, (sender, subject, card) in enumerate(cases):
+        locator = fake.mail.add_message(
+            SOURCE, internet_message_id=f"<h{n}@x>", sender=sender, subject=subject
+        )
+        expected[locator] = card
+    go(ctx, clock)
+    assert suggestions(ctx) == expected
+    assert ctx.db.execute("SELECT count(*) FROM card_links").fetchone()[0] == 0
 
 
 def test_a_the_harness_never_writes_card_links(

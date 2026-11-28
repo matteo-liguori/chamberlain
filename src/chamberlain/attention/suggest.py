@@ -2,21 +2,34 @@
 
 The agent decides every link itself (owner ruling); this only makes the suggestion
 accurate: an exact reply-header match first, then a sender who corresponds with
-exactly one open card. A sender who fits several cards suggests nothing.
+exactly one open card, then an address or reference that identifies one open card.
 """
 
 import json
 import logging
+import re
 import sqlite3
+from collections.abc import Iterator
 
 from chamberlain.app.context import Context
 from chamberlain.attention.tuning import MAIL_CORRESPONDENT_LOOKUPS, MAIL_HEADER_READS
 from chamberlain.domain.mail import MessageSummary, folded_message_id
+from chamberlain.memory import repo as memory_repo
 from chamberlain.ports.mail import MailPort
 from chamberlain.schema.safelog import log_failure
 from chamberlain.writes import repo as writes_repo
 
 log = logging.getLogger("chamberlain.attention")
+
+_EMAIL = re.compile(r"[\w.!#$%&'*+/=?^`{|}~+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z0-9-]+")
+_REFERENCE = re.compile(r"(?<![\w-])[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*(?![\w-])")
+
+
+def _reference_tokens(text: str) -> Iterator[str]:
+    for match in _REFERENCE.finditer(_EMAIL.sub(" ", text)):
+        token = match[0]
+        if len(token.replace("-", "")) >= 6 and any(char.isdigit() for char in token):
+            yield token.casefold()
 
 
 def card_links(db: sqlite3.Connection) -> dict[str, str]:
@@ -54,6 +67,7 @@ class Suggester:
         }
         self._reads: dict[str, int] = {}
         self._people: dict[str, dict[str, set[str]]] = {}
+        self._recognise: dict[str, set[str]] | None = None
 
     def suggest(
         self, port: MailPort, source: str, handle: str | None, summary: MessageSummary
@@ -64,7 +78,10 @@ class Suggester:
         card = self._by_reply_headers(port, source, summary)
         if card is not None:
             return card
-        return self._by_correspondent(port, source, summary.sender.address)
+        card = self._by_correspondent(port, source, summary.sender.address)
+        if card is not None:
+            return card
+        return self._by_recognise(summary)
 
     def suggest_sent(
         self, port: MailPort, source: str, handle: str | None, summary: MessageSummary
@@ -130,4 +147,16 @@ class Suggester:
 
     def _by_correspondent(self, port: MailPort, source: str, address: str) -> str | None:
         cards = self._correspondents(port, source).get(address.casefold(), set())
+        return next(iter(cards)) if len(cards) == 1 else None
+
+    def _by_recognise(self, summary: MessageSummary) -> str | None:
+        if self._recognise is None:
+            self._recognise = {}
+            for card, hint in memory_repo.open_card_hints(self._ctx.db):
+                addresses = (match[0].casefold() for match in _EMAIL.finditer(hint))
+                for key in (*addresses, *_reference_tokens(hint)):
+                    self._recognise.setdefault(key, set()).add(card)
+        cards: set[str] = set()
+        for key in (summary.sender.address.casefold(), *_reference_tokens(summary.subject)):
+            cards.update(self._recognise.get(key, ()))
         return next(iter(cards)) if len(cards) == 1 else None

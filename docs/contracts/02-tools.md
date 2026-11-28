@@ -68,12 +68,23 @@ harness-written line of at most 160 characters, one exact tool call.
 
 - **T-7** `start` returns at most 5 work items and no card bodies, mail
   bodies or command lists.
+- **T-7a** The first work batch showing `mail.new_unmatched` carries
+  `open_cards[] {handle, title, goal, recognise}` and
+  `folders[] {source, id, role, content}`. Open cards are ordered by last update, newest first.
+  Goals are one line of up to 120 characters. Filing folders are listed once per daily
+  mailbox, including Archive, with their names inside `content`. The index begins in the same
+  reply as the work, normally `start`, so the agent can compare the mail with the open cards
+  before taking action. It uses only the space available in the 6,000-character envelope.
+  `more_cards` and `more_folders` count lines beyond the page, and the envelope points to
+  `next {cursor}` for any overflow. Unavailable folder listings are coverage gaps.
 
 ### next
 
 Request: `handled[]` (event handles the agent has dealt with), `older_mail[]` (old-mail
 questions the owner said yes to, A-23; they are also marked handled), `limit` (1 to 10,
 default 5), `cursor?`. Response: `work[]`, `remaining`.
+When `next` first offers mail triage it carries the index fields from T-7a. Passing the
+index cursor resumes its session-bound snapshot without pulling more work.
 
 ### guide
 
@@ -162,7 +173,7 @@ Response: `handle`, `released`, `deleted`, `remaining_owners`.
 
 Request: `op` (`create` | `update` | `close` | `reopen` | `add_action` |
 `update_action` | `finish_action`), `card?`, `action?`, `expected_version?`,
-`fields? {title, goal, position, rules}`, `action_fields? {title, due_at,
+`fields? {title, goal, position, rules, recognise}`, `action_fields? {title, due_at,
 snooze_until, important, for_owner}`, `outcome?` (240 chars, required for `close` and
 `finish_action`), `complex_reason?` (240 chars; only with `op: update` and no
 `fields`: asks the owner for a larger limit, M-36). `CardView` also carries
@@ -170,6 +181,10 @@ snooze_until, important, for_owner}`, `outcome?` (240 chars, required for `close
 `complex?` (`pending`, `approved` or `declined`); neither counts against the
 card's size.
 Response: `card` (`CardView` with its open actions and `version`).
+
+`recognise` holds up to 200 characters identifying the matter, such as people, organisations,
+reference numbers and topics. Keep it current to help recognise new mail. Closing a card
+clears the hint.
 
 `important` marks an appointment reminder the owner acknowledges in the viewer. `for_owner`
 marks an action waiting for the owner: a reply to approve, information only they have, a

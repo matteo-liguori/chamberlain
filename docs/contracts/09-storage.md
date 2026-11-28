@@ -124,6 +124,8 @@ Column definitions are in `0270_baseline.sql`; that file is normative.
   option; there is no default inside the repository, and tests always use a
   temporary directory.
 
+Migration 0320 adds `cards.recognise`, initially empty for existing cards (M-12, A-22).
+
 Migration 0310 adds `rehearsal_writes`, empty in live stores (W-51).
 
 Migration 0300 adds `grants.action`: the owner's card action a held send waits on (W-48);

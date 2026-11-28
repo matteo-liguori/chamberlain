@@ -9,6 +9,7 @@ from chamberlain.limits import (
     CARD_GOAL_MAX,
     CARD_MAX_CHARS,
     CARD_POSITION_MAX,
+    CARD_RECOGNISE_MAX,
     CARD_RULES_MAX,
     CARD_TITLE_MAX,
     NOTE_MAX,
@@ -44,6 +45,7 @@ def test_m12_each_field_cap_refuses_and_names_field_size_and_3_related_checks(
         ("goal", CARD_GOAL_MAX),
         ("position", CARD_POSITION_MAX),
         ("rules", CARD_RULES_MAX),
+        ("recognise", CARD_RECOGNISE_MAX),
     ]:
         error = refused(
             lambda: cards.update(card.handle, None, {field: "x" * (limit + 1)}),  # noqa: B023

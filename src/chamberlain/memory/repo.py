@@ -184,6 +184,12 @@ def release_all_of(db: sqlite3.Connection, table: str, owners: Sequence[str]) ->
 # --- cards -----------------------------------------------------------------
 
 
+def open_card_hints(db: sqlite3.Connection) -> list[tuple[str, str]]:
+    """Card handles and nonempty recognition hints for open cards."""
+    rows = _all(db, "SELECT handle, recognise FROM cards WHERE state = 'open' AND recognise != ''")
+    return [(row["handle"], row["recognise"]) for row in rows]
+
+
 def insert_card(
     db: sqlite3.Connection,
     *,
@@ -195,11 +201,12 @@ def insert_card(
     over_cap: bool,
     review_at: str | None,
     now: str,
+    recognise: str = "",
 ) -> None:
     db.execute(
-        "INSERT INTO cards (handle, title, goal, position, rules, over_cap, review_at, "
-        "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (handle, title, goal, position, rules, int(over_cap), review_at, now, now),
+        "INSERT INTO cards (handle, title, goal, position, rules, recognise, over_cap, review_at, "
+        "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (handle, title, goal, position, rules, recognise, int(over_cap), review_at, now, now),
     )
 
 
@@ -214,11 +221,13 @@ def update_card(
     over_cap: bool,
     review_at: str | None,
     now: str,
+    recognise: str | None = None,
 ) -> None:
     db.execute(
-        "UPDATE cards SET title = ?, goal = ?, position = ?, rules = ?, over_cap = ?, "
-        "review_at = ?, version = version + 1, updated_at = ? WHERE handle = ?",
-        (title, goal, position, rules, int(over_cap), review_at, now, handle),
+        "UPDATE cards SET title = ?, goal = ?, position = ?, rules = ?, "
+        "recognise = COALESCE(?, recognise), over_cap = ?, review_at = ?, "
+        "version = version + 1, updated_at = ? WHERE handle = ?",
+        (title, goal, position, rules, recognise, int(over_cap), review_at, now, handle),
     )
 
 
@@ -228,11 +237,25 @@ def bump_card(db: sqlite3.Connection, handle: str, now: str) -> None:
     )
 
 
+def seed_card_recognise(
+    db: sqlite3.Connection, handle: str, recognise: str, now: str, *, over_cap: bool
+) -> bool:
+    """Fill an open card's empty hint and flag it for review if newly over cap."""
+    changed = _exec(
+        db,
+        "UPDATE cards SET recognise = ?, version = version + 1, updated_at = ?, "
+        "review_at = CASE WHEN ? AND NOT over_cap THEN ? ELSE review_at END, "
+        "over_cap = MAX(over_cap, ?) WHERE handle = ? AND state = 'open' AND recognise = ''",
+        (recognise, now, int(over_cap), now, int(over_cap), handle),
+    )
+    return changed > 0
+
+
 def close_card(db: sqlite3.Connection, handle: str, outcome: str, now: str, purge_at: str) -> None:
-    """Compact to the outcome line: position, goal and rules are erased (lifetime table)."""
+    """Compact to the outcome line and erase working fields (lifetime table)."""
     db.execute(
         "UPDATE cards SET state = 'closed', goal = '', position = '', rules = '', over_cap = 0, "
-        "review_at = NULL, outcome = ?, closed_at = ?, purge_at = ?, "
+        "recognise = '', review_at = NULL, outcome = ?, closed_at = ?, purge_at = ?, "
         "version = version + 1, updated_at = ? WHERE handle = ?",
         (outcome, now, purge_at, now, handle),
     )

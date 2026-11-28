@@ -148,3 +148,30 @@ def test_a15_selection_a_rule_with_no_trigger_is_never_pushed_and_1_related_chec
     sit = Situation("start", {"purpose": "scheduled"}, {}, None, None, (uncertain(),))
     picked = select(load_rules(), sit, {})
     assert sum(len(c.rule.text) for c in picked.full) <= GUIDANCE_REPLY_CHARS
+
+
+def test_an_open_card_is_prompted_for_a_missing_hint_once_per_card() -> None:
+    nudge = rule(
+        "card.recognise_missing",
+        "This card has no recognise hint. Add one.",
+        48,
+        when={"result": 'data.view.recognise == ""', "data.view.state": "open"},
+        once_per="card",
+    )
+    delivered = {(nudge.id, "card_first"): nudge.version}
+
+    def opened(handle: str, state: str, recognise: str = "") -> Situation:
+        return Situation(
+            "open",
+            {"handle": handle},
+            {"data": {"view": {"state": state, "recognise": recognise}}},
+            None,
+            None,
+            (),
+        )
+
+    assert ids(select((nudge,), opened("card_first", "open"), {})) == [nudge.id]
+    assert ids(select((nudge,), opened("card_first", "open"), delivered)) == []
+    assert ids(select((nudge,), opened("card_other", "open"), delivered)) == [nudge.id]
+    assert ids(select((nudge,), opened("card_other", "closed"), delivered)) == []
+    assert ids(select((nudge,), opened("card_other", "open", "Supplier"), delivered)) == []

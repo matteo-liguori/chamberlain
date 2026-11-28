@@ -25,6 +25,7 @@ from chamberlain.schema.errors import ChamberlainError, ErrorInfo
 class ContentKind(StrEnum):
     MAIL_LINE = "mail.line"
     MAIL_HEADERS = "mail.headers"
+    MAIL_FOLDER = "mail.folder"
     MAIL_BODY = "mail.body"
     ATTACHMENT_NAME = "attachment.name"
     ATTACHMENT_TEXT = "attachment.text"

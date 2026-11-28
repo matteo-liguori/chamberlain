@@ -157,11 +157,15 @@ def check_trigger(rule: Rule) -> list[str]:
                 f"unknown request field {n}" for n in names - _request_fields(trigger.value)
             ]
     else:
-        if names:
-            problems.append("result and error triggers take no filters")
-        if trigger.kind == "result" and _RESULT.match(trigger.value) is None:
-            problems.append("result needs a path, an operator and a value")
+        if trigger.kind == "result":
+            if _RESULT.match(trigger.value) is None:
+                problems.append("result needs a path, an operator and a value")
+            for name, values in trigger.filters:
+                if any(_RESULT.fullmatch(f"{name} == {value}") is None for value in values):
+                    problems.append(f"invalid result filter {name}")
         if trigger.kind == "error":
+            if names:
+                problems.append("error triggers take no filters")
             known = {c.value for c in ErrorCode} | {c.value for c in ErrorCategory}
             if trigger.value not in known:
                 problems.append(f"unknown error {trigger.value}")
@@ -194,9 +198,8 @@ def content_problems(text: str) -> list[str]:
     return problems
 
 
-def result_matches(trigger: Trigger, reply: dict[str, Any]) -> bool:
-    """Evaluate a `result:` trigger against the serialised reply (A-15 deterministic)."""
-    match = _RESULT.match(trigger.value)
+def _comparison_matches(expression: str, reply: dict[str, Any]) -> bool:
+    match = _RESULT.fullmatch(expression)
     if match is None:
         return False
     path, op, raw = match.groups()
@@ -213,6 +216,14 @@ def result_matches(trigger: Trigger, reply: dict[str, Any]) -> bool:
         return bool(_OPS[op](current, expected))
     except TypeError:
         return False
+
+
+def result_matches(trigger: Trigger, reply: dict[str, Any]) -> bool:
+    """Evaluate a result expression and its equality filters on the serialised reply."""
+    return _comparison_matches(trigger.value, reply) and all(
+        any(_comparison_matches(f"{name} == {value}", reply) for value in values)
+        for name, values in trigger.filters
+    )
 
 
 def _load_one(text: str, name: str) -> Rule:

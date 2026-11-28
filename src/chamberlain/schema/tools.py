@@ -18,6 +18,7 @@ from chamberlain.domain.operations import OperationState, Verification
 from chamberlain.limits import (
     ACTION_TITLE_MAX,
     CARD_GOAL_MAX,
+    CARD_RECOGNISE_MAX,
     CARD_RULES_MAX,
     CARD_TITLE_MAX,
     COMPLEX_POSITION_MAX,
@@ -27,6 +28,7 @@ from chamberlain.limits import (
     FIX_MAX,
     NEXT_WORK_ITEMS_MAX,
     NOTE_MAX,
+    OPEN_CARD_GOAL_CHARS,
     OUTCOME_MAX,
     PAGE_CHARS,
     REASON_MAX,
@@ -105,7 +107,28 @@ class OwnerAsk(Model):
     since: Timestamp
 
 
-class StartResponse(Model):
+class CardLine(Model):
+    handle: CardHandle
+    title: str = Field(max_length=CARD_TITLE_MAX)
+    goal: str = Field(max_length=OPEN_CARD_GOAL_CHARS)
+    recognise: str = Field(max_length=CARD_RECOGNISE_MAX)
+
+
+class FilingFolder(Model):
+    source: SourceId
+    id: str
+    role: Literal[FolderRole.ARCHIVE, FolderRole.OTHER]
+    content: ContentLine
+
+
+class TriageIndex(Model):
+    open_cards: tuple[CardLine, ...] | None = None
+    more_cards: int | None = Field(default=None, ge=0)
+    folders: tuple[FilingFolder, ...] | None = None
+    more_folders: int | None = Field(default=None, ge=0)
+
+
+class StartResponse(TriageIndex):
     session: SessionHandle
     now: Timestamp
     sources: tuple[SourceStatus, ...] = ()
@@ -137,10 +160,10 @@ class NextRequest(ToolRequest):
     )
     """An old-mail question handled without being listed here is a no (A-23)."""
     limit: int = Field(default=5, ge=1, le=NEXT_WORK_ITEMS_MAX)
-    cursor: str | None = None
+    cursor: str | None = Field(default=None, description="Continue the mail triage index.")
 
 
-class NextResponse(Model):
+class NextResponse(TriageIndex):
     work: tuple[WorkItem, ...] = Field(default=(), max_length=NEXT_WORK_ITEMS_MAX)
     remaining: int = Field(default=0, ge=0)
 
@@ -234,6 +257,7 @@ class CardView(Model):
     goal: str = ""
     position: str = ""
     rules: str = ""
+    recognise: str = ""
     state: Literal["open", "closed"]
     version: int = Field(ge=1)
     over_cap: bool = False
@@ -513,6 +537,14 @@ class CardFields(Model):
     position: str | None = Field(default=None, max_length=COMPLEX_POSITION_MAX)
     """A normal card holds 1,500 characters here; only an approved complex card may use the rest."""
     rules: str | None = Field(default=None, max_length=CARD_RULES_MAX)
+    recognise: str | None = Field(
+        default=None,
+        max_length=CARD_RECOGNISE_MAX,
+        description=(
+            "Who and what identifies this matter: people, organisations, reference numbers, "
+            "topics. Used to recognise new mail."
+        ),
+    )
 
 
 FOR_OWNER_TEXT = (

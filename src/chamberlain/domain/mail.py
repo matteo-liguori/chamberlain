@@ -59,6 +59,8 @@ class Folder(Model):
     name: str
     path: str
     role: FolderRole = FolderRole.OTHER
+    system: bool = False
+    """The provider marks the folder for a special use beyond the standard roles."""
 
 
 class Address(Model):
