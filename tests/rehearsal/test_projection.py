@@ -14,9 +14,16 @@ from chamberlain.app.wiring import build_app
 from chamberlain.connections import rehearsal
 from chamberlain.connectors.fake import FakeProvider
 from chamberlain.dataroot import rehearsal_info
-from chamberlain.domain.calendar import CalendarEvent, EventFields, Frequency, Recurrence
+from chamberlain.domain.calendar import (
+    CalendarEvent,
+    CalendarQuery,
+    EventFields,
+    Frequency,
+    Recurrence,
+)
 from chamberlain.domain.mail import MailQuery
 from chamberlain.ports.clock import ManualClock
+from chamberlain.ports.page import Page
 from chamberlain.writes.confirm import confirm_grant
 
 MAIL = "mail:projection"
@@ -233,11 +240,13 @@ def test_simulated_send_is_visible_in_sent_without_faking_delivery(
     assert provider.mail.search(MAIL, MailQuery(text=subject)).items == ()
 
 
+@pytest.mark.parametrize("native_locator", [False, True])
 def test_existing_opaque_series_keeps_known_occurrences_and_marks_timing_gaps(
     open_copy: Callable[[], App],
     provider: FakeProvider,
     clock: ManualClock,
     monkeypatch: pytest.MonkeyPatch,
+    native_locator: bool,
 ) -> None:
     start = clock.now() + timedelta(days=3)
     fields = EventFields(
@@ -248,9 +257,15 @@ def test_existing_opaque_series_keeps_known_occurrences_and_marks_timing_gaps(
     )
     series = provider.calendar.add_event(CALENDAR, fields)
     raw_read = provider.calendar.read
+    raw_events = provider.calendar.events
+
+    def provider_locator(event: CalendarEvent) -> CalendarEvent:
+        if native_locator and event.is_occurrence:
+            return event.model_copy(update={"locator": event.locator.replace("#", "/instance/")})
+        return event
 
     def opaque(source: str, locator: str) -> CalendarEvent:
-        event = raw_read(source, locator)
+        event = provider_locator(raw_read(source, locator.replace("/instance/", "#")))
         return (
             event.model_copy(
                 update={"fields": event.fields.model_copy(update={"recurrence": None})}
@@ -260,6 +275,14 @@ def test_existing_opaque_series_keeps_known_occurrences_and_marks_timing_gaps(
         )
 
     monkeypatch.setattr(provider.calendar, "read", opaque)
+
+    def events(source: str, query: CalendarQuery, cursor: str | None = None) -> Page[CalendarEvent]:
+        page = raw_events(source, query, cursor)
+        return page.model_copy(
+            update={"items": tuple(provider_locator(item) for item in page.items)}
+        )
+
+    monkeypatch.setattr(provider.calendar, "events", events)
     window = {
         "scope": "calendar",
         "source": CALENDAR,
@@ -295,6 +318,19 @@ def test_existing_opaque_series_keeps_known_occurrences_and_marks_timing_gaps(
         assert [hit["when"] for hit in projected] == [hit["when"] for hit in hits]
         event = call(app, "open", session=session, handle=occurrence, part="body")
         assert revised["title"] in event["content"]["text"]
+        visit = dict(revised, title="Follow-up for one date")
+        simulate(
+            app,
+            session,
+            kind="calendar.update",
+            source=CALENDAR,
+            event_ref=occurrence,
+            expected_etag=event["view"]["etag"],
+            scope="occurrence",
+            event=visit,
+        )
+        event = call(app, "open", session=session, handle=occurrence, part="body")
+        assert visit["title"] in event["content"]["text"]
 
         master_view = call(app, "open", session=session, handle=master)["view"]
         simulate(

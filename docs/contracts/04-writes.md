@@ -440,8 +440,10 @@ the cleaner removes it after seven days.
   source defines a Sent folder, a simulated send also has a local copy in that folder. It has
   no incoming delivery or server verification.
   Metadata-only series edits preserve the provider's occurrence dates and detached values.
+  Subsequent reads and edits use these projected values, including occurrences with provider-native IDs.
   A timing change to a rule the rehearsal cannot expand keeps the known dates and reports a
-  coverage gap.
+  coverage gap. Re-expanding an existing series also reports incomplete coverage because its
+  provider can retain detached exceptions that the plain rule does not describe.
   Reconciliation uses the simulated receipt when present. An inherited unresolved operation
   with no simulation receipt remains unknown to rehearsal reconciliation. The engine refuses
   outside-action authorisation. Grant use and held send approvals affect only the copy.
