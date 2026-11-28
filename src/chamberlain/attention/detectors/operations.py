@@ -13,7 +13,7 @@ from chamberlain.attention.tuning import MAIL_SENT_PRIORITY
 from chamberlain.domain.events import EventKind
 from chamberlain.domain.grants import Requirement
 from chamberlain.domain.intents import IntentKind
-from chamberlain.limits import SUMMARY_MAX
+from chamberlain.limits import GRANT_TIDY_DAYS, SUMMARY_MAX
 
 
 def new_unmatched(data: DetectorInput) -> Iterable[EventDraft]:
@@ -26,7 +26,7 @@ def new_unmatched(data: DetectorInput) -> Iterable[EventDraft]:
                 "matches an open card.",
                 EventAttrs(source=batch.source, since=batch.oldest_received, reason="sent"),
                 priority=MAIL_SENT_PRIORITY,
-                discriminator=f"sent:{batch.first_seq}",
+                discriminator="sent",
             )
             continue
         extra = f", {batch.suggested} with a suggested card" if batch.suggested else ""
@@ -35,7 +35,7 @@ def new_unmatched(data: DetectorInput) -> Iterable[EventDraft]:
             batch.source,
             f"{batch.count} new mail in {batch.source}{extra}.",
             EventAttrs(source=batch.source, since=batch.oldest_received, reason="received"),
-            discriminator=str(batch.first_seq),
+            discriminator="received",
         )
 
 
@@ -56,6 +56,19 @@ def grant_review_due(data: DetectorInput) -> Iterable[EventDraft]:
             grant.handle,
             f"Grant {grant.handle} is due for the user to review.",
             EventAttrs(reason=grant.state, card=grant.card),
+        )
+
+
+def grant_tidy_due(data: DetectorInput) -> Iterable[EventDraft]:
+    attrs = data.grant_tidy
+    if attrs is not None and attrs.permissions:
+        yield draft(
+            EventKind.GRANT_TIDY_DUE,
+            None,
+            f"Consider trimming standing permissions "
+            f"({len(attrs.permissions)}, last {GRANT_TIDY_DAYS} days).",
+            attrs,
+            discriminator=attrs.until,
         )
 
 

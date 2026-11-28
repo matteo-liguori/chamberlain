@@ -1,0 +1,21 @@
+.owner-card textarea {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-height: 5rem;
+  padding: .5rem;
+  margin: .35rem 0 .65rem;
+  resize: vertical;
+  font: inherit;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: .35rem;
+}
+.owner-card .draft-body { min-height: 10rem; }
+.owner-card .draft-headers { white-space: pre-wrap; overflow-wrap: anywhere; }
+.owner-card .owner-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; }
+.owner-card .owner-actions progress { width: 4rem; }
+.owner-card .owner-context p { white-space: pre-wrap; }
+.owner-card h3 { overflow-wrap: anywhere; }
+.owner-dialog { width: min(42rem, calc(100% - 3rem)); }

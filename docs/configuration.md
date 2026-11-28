@@ -40,6 +40,7 @@ sources:                         # id prefix gives the role: mail:, calendar:, c
                                  # calendar. Calendar events carrying the live-test marker are
                                  # also left out of the viewer calendar and the clash check.
 
+grants: {review: monthly}        # off keeps standing permissions until withdrawn
 write_policy: {}                 # optional overrides of the grant rules (G-12a defaults)
 budgets: {}                      # optional storage budgets (M-27 defaults)
 
@@ -58,6 +59,7 @@ tick:                            # the operating system tick (`chamberlain sched
 
 viewer:
   open_on_start: false           # open the viewer whenever an agent session starts (its own app window, reused)
+  notify_owner_on_pass: false    # Windows toast when a finished scheduled pass leaves new things for you
 
 mail_sync:                       # how fresh Thunderbird's folders must be when mail is read
   fresh_minutes: 10              # a folder last synced longer ago is synced again (default 10)

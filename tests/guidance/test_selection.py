@@ -96,13 +96,13 @@ def test_selection_once_per_always_repeats_and_3_related_checks() -> None:
     picked = select(rules, situation(), {})
     assert ids(picked) == ["a.big", "b.small"]
     assert all(len(c.rule.text) in (500, 200) for c in picked.full)
-    assert [r.id for r in picked.pointers] == ["c.tiny"]
+    assert [r.rule.id for r in picked.pointers] == ["c.tiny"]
 
     # selection_step_5_a_rule_that_does_not_fit_becomes_a_pointer
     rules = (rule("a.big", "y" * 600, 60), rule("b.next", "z" * 300, 50))
     picked = select(rules, situation(), {})
     assert ids(picked) == ["a.big"]
-    assert [r.id for r in picked.pointers] == ["b.next"]
+    assert [r.rule.id for r in picked.pointers] == ["b.next"]
 
 
 def test_a16_selection_pointers_cost_budget_and_are_capped_and_3_related_checks() -> None:

@@ -166,6 +166,8 @@ def test_windows_prefers_chrome_then_edge_in_app_mode_and_else_nothing(tmp_path:
         CHROME,
         "--app=http://127.0.0.1:1/#token=t",
         f"--user-data-dir={tmp_path / 'run' / 'viewer-browser'}",
+        f"--disk-cache-dir={tmp_path / 'run' / 'viewer-browser'}",
+        "--disk-cache-size=16777216",
         "--no-first-run",
         "--no-default-browser-check",
     ]

@@ -198,13 +198,11 @@
 
     page.appendChild(front.cards);
     page.appendChild(front.reports);
-    page.appendChild(el("div", { class: "calendar-heading" }, el("h2", { text: "Calendar" }),
-      el("div", { class: "controls" }, addLocal, todayButton, prev, next, date, mode)));
-    page.appendChild(range);
-    page.appendChild(legend);
-    page.appendChild(failure);
-    page.appendChild(grid);
-    page.appendChild(coverage);
+    page.appendChild(el("details", { class: "calendar-fold", open: "" },
+      el("summary", { text: "Calendar" }),
+      el("div", { class: "calendar-heading" },
+        el("div", { class: "controls" }, addLocal, todayButton, prev, next, date, mode)),
+      range, legend, failure, grid, coverage));
     page.appendChild(localDialog.node);
 
     function window_() {
@@ -385,7 +383,7 @@
     mode.addEventListener("change", load);
     date.addEventListener("change", function () { if (date.value) go(civil(date.value)); });
     go(civil(initialDay || iso(new Date())));
-    return page;
+    return V.chat ? el("div", { class: "report-chat-layout" }, page, V.chat.sidebar()) : page;
   }
 
   V.register("calendar", "Calendar", build, "first");

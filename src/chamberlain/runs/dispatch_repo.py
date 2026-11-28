@@ -1,0 +1,90 @@
+"""SQL for durable Desktop pass dispatches. Writes join the caller's transaction."""
+
+import sqlite3
+from dataclasses import dataclass
+from typing import Literal
+
+
+@dataclass(frozen=True)
+class Dispatch:
+    token: str
+    run: str
+    thread: str
+    state: Literal["uncertain", "queued", "started", "expired"]
+    reserved_at: str
+    session: str | None
+    previous_session: str | None
+    previous_started_at: str | None
+    previous_finished_at: str | None
+
+
+def find(db: sqlite3.Connection, token: str) -> Dispatch | None:
+    row = db.execute("SELECT * FROM pass_dispatches WHERE token = ?", (token,)).fetchone()
+    return None if row is None else Dispatch(*row)
+
+
+def pending(db: sqlite3.Connection) -> Dispatch | None:
+    row = db.execute(
+        "SELECT * FROM pass_dispatches WHERE state IN ('uncertain', 'queued') LIMIT 1"
+    ).fetchone()
+    return None if row is None else Dispatch(*row)
+
+
+def reserve(db: sqlite3.Connection, attempt: Dispatch) -> None:
+    db.execute(
+        "INSERT INTO pass_dispatches "
+        "(token, run, thread, state, reserved_at, previous_session, previous_started_at, "
+        "previous_finished_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            attempt.token,
+            attempt.run,
+            attempt.thread,
+            attempt.state,
+            attempt.reserved_at,
+            attempt.previous_session,
+            attempt.previous_started_at,
+            attempt.previous_finished_at,
+        ),
+    )
+
+
+def confirm_queue(db: sqlite3.Connection, token: str) -> None:
+    db.execute(
+        "UPDATE pass_dispatches SET state = 'queued' WHERE token = ? AND state = 'uncertain'",
+        (token,),
+    )
+
+
+def queue_did_not_start(db: sqlite3.Connection, token: str) -> None:
+    db.execute("DELETE FROM pass_dispatches WHERE token = ? AND state = 'uncertain'", (token,))
+
+
+def mark_started(db: sqlite3.Connection, token: str, session: str) -> None:
+    db.execute(
+        "UPDATE pass_dispatches SET state = 'started', session = ? WHERE token = ?",
+        (session, token),
+    )
+
+
+def expire(db: sqlite3.Connection, token: str) -> None:
+    db.execute("UPDATE pass_dispatches SET state = 'expired' WHERE token = ?", (token,))
+
+
+def previous_attempts(db: sqlite3.Connection, run: str) -> list[dict[str, str]]:
+    rows = db.execute(
+        "SELECT previous_started_at AS started_at, previous_finished_at AS finished_at "
+        "FROM pass_dispatches WHERE run = ? AND state = 'started' "
+        "AND previous_started_at IS NOT NULL AND previous_finished_at IS NOT NULL "
+        "ORDER BY previous_started_at",
+        (run,),
+    )
+    return [dict(row) for row in rows]
+
+
+def started_session(db: sqlite3.Connection, session: str) -> bool:
+    return (
+        db.execute(
+            "SELECT 1 FROM pass_dispatches WHERE state = 'started' AND session = ?", (session,)
+        ).fetchone()
+        is not None
+    )

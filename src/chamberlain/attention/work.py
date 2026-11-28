@@ -75,6 +75,12 @@ def next_step(event: EventRow) -> NextStep:
             },
             why="List what is on every calendar then; open both events before deciding.",
         )
+    if kind is EventKind.GRANT_TIDY_DUE:
+        return NextStep(
+            tool=ToolName.OPEN,
+            args={"handle": event.handle, "part": "body"},
+            why="Read the permissions and their recent use.",
+        )
     if kind is EventKind.HARNESS_REVIEW:
         return NextStep(
             tool=ToolName.OPEN,
@@ -87,8 +93,20 @@ def next_step(event: EventRow) -> NextStep:
             args={},
             why="The note is in the line above. Act on it, then mark it handled.",
         )
+    if kind is EventKind.ACTION_DUE and event.attrs.card is not None:
+        return NextStep(
+            tool=ToolName.OPEN,
+            args={"handle": event.attrs.card, "part": "summary"},
+            why="Read the card's goal and current position, then finish or reschedule the action.",
+        )
+    if kind is EventKind.OWNER_ACTION_ANSWERED and subject is not None:
+        return NextStep(
+            tool=ToolName.OPEN,
+            args={"handle": subject, "part": "summary"},
+            why="Read the recorded answer and continue the work.",
+        )
     if kind is EventKind.MAIL_NEW_UNMATCHED and subject is not None:
-        args: dict[str, JsonValue] = {"scope": "mail", "source": subject}
+        args: dict[str, JsonValue] = {"scope": "mail", "source": subject, "pending_only": True}
         if event.attrs.reason == "sent":
             args["folder"] = "sent"
         if event.attrs.since is not None:

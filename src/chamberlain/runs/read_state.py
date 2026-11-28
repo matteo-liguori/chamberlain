@@ -37,8 +37,9 @@ def mark_reported(ctx: Context, run: RunRow) -> None:
     rows = ctx.db.execute(
         "SELECT s.seq AS seq, s.source_id AS source, s.handle AS handle FROM mail_seen s "
         "WHERE s.delivered_session = ? AND s.first_seen_at <= ? AND s.sent = 0 "
-        "AND s.triaged = 1 AND s.read_marked_at IS NULL ORDER BY s.seq",
-        (run.session, kept),
+        "AND s.triaged = 1 AND (s.decided_at IS NULL OR s.decided_at <= ?) "
+        "AND s.read_marked_at IS NULL ORDER BY s.seq",
+        (run.session, kept, kept),
     ).fetchall()
     by_source: dict[str, list[tuple[int, str]]] = defaultdict(list)
     for row in rows:

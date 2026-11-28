@@ -8,8 +8,11 @@ Contract: docs/contracts/05-grants.md (G-14, G-17 to G-19). Routes:
 - `/api/grants...`: handed to the writes track's `ConfirmationApp` for listing,
   exact content, confirmation, decline, revocation and review.
 - `/api/complex...`: the owner's answers on larger card limits (`complex_api.py`).
+- `/api/owner...`: the owner's open actions and held drafts (`owner_api.py`).
 - `/api/report`, `/api/local-events...`, `/api/appointments/...`: the report front page and the
   owner's own calendar actions (`report_api.py`).
+- `GET /api/chat`, `POST /api/chat`: read and send in the day's scheduled Codex chat.
+- `GET /api/runs`, `POST /api/runs`: show schedules and operate the opt-in dispatcher.
 - `POST /api/presence`: the page's 15-second heartbeat (`presence.py`); the reply may carry a
   `grant` handle the page should open.
 - every other `/api/...` route is a read-only view, plus the person's notes.
@@ -26,12 +29,25 @@ from typing import Any
 from urllib.parse import parse_qs
 
 from chamberlain.app.context import Context
+from chamberlain.dataroot import checkout_root
 from chamberlain.domain.canonical import sha256_text
 from chamberlain.livetest.viewer import recent_runs
 from chamberlain.runs.notes import add_note, withdraw_note
 from chamberlain.schema.errors import ChamberlainError, ErrorCategory, ErrorCode
-from chamberlain.surface.viewer import complex_api, pages, presence, report_api, views
+from chamberlain.surface.agent.codex import CodexAdapter
+from chamberlain.surface.agent.days import DayChats
+from chamberlain.surface.viewer import (
+    chat_api,
+    complex_api,
+    owner_api,
+    pages,
+    presence,
+    report_api,
+    schedule_api,
+    views,
+)
 from chamberlain.surface.viewer.gate import SECURITY_HEADERS, Refusal, check_api, check_basics
+from chamberlain.writes import permission_tidy
 from chamberlain.writes.confirm import MAX_BODY, ConfirmationApp
 from chamberlain.writes.models import WritePolicy
 
@@ -41,12 +57,15 @@ STATIC_FILES: dict[str, tuple[str, str]] = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/index.html": ("index.html", "text/html; charset=utf-8"),
     "/static/page.js": ("page.js", "text/javascript; charset=utf-8"),
+    "/static/chat.js": ("chat.js", "text/javascript; charset=utf-8"),
     "/static/page.css": ("page.css", "text/css; charset=utf-8"),
     "/static/calendar.js": ("calendar.js", "text/javascript; charset=utf-8"),
     "/static/calendar.css": ("calendar.css", "text/css; charset=utf-8"),
     "/static/complex.js": ("complex.js", "text/javascript; charset=utf-8"),
     "/static/livetest.js": ("livetest.js", "text/javascript; charset=utf-8"),
     "/static/report.js": ("report.js", "text/javascript; charset=utf-8"),
+    "/static/owner.js": ("owner.js", "text/javascript; charset=utf-8"),
+    "/static/owner.css": ("owner.css", "text/css; charset=utf-8"),
     "/static/appointments.js": ("appointments.js", "text/javascript; charset=utf-8"),
     "/static/report.css": ("report.css", "text/css; charset=utf-8"),
     "/static/theme.js": ("theme.js", "text/javascript; charset=utf-8"),
@@ -55,6 +74,7 @@ STATIC_FILES: dict[str, tuple[str, str]] = {
 }
 _SAFE_PATH = re.compile(r"^/api/[A-Za-z0-9_/.-]{0,70}$")
 _RUN_REPORT = re.compile(r"^/api/runs/(run_[a-z0-9]{8,32})/reports$")
+_PERMISSION_TIDY = re.compile(r"^/api/permission-tidy/(act_[a-z0-9]{8,32})/(remove|keep)$")
 _NOTE_WITHDRAW = re.compile(r"^/api/notes/(\d{1,9})/withdraw$")
 _REASONS = {
     200: "OK",
@@ -81,6 +101,7 @@ class ViewerApp:
         origin: str,
         policy: WritePolicy | None = None,
         now: Callable[[], float] = presence.system_seconds,
+        chat: chat_api.ChatAPI | None = None,
     ) -> None:
         self._context = context
         self._now = now
@@ -88,6 +109,8 @@ class ViewerApp:
         self._origin = origin
         self._host = origin.split("://", 1)[-1]
         self._zone = "UTC" if policy is None else policy.zone
+        self._chat = chat or chat_api.ChatAPI(DayChats(checkout_root(), CodexAdapter()))
+        self._policy = policy
         self._confirm = ConfirmationApp(context, token=token, origin=origin, policy=policy)
 
     # --- WSGI -------------------------------------------------------------------------
@@ -151,16 +174,17 @@ class ViewerApp:
     ) -> Iterable[bytes]:
         method = str(environ.get("REQUEST_METHOD"))
         try:
-            body = self._body(environ) if method == "POST" else b""
+            maximum = owner_api.MAX_DRAFT_REQUEST if owner_api.draft_send_path(path) else MAX_BODY
+            body = self._body(environ, maximum) if method == "POST" else b""
             status, data = self._route(self._context(), method, path, environ, body)
         except ChamberlainError as error:
             status, data = _status(error), _error(error.code.value, error.message)
         return self._reply(start_response, status, data)
 
     @staticmethod
-    def _body(environ: Mapping[str, Any]) -> bytes:
+    def _body(environ: Mapping[str, Any], maximum: int = MAX_BODY) -> bytes:
         length = int(environ.get("CONTENT_LENGTH") or 0)
-        if length > MAX_BODY:
+        if length > maximum:
             raise ChamberlainError(ErrorCode.REQUEST_TOO_LARGE, "Request too large.")
         return environ["wsgi.input"].read(length) if length else b""
 
@@ -168,6 +192,12 @@ class ViewerApp:
         self, ctx: Context, method: str, path: str, environ: Mapping[str, Any], body: bytes
     ) -> tuple[int, dict[str, Any]]:
         query = parse_qs(str(environ.get("QUERY_STRING", "")))
+        if path == "/api/chat":
+            if method == "GET":
+                return 200, self._chat.read(ctx, _arg(query, "day"), _arg(query, "after"))
+            return 200, self._chat.post(ctx, _json(body))
+        if path == "/api/runs" and method == "POST":
+            return 200, schedule_api.control(ctx, _json(body), self._chat.days)
         if method == "GET":
             return 200, self._read(ctx, path, query)
         if path.startswith("/api/complex/"):
@@ -175,6 +205,17 @@ class ViewerApp:
         if path == "/api/presence":  # the page is alive; reply with any grant waiting for it
             closed = _json(body).get("closed") is True
             return 200, presence.heartbeat(ctx.data_root, now=self._now, closed=closed)
+        tidy = _PERMISSION_TIDY.match(path)
+        if tidy:
+            _json(body)
+            permission_tidy.decide(ctx, tidy.group(1), remove=tidy.group(2) == "remove")
+            return 200, {"resolved": tidy.group(1)}
+        if path.startswith("/api/owner/"):
+            response = owner_api.post(ctx, path, _json(body), self._policy)
+            if response is not None:
+                if path.endswith("/answer") and isinstance(action := response.get("action"), str):
+                    response["chat"] = self._chat.send_owner_answer(ctx, action)
+                return 200, response
         done = report_api.post(ctx, path, _json(body), self._zone)
         if done is not None:
             return 200, done
@@ -190,6 +231,12 @@ class ViewerApp:
         return 404, _error("not_found", "No such endpoint.")
 
     def _read(self, ctx: Context, path: str, query: dict[str, list[str]]) -> dict[str, Any]:
+        if path == "/api/runs":
+            return views.runs(ctx, self._chat.days)
+        if path.startswith("/api/owner"):
+            owner = owner_api.read(ctx, path)
+            if owner is not None:
+                return owner
         route = _READS.get(path)
         if route is not None:
             return route(ctx, self._zone, query)
@@ -257,13 +304,13 @@ _READS: dict[str, Callable[[Context, str, _Query], dict[str, Any]]] = {
     "/api/work": lambda c, z, q: views.work(c),
     "/api/uncertain": lambda c, z, q: views.uncertain(c),
     "/api/calendar": lambda c, z, q: pages.calendar(c, z, _arg(q, "start"), _arg(q, "until")),
+    "/api/permission-tidy": lambda c, z, q: {"permission_tidy": permission_tidy.pending(c)},
     "/api/report": lambda c, z, q: report_api.front(c, _arg(q, "run"), z),
     "/api/reports": lambda c, z, q: pages.reports_of_day(c, _arg(q, "day", "") or ""),
     "/api/cards": lambda c, z, q: complex_api.with_complex(c, pages.cards(c, _arg(q, "card"))),
     "/api/complex": lambda c, z, q: complex_api.overview(c),
     "/api/timeline": lambda c, z, q: pages.timeline(c, z, _arg(q, "until"), _count(q, "days", 7)),
     "/api/activity": lambda c, z, q: views.activity(c, z, _arg(q, "day")),
-    "/api/runs": lambda c, z, q: views.runs(c),
     "/api/live-test": lambda c, z, q: recent_runs(c.data_root),
     "/api/storage": lambda c, z, q: views.storage(c),
     "/api/notes": lambda c, z, q: views.notes(c),

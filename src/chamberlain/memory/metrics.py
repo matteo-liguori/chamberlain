@@ -12,18 +12,10 @@ from chamberlain.domain.cards import card_size
 from chamberlain.memory import repo
 from chamberlain.memory.artifacts import ArtifactService
 from chamberlain.memory.cards import CardService
+from chamberlain.memory.disk import tree_bytes, viewer_browser_bytes
 from chamberlain.ports.clock import Clock
 from chamberlain.schema.tools import Metrics
 from chamberlain.store.db import DB_NAME
-
-
-def tree_bytes(root: Path) -> int:
-    total = 0
-    if root.exists():
-        for entry in root.rglob("*"):
-            if entry.is_file() and not entry.is_symlink():
-                total += entry.stat().st_size
-    return total
 
 
 def memory_metrics(db: sqlite3.Connection, clock: Clock, data_root: Path) -> Metrics:
@@ -47,5 +39,6 @@ def memory_metrics(db: sqlite3.Connection, clock: Clock, data_root: Path) -> Met
         artifacts_without_owner=without_owner,
         orphans_quarantined=len(repo.held_quarantine(db)),
         db_bytes=db_file.stat().st_size if db_file.exists() else 0,
+        viewer_browser_bytes=viewer_browser_bytes(data_root),
         data_root_bytes=tree_bytes(data_root),
     )

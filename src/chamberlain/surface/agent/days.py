@@ -1,0 +1,204 @@
+"""Find the scheduled Codex conversation for a profile day, and retain its local mapping."""
+
+import json
+from collections.abc import Callable
+from datetime import date, datetime, time, timedelta
+from pathlib import Path
+from time import monotonic
+from typing import cast
+from uuid import UUID
+from zoneinfo import ZoneInfo
+
+from chamberlain.app.context import Context
+from chamberlain.schema.errors import ChamberlainError, ErrorCode
+from chamberlain.store.db import transaction
+from chamberlain.store.schema import CHAT_DAYS_KEY, get_state, set_state
+from chamberlain.surface.agent import rollout
+from chamberlain.surface.agent.codex import CodexAdapter, Thread
+
+RETENTION = timedelta(days=14)
+_SCAN_INTERVAL = 12.0
+_HISTORY_INTERVAL = 3600.0
+# The existing desktop automation has this exact opening line. Once a generated
+# morning opener is in use, its per-date marker identifies that opener directly.
+_LEGACY_OPENER = (
+    "This is the only recurring mail automation. Codex starts a fresh chat for each daily run. "
+    "At startup, determine today's date in Europe/London and rename this chat with "
+    'set_thread_title to "Mail check DD/MM/YYYY" using that date. '
+    "Keep that title for all three passes."
+)
+
+
+def morning_marker(day: date) -> str:
+    return f"Chamberlain scheduled morning pass {day.isoformat()}"
+
+
+def manual_marker(day: date) -> str:
+    return f"Chamberlain day chat {day.isoformat()}"
+
+
+def registry(ctx: Context) -> dict[date, str]:
+    raw = get_state(ctx.db, CHAT_DAYS_KEY)
+    if raw is None or ctx.rehearsal:
+        return {}
+    try:
+        data: object = json.loads(raw)
+        if not isinstance(data, dict):
+            raise ValueError
+        entries = cast(dict[object, object], data)
+        return {
+            date.fromisoformat(key): str(UUID(thread))
+            for key, thread in entries.items()
+            if isinstance(key, str) and isinstance(thread, str)
+        }
+    except ValueError:
+        raise ChamberlainError(
+            ErrorCode.CONFIG_INVALID, "The day chat registry is invalid."
+        ) from None
+
+
+def _write(ctx: Context, value: dict[date, str]) -> None:
+    set_state(
+        ctx.db,
+        ctx.clock,
+        CHAT_DAYS_KEY,
+        json.dumps({day.isoformat(): thread for day, thread in sorted(value.items())}),
+    )
+
+
+class DayChats:
+    def __init__(
+        self,
+        checkout: Path | None,
+        adapter: CodexAdapter,
+        *,
+        elapsed: Callable[[], float] = monotonic,
+    ) -> None:
+        self.checkout = checkout.resolve() if checkout else None
+        self.adapter = adapter
+        self._elapsed = elapsed
+        self._scanned: dict[tuple[date, bool], float] = {}
+        self._history_at = float("-inf")
+        self._threads: dict[str, Thread] = {}
+
+    def _owned(self, thread: Thread, zone: ZoneInfo, *, allow_manual: bool = False) -> bool:
+        if thread.cwd.resolve() != self.checkout or not thread.app_owned:
+            return False
+        opened = thread.started_at.astimezone(zone).date()
+        if thread.thread_source == "automation":
+            return thread.has_opening_line(morning_marker(opened)) or thread.has_opening_line(
+                _LEGACY_OPENER
+            )
+        return allow_manual and thread.has_opening_line(manual_marker(opened))
+
+    def _thread(self, ident: str) -> Thread | None:
+        thread = self._threads.get(ident)
+        if thread is not None and thread.path.is_file():
+            return thread
+        return self.adapter.thread(ident)
+
+    def resolve(
+        self, ctx: Context, day: date, zone: ZoneInfo, *, allow_manual: bool = False
+    ) -> Thread | None:
+        today = ctx.clock.now().astimezone(zone).date()
+        if ctx.rehearsal or self.checkout is None or not today - RETENTION < day <= today:
+            return None
+        ident = registry(ctx).get(day)
+        if ident is not None:
+            thread = self._thread(ident)
+            if thread is not None and self._owned(thread, zone, allow_manual=True):
+                self._threads[ident] = thread
+                return thread
+        now = self._elapsed()
+        probe = (day, allow_manual)
+        if now < self._scanned.get(probe, float("-inf")) + _SCAN_INTERVAL:
+            return None
+        self._scanned = {
+            seen: last for seen, last in self._scanned.items() if now - last < _SCAN_INTERVAL
+        }
+        self._scanned[probe] = now
+        matches = [
+            thread
+            for thread in self.adapter.threads_in(
+                self.checkout, datetime.combine(day, time(), zone)
+            )
+            if thread.started_at.astimezone(zone).date() == day
+            and self._owned(thread, zone, allow_manual=allow_manual)
+        ]
+        if len(matches) > 1:
+            raise ChamberlainError(
+                ErrorCode.REMOTE_AMBIGUOUS, "More than one scheduled Codex chat matched this day."
+            )
+        if matches:
+            thread = matches[0]
+        elif allow_manual and day == today:
+            thread = self._quiet_previous_day(ctx, day, zone)
+        else:
+            thread = None
+        if thread is None:
+            return None
+        with transaction(ctx.db):
+            mapping = registry(ctx)
+            mapping[day] = thread.id
+            _write(ctx, mapping)
+        self._threads[thread.id] = thread
+        return thread
+
+    def _quiet_previous_day(self, ctx: Context, day: date, zone: ZoneInfo) -> Thread | None:
+        yesterday = day - timedelta(days=1)
+        previous = self.resolve(ctx, yesterday, zone, allow_manual=True)
+        if previous is None or previous.started_at.astimezone(zone).date() != yesterday:
+            return None
+        return previous if rollout.can_continue_quiet_day(previous.path) else None
+
+    def history(self, ctx: Context, zone: ZoneInfo) -> list[str]:
+        if ctx.rehearsal or self.checkout is None:
+            return []
+        today = ctx.clock.now().astimezone(zone).date()
+        first_day = today - RETENTION + timedelta(days=1)
+        now = self._elapsed()
+        if now >= self._history_at + _HISTORY_INTERVAL:
+            matches: dict[date, list[Thread]] = {}
+            self._history_at = now
+            since = datetime.combine(first_day, time(), zone)
+            for thread in self.adapter.threads_in(self.checkout, since):
+                day = thread.started_at.astimezone(zone).date()
+                if day < today and self._owned(thread, zone):
+                    matches.setdefault(day, []).append(thread)
+            if matches:
+                with transaction(ctx.db):
+                    mapping = registry(ctx)
+                    for day, threads in matches.items():
+                        if len(threads) == 1 and day not in mapping:
+                            thread = threads[0]
+                            mapping[day] = thread.id
+                            self._threads[thread.id] = thread
+                    _write(ctx, mapping)
+        return [
+            day.isoformat()
+            for day in sorted(registry(ctx), reverse=True)
+            if first_day <= day <= today
+        ]
+
+    def archive_expired(self, ctx: Context, zone: ZoneInfo) -> None:
+        if ctx.rehearsal or self.checkout is None:
+            return
+        cutoff = ctx.clock.now().astimezone(zone).date() - RETENTION
+        mapping = registry(ctx)
+        use = {ident for day, ident in mapping.items() if day > cutoff}
+        for ident in dict.fromkeys(ident for day, ident in mapping.items() if day <= cutoff):
+            if ident not in use:
+                thread = self._thread(ident)
+                if thread is not None and self._owned(thread, zone, allow_manual=True):
+                    self.adapter.archive(ident)
+            with transaction(ctx.db):
+                current = registry(ctx)
+                _write(
+                    ctx,
+                    {
+                        day: saved
+                        for day, saved in current.items()
+                        if saved != ident or day > cutoff
+                    },
+                )
+            self._threads.pop(ident, None)

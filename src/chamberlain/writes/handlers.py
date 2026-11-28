@@ -7,6 +7,7 @@ import re
 from collections.abc import Callable
 
 from chamberlain.app.context import Context, DoctorCheckFn, Handler, Result
+from chamberlain.domain.grants import GrantState
 from chamberlain.domain.intents import IntentKind
 from chamberlain.domain.operations import OperationState
 from chamberlain.limits import PAGE_CHARS
@@ -30,6 +31,7 @@ from chamberlain.writes.models import Proposal
 
 def _propose_response(proposal: Proposal) -> ProposeResponse:
     text = proposal.preview[:PAGE_CHARS]
+    grant = proposal.grant
     return ProposeResponse(
         operation=None if proposal.operation is None else proposal.operation.handle,
         grant=None if proposal.grant is None else proposal.grant.handle,
@@ -42,6 +44,11 @@ def _propose_response(proposal: Proposal) -> ProposeResponse:
             kind=ContentKind.PREVIEW,
             text=text,
             truncated=proposal.truncated or len(proposal.preview) > len(text),
+        ),
+        owner_card=(
+            grant.handle
+            if grant is not None and grant.is_held and grant.state is GrantState.PROPOSED
+            else None
         ),
     )
 
@@ -76,6 +83,7 @@ def make_handlers(pause: Callable[[float], None] | None = None) -> dict[ToolName
                 card=request.card,
                 evidence=request.evidence,
                 hold_for=request.action,
+                hold_for_owner=request.hold_for_owner,
             )
         elif request.redo_of is not None:
             proposal = resend.propose_redo(

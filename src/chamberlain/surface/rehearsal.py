@@ -185,7 +185,7 @@ def summary(copy: Path, out: TextIO) -> None:
         held = [
             grant
             for grant in writes_repo.grants_in_states(ctx.db, (GrantState.PROPOSED,))
-            if grant.action is not None and grant.proposed_at >= info.started_at
+            if grant.is_held and grant.proposed_at >= info.started_at
         ]
         for grant in held:
             out.write(f"- Held for approval: {grant.title}\n")

@@ -69,6 +69,7 @@ TABLES: dict[str, tuple[DataClass, Track]] = {
     "mail_sync_folders": (_D.RECORDS, _T.ATTENTION),
     "schedules": (_D.RECORDS, _T.RUNS),
     "runs": (_D.RECORDS, _T.RUNS),
+    "pass_dispatches": (_D.RECORDS, _T.RUNS),
     "user_notes": (_D.EPHEMERAL, _T.RUNS),
     "run_reports": (_D.RECORDS, _T.RUNS),
     "report_updates": (_D.RECORDS, _T.RUNS),
@@ -88,6 +89,7 @@ SYSTEM_KEYS: frozenset[str] = frozenset(
         "attention.last_tick_at",
         "attention.rehearsal_last_tick_at",
         "attention.last_wake_at",
+        "attention.grant_tidy_at",
         "memory.last_sweep_at",
         "memory.last_backup_at",
         "memory.last_orphan_scan_at",
@@ -107,6 +109,7 @@ SYSTEM_KEYS: frozenset[str] = frozenset(
         "cleanup.last_run_at",
         "cleanup.card",
         "attention.delivery_check",
+        "chat.days",
     }
 )
 """The closed key set of `system_state` (M-2). Prefix is the writing track."""
@@ -118,6 +121,8 @@ DELIVERY_CHECK_KEY = "attention.delivery_check"
 """JSON map of source to its fallback delivery-check record (one key: the key set is closed)."""
 MAIL_SYNC_KEY = "app.mail_sync"
 """The profile's `mail_sync` (how fresh folders must be, the sync time limit), mirrored at start."""
+CHAT_DAYS_KEY = "chat.days"
+"""Local dates and the Codex chats that Chamberlain uses for them."""
 
 
 def get_state(connection: sqlite3.Connection, key: str) -> str | None:

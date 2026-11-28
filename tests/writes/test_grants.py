@@ -2,13 +2,14 @@
 
 import json
 import sqlite3
+from dataclasses import replace
 from datetime import timedelta
 
 import pytest
 
 from chamberlain.connectors.fake import Fault
 from chamberlain.domain.canonical import canonical_json
-from chamberlain.domain.grants import GrantKind, GrantState, StandingScope
+from chamberlain.domain.grants import GrantKind, GrantReview, GrantState, StandingScope
 from chamberlain.domain.intents import IntentKind
 from chamberlain.domain.operations import OperationState
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
@@ -481,3 +482,103 @@ def test_g1_to_g10_one_lifecycle_for_every_kind_of_intent(rig: WriteRig) -> None
     assert granted.kind is GrantKind.ONE_OFF
     assert granted.expires_at == granted.granted_at + timedelta(days=7)  # type: ignore[operator]
     assert granted.content_sha256 == proposal.content_sha256
+
+
+def test_g6_off_clears_active_timers_without_reviving_ended_or_imported_grants(
+    rig: WriteRig,
+) -> None:
+    old = rig.standing_grant(("old@example.org",))
+    suspended = rig.standing_grant(("suspended@example.org",))
+    ending = rig.engine().propose_standing(
+        StandingScope(
+            source=MAIL,
+            intent_kinds=frozenset({IntentKind.MAIL_SEND}),
+            title="Ends early",
+            recipients=frozenset({"expired@example.org"}),
+            max_per_day=5,
+        )
+    )
+    assert ending.grant is not None
+    expires = confirm_grant(
+        rig.ctx,
+        ending.grant.handle,
+        {
+            "content_sha256": ending.content_sha256,
+            "expires_at": (rig.clock.now() + timedelta(days=1)).isoformat(),
+        },
+    )
+    revoked = rig.standing_grant(("revoked@example.org",))
+    rig.engine().grants.revoke(revoked.handle, actor="human:viewer")
+    # An old imported standing permission is intentionally inert.
+    imported = rig.standing_grant(("imported@example.org",))
+    rig.db.execute(
+        "UPDATE grants SET state = 'suspended', confirmed_via = 'import' WHERE handle = ?",
+        (imported.handle,),
+    )
+    # Make one grant expire and one miss its review in monthly mode.
+    rig.clock.advance(hours=24 * 48)
+    rig.engine().grants.keep(old.handle, actor="human:viewer")
+    rig.engine().grants.sweep()
+    assert grant_of(rig, suspended.handle).state is GrantState.SUSPENDED
+
+    off = replace(rig.policy, grant_review=GrantReview.OFF)
+    rig.policy = off
+    with pytest.raises(ChamberlainError):
+        rig.engine().grants.keep(imported.handle, actor="human:viewer")
+    added = rig.standing_grant(("new@example.org",))
+    one_off = rig.engine().propose_intent(rig.send(to=("another@example.org",)))
+    assert one_off.grant is not None
+    activated_one_off = confirm_grant(
+        rig.ctx, one_off.grant.handle, {"content_sha256": one_off.content_sha256}, off
+    )
+    assert added.review_at is None
+    assert added.expires_at is None
+    assert activated_one_off.expires_at == rig.clock.now() + timedelta(days=7)
+    maintain(rig.ctx, off)
+    migrated = grant_of(rig, old.handle)
+    assert migrated.state is GrantState.ACTIVE
+    assert migrated.expires_at is None
+    assert migrated.review_at is None
+    changes = list(
+        rig.db.execute("SELECT subject FROM audit_log WHERE kind = 'grant.review_policy_changed'")
+    )
+    assert [row["subject"] for row in changes] == [old.handle]
+    rig.clock.advance(hours=24 * 380)
+    maintain(rig.ctx, off)
+    assert grant_of(rig, added.handle).state is GrantState.ACTIVE
+    proposed = rig.engine().propose_intent(rig.send(to=("old@example.org",)))
+    assert proposed.ready
+    assert proposed.operation is not None
+    assert rig.engine().do(proposed.operation.handle).grant == old.handle
+    assert grant_of(rig, expires.handle).state is GrantState.EXPIRED
+    assert grant_of(rig, revoked.handle).state is GrantState.REVOKED
+    assert grant_of(rig, suspended.handle).state is GrantState.SUSPENDED
+    assert grant_of(rig, imported.handle).state is GrantState.SUSPENDED
+    assert grant_of(rig, activated_one_off.handle).state is GrantState.EXPIRED
+
+
+def test_g6_returning_to_monthly_restores_an_earlier_owner_expiry(rig: WriteRig) -> None:
+    proposal = rig.engine().propose_standing(
+        StandingScope(
+            source=MAIL,
+            intent_kinds=frozenset({IntentKind.MAIL_SEND}),
+            title="Limited",
+            recipients=frozenset({"friend@example.org"}),
+            max_per_day=5,
+        )
+    )
+    assert proposal.grant is not None
+    grant = confirm_grant(
+        rig.ctx,
+        proposal.grant.handle,
+        {
+            "content_sha256": proposal.content_sha256,
+            "expires_at": "2026-05-01T00:00:00Z",
+        },
+    )
+    maintain(rig.ctx, replace(rig.policy, grant_review=GrantReview.OFF))
+    assert grant_of(rig, grant.handle).expires_at is None
+    maintain(rig.ctx, rig.policy)
+    restored = grant_of(rig, grant.handle)
+    assert restored.expires_at == grant.expires_at
+    assert restored.review_at == grant.review_at

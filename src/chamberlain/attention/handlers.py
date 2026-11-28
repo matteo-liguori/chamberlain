@@ -23,6 +23,8 @@ from chamberlain.domain.capabilities import HealthState
 from chamberlain.domain.events import EventKind
 from chamberlain.domain.timefmt import parse
 from chamberlain.limits import MAX_REPLY_CHARS, START_WORK_ITEMS, SUMMARY_MAX
+from chamberlain.memory.repo import cards_for_ref
+from chamberlain.runs import dispatch as pass_dispatch
 from chamberlain.runs import plan as runs_plan
 from chamberlain.runs import repo as runs_repo
 from chamberlain.runs import report_repo
@@ -123,7 +125,15 @@ def start(ctx: Context, request: StartRequest) -> Result:
     # The agent is about to read mail: folders last synced too long ago are synced first (A-24).
     sync.ensure_all_fresh(ctx)
     zone = sessions.configured_zone(ctx.data_root)
+    freeze = None
     with transaction(ctx.db):
+        if request.scheduled_dispatch is None:
+            pass_dispatch.guard_start(ctx, request)
+        dispatch = (
+            pass_dispatch.validate_start(ctx, request.scheduled_dispatch, request.scheduled_day)
+            if request.scheduled_dispatch is not None
+            else None
+        )
         row = sessions.start(
             ctx.db,
             ctx.clock,
@@ -132,8 +142,13 @@ def start(ctx: Context, request: StartRequest) -> Result:
             resume=request.resume,
             zone=zone,
         )
+        if dispatch is not None:
+            run, attempt = dispatch
+            freeze = runs_plan.attach_dispatch(ctx, run, attempt, row.handle, row.started_at)
         if row.purpose == "scheduled" and row.handle != request.resume:
-            tick.refresh_pass_actions(ctx)
+            tick.refresh_pass_work(ctx)
+    if freeze is not None:
+        runs_plan.freeze_legacy(ctx, freeze)
     if row.purpose == "scheduled" and row.handle != request.resume:
         try:
             runs_plan.plan_runs(ctx)
@@ -188,9 +203,46 @@ def next_work(ctx: Context, request: NextRequest) -> Result:
     page = None
     if request.cursor is not None:
         page = triage.continue_page(ctx, request.cursor, repo.count_candidates(ctx.db, session))
-    if request.handled or request.older_mail:
-        older.next_with_answers(ctx, request.handled, request.older_mail, actor=f"agent:{session}")
+    if request.handled or request.older_mail or request.mail_decisions:
+        with transaction(ctx.db):
+            _record_mail_decisions(ctx, request)
+            older.next_with_answers(
+                ctx, request.handled, request.older_mail, actor=f"agent:{session}"
+            )
+            if request.mail_decisions:
+                tick.refresh_mail_work(ctx)
     return page if page is not None else _offer(ctx, NextResponse(), request.limit)
+
+
+def _record_mail_decisions(ctx: Context, request: NextRequest) -> None:
+    decided = set[int]()
+    for decision in request.mail_decisions:
+        row = repo.mail_decision_row(ctx.db, decision.message)
+        if row is None:
+            raise ChamberlainError(
+                ErrorCode.REQUEST_UNKNOWN_HANDLE,
+                "That message is not known to mail triage.",
+                fix="Use the message handle from a triage search.",
+                field="mail_decisions",
+            )
+        seq = int(row["seq"])
+        if seq in decided:
+            raise ChamberlainError(
+                ErrorCode.REQUEST_INVALID,
+                "Give a message just one decision at a time.",
+                field="mail_decisions",
+            )
+        if decision.card is not None and decision.card not in cards_for_ref(
+            ctx.db, decision.message
+        ):
+            raise ChamberlainError(
+                ErrorCode.REQUEST_INVALID,
+                "The message is not linked to that card.",
+                fix="Use card link to record the link first.",
+                field="mail_decisions",
+            )
+        decided.add(seq)
+        repo.save_mail_decision(ctx.db, seq, decision.disposition, stamp(ctx.clock))
 
 
 def _encode(offset: int) -> str:

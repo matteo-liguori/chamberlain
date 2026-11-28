@@ -46,13 +46,17 @@ def _agent(argv: list[str], data_root: Path, out: TextIO) -> int:
     parser = argparse.ArgumentParser(prog="chamberlain setup agent")
     parser.add_argument("app", choices=["codex", "claude"])
     parser.add_argument("--apply", action="store_true", help="write the file (default: show it)")
-    parser.add_argument("--project", type=Path, help="claude: the folder for its .mcp.json")
+    parser.add_argument(
+        "--project", type=Path, help="the project folder for the agent configuration"
+    )
     parser.add_argument("--config", type=Path, help="codex: the config.toml (default ~/.codex)")
     with redirect_stdout(out):
         args = parser.parse_args(argv)
     try:
         if args.app == "codex":
-            lines = agent_setup.setup_codex(data_root, apply=args.apply, config=args.config)
+            lines = agent_setup.setup_codex(
+                data_root, apply=args.apply, config=args.config, project=args.project
+            )
         else:
             lines = agent_setup.setup_claude(data_root, apply=args.apply, project=args.project)
     except ChamberlainError as error:

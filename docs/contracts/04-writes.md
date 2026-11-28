@@ -354,7 +354,8 @@ text below says "send" where the rule is about sends only.
 
 - **W-43** Marking mail read after a report. When a run finishes with a kept report and
   `read_state.reporting_marks_read` is on, the harness marks read each message of that run's session
-  that was shown to the agent in a mail batch, was triaged, was not sent mail and has no confirmed read mark
+  that was shown to the agent in a mail batch, was individually decided by report time
+(or has a legacy triaged record), was not sent mail and has no confirmed read mark
   (`mail_seen.read_marked_at`); "shown to the session" is `mail_seen.delivered_session`. Mail that arrived after the batch was shown is never in it. The write
   is an ordinary `mail.mark_read` operation with per-message results (W-24), authorised by the
   covering standing grant (05, G-24), actor `system:read_state`. Only confirmed successful items receive a timestamp. A missing grant is logged. An uncertain operation stays in recovery.
@@ -389,10 +390,10 @@ text below says "send" where the rule is about sends only.
 
 ## Replies held for the owner (W-48, W-49)
 
-- **W-48** A drafted reply waits in Chamberlain, not in the mail client. The agent proposes the exact
-  `mail.send` with `action`: the open action for the owner ("Approve the reply to <who>: <gist>") on
-  the card. That makes a one-off grant bound to the content hash and to the action, needing the
-  owner's confirmation. No standing grant releases a held send: only that one-off authorises it, and
+- **W-48** A drafted reply waits in Chamberlain. The agent proposes the exact `mail.send` with
+  `hold_for_owner: true`, or supplies an open owner `action` on a card. The one-off grant stores the
+  draft's content hash and any action link, and requires the owner's confirmation. The one-off
+  grant alone authorises the held send, and
   `do` is refused until the owner confirms. `mail.draft_save` is for a draft the owner asked to have
   in the mail client.
 - **W-49** Confirming sends at once. When the owner confirms a one-off grant for a `mail.send` in the
@@ -404,6 +405,11 @@ text below says "send" where the rule is about sends only.
   saying why (an uncertain send is reconciled, never sent again). Without a linked action the send
   still goes. The viewer is busy while it sends: seconds normally, up to about a minute when the
   outcome has to be settled.
+- The Needs you card shows the full draft and lets the owner edit its body. Holding to send an
+  edited draft supplies the digest of the draft the owner opened and the exact edited text. The
+  viewer checks that the old draft is still pending, creates a separately hashed operation and
+  grant, declines the old grant and confirms the new one in a single transaction. The ordinary
+  send engine runs after commit. Discard uses the grant's decline transition.
 
 ## Owner-directed clean-up and export
 

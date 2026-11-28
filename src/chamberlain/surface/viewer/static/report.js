@@ -27,6 +27,28 @@
   function passName(schedule) {
     return /\bpass$/i.test(schedule) ? schedule : schedule + " pass";
   }
+  V.drawPermissionTidy = function (parent, items) {
+    parent.replaceChildren();
+    (items || []).forEach(function (item) {
+      function choose(decision) {
+        V.post("/api/permission-tidy/" + encodeURIComponent(item.action) + "/" + decision, {}, V.render);
+      }
+      var card = el("section", { class: "card", id: item.action });
+      card.appendChild(el("h3", { text: "Remove permission: " + item.title + "?" }));
+      if (item.summary) card.appendChild(el("p", { text: item.summary }));
+      card.appendChild(el("button", { class: "act danger", text: "Remove", onclick: function () { choose("remove"); } }));
+      card.appendChild(el("button", { class: "act", text: "Keep", onclick: function () { choose("keep"); } }));
+      parent.appendChild(card);
+    });
+  };
+
+  V.sections.needs.push(function (box) {
+    var area = el("div", {});
+    box.appendChild(area);
+    V.api("GET", "/api/permission-tidy").then(function (data) {
+      V.drawPermissionTidy(area, data.permission_tidy);
+    }, function (error) { area.appendChild(V.problem(error)); });
+  });
 
   var STYLE_WORDS = { red: "Needs your check", orange: "Needs your acknowledgement", plain: "" };
 
@@ -74,33 +96,40 @@
     return article;
   };
 
-  function drawPass(pass) {
+  function drawPass(pass, refresh) {
     var running = pass.state === "running";
     var name = passName(pass.schedule);
     var subject = name.charAt(0).toUpperCase() + name.slice(1);
     var at = running ? pass.started_at : pass.finished_at;
-    return el("p", { class: "report-status muted" },
+    var line = el("p", { class: "report-status muted" },
       subject + (running ? " running, started " : " stopped at "),
       el("time", { datetime: at, text: localTime(at, pass.zone || V.zone) }),
       running ? "" : " without a report update.");
-  }
-
-  function drawAsk(ask) {
-    var card = el("article", { class: "card" },
-      el("h3", { text: ask.card_title }), el("p", { text: ask.title }));
-    ask.held_replies.forEach(function (grant) {
-      card.appendChild(el("button", { class: "act primary", text: "Review reply",
-        title: grant.title, onclick: function () { V.openGrant(grant.handle); } }));
-    });
-    card.appendChild(el("button", { class: "act", text: "View card",
-      onclick: function () { V.openCard(ask.card); } }));
-    return card;
+    if (pass.run_again) {
+      var feedback = el("span", { class: "warn", role: "status" });
+      var button = el("button", { class: "act", text: "Run again", onclick: function () {
+        button.disabled = true;
+        feedback.textContent = "";
+        V.api("POST", "/api/runs", { action: "retry", run: pass.run }).then(refresh, function (error) {
+          feedback.textContent = error.message;
+          button.disabled = false;
+        });
+      } });
+      line.appendChild(button);
+      line.appendChild(feedback);
+    }
+    return line;
   }
 
   V.reportFront = function (initialDay) {
-    var needs = el("div", {});
+    var permissions = el("div", {});
+    var empty = V.empty("Nothing is waiting for you.");
+    empty.hidden = true;
+    var hasPermissions = false, hasAsks = true;
+    function showEmpty() { empty.hidden = hasAsks || hasPermissions; }
+    var needs = V.owner.mount(function (counted) { hasAsks = counted; showEmpty(); });
     var cards = el("section", { class: "needs-you", "aria-labelledby": "needs-you-title" },
-      el("h2", { id: "needs-you-title", text: "Needs you" }), needs);
+      el("h2", { id: "needs-you-title", text: "Needs you" }), needs, permissions, empty);
     var dates = el("select", { id: "reports", "aria-label": "Select report date" });
     var body = el("div", { "aria-live": "polite" });
     var reports = el("section", { class: "report-panel", "aria-labelledby": "reports-title" },
@@ -112,12 +141,17 @@
     });
 
     function drawDay(data) {
-      var items = data.passes.map(drawPass);
+      var items = data.passes.map(function (pass) { return drawPass(pass, refresh); });
+      var daily = data.runs.some(function (run) { return run.report && run.report.version === 2 && run.report.blocks.length; });
+      var earlier = el("details", {}, el("summary", { text: "Earlier reports from this day" }));
       data.runs.forEach(function (run) {
         var report = run.report;
         if (!report || (report.version === 2 && !report.blocks.length)) return;
-        items.push(V.drawReport(report));
+        var shown = V.drawReport(report);
+        if (daily && report.version === 1) earlier.appendChild(shown);
+        else items.push(shown);
       });
+      if (earlier.childElementCount > 1) items.push(earlier);
       body.replaceChildren.apply(body, items.length ? items : [V.empty("No report is available for this day.")]);
     }
 
@@ -132,8 +166,11 @@
     function refresh() {
       V.api("GET", "/api/report").then(function (data) {
         V.zone = data.timezone;
-        var asks = data.needs_you.map(drawAsk);
-        needs.replaceChildren.apply(needs, asks.length ? asks : [V.empty("Nothing is waiting for you.")]);
+        var tidy = data.permission_tidy || [];
+        hasPermissions = tidy.length > 0;
+        V.drawPermissionTidy(permissions, tidy);
+        V.owner.refresh();
+        showEmpty();
         var options = Array.from(new Set([data.today].concat(data.report_days)));
         if (options.indexOf(day) < 0) day = null;
         dates.replaceChildren.apply(dates, options.map(function (date) {

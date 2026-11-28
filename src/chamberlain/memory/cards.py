@@ -26,8 +26,10 @@ from chamberlain.limits import (
     OUTCOME_MAX,
 )
 from chamberlain.memory import repo
+from chamberlain.memory.artifacts import ArtifactService
 from chamberlain.memory.caps import NORMAL, Caps, caps_for, status_of
 from chamberlain.ports.clock import Clock
+from chamberlain.runs.repo import running_pass_for_session
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.schema.tools import ActionView, CardView, NoteView
 from chamberlain.store.db import transaction
@@ -100,6 +102,7 @@ class CardService:
             snooze_until=repo.opt(row, "snooze_until", parse),
             important=bool(row["important"]),
             for_owner=bool(row["for_owner"]),
+            permission_grant=repo.opt(row, "permission_grant"),
             outcome=repo.opt(row, "outcome"),
             notes=notes,
         )
@@ -142,6 +145,7 @@ class CardService:
         position: str = "",
         rules: str = "",
         recognise: str = "",
+        review_at: str | None = None,
         imported: bool = False,
     ) -> CardView:
         """Create a card. An imported one over a cap is stored flagged (M-13)."""
@@ -167,6 +171,7 @@ class CardService:
             recognise=recognise,
             state="open",
             version=1,
+            review_at=None if review_at is None else parse(review_at),
         )
         over = bool(flagged) or card_over_cap(draft)
         if over and not imported:
@@ -181,13 +186,19 @@ class CardService:
                 rules=rules,
                 recognise=recognise,
                 over_cap=over,
-                review_at=ts(now) if over else None,
+                review_at=ts(now) if over else review_at,
                 now=ts(now),
             )
         return self.view(handle)
 
     def update(
-        self, handle: str, expected_version: int | None, fields: dict[str, str | None]
+        self,
+        handle: str,
+        expected_version: int | None,
+        fields: dict[str, str | None],
+        *,
+        review_at: str | None = None,
+        set_review: bool = False,
     ) -> CardView:
         """Replace the named fields. A card flagged over cap must come under (M-13)."""
         now = self._clock.now()
@@ -211,7 +222,7 @@ class CardService:
                 rules=merged["rules"],
                 recognise=merged["recognise"],
                 over_cap=False,
-                review_at=None,
+                review_at=review_at if set_review else repo.opt(row, "review_at"),
                 now=ts(now),
             )
             view = self.view(handle)
@@ -303,6 +314,8 @@ class CardService:
         snooze_until: str | None,
         important: bool = False,
         for_owner: bool = False,
+        permission_grant: str | None = None,
+        owner_ask_session: str | None = None,
     ) -> CardView:
         self._open_card(card, expected_version)
         if len(title) > ACTION_TITLE_MAX:
@@ -331,6 +344,8 @@ class CardService:
                 now=ts(now),
                 important=important,
                 for_owner=for_owner,
+                permission_grant=permission_grant,
+                owner_ask_run=running_pass_for_session(self._db, owner_ask_session),
             )
             repo.bump_card(self._db, card, ts(now))
             view = self.view(card)
@@ -351,6 +366,7 @@ class CardService:
         set_snooze: bool,
         important: bool | None = None,
         for_owner: bool | None = None,
+        owner_ask_session: str | None = None,
     ) -> CardView:
         """Replace the named fields of an open action."""
         row = self._action(action)
@@ -358,6 +374,10 @@ class CardService:
         self._open_card(card, expected_version)
         if str(row["state"]) != "open":
             raise ChamberlainError(ErrorCode.REQUEST_INVALID, "That action is finished.")
+        if row["permission_grant"] is not None and (for_owner is False or important):
+            raise ChamberlainError(
+                ErrorCode.REQUEST_INVALID, "A permission suggestion is a decision for the owner."
+            )
         now = self._clock.now()
         with transaction(self._db):
             repo.update_action(
@@ -369,6 +389,7 @@ class CardService:
                 now=ts(now),
                 important=important,
                 for_owner=for_owner,
+                owner_ask_run=running_pass_for_session(self._db, owner_ask_session),
             )
             repo.bump_card(self._db, card, ts(now))
             view = self.view(card)
@@ -376,6 +397,21 @@ class CardService:
             if card_over_cap(view, limit):
                 raise _over("card", card_size(view), limit)
         return self.view(card)
+
+    def review_action(
+        self, action: str, expected_version: int | None, artifacts: ArtifactService
+    ) -> CardView:
+        """Renew artifacts after the agent has reviewed an open action."""
+        with transaction(self._db):
+            row = self._action(action)
+            card = str(row["card"])
+            self._open_card(card, expected_version)
+            if row["state"] != "open":
+                raise ChamberlainError(
+                    ErrorCode.REQUEST_INVALID, "That action is already finished."
+                )
+            artifacts.renew_for_action(action)
+            return self.view(card)
 
     def finish_action(self, action: str, expected_version: int | None, outcome: str) -> CardView:
         """Finish: notes deleted, holds released, outcome line kept 90 days.

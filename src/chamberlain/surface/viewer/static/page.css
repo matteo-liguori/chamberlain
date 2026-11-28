@@ -171,6 +171,16 @@ a { color: inherit; text-underline-offset: 0.19em; }
   border-bottom: 1px solid var(--line);
 }
 .brand { display: flex; gap: 0.8rem; align-items: center; font-weight: 600; font-size: 0.95rem; padding-bottom: 0.8rem; }
+.reply-alert { display: inline-flex; }
+.reply-alert:empty { position: absolute; }
+.reply-alert:not(:empty)::before {
+  content: "";
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: var(--gold);
+}
+.reply-alert-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .mark { display: block; height: 36px; width: 36px; }
 nav { display: flex; flex-wrap: wrap; gap: 0.2rem; }
 nav button {
@@ -273,3 +283,88 @@ input[type="text"], input[type="password"] {
 /* theme switch */
 .theme-switch { display: inline-flex; align-items: center; gap: 0.4rem; padding-bottom: 0.8rem; color: var(--muted); font-size: 0.82rem; }
 .theme-switch select { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 0.3rem 0.5rem; }
+
+/* Conversation. The sidebar stays beside the report when there is room for both. */
+.report-chat-layout { display: grid; gap: 1.5rem; }
+.report-chat-layout > .calendar-page { min-width: 0; }
+.calendar-fold { margin-top: 1.6rem; }
+.calendar-fold > summary { cursor: pointer; font-size: 1.35rem; font-weight: 550; margin-bottom: 0.9rem; }
+.calendar-fold > summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.chat-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 22rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.chat-sidebar { height: clamp(24rem, calc(100dvh - 8rem), 48rem); }
+.chat-page { height: max(29rem, calc(100dvh - 11rem)); }
+.chat-heading, .chat-send-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.7rem;
+}
+.chat-heading { padding: 0.8rem 1rem; border-bottom: 1px solid var(--line); }
+.chat-heading h2 { margin: 0; }
+.chat-heading select {
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.45rem 0.65rem;
+  min-width: 0;
+}
+.chat-heading .act, .chat-send-row .act { margin: 0; }
+.chat-status { padding: 0.65rem 1rem 0; overflow-wrap: anywhere; }
+.chat-log { flex: 1 1 auto; min-height: 6rem; overflow: auto; overscroll-behavior: contain; }
+.chat-messages { display: grid; justify-items: start; gap: 0.75rem; padding: 1rem; }
+.chat-message {
+  min-width: 0;
+  max-width: min(100%, 52rem);
+  padding: 0.65rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.chat-message h3 { color: var(--muted); font-size: 0.8rem; margin-bottom: 0.2rem; }
+.chat-message p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-user { justify-self: end; background: var(--soft); }
+.chat-tools { width: 100%; color: var(--muted); font-size: 0.84rem; overflow-wrap: anywhere; }
+.chat-tools summary { cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-tools ul { margin: 0.4rem 0 0; padding-inline-start: 1.4rem; }
+.chat-owner-links { display: flex; flex-wrap: wrap; max-width: 100%; gap: 0.4rem; }
+.chat-owner-links .act { margin: 0; overflow-wrap: anywhere; text-align: start; max-width: 100%; }
+.chat-completion { overflow-wrap: anywhere; }
+.chat-compose { padding: 0.8rem 1rem; border-top: 1px solid var(--line); }
+.chat-context { overflow-wrap: anywhere; margin-bottom: 0.4rem; }
+.chat-context .act { margin: 0.2rem 0 0.2rem 0.45rem; padding: 0.2rem 0.5rem; }
+.chat-compose textarea {
+  display: block;
+  width: 100%;
+  min-height: 3rem;
+  max-height: 9rem;
+  resize: vertical;
+  margin-bottom: 0.65rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+}
+.chat-compose textarea:focus-visible, .chat-log:focus-visible, .chat-tools summary:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+}
+.chat-send-row p { overflow-wrap: anywhere; }
+.chat-send-row button { flex: 0 0 auto; }
+.chat-send-row button:disabled { opacity: 0.55; cursor: default; }
+
+@media (min-width: 1050px) {
+  .report-chat-layout { grid-template-columns: minmax(0, 1fr) minmax(19rem, 29%); align-items: start; }
+  .chat-sidebar { position: sticky; top: 1rem; }
+}

@@ -142,6 +142,7 @@ def policy_of(connections: Connections) -> WritePolicy:
         send_known=connections.write_policy.send_known,
         other=connections.write_policy.other,
         sends_per_hour=connections.write_policy.sends_per_hour,
+        grant_review=connections.grants.review,
         zone=connections.timezone,
     )
 

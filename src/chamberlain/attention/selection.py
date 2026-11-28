@@ -42,7 +42,7 @@ class Chosen:
 @dataclass(frozen=True)
 class Selected:
     full: tuple[Chosen, ...]
-    pointers: tuple[Rule, ...]
+    pointers: tuple[Chosen, ...]
 
 
 def _filters_match(
@@ -125,13 +125,13 @@ def select(
     ordinary = [c for c in eligible if c.rule.priority < DISPLACE_PRIORITY]
     remaining = budget
     full: list[Chosen] = []
-    pointers: list[Rule] = []
+    pointers: list[Chosen] = []
     for chosen in urgent + ordinary:
         size = len(chosen.rule.text)
         if size <= remaining and size <= RULE_MAX_CHARS:
             full.append(chosen)
             remaining -= size
         elif len(pointers) < GUIDANCE_POINTERS_MAX and remaining >= GUIDANCE_POINTER_COST:
-            pointers.append(chosen.rule)
+            pointers.append(chosen)
             remaining -= GUIDANCE_POINTER_COST
     return Selected(tuple(full), tuple(pointers))

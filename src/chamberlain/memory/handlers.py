@@ -36,6 +36,7 @@ from chamberlain.schema.tools import (
     KeepResponse,
 )
 from chamberlain.store.schema import AUTHORISED_SENDERS_KEY, get_state
+from chamberlain.writes import permission_tidy
 
 # --- keep ----------------------------------------------------------------------------------
 
@@ -246,7 +247,14 @@ def _stored(moment: datetime | None) -> str | None:
 
 def card(ctx: Context, request: CardRequest) -> Result:
     service = CardService(ctx.db, ctx.clock)
-    fields = {} if request.fields is None else request.fields.model_dump(exclude_none=True)
+    card_fields = request.fields
+    fields = (
+        {}
+        if card_fields is None
+        else card_fields.model_dump(exclude_none=True, exclude={"review_at"})
+    )
+    review_at = None if card_fields is None else _stored(card_fields.review_at)
+    set_review = card_fields is not None and "review_at" in card_fields.model_fields_set
     action_fields = request.action_fields
     if request.complex_reason is not None:
         card_handle = _need(request.card)
@@ -262,16 +270,23 @@ def card(ctx: Context, request: CardRequest) -> Result:
                 position=fields.get("position", ""),
                 rules=fields.get("rules", ""),
                 recognise=fields.get("recognise", ""),
+                review_at=review_at,
             )
         case CardOp.UPDATE:
-            if not fields:
+            if not fields and not set_review:
                 raise ChamberlainError(
                     ErrorCode.REQUEST_INVALID,
                     "An update names at least one field.",
                     fix="Give the fields to replace in fields.",
                     field="fields",
                 )
-            view = service.update(_need(request.card), request.expected_version, fields)
+            view = service.update(
+                _need(request.card),
+                request.expected_version,
+                fields,
+                review_at=review_at,
+                set_review=set_review,
+            )
         case CardOp.CLOSE:
             view = service.close(
                 _need(request.card), request.expected_version, _need(request.outcome)
@@ -284,6 +299,11 @@ def card(ctx: Context, request: CardRequest) -> Result:
             view = service.unlink(_need(request.card), request.expected_version, _need(request.ref))
         case CardOp.ADD_ACTION:
             new = _need(action_fields)
+            if new.permission_grant is not None:
+                view = permission_tidy.suggest(
+                    ctx, _need(request.card), request.expected_version, new.permission_grant
+                )
+                return Result(CardResponse(card=view))
             view = service.add_action(
                 _need(request.card),
                 request.expected_version,
@@ -292,6 +312,7 @@ def card(ctx: Context, request: CardRequest) -> Result:
                 snooze_until=_stored(new.snooze_until),
                 important=bool(new.important),
                 for_owner=bool(new.for_owner),
+                owner_ask_session=ctx.session if new.for_owner else None,
             )
         case CardOp.UPDATE_ACTION:
             if action_fields is None or not action_fields.model_fields_set:
@@ -311,10 +332,15 @@ def card(ctx: Context, request: CardRequest) -> Result:
                 set_snooze="snooze_until" in action_fields.model_fields_set,
                 important=action_fields.important,
                 for_owner=action_fields.for_owner,
+                owner_ask_session=ctx.session if action_fields.for_owner else None,
             )
         case CardOp.FINISH_ACTION:
             view = service.finish_action(
                 _need(request.action), request.expected_version, _need(request.outcome)
+            )
+        case CardOp.REVIEW_ACTION:
+            view = service.review_action(
+                _need(request.action), request.expected_version, ctx.services.artifacts
             )
     return Result(CardResponse(card=view))
 

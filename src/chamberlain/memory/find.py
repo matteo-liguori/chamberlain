@@ -7,10 +7,12 @@ router and never change read state (P-3).
 
 from collections.abc import Callable, Iterable
 from datetime import timedelta
+from typing import cast
 
 from pydantic import BaseModel
 
 from chamberlain.app.context import Context, Result
+from chamberlain.attention.repo import pending_mail_keys
 from chamberlain.domain.calendar import CalendarQuery
 from chamberlain.domain.contacts import ContactQuery
 from chamberlain.domain.handles import HandleKind, handle_kind
@@ -27,18 +29,34 @@ from chamberlain.memory.retrieval import (
     one_line,
     query_hash,
 )
+from chamberlain.ports.mail import MailPort
 from chamberlain.ports.page import Gap, Page
 from chamberlain.schema.envelope import ContentKind, CoverageGap
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
-from chamberlain.schema.tools import FindRequest, FindResponse, FindScope, Hit
+from chamberlain.schema.tools import FindRequest, FindResponse, FindScope, Hit, MailDisposition
 
 _SOFT_FAILURES = frozenset(
     {ErrorCode.SOURCE_UNAVAILABLE, ErrorCode.SOURCE_BUSY, ErrorCode.SOURCE_STALE}
 )
 _MAX_MATCHES = 1000
+_PENDING_SEARCH_PAGES = 5
 
 
 def find(ctx: Context, request: FindRequest) -> Result:
+    if request.pending_only and (
+        request.scope is not FindScope.MAIL
+        or request.source is None
+        or request.query is not None
+        or request.within is not None
+        or request.unread is not None
+        or request.folder not in (None, FolderRole.SENT)
+    ):
+        raise ChamberlainError(
+            ErrorCode.REQUEST_INVALID,
+            "Pending mail needs a source and its incoming or sent batch.",
+            fix="Use the mail search offered by start or next.",
+            field="pending_only",
+        )
     qhash = query_hash("find", request)
     if request.cursor is not None:
         page = next_page(ctx, "find", qhash, request.cursor, request.limit)
@@ -74,7 +92,9 @@ def _in_window(request: FindRequest, when: str) -> bool:
 
 def _cards(ctx: Context, request: FindRequest) -> Snapshot:
     hits: list[Hit] = []
-    for row in repo.search(ctx.db, "cards", request.query, SNAPSHOT_MAX):
+    for row in repo.search(
+        ctx.db, "cards", request.query, SNAPSHOT_MAX, card_state=request.state or "open"
+    ):
         if not _in_window(request, str(row["updated_at"])):
             continue
         handle = str(row["handle"])
@@ -191,6 +211,20 @@ def _mail(ctx: Context, request: FindRequest) -> Snapshot:
 
     def read(source: str) -> tuple[Page[MessageSummary], dict[str, Folder]] | None:
         port = ctx.sources.mail_port(source)
+        pending = (
+            pending_mail_keys(
+                ctx.db,
+                source,
+                request.folder is FolderRole.SENT,
+                ts(request.since) if request.since else None,
+                ts(request.until) if request.until else None,
+                SNAPSHOT_MAX + 1,
+            )
+            if request.pending_only
+            else None
+        )
+        if pending == {}:
+            return None
         folders = {folder.id: folder for folder in port.folders(source)}
         folder_id = None
         if request.folder is not None:
@@ -198,18 +232,17 @@ def _mail(ctx: Context, request: FindRequest) -> Snapshot:
             if folder_id is None:
                 gaps.append(_gap(source, "The source has no folder with that role."))
                 return None
-        page = port.search(
-            source,
-            MailQuery(
-                folder_id=folder_id,
-                text=request.query,
-                since=request.since or ctx.clock.now() - timedelta(days=FIND_MAIL_DAYS),
-                until=request.until,
-                unread=request.unread,
-                limit=SNAPSHOT_MAX,
-            ),
+        if pending is not None:
+            return _pending_mail_page(port, source, folder_id, pending), folders
+        query = MailQuery(
+            folder_id=folder_id,
+            text=request.query,
+            since=request.since or ctx.clock.now() - timedelta(days=FIND_MAIL_DAYS),
+            until=request.until,
+            unread=request.unread,
+            limit=SNAPSHOT_MAX,
         )
-        return page, folders
+        return port.search(source, query), folders
 
     for source, page, folders in _over_sources(request, ctx.sources.daily_mail(), read, gaps):
         if ctx.rehearsal:
@@ -217,7 +250,7 @@ def _mail(ctx: Context, request: FindRequest) -> Snapshot:
         # One hit per message: copies in several folders share a Message-ID (P-7).
         copies: dict[str, list[MessageSummary]] = {}
         for item in page.items:
-            copies.setdefault(item.internet_message_id or item.locator, []).append(item)
+            copies.setdefault(message_key(item.internet_message_id, item.locator), []).append(item)
         shown = [_representative(group, folders) for group in copies.values()]
         handles = refs.remember_many(
             ctx.db,
@@ -227,16 +260,23 @@ def _mail(ctx: Context, request: FindRequest) -> Snapshot:
             ((item.locator, item.internet_message_id) for item in shown),
         )
         keys = {item.locator: message_key(item.internet_message_id, item.locator) for item in shown}
-        suggestions = repo.mail_suggestions(ctx.db, source, list(keys.values()))
+        tracking = repo.mail_tracking(ctx.db, source, list(keys.values()))
         for item in shown:
             handle = handles[item.locator]
-            group = copies[item.internet_message_id or item.locator]
+            key = keys[item.locator]
+            group = copies[key]
             flags = "unread" if any(c.unread for c in group) else "read"
             if item.has_attachments:
                 flags += ", with attachments"
-            suggestion = suggestions.get(keys[item.locator])
-            if suggestion is not None:
-                flags += f"; may belong to card {suggestion[0]}: {suggestion[1][:50]}"
+            tracked = tracking.get(key)
+            card = None if tracked is None else tracked["card"]
+            disposition: MailDisposition | None = None
+            if tracked is not None:
+                disposition = cast(MailDisposition | None, tracked["disposition"])
+                if not tracked["triaged"]:
+                    disposition = "pending"
+            if tracked is not None and card is not None and disposition == "pending":
+                flags += f"; may belong to card {card}: {tracked['title'][:50]}"
             names = _folder_names(group, folders)
             line = f"{item.sender.address}: {item.subject}"
             if len(names) > 1:
@@ -250,7 +290,8 @@ def _mail(ctx: Context, request: FindRequest) -> Snapshot:
                         when=item.date,
                         summary=flags[:160],
                         content=one_line(line, ContentKind.MAIL_LINE, handle),
-                        suggested_card=None if suggestion is None else suggestion[0],
+                        suggested_card=card if disposition == "pending" else None,
+                        disposition=disposition,
                     ),
                 )
             )
@@ -260,6 +301,36 @@ def _mail(ctx: Context, request: FindRequest) -> Snapshot:
         gaps=tuple(gaps),
         incomplete=bool(gaps),
     )
+
+
+def _pending_mail_page(
+    port: MailPort, source: str, folder: str | None, pending: dict[str, str]
+) -> Page[MessageSummary]:
+    """Read the tracked date window, skipping decided history before the snapshot cap."""
+    query = MailQuery(
+        folder_id=folder,
+        since=parse(min(pending.values())),
+        until=parse(max(pending.values())),
+        limit=SNAPSHOT_MAX,
+    )
+    matched: set[str] = set()
+    items: list[MessageSummary] = []
+    gaps: tuple[Gap, ...] = ()
+    cursor = None
+    for _ in range(_PENDING_SEARCH_PAGES):
+        page = port.search(source, query, cursor)
+        gaps = page.gaps or gaps
+        for item in page.items:
+            key = message_key(item.internet_message_id, item.locator)
+            if key in pending:
+                items.append(item)
+                matched.add(key)
+        cursor = page.cursor
+        if cursor is None or len(matched) >= min(len(pending), SNAPSHOT_MAX):
+            break
+    if len(matched) != len(pending) or len(matched) > SNAPSHOT_MAX:
+        gaps += (Gap(source=source, reason="Some pending mail was not listed."),)
+    return Page(items=tuple(items), gaps=gaps, complete=not gaps)
 
 
 def _representative(group: list[MessageSummary], folders: dict[str, Folder]) -> MessageSummary:

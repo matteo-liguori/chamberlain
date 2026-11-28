@@ -15,15 +15,18 @@ from chamberlain import __version__
 from chamberlain.app.context import Context
 from chamberlain.app.metrics import collect_metrics
 from chamberlain.attention import repo as attention_repo
-from chamberlain.domain.grants import GrantState
+from chamberlain.domain.grants import GrantReview, GrantState
 from chamberlain.domain.operations import OperationState, recheck_text
 from chamberlain.domain.timefmt import ts
 from chamberlain.memory import repo as memory_repo
+from chamberlain.runs import dispatch_repo
 from chamberlain.runs import repo as runs_repo
 from chamberlain.runs.reports import read_reports
 from chamberlain.runs.tuning import NOTE_KEEP
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.migrate import stamp
+from chamberlain.surface.agent.days import DayChats
+from chamberlain.surface.viewer import schedule_api
 from chamberlain.writes import repo as write_repo
 from chamberlain.writes import repo as writes_repo
 from chamberlain.writes.models import OperationRow
@@ -48,7 +51,8 @@ def overview(ctx: Context) -> dict[str, Any]:
     review = [
         g
         for g in grants
-        if g.state in (GrantState.ACTIVE, GrantState.SUSPENDED)
+        if ctx.write_policy.grant_review is GrantReview.MONTHLY
+        and g.state in (GrantState.ACTIVE, GrantState.SUSPENDED)
         and g.review_at is not None
         and ts(g.review_at) <= now
     ]
@@ -168,16 +172,21 @@ def activity(ctx: Context, zone: str, day: str | None) -> dict[str, Any]:
     }
 
 
-def runs(ctx: Context) -> dict[str, Any]:
-    kinds = {s.name: s.kind.value for s in runs_repo.schedules(ctx.db)}
+def runs(ctx: Context, days: DayChats | None = None) -> dict[str, Any]:
+    schedules = runs_repo.schedules(ctx.db)
+    kinds = {s.name: s.kind.value for s in schedules}
+    dispatch = schedule_api.state(ctx, days)
+    busy = bool(dispatch.get("busy"))
     return {
+        "dispatch": dispatch,
         "schedules": [
             {
                 **pick(s, "name", "at_local", "zone", "enabled"),
                 "kind": s.kind.value,
                 "weekdays": sorted(s.weekdays),
+                **schedule_api.schedule_state(ctx, s, busy),
             }
-            for s in runs_repo.schedules(ctx.db)
+            for s in schedules
         ],
         "runs": [
             {
@@ -185,6 +194,8 @@ def runs(ctx: Context) -> dict[str, Any]:
                 "kind": kinds.get(r.schedule, ""),
                 "state": r.state.value,
                 "reports": len(runs_repo.report_handles(ctx.db, r.handle)),
+                "run_again": schedule_api.retry_state(ctx, r, busy=busy),
+                "previous_attempts": dispatch_repo.previous_attempts(ctx.db, r.handle),
             }
             for r in runs_repo.recent_runs(ctx.db, 30)
         ],
@@ -212,6 +223,7 @@ def storage(ctx: Context) -> dict[str, Any]:
         "artifacts_without_owner": metrics.artifacts_without_owner,
         "orphans_quarantined": metrics.orphans_quarantined,
         "db_bytes": metrics.db_bytes,
+        "viewer_browser_bytes": metrics.viewer_browser_bytes,
         "data_root_bytes": metrics.data_root_bytes,
         "open_cards": metrics.open_cards,
         "evidence_rows": metrics.evidence_rows,

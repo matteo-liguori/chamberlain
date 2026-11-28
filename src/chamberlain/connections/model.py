@@ -16,7 +16,7 @@ from chamberlain.connectors.google_calendar.config import GoogleBinding
 from chamberlain.connectors.thunderbird.calendar import OwlBinding
 from chamberlain.connectors.thunderbird.contacts import ContactsBinding
 from chamberlain.connectors.thunderbird.mail_reads import ThunderbirdBinding
-from chamberlain.domain.grants import Requirement
+from chamberlain.domain.grants import GrantReview, Requirement
 from chamberlain.domain.read_state import ReadStateConfig
 from chamberlain.domain.senders import AuthorisedSenders
 from chamberlain.limits import CARD_ARTIFACT_BYTES, SENDS_PER_HOUR, TOTAL_ARTIFACT_BYTES
@@ -84,8 +84,14 @@ class WritePolicyConfig(Model):
     sends_per_hour: int = Field(default=SENDS_PER_HOUR, ge=1, le=SENDS_PER_HOUR)
 
 
+class GrantConfig(Model):
+    """Standing permission timers (G-5 to G-8)."""
+
+    review: GrantReview = GrantReview.MONTHLY
+
+
 class BudgetsConfig(Model):
-    """Artifact byte limits (M-27)."""
+    """Per-card artifact and shared storage byte limits (M-27)."""
 
     per_card_bytes: int = Field(default=CARD_ARTIFACT_BYTES, ge=1)
     total_bytes: int = Field(default=TOTAL_ARTIFACT_BYTES, ge=1)
@@ -133,6 +139,8 @@ class ViewerConfig(Model):
     """The local viewer (`chamberlain viewer`)."""
 
     open_on_start: bool = False
+    notify_owner_on_pass: bool = False
+    """On Windows, the operator tick announces new asks after a scheduled pass finishes."""
     """Open the viewer in the owner's browser whenever an agent session starts (a scheduled pass,
     a follow-up or a chat). One viewer is reused; it keeps running after the session ends."""
 
@@ -144,6 +152,8 @@ class TickConfig(Model):
     freshly synced mail whatever this interval is."""
 
     every_minutes: int = Field(default=60, ge=1, le=1440)
+    dispatch_passes: bool = False
+    """Opt into local Desktop dispatch after pausing the Codex Chamberlain automations."""
 
 
 class ReviewConfig(Model):
@@ -162,6 +172,7 @@ class Connections(Model):
     version: Literal[1] = PROFILE_VERSION
     timezone: str = "UTC"
     write_policy: WritePolicyConfig = WritePolicyConfig()
+    grants: GrantConfig = GrantConfig()
     budgets: BudgetsConfig = BudgetsConfig()
     bridge_dir: str | None = None
     """Where the Thunderbird bridge keeps its runtime file; default `<data root>/bridge`."""

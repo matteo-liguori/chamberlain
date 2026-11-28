@@ -27,6 +27,11 @@ from chamberlain.limits import SUMMARY_MAX
 NOTE_PREFIX = "Note from the user: "
 
 
+def owner_action_answered(data: DetectorInput) -> Iterable[EventDraft]:
+    for action in data.owner_answers:
+        yield draft(EventKind.OWNER_ACTION_ANSWERED, action, "The owner answered an action.")
+
+
 def _one_each(slots: Iterable[CalendarSlot]) -> list[CalendarSlot]:
     """Sorted by start, with a copy of an event held by two calendars counted once (the copy on
     a commitment calendar is the one kept)."""

@@ -3,8 +3,8 @@
 Contract: docs/contracts/07-attention.md (A-28). `<data root>/config/owner-instructions.yaml` maps
 a topic to the owner's text. Topics are grouped by where the agent needs them and each group
 becomes one rule. This is the owner's own wording, so the checks that keep shared guidance free of
-syntax and jargon (A-11, A-14) do not apply; the size rules of a reply still do (a group over
-`RULE_MAX_CHARS` is only ever sent as a pointer, see `selection.select`).
+syntax and jargon (A-11, A-14) do not apply. Mail rules are paged with triage context. The
+ordinary guidance path for the other groups may use pointers to fit a reply.
 """
 
 import logging

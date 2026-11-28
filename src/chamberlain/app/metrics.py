@@ -38,7 +38,7 @@ def guidance_total_chars(ctx: Context) -> int:
 
 
 def collect_metrics(ctx: Context) -> Metrics:
-    """All sixteen keys, from one read-only pass."""
+    """Collect the fixed metrics from a read-only pass."""
     stored = memory_metrics(ctx.db, ctx.clock, ctx.data_root)
     uncertain, active, waiting = permission_metric_counts(ctx.db)
     return stored.model_copy(

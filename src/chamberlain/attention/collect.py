@@ -30,6 +30,7 @@ from chamberlain.attention.tuning import (
 from chamberlain.attention.watermark import scan
 from chamberlain.domain.calendar import CalendarEvent, CalendarQuery, Response
 from chamberlain.domain.capabilities import HealthState, SourceHealth
+from chamberlain.domain.grants import GrantReview
 from chamberlain.domain.timefmt import ts
 from chamberlain.limits import TOTAL_ARTIFACT_BYTES, UNCERTAIN_SEND_RECHECK_HOURS
 from chamberlain.memory import repo as memory_repo
@@ -280,7 +281,11 @@ def collect(ctx: Context) -> Collected:
         linked_ids=frozenset(links),
         linked_cards=links,
         grants=tuple(writes_repo.grants_awaiting_human(ctx.db)),
-        review_grants=tuple(writes_repo.grants_for_review(ctx.db, now)),
+        review_grants=(
+            tuple(writes_repo.grants_for_review(ctx.db, now))
+            if ctx.write_policy.grant_review is GrantReview.MONTHLY
+            else ()
+        ),
         operations=tuple(
             writes_repo.uncertain_operations(ctx.db, stamp_before(ctx, UNSETTLED_AFTER))
         ),
@@ -290,6 +295,7 @@ def collect(ctx: Context) -> Collected:
         orphan_count=orphans,
         runs_due=tuple(runs_repo.due_runs(ctx.db)),
         notes=tuple(runs_repo.open_notes(ctx.db, stamp_before(ctx, NOTE_OPEN))),
+        owner_answers=tuple(repo.owner_answers(ctx.db, stamp_before(ctx, NOTE_OPEN))),
         calendar_slots=slots,
         update_tag=runs_repo.update_tag(ctx.db),
         reviews=tuple(review_repo.open_rounds(ctx.db)),

@@ -31,6 +31,7 @@ from chamberlain.limits import (
     TOTAL_ARTIFACT_BYTES,
 )
 from chamberlain.memory import repo
+from chamberlain.memory.disk import viewer_browser_bytes
 from chamberlain.ports.clock import Clock
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import transaction
@@ -261,12 +262,16 @@ class ArtifactService:
             (sha,),
         )
         added = 0 if already else size
-        if repo.total_stored_bytes(self._db) + added > self.budgets.total_bytes:
+        if self.budgeted_bytes() + added > self.budgets.total_bytes:
             raise self._over_budget("The store is full.")
         if kind in (OwnerKind.ACTION, OwnerKind.CARD):
             card = owner if kind is OwnerKind.CARD else repo.card_of_action(self._db, owner)
             if card and repo.card_live_bytes(self._db, card) + size > self.budgets.per_card_bytes:
                 raise self._over_budget("This card holds as much as it may.")
+
+    def budgeted_bytes(self) -> int:
+        """The shared storage budget covers stored artifacts and the private viewer profile."""
+        return repo.total_stored_bytes(self._db) + viewer_browser_bytes(self._root)
 
     def _over_budget(self, message: str) -> ChamberlainError:
         largest = ", ".join(handle for handle, _ in repo.largest_live(self._db, 3))
@@ -283,6 +288,12 @@ class ArtifactService:
             with transaction(self._db):
                 repo.renew_artifact(self._db, handle, expires)
         return max(expires, str(row["expires_at"]))
+
+    def renew_for_action(self, action: str) -> None:
+        """Renew the unexpired artifacts held by the open action the agent just reviewed."""
+        with transaction(self._db):
+            for artifact in repo.action_artifacts(self._db, action, ts(self._clock.now())):
+                self.renew(artifact)
 
     # --- reading ---------------------------------------------------------------------
 

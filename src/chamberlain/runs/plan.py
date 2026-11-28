@@ -23,7 +23,8 @@ from chamberlain.attention.sessions import configured_zone
 from chamberlain.domain.handles import HandleKind, new_handle
 from chamberlain.domain.timefmt import parse, ts
 from chamberlain.limits import SESSION_IDLE_HOURS
-from chamberlain.runs import compose, repo
+from chamberlain.runs import compose, dispatch_repo, repo
+from chamberlain.runs.dispatch_repo import Dispatch
 from chamberlain.runs.models import RunRow, RunState
 from chamberlain.runs.read_state import mark_reported
 from chamberlain.runs.reports import store_report
@@ -54,7 +55,7 @@ def report_zone(ctx: Context) -> ZoneInfo:
 
 def _create_due(ctx: Context, now: datetime) -> None:
     for schedule in repo.schedules(ctx.db):
-        if not schedule.enabled:
+        if not schedule.enabled or (ctx.dispatch_passes and schedule.paused):
             continue
         zone = ZoneInfo(schedule.zone)
         local = now.astimezone(zone)
@@ -121,6 +122,27 @@ def _attach_sessions(ctx: Context) -> list[RunRow]:
         )
         started.append(run)
     return started
+
+
+def attach_dispatch(
+    ctx: Context, run: RunRow, attempt: Dispatch, session: str, started_at: str
+) -> RunRow | None:
+    """Join an exact queued attempt to its new session within the start transaction."""
+    live = repo.live_run(ctx.db)
+    if run.report_owner is None:
+        _link_report(ctx, run, started_at)
+    repo.start_dispatched_run(ctx.db, run.handle, session, started_at)
+    dispatch_repo.mark_started(ctx.db, attempt.token, session)
+    return (
+        live if live is not None and live.report_day is None and live.handle != run.handle else None
+    )
+
+
+def freeze_legacy(ctx: Context, run: RunRow) -> None:
+    try:
+        compose.freeze(ctx, run)
+    except Exception:
+        log_failure(log, "freezing the report of %s failed", run.handle)
 
 
 def _link_report(ctx: Context, run: RunRow, started_at: str) -> None:
@@ -190,17 +212,14 @@ def plan_runs(ctx: Context) -> None:
         if not ctx.rehearsal:
             _create_due(ctx, now)
         live = repo.live_run(ctx.db)
-        started = _attach_sessions(ctx)
+        started = [] if ctx.dispatch_passes else _attach_sessions(ctx)
         _miss_late(ctx, now)
         finished, ended = _settle_running(ctx, now)
         _close_old_days(ctx)
     if started and live is not None and live.report_day is None:
-        try:
-            compose.freeze(ctx, live)  # the next pass started: the live report is final now
-        except Exception:
-            log_failure(log, "freezing the report of %s failed", live.handle)
+        freeze_legacy(ctx, live)
     for run in ended:
-        if run.report_day is not None:
+        if run.report_day is not None or ctx.dispatch_passes:
             continue
         try:
             store_report(ctx, run.handle, INCOMPLETE_REPORT)

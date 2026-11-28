@@ -21,6 +21,9 @@ from chamberlain.store.migrate import stamp
 
 def _suppressed(handled: EventRow, now: datetime, *, new_pass: bool) -> bool:
     """A handled event whose condition is still true stays quiet (A-3)."""
+    if handled.kind is EventKind.MAIL_NEW_UNMATCHED:
+        # The rows themselves are deferred. An eligible draft now represents pending work.
+        return False
     if new_pass and handled.kind is EventKind.ACTION_DUE:
         return False
     if handled.quiet_until is None:
@@ -109,8 +112,8 @@ def handle_events(db: sqlite3.Connection, clock: Clock, handles: Iterable[str]) 
             interval = RERAISE.get(event.kind)
             quiet = None if interval is None else ts(now + interval)
             repo.mark_handled(db, handle, stamp(clock), quiet)
-            if event.kind is EventKind.MAIL_NEW_UNMATCHED and event.subject is not None:
-                repo.triage_delivered(db, event.subject, handle, sent=event.attrs.reason == "sent")
+            if event.kind is EventKind.MAIL_NEW_UNMATCHED:
+                repo.defer_delivered(db, handle)
             closed.append(handle)
         return closed
 

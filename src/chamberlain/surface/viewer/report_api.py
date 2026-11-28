@@ -21,7 +21,9 @@ from chamberlain.runs import repo as runs_repo
 from chamberlain.runs.models import RunRow, RunState
 from chamberlain.runs.plan import report_zone
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
+from chamberlain.surface.viewer import schedule_api
 from chamberlain.surface.viewer.views import pick
+from chamberlain.writes import permission_tidy
 from chamberlain.writes import repo as writes_repo
 
 EARLIER_LIMIT = 40
@@ -99,7 +101,7 @@ def reports_for_day(ctx: Context, day: str, runs: list[RunRow]) -> dict[str, Any
             pick(run, "handle", "schedule", "started_at")
             | {"kind": kinds.get(run.schedule, ""), "state": run.state.value, "report": report}
         )
-        if run.report_owner is None:
+        if run.report_owner is None and not ctx.dispatch_passes:
             continue
         if (
             owner
@@ -109,7 +111,14 @@ def reports_for_day(ctx: Context, day: str, runs: list[RunRow]) -> dict[str, Any
         ):
             statuses.append(_entry(run) | {"zone": run.report_zone})
         if run.state is RunState.INCOMPLETE and run.finished_at:
-            statuses.append(_entry(run) | {"finished_at": run.finished_at, "zone": run.report_zone})
+            statuses.append(
+                _entry(run)
+                | {
+                    "finished_at": run.finished_at,
+                    "zone": run.report_zone,
+                    "run_again": schedule_api.retry_state(ctx, run),
+                }
+            )
     return {"day": day, "runs": entries, "passes": statuses}
 
 
@@ -142,6 +151,7 @@ def front(ctx: Context, chosen: str | None, zone: str) -> dict[str, Any]:
         "waiting": waiting,
         "needs_you": _needs_you(ctx),
         "appointments_due": due_appointments(ctx),
+        "permission_tidy": permission_tidy.pending(ctx),
         "now": ts(now),
     }
 

@@ -24,6 +24,11 @@ class GrantKind(StrEnum):
     STANDING = "standing"
 
 
+class GrantReview(StrEnum):
+    OFF = "off"
+    MONTHLY = "monthly"
+
+
 class GrantState(StrEnum):
     PROPOSED = "proposed"
     ACTIVE = "active"

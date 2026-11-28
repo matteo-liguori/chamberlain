@@ -65,7 +65,9 @@ HARNESS_OR_USER_TEXT = frozenset(
 the harness wrote; see `_AGENT_TEXT_MODELS`.
 """
 
-_AGENT_TEXT_MODELS = frozenset({"NoteView", "EvidenceView", "GuideRule", "GuidanceItem"})
+_AGENT_TEXT_MODELS = frozenset(
+    {"NoteView", "EvidenceView", "GuideRule", "GuidanceItem", "TriageRule"}
+)
 
 
 def test_t1_standing_prompt_is_small_and_names_the_three_rules() -> None:

@@ -16,8 +16,16 @@ from chamberlain.memory.repo import ActionLine, CardRow
 from chamberlain.review.repo import RoundRow
 from chamberlain.runs.models import NoteRow
 from chamberlain.runs.repo import DueRun
-from chamberlain.schema.base import CardHandle, Model, SourceId
+from chamberlain.schema.base import CardHandle, GrantHandle, Model, SourceId
 from chamberlain.writes.repo import GrantAlert, OperationAlert, SendRow
+
+
+class PermissionUse(Model):
+    grant: GrantHandle
+    title: str
+    uses: int
+    card: CardHandle | None = None
+    already_suggested: bool = False
 
 
 class EventAttrs(Model):
@@ -34,6 +42,7 @@ class EventAttrs(Model):
     conflict: when the overlap starts."""
     until: str | None = None
     """A calendar conflict: when the overlap ends."""
+    permissions: tuple[PermissionUse, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -111,8 +120,6 @@ class MailBatch:
 
     source: str
     count: int
-    first_seq: int
-    """Sequence of the oldest untriaged row; fixed for the batch, so it names it."""
     oldest_received: str
     suggested: int
     """How many of the messages come with a suggested open card."""
@@ -218,6 +225,7 @@ class DetectorInput:
     """Linked handle or Message-ID to card handle."""
     grants: tuple[GrantAlert, ...] = ()
     review_grants: tuple[GrantAlert, ...] = ()
+    grant_tidy: EventAttrs | None = None
     operations: tuple[OperationAlert, ...] = ()
     sends: tuple[SendRow, ...] = ()
     budgets: tuple[BudgetRow, ...] = ()
@@ -226,6 +234,7 @@ class DetectorInput:
     orphan_count: int = 0
     runs_due: tuple[DueRun, ...] = ()
     notes: tuple[NoteRow, ...] = ()
+    owner_answers: tuple[str, ...] = ()
     calendar_slots: tuple[CalendarSlot, ...] = ()
     """The owner's timed events from now on that are neither cancelled nor declined (A-26)."""
     update_tag: str | None = None

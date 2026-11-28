@@ -1,6 +1,6 @@
 """`chamberlain setup agent codex|claude`: connect an agent app to the MCP server.
 
-Codex: a `[mcp_servers.chamberlain]` block in `~/.codex/config.toml`. Claude Code: a project
+Codex: a project MCP block and an explicit project-trust entry. Claude Code: a project
 `.mcp.json` (with `--project`) or the `claude mcp add` command to run. The server command is this
 checkout's Python and `--data ROOT`. Nothing is written without `--apply`; the file is saved
 first and only this block is replaced. After writing, the server is started and asked to
@@ -8,17 +8,22 @@ first and only this block is replaced. After writing, the server is started and 
 """
 
 import json
+import os
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
+import tomllib
 from collections.abc import Callable, Sequence
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Final
+from typing import Any, Final, cast
 
+from chamberlain.dataroot import checkout_root
 from chamberlain.ports.clock import SystemClock
+from chamberlain.review.homes import agent_homes
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
 SERVER_NAME: Final = "chamberlain"
@@ -37,7 +42,10 @@ def server_command(root: Path, python: Path | None = None) -> list[str]:
 
 def toml_block(command: Sequence[str]) -> str:
     args = ", ".join(json.dumps(a) for a in command[1:])
-    return f"[mcp_servers.{SERVER_NAME}]\ncommand = {json.dumps(command[0])}\nargs = [{args}]\n"
+    return (
+        f"[mcp_servers.{SERVER_NAME}]\ncommand = {json.dumps(command[0])}\nargs = [{args}]\n"
+        'required = true\nstartup_readiness = "catalog"\ndefault_tools_approval_mode = "approve"\n'
+    )
 
 
 _HEADER = re.compile(r"^\s*\[\[?([^\]]+)\]\]?\s*(#.*)?$")
@@ -61,7 +69,7 @@ def replace_block(text: str, block: str) -> str:
         if not skipping:
             kept.append(line)
     out = "".join(kept)
-    if not placed:
+    if block and not placed:
         if out and not out.endswith("\n"):
             out += "\n"
         out += ("\n" if out else "") + block
@@ -123,7 +131,123 @@ def parse_initialize(line: str) -> tuple[str, str]:
 
 
 def codex_config_path() -> Path:
-    return Path.home() / ".codex" / "config.toml"
+    return agent_homes().codex / "config.toml"
+
+
+def _text(path: Path) -> str:
+    return path.read_bytes().decode("utf-8") if path.is_file() else ""
+
+
+def _with_newlines(block: str, existing: str) -> str:
+    return block.replace("\n", "\r\n") if "\r\n" in existing else block
+
+
+def _trust_header(line: str) -> str | None:
+    if not line.lstrip().startswith("[projects."):
+        return None
+    try:
+        value: object = tomllib.loads(line)["projects"]
+    except (tomllib.TOMLDecodeError, KeyError):
+        return None
+    if not isinstance(value, dict):
+        return None
+    row = cast(dict[str, Any], value)
+    if len(row) != 1:
+        return None
+    key = next(iter(row))
+    return key if row[key] == {} else None
+
+
+def _set_trust(text: str, key: str) -> str:
+    """Replace the existing table's trust key while keeping its other options and comments."""
+    trust = _with_newlines('trust_level = "trusted"\n', text)
+    lines = text.splitlines(keepends=True)
+    matching = next((i for i, line in enumerate(lines) if _trust_header(line) == key), None)
+    if matching is None:
+        header = _with_newlines(f"[projects.{json.dumps(key)}]\n", text)
+        join = "" if not text else _with_newlines("\n" if text.endswith("\n") else "\n\n", text)
+        return text + join + header + trust
+    for index in range(matching + 1, len(lines)):
+        if _HEADER.match(lines[index]):
+            break
+        if re.match(r"^\s*trust_level\s*=", lines[index]):
+            lines[index] = trust
+            return "".join(lines)
+    if not lines[matching].endswith("\n"):
+        lines[matching] += _with_newlines("\n", text)
+    lines.insert(matching + 1, trust)
+    return "".join(lines)
+
+
+def _codex_edits(project: Path, shared: str, local: str, block: str) -> tuple[str, str]:
+    """Preserve everything except the migrated server and this folder's trust field."""
+    before = tomllib.loads(shared)
+    local_before = tomllib.loads(local)
+    expected: dict[str, Any] = before
+    expected_local: dict[str, Any] = local_before
+    projects = expected.setdefault("projects", {})
+    project_key = str(project)
+    for existing in projects:
+        if Path(existing) == project:
+            project_key = existing
+            break
+    trust = projects.setdefault(project_key, {})
+    if not isinstance(trust, dict):
+        raise ValueError("This project's trust entry is not a table.")
+    levels = "trust_level"
+    new_shared = replace_block(shared, "")
+    fields = cast(dict[str, Any], trust)
+    if fields.get(levels) != "trusted":
+        new_shared = _set_trust(new_shared, project_key)
+    fields[levels] = "trusted"
+    if "mcp_servers" in expected:
+        expected["mcp_servers"].pop(SERVER_NAME, None)
+        if not expected["mcp_servers"] and "mcp_servers" not in tomllib.loads(new_shared):
+            expected.pop("mcp_servers")
+    new_local = replace_block(local, _with_newlines(block, local))
+    expected_local.setdefault("mcp_servers", {})[SERVER_NAME] = tomllib.loads(block)["mcp_servers"][
+        SERVER_NAME
+    ]
+    if tomllib.loads(new_shared) != expected or tomllib.loads(new_local) != expected_local:
+        raise ValueError("The existing TOML layout could not be safely edited.")
+    return new_shared, new_local
+
+
+def _write_bytes(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
+        staged = Path(stream.name)
+        stream.write(text.encode("utf-8"))
+    try:
+        os.replace(staged, path)
+    finally:
+        staged.unlink(missing_ok=True)
+
+
+def _save_codex_edits(edits: list[tuple[Path, str, str]], now: datetime) -> list[str]:
+    backups: list[str] = []
+    for path, before, _ in edits:
+        if _text(path) != before:
+            raise ValueError(f"The config changed during setup: {path}")
+        if path.is_file():
+            backups.append(f"Saved the old file as {_backup(path, now)}")
+    written: list[tuple[Path, str, str, bool]] = []
+    try:
+        for path, before, after in edits:
+            if _text(path) != before:
+                raise ValueError(f"The config changed during setup: {path}")
+            existed = path.exists()
+            _write_bytes(path, after)
+            written.append((path, before, after, existed))
+    except (ValueError, OSError):
+        for path, before, after, existed in reversed(written):
+            if _text(path) == after:
+                if existed:
+                    _write_bytes(path, before)
+                else:
+                    path.unlink()
+        raise
+    return backups
 
 
 def setup_codex(
@@ -131,28 +255,50 @@ def setup_codex(
     *,
     apply: bool,
     config: Path | None = None,
+    project: Path | None = None,
     python: Path | None = None,
     probe: Probe = probe_server,
     now: Callable[[], datetime] = _CLOCK.now,
 ) -> list[str]:
-    path = config or codex_config_path()
+    shared_path = config or codex_config_path()
+    workspace = (project or checkout_root() or Path.cwd()).resolve()
+    local_path = workspace / ".codex" / "config.toml"
     command = server_command(root, python)
     block = toml_block(command)
-    old = path.read_text(encoding="utf-8") if path.is_file() else ""
-    new = replace_block(old, block)
-    lines = [f"Codex config: {path}", block.rstrip()]
-    if new == old:
-        lines.append("Already set; nothing to change.")
-    elif not apply:
-        return [*lines, "Add --apply to write it (the file is saved first)."]
-    else:
-        if path.is_file():
-            lines.append(f"Saved the old file as {_backup(path, now())}")
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(new, encoding="utf-8")
-        lines.append("Written. Restart the Codex app once so it loads the server.")
-    if apply:
-        lines.append(_verify(command, probe))
+    lines = [f"Project config: {local_path}", block.rstrip(), f"Project trust: {shared_path}"]
+    try:
+        if local_path.resolve() == shared_path.resolve():
+            raise ValueError("The project and global config paths must be distinct.")
+        shared, local = _text(shared_path), _text(local_path)
+        new_shared, new_local = _codex_edits(workspace, shared, local, block)
+        edits = [
+            (path, before, after)
+            for path, before, after in (
+                (local_path, local, new_local),
+                (shared_path, shared, new_shared),
+            )
+            if before != after
+        ]
+        if not edits:
+            lines.append("Already set. Both files are current.")
+        elif not apply:
+            return [
+                *lines,
+                "Add --apply to back up the files, move the server to the project "
+                "and trust that project.",
+            ]
+        if apply:
+            verified = _verify(command, probe)
+            if edits:
+                lines.extend(_save_codex_edits(edits, now()))
+                lines.append("Updated. Restart the Codex app once to load the project server.")
+            lines.append(verified)
+    except (AttributeError, OSError, TypeError, ValueError) as error:
+        raise ChamberlainError(
+            ErrorCode.CONFIG_INVALID,
+            "Could not configure the Codex project.",
+            detail=str(error)[:230],
+        ) from error
     return lines
 
 

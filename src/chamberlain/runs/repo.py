@@ -14,10 +14,10 @@ from chamberlain.store.schema import get_state
 
 
 def _schedule(row: sqlite3.Row) -> ScheduleRow:
-    name, kind, at_local, weekdays, zone, enabled, presync, created_at = row
+    name, kind, at_local, weekdays, zone, enabled, presync, created_at, paused = row
     days = frozenset(int(day) for day in weekdays.split(","))
     return ScheduleRow(
-        name, PassKind(kind), at_local, days, zone, bool(enabled), presync, created_at
+        name, PassKind(kind), at_local, days, zone, bool(enabled), presync, created_at, bool(paused)
     )
 
 
@@ -63,10 +63,14 @@ def delete_schedule(db: sqlite3.Connection, name: str) -> int:
 
 def schedules(db: sqlite3.Connection) -> list[ScheduleRow]:
     rows = db.execute(
-        "SELECT name, kind, at_local, weekdays, zone, enabled, presync_minutes, created_at "
+        "SELECT name, kind, at_local, weekdays, zone, enabled, presync_minutes, created_at, paused "
         "FROM schedules ORDER BY name"
     )
     return [_schedule(row) for row in rows]
+
+
+def pause_schedule(db: sqlite3.Connection, name: str, *, paused: bool) -> None:
+    db.execute("UPDATE schedules SET paused = ? WHERE name = ?", (int(paused), name))
 
 
 # --- runs ----------------------------------------------------------------------------------
@@ -101,6 +105,59 @@ def run_for_day(db: sqlite3.Connection, schedule: str, day: str) -> RunRow | Non
 def get_run(db: sqlite3.Connection, handle: str) -> RunRow | None:
     row = db.execute(f"SELECT {_RUN_COLUMNS} FROM runs WHERE handle = ?", (handle,)).fetchone()
     return None if row is None else _run(row)
+
+
+def running_pass_for_session(db: sqlite3.Connection, session: str | None) -> str | None:
+    if session is None:
+        return None
+    row = db.execute(
+        "SELECT handle FROM runs WHERE session = ? AND state = 'running' "
+        "ORDER BY started_at DESC, handle LIMIT 1",
+        (session,),
+    ).fetchone()
+    return None if row is None else str(row["handle"])
+
+
+@dataclass(frozen=True)
+class OwnerToastPass:
+    handle: str
+    schedule: str
+    session: str
+    started_at: str
+    finished_at: str
+
+
+def unchecked_owner_toast_passes(
+    db: sqlite3.Connection, after: str, now: str
+) -> list[OwnerToastPass]:
+    rows = db.execute(
+        "SELECT handle, schedule, session, started_at, finished_at FROM runs "
+        "WHERE state = 'finished' AND owner_toast_checked_at IS NULL "
+        "AND session IS NOT NULL AND started_at IS NOT NULL AND finished_at BETWEEN ? AND ? "
+        "ORDER BY finished_at, handle",
+        (after, now),
+    )
+    return [OwnerToastPass(*row) for row in rows]
+
+
+def claim_owner_toast(db: sqlite3.Connection, run: str, now: str) -> bool:
+    return (
+        db.execute(
+            "UPDATE runs SET owner_toast_checked_at = ? "
+            "WHERE handle = ? AND state = 'finished' AND owner_toast_checked_at IS NULL",
+            (now, run),
+        ).rowcount
+        == 1
+    )
+
+
+def new_open_owner_action_count(db: sqlite3.Connection, run: str) -> int:
+    row = db.execute(
+        "SELECT count(*) FROM actions a JOIN cards c ON c.handle = a.card "
+        "WHERE a.owner_ask_run = ? AND a.for_owner = 1 AND a.state = 'open' AND c.state = 'open'",
+        (run,),
+    ).fetchone()
+    return int(row[0])
 
 
 def runs_in_states(db: sqlite3.Connection, states: tuple[str, ...]) -> list[RunRow]:
@@ -140,6 +197,24 @@ def set_run_state(
         "finished_at = COALESCE(?, finished_at), session = COALESCE(?, session) "
         "WHERE handle = ?",
         (state, started_at, finished_at, session, handle),
+    )
+
+
+def start_dispatched_run(db: sqlite3.Connection, run: str, session: str, started_at: str) -> None:
+    db.execute(
+        "UPDATE runs SET state = 'running', started_at = ?, finished_at = NULL, session = ? "
+        "WHERE handle = ?",
+        (started_at, session, run),
+    )
+
+
+def started_after(db: sqlite3.Connection, run: RunRow) -> bool:
+    return (
+        db.execute(
+            "SELECT 1 FROM runs WHERE started_at >= ? AND handle <> ? LIMIT 1",
+            (run.started_at, run.handle),
+        ).fetchone()
+        is not None
     )
 
 

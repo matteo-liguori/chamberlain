@@ -14,3 +14,6 @@ from prior owner rulings, keep the policy in one place and flag the choice in th
 Private appointments on the owner's calendars and cleanup of harness-created test items
 have standing permission. Exercise real accounts only through the harness with applicable
 authority. Preserve the v1 installation. Keep commits local unless asked to publish.
+
+In the Chamberlain project, use only Chamberlain for mail, calendar, contacts, and follow-ups.
+The project chat can use other tools for the rest of the owner's work.

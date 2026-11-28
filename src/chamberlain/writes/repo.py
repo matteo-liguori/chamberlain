@@ -34,6 +34,17 @@ _GRANT_COLUMNS = tuple(f.name for f in fields(GrantRow) if f.name != "scope")
 _OPERATION_COLUMNS = tuple(f.name for f in fields(OperationRow))
 
 
+def has_operation_since(db: sqlite3.Connection, since: str, session: str) -> bool:
+    """Conservatively detect work that a fresh pass might otherwise repeat."""
+    return (
+        db.execute(
+            "SELECT 1 FROM operations WHERE updated_at >= ? OR session = ? LIMIT 1",
+            (since, session),
+        ).fetchone()
+        is not None
+    )
+
+
 def _row_values(row: sqlite3.Row, columns: tuple[str, ...]) -> dict[str, Any]:
     """Storage timestamps share one UTC format. Plain columns retain their SQLite values."""
     values = {column: row[column] for column in columns}
@@ -58,6 +69,7 @@ def _grant(row: sqlite3.Row) -> GrantRow:
         state=GrantState(row["state"]),
         requirement=Requirement(row["requirement"]),
         scope=None if scope is None else StandingScope.model_validate_json(scope),
+        hold_for_owner=bool(row["hold_for_owner"]),
     )
     return GrantRow(**values)
 
@@ -78,11 +90,12 @@ def insert_grant(
     proposed_by: str | None,
     proposed_at: str,
     action: str | None = None,
+    hold_for_owner: bool = False,
 ) -> None:
     db.execute(
         "INSERT INTO grants (handle, kind, state, source_id, title, summary, requirement, "
-        "content_sha256, scope_json, card, supersedes, proposed_by, proposed_at, action) "
-        "VALUES (?, ?, 'proposed', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "content_sha256, scope_json, card, supersedes, proposed_by, proposed_at, action, "
+        "hold_for_owner) VALUES (?, ?, 'proposed', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             handle,
             kind.value,
@@ -97,6 +110,7 @@ def insert_grant(
             proposed_by,
             proposed_at,
             action,
+            int(hold_for_owner),
         ),
     )
 
@@ -144,7 +158,8 @@ def proposed_one_off(
 ) -> GrantRow | None:
     row = db.execute(
         "SELECT * FROM grants WHERE kind = 'one_off' AND state = 'proposed' "
-        "AND source_id = ? AND content_sha256 = ? ORDER BY proposed_at DESC LIMIT 1",
+        "AND source_id = ? AND content_sha256 = ? "
+        "ORDER BY (action IS NOT NULL OR hold_for_owner = 1) DESC, proposed_at DESC LIMIT 1",
         (source_id, content_sha256),
     ).fetchone()
     return None if row is None else _grant(row)
@@ -153,8 +168,8 @@ def proposed_one_off(
 def held_one_off(db: sqlite3.Connection, source_id: str, content_sha256: str) -> GrantRow | None:
     """The live one-off that holds this exact send for the owner's approval, if any."""
     row = db.execute(
-        "SELECT * FROM grants WHERE kind = 'one_off' AND action IS NOT NULL "
-        "AND state IN ('proposed', 'active') AND source_id = ? AND content_sha256 = ? "
+        "SELECT * FROM grants WHERE kind = 'one_off' AND (action IS NOT NULL OR hold_for_owner = 1)"
+        " AND state IN ('proposed', 'active') AND source_id = ? AND content_sha256 = ? "
         "ORDER BY proposed_at DESC LIMIT 1",
         (source_id, content_sha256),
     ).fetchone()
@@ -447,6 +462,23 @@ def grant_usage(
         {row["grant"]: row["total"] for row in rows},
         {row["grant"]: row["recent"] for row in rows if row["recent"]},
     )
+
+
+def grant_uses_in_window(
+    db: sqlite3.Connection, grants: Iterable[str], since: str, until: str
+) -> dict[str, int]:
+    """G-11 uses attributed to a fixed window, excluding released reservations."""
+    wanted = list(grants)
+    if not wanted:
+        return {}
+    rows = db.execute(
+        "SELECT grant, COUNT(*) AS uses FROM operations "
+        f"WHERE grant IN ({_marks(wanted)}) AND state NOT IN ({_marks(_RELEASING)}) "
+        "AND state <> 'proposed' AND COALESCE(dispatched_at, created_at) >= ? "
+        "AND COALESCE(dispatched_at, created_at) < ? GROUP BY grant",
+        (*wanted, *_RELEASING, since, until),
+    )
+    return {row["grant"]: row["uses"] for row in rows}
 
 
 def live_uses(

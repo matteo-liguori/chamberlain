@@ -70,6 +70,7 @@
         if (!response.ok) {
           var failure = new Error(data.message || "That did not work.");
           failure.status = response.status;
+          failure.code = data.error;
           if (response.status === 403 && rememberedToken()) {
             // The viewer was restarted: the saved token is old. Forget it and ask again.
             rememberToken("");
@@ -121,13 +122,18 @@
       { class: "card" },
       el("h3", { text: summary.title }),
       el("div", { class: "muted", text: summary.kind + ", " + summary.state + ", " + (summary.sources || [summary.source]).join(", ") }),
-      el("div", { class: "muted", text: "Review due: " + when(summary.review_at) }),
+      summary.review_at ? el("div", { class: "muted", text: "Review due: " + when(summary.review_at) }) : null,
       el("button", { class: "act", text: "Open", onclick: function () { openGrant(summary.handle); } })
     );
   }
 
   function openGrant(handle) {
     api("GET", "/api/grants/" + encodeURIComponent(handle)).then(function (grant) {
+      var owner = window.ChamberlainViewer.owner;
+      if (grant.held_for_owner && grant.state === "proposed" && owner) {
+        owner.open(handle);
+        return;
+      }
       var box = el("section", { class: "panel" });
       box.appendChild(el("h2", { text: grant.title }));
       box.appendChild(
@@ -173,7 +179,7 @@
         );
       }
       if (grant.state === "active" || grant.state === "suspended") {
-        buttons.appendChild(
+        if (grant.can_review) buttons.appendChild(
           el("button", { class: "act", text: "Keep (reviewed)", onclick: function () { post("/api/grants/" + handle + "/keep", {}, function () { render(); }); } })
         );
         buttons.appendChild(
@@ -267,7 +273,7 @@
       box.appendChild(
         el("p", { class: "muted", text:
           data.counts.active_grants + " active grants, " + data.counts.open_cards + " open cards, " +
-          data.needs_you.grants_to_review + " grants to review. Version " + data.version + "." })
+          (data.needs_you.grants_to_review ? data.needs_you.grants_to_review + " grants to review. " : "") + "Version " + data.version + "." })
       );
       var sources = Object.keys(data.known_recipients || {});
       if (sources.length) {
@@ -355,18 +361,54 @@
 
   function runsView() {
     var box = el("div", {});
+    function control(label, body) {
+      var button = el("button", { class: "act", text: label, onclick: function () {
+        button.disabled = true;
+        api("POST", "/api/runs", body).then(render, function (error) {
+          box.prepend(problem(error));
+          button.disabled = false;
+        });
+      } });
+      return button;
+    }
     api("GET", "/api/runs").then(function (data) {
       box.appendChild(el("h2", { text: "Schedule" }));
+      var dispatch = data.dispatch || {};
+      if (dispatch.enabled) {
+        box.appendChild(el("p", { class: "muted", text: dispatch.busy || "Chamberlain queues passes in the Codex day chat using that chat’s model." }));
+        if (dispatch.new_chat) {
+          box.appendChild(el("p", { class: "muted" },
+            el("a", { href: dispatch.new_chat, text: "Open today’s chat in Codex" }),
+            " and send the prefilled opening line."));
+        }
+      } else {
+        box.appendChild(el("p", { class: "muted", text: "Codex automations manage these passes and their model settings." }));
+      }
       if (!data.schedules.length) box.appendChild(el("p", { class: "muted", text: "No passes are scheduled." }));
       data.schedules.forEach(function (s) {
-        box.appendChild(el("p", { text: s.name + ": " + s.kind + " at " + s.at_local + " " + s.zone + (s.enabled ? "" : " (off)") }));
+        var line = el("p", { text: s.name + ": " + s.kind + " at " + s.at_local + " " + s.zone + (s.enabled ? (s.paused ? " (paused)" : "") : " (off)") });
+        if (dispatch.enabled && s.enabled) {
+          line.appendChild(control(s.paused ? "Resume" : "Pause", { action: s.paused ? "resume" : "pause", schedule: s.name }));
+          var runNow = control("Run now", { action: "run_now", schedule: s.name });
+          runNow.disabled = !s.run_now;
+          line.appendChild(runNow);
+        }
+        box.appendChild(line);
       });
       box.appendChild(el("h2", { text: "Recent passes" }));
       data.runs.forEach(function (r) {
         var card = el("section", { class: "card" }, el("h3", { text: r.schedule + " on " + r.day }), el("div", { class: r.state === "finished" ? "ok" : "muted", text: r.state }));
+        (r.previous_attempts || []).forEach(function (attempt) {
+          card.appendChild(el("p", { class: "muted", text: "Previous attempt stopped at " + window.ChamberlainViewer.local(attempt.finished_at) + "." }));
+        });
         if (r.report_day || r.reports) {
           card.appendChild(el("button", { class: "act", text: "Show this day", onclick: function () { window.ChamberlainViewer.pendingDay = r.report_day || r.day; current = "calendar"; render(); } }));
         }
+        if (window.ChamberlainViewer.openDayChat) {
+          card.appendChild(el("button", { class: "act", text: "Open day chat",
+            onclick: function () { window.ChamberlainViewer.openDayChat(r.report_day || r.day); } }));
+        }
+        if (r.run_again) card.appendChild(control("Run again", { action: "retry", run: r.handle }));
         box.appendChild(card);
       });
     }, function (error) { box.appendChild(problem(error)); });
@@ -384,6 +426,7 @@
         ["Items nobody owns", s.artifacts_without_owner],
         ["Unknown files set aside", s.orphans_quarantined],
         ["Database bytes", s.db_bytes],
+        ["Viewer browser profile bytes", s.viewer_browser_bytes],
         ["Data folder bytes", s.data_root_bytes],
         ["Open cards", s.open_cards],
         ["Over budget", s.over_budget === "0" ? "no" : s.over_budget],
@@ -439,9 +482,12 @@
   var beating = false;
   var baseTitle = document.title;
   var flashing = null;
+  var replyAlert = el("span", { class: "reply-alert", role: "status" });
+  document.querySelector(".brand").appendChild(replyAlert);
 
   function flashTitle() {
     if (flashing) return;
+    replyAlert.appendChild(el("span", { class: "reply-alert-text", text: "Reply waiting for you" }));
     var turns = 0;
     flashing = setInterval(function () {
       turns += 1;
@@ -450,12 +496,15 @@
         clearInterval(flashing);
         flashing = null;
         document.title = baseTitle;
+        replyAlert.replaceChildren();
       }
     }, 1000);
   }
 
   function beat() {
     if (!token) return;
+    var owner = window.ChamberlainViewer.owner;
+    if (owner && !document.hidden) owner.refresh();
     api("POST", "/api/presence", {}).then(function (reply) {
       if (reply && /^[a-z]+_[0-9a-f]+$/.test(reply.grant || "")) {
         openGrant(reply.grant);
@@ -481,6 +530,7 @@
 
   function start() {
     api("GET", "/api/startup").then(function (data) {
+      window.ChamberlainViewer.rehearsal = data.rehearsal;
       if (data.rehearsal) {
         document.body.prepend(el("div", { class: "rehearsal-banner", text: "Rehearsal" }));
         document.title = "Rehearsal | " + baseTitle;
@@ -515,6 +565,7 @@
     empty: empty,
     openGrant: openGrant,
     openCard: function (handle) { selectedCard = handle; current = "cards"; render(); },
+    openView: function (id) { selectedCard = null; current = id; render(); },
     register: function (id, title, build, after) {
       if (after === "first") {
         // The report is the front page: it comes first and is the page the viewer opens on.
