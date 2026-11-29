@@ -1,6 +1,7 @@
 """Find the scheduled Codex conversation for a profile day, and retain its local mapping."""
 
 import json
+import threading
 from collections.abc import Callable
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
@@ -97,6 +98,7 @@ class DayChats:
         self._threads: dict[str, Thread] = {}
         self._resolved: dict[tuple[date, bool, str], tuple[float, Thread | None]] = {}
         self._notices: dict[date, str] = {}
+        self._creating = threading.Lock()
         self.opener = opener
         """Opens a `codex://` link in the desktop app. None where nothing should be launched."""
 
@@ -105,9 +107,13 @@ class DayChats:
         return self._notices.get(day)
 
     def _owned(self, thread: Thread, zone: ZoneInfo, *, allow_manual: bool = False) -> bool:
-        if thread.cwd.resolve() != self.checkout or not thread.app_owned:
+        if thread.cwd.resolve() != self.checkout:
             return False
         opened = thread.started_at.astimezone(zone).date()
+        if allow_manual and thread.harness_created:
+            return thread.has_opening_line(manual_marker(opened))
+        if not thread.app_owned:
+            return False
         if thread.thread_source == "automation":
             markers = (morning_marker(opened), _LEGACY_OPENER)
             return rollout.has_automation_opening_line(
@@ -150,12 +156,7 @@ class DayChats:
             if thread is not None and self._owned(thread, zone, allow_manual=True):
                 self._threads[ident] = thread
                 return thread
-        matches = [
-            thread
-            for thread in self.adapter.threads_in(checkout, datetime.combine(day, time(), zone))
-            if thread.started_at.astimezone(zone).date() == day
-            and self._owned(thread, zone, allow_manual=allow_manual)
-        ]
+        matches = self._matches(checkout, day, zone, allow_manual)
         if len(matches) > 1:
             # Two chats on one day (for example one reopened by hand): keep the one with the
             # latest activity, remember it below, and say so rather than failing every page.
@@ -178,6 +179,50 @@ class DayChats:
             _write(ctx, mapping)
         self._threads[thread.id] = thread
         return thread
+
+    def _matches(
+        self, checkout: Path, day: date, zone: ZoneInfo, allow_manual: bool
+    ) -> list[Thread]:
+        return [
+            thread
+            for thread in self.adapter.threads_in(checkout, datetime.combine(day, time(), zone))
+            if thread.started_at.astimezone(zone).date() == day
+            and self._owned(thread, zone, allow_manual=allow_manual)
+        ]
+
+    def ensure(self, day: date, zone: ZoneInfo) -> Thread:
+        """Today's chat, created through the adapter when none exists (dispatch mode only).
+
+        Touches no database, so a background worker may call it. It remembers nothing durable:
+        the next `resolve` on a thread with the database finds the chat by its marker and
+        records it, exactly as it does for a chat the owner started by hand."""
+        checkout = self.checkout
+        if checkout is None:
+            raise ChamberlainError(
+                ErrorCode.SOURCE_NOT_CONFIGURED, "The Chamberlain checkout is not known."
+            )
+        with self._creating:
+            found = self._matches(checkout, day, zone, True)
+            if found:
+                found.sort(key=_activity, reverse=True)
+                return found[0]
+            ident = self.adapter.create_chat(
+                checkout, f"{manual_marker(day)}\nReply only: ready. Do not call any tool."
+            )
+            thread = self.adapter.thread(ident)
+            if (
+                thread is None
+                or thread.started_at.astimezone(zone).date() != day
+                or not self._owned(thread, zone, allow_manual=True)
+            ):
+                raise ChamberlainError(
+                    ErrorCode.SOURCE_UNAVAILABLE,
+                    "Codex started a chat that Chamberlain does not recognise as today's. "
+                    "Nothing was sent. Open the new chat link in Codex instead.",
+                )
+            self._threads[thread.id] = thread
+            self._resolved.clear()
+            return thread
 
     def _quiet_previous_day(self, ctx: Context, day: date, zone: ZoneInfo) -> Thread | None:
         yesterday = day - timedelta(days=1)
