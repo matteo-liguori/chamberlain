@@ -18,8 +18,7 @@ from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.surface import cli
 from chamberlain.surface.agent import app_server, dispatch
 from chamberlain.surface.agent.codex import CodexAdapter
-from chamberlain.surface.agent.days import DayChats, manual_marker
-from chamberlain.surface.viewer import schedule_api
+from chamberlain.surface.agent.days import manual_marker
 
 DAY = "2026-01-05"
 THREAD = "1b7a82c0-cbf9-415d-8421-c411b1f45100"
@@ -94,10 +93,6 @@ def test_only_scheduled_tick_falls_back_in_verified_day_chat(
         return status
 
     with closing(open_app(root, clock=clock)) as app:
-        with pytest.raises(ChamberlainError, match="Manual passes require Codex Desktop"):
-            schedule_api.control(
-                app.context, {"action": "run_now", "schedule": "morning"}, DayChats(checkout, codex)
-            )
         assert repo.run_for_day(app.context.db, "morning", DAY) is None
 
     turns: list[str] = []

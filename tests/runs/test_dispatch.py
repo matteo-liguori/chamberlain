@@ -353,17 +353,18 @@ def test_pause_manual_start_and_safe_retry(tmp_path: Path) -> None:
     clock = ManualClock(datetime(2026, 1, 5, 8, 58, tzinfo=UTC))
     codex = LocalCodex()
     days = LocalDays(tmp_path, codex)
+    passes = schedule_api.ManualPasses(days, spawn=lambda work: work())
     spec = ScheduleSpec("morning", PassKind.MAIL, "09:00", "UTC")
     with closing(build_app(tmp_path, clock=clock, dispatch_passes=True)) as app:
         ctx = app.context
         set_schedule(ctx, spec)
-        schedule_api.control(ctx, {"action": "pause", "schedule": spec.name}, days)
+        schedule_api.control(ctx, {"action": "pause", "schedule": spec.name}, passes)
         assert set_schedule(ctx, spec).paused
         clock.advance(minutes=2)
         run_tick(app)
         assert dispatch.tick(ctx, days) is None
         assert repo.run_for_day(ctx.db, spec.name, DAY) is None
-        schedule_api.control(ctx, {"action": "run_now", "schedule": spec.name}, days)
+        schedule_api.control(ctx, {"action": "run_now", "schedule": spec.name}, passes)
         first_start = codex.start_request()
         assert app.call("start", first_start).ok
         first = repo.run_for_day(ctx.db, spec.name, DAY)
@@ -378,7 +379,7 @@ def test_pause_manual_start_and_safe_retry(tmp_path: Path) -> None:
         assert failed is not None
         assert failed.state is RunState.INCOMPLETE
         assert schedule_api.retry_state(ctx, failed)
-        schedule_api.control(ctx, {"action": "retry", "run": first.handle}, days)
+        schedule_api.control(ctx, {"action": "retry", "run": first.handle}, passes)
         assert not app.call("start", first_start).ok
         second_start = codex.start_request()
         assert app.call("start", second_start).ok
@@ -412,21 +413,22 @@ def test_pause_manual_start_and_safe_retry(tmp_path: Path) -> None:
         end_session(ctx.db, second.session, now)
         run_tick(app)
         with pytest.raises(ChamberlainError, match="cannot be repeated safely"):
-            schedule_api.control(ctx, {"action": "retry", "run": first.handle}, days)
+            schedule_api.control(ctx, {"action": "retry", "run": first.handle}, passes)
         assert len(codex.sent) == 2
 
 
 def test_paused_days_do_not_become_missed_history_on_resume(tmp_path: Path) -> None:
     clock = ManualClock(datetime(2026, 1, 5, 8, 58, tzinfo=UTC))
     days = LocalDays(tmp_path, LocalCodex())
+    passes = schedule_api.ManualPasses(days, spawn=lambda work: work())
     spec = ScheduleSpec("morning", PassKind.MAIL, "09:00", "UTC")
     with closing(build_app(tmp_path, clock=clock, dispatch_passes=True)) as app:
         ctx = app.context
         set_schedule(ctx, spec)
         plan_runs(ctx)
-        schedule_api.control(ctx, {"action": "pause", "schedule": spec.name}, days)
+        schedule_api.control(ctx, {"action": "pause", "schedule": spec.name}, passes)
         clock.advance(hours=48)
-        schedule_api.control(ctx, {"action": "resume", "schedule": spec.name}, days)
+        schedule_api.control(ctx, {"action": "resume", "schedule": spec.name}, passes)
         plan_runs(ctx)
         assert repo.recent_runs(ctx.db, 10) == []
         clock.advance(hours=24)
@@ -434,3 +436,60 @@ def test_paused_days_do_not_become_missed_history_on_resume(tmp_path: Path) -> N
         assert [(run.day, run.state) for run in repo.recent_runs(ctx.db, 10)] == [
             ("2026-01-07", RunState.MISSED)
         ]
+
+
+def test_manual_run_now_queues_in_a_worker_and_the_serving_thread_confirms_it(
+    tmp_path: Path,
+) -> None:
+    clock = ManualClock(datetime(2026, 1, 5, 9, 2, tzinfo=UTC))
+    codex = LocalCodex()
+    days = LocalDays(tmp_path, codex)
+    captured: list[Callable[[], None]] = []
+    passes = schedule_api.ManualPasses(days, spawn=captured.append)
+    with closing(build_app(tmp_path, clock=clock, dispatch_passes=True)) as app:
+        ctx = app.context
+        set_schedule(ctx, ScheduleSpec("morning", PassKind.MAIL, "09:00", "UTC"))
+        run_tick(app)
+        body = {"action": "run_now", "schedule": "morning"}
+        assert schedule_api.control(ctx, body, passes)["pending"] is True
+        assert not codex.sent  # the serving thread never reached Codex
+        claim = dispatch_repo.pending(ctx.db)
+        assert claim is not None
+        assert claim.state == "uncertain"
+        shown = schedule_api.state(ctx, days, passes)
+        assert shown["busy"] == schedule_api.STARTING
+        assert shown["starting"]
+        with pytest.raises(ChamberlainError, match="may already be queued"):
+            schedule_api.control(ctx, body, passes)
+        captured.pop()()  # the worker finishes; only the next read touches the database
+        assert len(codex.sent) == 1
+        assert dispatch_repo.pending(ctx.db) == claim
+        shown = schedule_api.state(ctx, days, passes)
+        assert not shown["starting"]
+        assert shown["outcome"] is None
+        confirmed = dispatch_repo.pending(ctx.db)
+        assert confirmed is not None
+        assert confirmed.state == "queued"
+
+
+def test_manual_start_without_desktop_releases_the_claim_and_says_why(tmp_path: Path) -> None:
+    clock = ManualClock(datetime(2026, 1, 5, 9, 2, tzinfo=UTC))
+    codex = LocalCodex()
+    days = LocalDays(tmp_path, codex)
+    passes = schedule_api.ManualPasses(days, spawn=lambda work: work())
+    with closing(build_app(tmp_path, clock=clock, dispatch_passes=True)) as app:
+        ctx = app.context
+        set_schedule(ctx, ScheduleSpec("morning", PassKind.MAIL, "09:00", "UTC"))
+        run_tick(app)
+        body = {"action": "run_now", "schedule": "morning"}
+        codex.ensure_app = lambda: False  # type: ignore[method-assign]
+        assert schedule_api.control(ctx, body, passes)["pending"] is True
+        shown = schedule_api.state(ctx, days, passes)
+        assert shown["outcome"]["message"].startswith("Manual passes require Codex Desktop")
+        assert not shown["starting"]
+        assert dispatch_repo.pending(ctx.db) is None
+        assert not codex.sent
+        codex.ensure_app = lambda: True  # type: ignore[method-assign]
+        assert schedule_api.control(ctx, body, passes)["pending"] is True
+        assert len(codex.sent) == 1
+        assert schedule_api.state(ctx, days, passes)["outcome"] is None

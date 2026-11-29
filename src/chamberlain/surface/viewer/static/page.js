@@ -405,6 +405,9 @@
           box.appendChild(el("p", { class: "warn", role: "status" }, dispatch.problem.message, " ", signIn));
         }
         if (dispatch.notice) box.appendChild(el("p", { class: "warn", role: "status", text: dispatch.notice }));
+        if (dispatch.outcome) box.appendChild(el("p", { class: "warn", role: "status", text: dispatch.outcome.message }));
+        // Run now and Retry start Codex in the background; look again until it has answered.
+        if (dispatch.starting) setTimeout(function () { if (current === "runs") render(); }, 2000);
         if (dispatch.new_chat) {
           box.appendChild(el("p", { class: "muted" },
             el("a", { href: dispatch.new_chat, text: "Open today’s chat in Codex" }),
