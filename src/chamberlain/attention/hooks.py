@@ -15,9 +15,15 @@ from chamberlain.attention.models import EventRow
 from chamberlain.attention.overrides import apply_overrides
 from chamberlain.attention.rules import load_rules
 from chamberlain.attention.selection import Chosen, Situation, select
-from chamberlain.attention.triage import TRIAGE_RULE_IDS
+from chamberlain.attention.triage import TRIAGE_RULE_IDS, parts_of
 from chamberlain.attention.work import next_step, notice
-from chamberlain.limits import MAX_REPLY_CHARS, NEXT_STEPS_MAX, NOTICE_PRIORITY, NOTICES_MAX
+from chamberlain.limits import (
+    MAX_REPLY_CHARS,
+    NEXT_STEPS_MAX,
+    NOTICE_PRIORITY,
+    NOTICES_MAX,
+    RULE_MAX_CHARS,
+)
 from chamberlain.runs.dispatch import guard_start, session_zone
 from chamberlain.schema.base import Model, ToolName
 from chamberlain.schema.envelope import GuidanceItem, NextStep, Notice, Reply
@@ -51,6 +57,18 @@ def _size(reply: Reply[Model]) -> int:
 def _named_subjects(request: dict[str, object]) -> list[str]:
     found = [v for v in request.values() if isinstance(v, str) and v.startswith(_HANDLE_PREFIXES)]
     return sorted(set(found))
+
+
+def _items(chosen: Chosen) -> list[GuidanceItem]:
+    """One item per rule; the owner's long groups go in numbered parts, wording unchanged."""
+    rule = chosen.rule
+    if len(rule.text) <= RULE_MAX_CHARS:
+        return [GuidanceItem(id=rule.id, version=rule.version, text=rule.text)]
+    parts = parts_of(rule.text, RULE_MAX_CHARS - 12)
+    return [
+        GuidanceItem(id=rule.id, version=rule.version, text=f"({i}/{len(parts)}) {part}")
+        for i, part in enumerate(parts, 1)
+    ]
 
 
 class AttentionHooks:
@@ -162,9 +180,7 @@ class AttentionHooks:
 
     @staticmethod
     def _build(reply: Reply[Model], draft: _Draft, *, notices: bool) -> Reply[Model]:
-        items = [
-            GuidanceItem(id=c.rule.id, version=c.rule.version, text=c.rule.text) for c in draft.full
-        ] + [
+        items = [item for c in draft.full for item in _items(c)] + [
             GuidanceItem(id=c.rule.id, version=c.rule.version, more=f"guide {c.rule.id}")
             for c in draft.pointers
         ]

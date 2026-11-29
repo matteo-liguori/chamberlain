@@ -16,6 +16,7 @@ from chamberlain.limits import (
     ACTION_TITLE_MAX,
     CARD_GOAL_MAX,
     CARD_MAX_CHARS,
+    CARD_MILESTONE_ACTIONS_MAX,
     CARD_OPEN_ACTIONS_MAX,
     CARD_OUTCOME_DAYS,
     CARD_RECOGNISE_MAX,
@@ -333,10 +334,19 @@ class CardService:
                 fix=f"Shorten the action title to {ACTION_TITLE_MAX} characters.",
                 field="title",
             )
-        if len(repo.open_actions(self._db, card)) >= CARD_OPEN_ACTIONS_MAX:
+        # An important appointment keeps one reminder action per milestone; those count apart.
+        open_rows = repo.open_actions(self._db, card)
+        milestones = sum(1 for row in open_rows if row["important"])
+        limit_here, used = (
+            (CARD_MILESTONE_ACTIONS_MAX, milestones)
+            if important
+            else (CARD_OPEN_ACTIONS_MAX, len(open_rows) - milestones)
+        )
+        kind = "reminder " if important else ""
+        if used >= limit_here:
             raise ChamberlainError(
                 ErrorCode.CARD_OVER_CAP,
-                f"The card already has {CARD_OPEN_ACTIONS_MAX} open actions.",
+                f"The card already has {limit_here} open {kind}actions.",
                 fix="Finish or merge an open action before adding another.",
                 field="actions",
             )
