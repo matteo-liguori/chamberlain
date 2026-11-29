@@ -125,7 +125,11 @@ def get_evidence(db: sqlite3.Connection, handle: str) -> Row | None:
 
 
 _SEARCH = {
-    "cards": (("title", "goal"), "", "state = 'open' DESC, updated_at DESC, handle"),
+    "cards": (
+        ("title", "goal", "recognise", "position"),
+        "",
+        "state = 'open' DESC, updated_at DESC, handle",
+    ),
     "artifacts": (
         ("reason", "COALESCE(filename, '')"),
         "state = 'live' AND ",

@@ -444,3 +444,20 @@ def test_t8_mail_find_applies_every_filter_and_pages_the_filtered_hits(
     refused = call(app, "find", cursor=cursor, **{**filters, "source": "mail:other"})
     assert refused.error is not None
     assert refused.error.code is ErrorCode.REQUEST_BAD_CURSOR
+
+
+def test_find_cards_matches_open_actions_context_and_shows_open_actions(
+    app: App, cards: CardService, ctx: Context
+) -> None:
+    card = cards.create(title="Lease renewal", recognise="landlord Brandt")
+    cards.add_action(
+        card.handle,
+        None,
+        title="Pay deposit",
+        due_at="2026-12-03T09:00:00Z",
+        snooze_until=None,
+    )
+    by_hint = hits(call(app, "find", scope="cards", query="Brandt"))
+    assert [h.handle for h in by_hint] == [card.handle]
+    assert "open: Pay deposit (due 3 Dec)" in by_hint[0].summary
+    assert len(by_hint[0].summary) <= 160
