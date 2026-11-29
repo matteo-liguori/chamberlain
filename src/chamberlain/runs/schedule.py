@@ -133,7 +133,7 @@ def pass_prompt(
         + start
         + ("It began after its scheduled time. Say it ran late in the report. " if late else "")
         + "Then follow `next` until the pass is done, and keep the report under the run "
-        "when `report.due` arrives. Stop when done."
+        "when `report.due` arrives. Use Google Chrome for any browsing. Stop when done."
     )
 
 

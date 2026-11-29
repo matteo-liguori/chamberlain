@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from viewer_rig import ORIGIN, Rig
 
+from chamberlain.ports.clock import Clock
 from chamberlain.surface.agent import app_server
 from chamberlain.surface.agent.codex import CodexAdapter, Thread
 from chamberlain.surface.agent.days import DayChats, manual_marker, morning_marker, registry
@@ -522,3 +523,70 @@ def test_day_chat_does_not_adopt_unbound_or_late_native_prompt_results(
 
 
 STATIC = Path(__file__).parents[2] / "src" / "chamberlain" / "surface" / "viewer" / "static"
+
+
+class Creating(Desktop):
+    """`create_chat` writes the rollout `codex exec` would, with exec provenance."""
+
+    def __init__(self, home: Path, clock: Clock, *, opener: str | None = None) -> None:
+        super().__init__(home)
+        self.clock = clock
+        self.created: list[str] = []
+        self.wrong_opener = opener
+
+    def create_chat(self, cwd: Path, prompt: str) -> str:
+        self.created.append(prompt)
+        now = self.clock.now()
+        ident = str(UUID(int=900 + len(self.created)))
+        file = self.home / "sessions" / f"rollout-{now:%Y-%m-%dT%H-%M-%S}-{ident}.jsonl"
+        file.parent.mkdir(exist_ok=True, parents=True)
+        meta = {
+            "id": ident,
+            "cwd": str(cwd),
+            "timestamp": now.isoformat(),
+            "source": "exec",
+            "originator": "codex_exec",
+        }
+        rows = [
+            {"type": "session_meta", "payload": meta},
+            _message("user", self.wrong_opener or prompt),
+        ]
+        file.write_bytes(b"".join(json.dumps(row).encode() + b"\n" for row in rows))
+        return ident
+
+
+def _first_message_viewer(rig: Rig, days: DayChats) -> ViewerApp:
+    enabled = replace(rig.app.context, dispatch_passes=True)
+    return ViewerApp(lambda: enabled, token=rig.token, origin=ORIGIN, chat=_chat(days))
+
+
+def test_first_chat_message_creates_the_day_chat_once_and_queues_into_it(
+    rig: Rig, tmp_path: Path
+) -> None:
+    checkout = tmp_path / "checkout"
+    desktop = Creating(tmp_path / "codex", rig.clock)
+    rig.viewer = _first_message_viewer(rig, DayChats(checkout, desktop))
+    today = rig.clock.now().date()
+    assert rig.call("GET", "/api/chat").body["thread"] is None
+    assert rig.call("POST", "/api/chat", {"text": "Hello"}).body["pending"] is True
+    assert len(desktop.created) == 1
+    assert manual_marker(today) in desktop.created[0].splitlines()
+    opened = rig.call("GET", "/api/chat").body
+    created = str(UUID(int=901))
+    assert opened["thread"] == created
+    assert desktop.sent == [(created, "Hello")]
+    assert rig.call("POST", "/api/chat", {"text": "Again"}).body["thread"] == created
+    assert len(desktop.created) == 1
+    assert desktop.sent[-1] == (created, "Again")
+
+
+def test_a_created_chat_the_day_cannot_find_queues_nothing(rig: Rig, tmp_path: Path) -> None:
+    checkout = tmp_path / "checkout"
+    desktop = Creating(tmp_path / "codex", rig.clock, opener="Some other opening line")
+    rig.viewer = _first_message_viewer(rig, DayChats(checkout, desktop))
+    rig.call("POST", "/api/chat", {"text": "Hello"})
+    shown = rig.call("GET", "/api/chat").body
+    assert shown["thread"] is None
+    assert shown["delivery"]["state"] == "failed"
+    assert "does not recognise" in shown["delivery"]["message"]
+    assert desktop.sent == []

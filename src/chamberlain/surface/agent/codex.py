@@ -3,12 +3,14 @@
 The installed queue command accepts an existing thread ID. Omitting --resume lets
 the desktop app consume the message in its own session, including its browser access.
 An app automation or an owner-started desktop chat supplies the original thread.
-A thread created by codex exec can appear in the desktop project without having
-desktop provenance. Phase 4 step A leaves creation to the existing app automation.
+A thread created by codex exec has exec provenance rather than desktop provenance. The
+harness creates the day chat that way (`create_chat`) when none exists, and only then
+queues into it and opens its link, which makes Desktop run the turn.
 """
 
 import contextlib
 import importlib
+import json
 import os
 import re
 import shutil
@@ -19,6 +21,7 @@ import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import cast
 from uuid import UUID
 
 from chamberlain.review.homes import agent_homes
@@ -30,6 +33,7 @@ _CLI_PATH = Path("app/resources/codex.exe")
 _DESKTOP_NAMES = (Path("app/ChatGPT.exe"), Path("app/Codex.exe"))
 _DESKTOP_LOCK = threading.Lock()
 _COMMAND_TIMEOUT = 10.0
+_CREATE_TIMEOUT = 60.0
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 MAX_QUEUE_UTF16_UNITS = 12_000
 CODEX_MODEL = "gpt-6.2-sol"
@@ -164,6 +168,11 @@ class Thread:
     @property
     def app_owned(self) -> bool:
         return self.source == "vscode" and self.originator == "Codex Desktop"
+
+    @property
+    def harness_created(self) -> bool:
+        """Started by `CodexAdapter.create_chat` (`codex exec`), not by Desktop."""
+        return self.source == "exec" and self.originator == "codex_exec"
 
     def has_opening_line(self, marker: str) -> bool:
         return rollout.has_opening_line(self.path, marker)
@@ -305,6 +314,44 @@ class CodexAdapter:
         self.require_login()
         self._deliver(["queue", "--thread", ident, f"--message={text}"], "queue the message")
 
+    def create_chat(self, cwd: Path, prompt: str) -> str:
+        """Start a chat in `cwd` with `prompt` as its first message; return its thread ID.
+
+        The turn has no browser, so the prompt should be a throwaway one. The chat stays idle
+        until its `codex://threads/<id>` link is opened after a message is queued."""
+        self.require_login()
+        try:
+            result = subprocess.run(
+                [str(self.executable), "exec", "--json", "--skip-git-repo-check", "-"],
+                cwd=cwd,
+                env={**os.environ, "CODEX_HOME": str(self.home)},
+                input=prompt,
+                capture_output=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=_CREATE_TIMEOUT,
+                check=False,
+                creationflags=_NO_WINDOW,
+            )
+        except (OSError, ValueError):
+            raise ChamberlainError(
+                ErrorCode.SOURCE_UNAVAILABLE, "The Codex CLI could not start."
+            ) from None
+        except subprocess.TimeoutExpired:
+            raise ChamberlainError(
+                ErrorCode.OPERATION_UNCERTAIN, "Codex did not confirm it started today's chat."
+            ) from None
+        for line in result.stdout.splitlines():
+            try:
+                event: object = json.loads(line)
+            except ValueError:
+                continue
+            fields = cast(dict[str, object], event) if isinstance(event, dict) else {}
+            ident = fields.get("thread_id")
+            if fields.get("type") == "thread.started" and isinstance(ident, str):
+                return thread_uuid(ident)
+        raise ChamberlainError(ErrorCode.SOURCE_UNAVAILABLE, "Codex did not start today's chat.")
+
     def require_login(self) -> None:
         """Distinguish Codex's explicit signed-out status from an unavailable probe."""
         try:
@@ -403,7 +450,7 @@ class CodexAdapter:
             return False
         return (
             thread is not None
-            and thread.app_owned
+            and (thread.app_owned or thread.harness_created)
             and thread.id == thread_id
             and rollout.dispatch_turn_ended(thread.path, thread_id, token, session)
         )
