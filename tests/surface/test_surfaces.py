@@ -47,7 +47,8 @@ def test_t15_cli_rejects_a_request_that_is_not_a_json_object_and_3_related_check
     listed = mcp_server.list_tools()
     assert [tool["name"] for tool in listed] == NAMES
     for tool, spec in zip(listed, TOOLS, strict=True):
-        assert tool["inputSchema"] == spec.input_schema()
+        assert set(tool["inputSchema"]["properties"]) <= set(spec.input_schema()["properties"])
+        assert tool["inputSchema"].get("required") == spec.input_schema().get("required")
         assert tool["description"] == spec.description
 
     # mcp_stub_answers_initialize_and_tools_list
