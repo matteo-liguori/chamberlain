@@ -319,7 +319,8 @@
           return;
         }
         if (draftVersion === version) draft = "";
-        sendStatus = result.pending ? "Message sent. Codex is being told." : "Message queued.";
+        // The live delivery status above the conversation reports progress from here on.
+        sendStatus = "";
       }, function (error) {
         sendFailed = true;
         sendCode = error.code || "";
