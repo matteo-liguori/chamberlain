@@ -1,6 +1,7 @@
 """Read the displayable parts of Codex rollout JSONL without loading a whole session."""
 
 import json
+import os
 import re
 import unicodedata
 from collections.abc import Iterator
@@ -16,6 +17,7 @@ _MAX_TURN_BYTES = 4 * _MAX_PAGE_BYTES
 _MAX_PAGE_ITEMS = 32
 _MAX_TEXT = 12_000
 _QUIET_TURNS = 3
+_AUTOMATION_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
 _TOOL_NAME = re.compile(r"[A-Za-z0-9_.-]{1,120}")
 _OWNER_GRANT = re.compile(r"grant_[a-z0-9]{8,32}")
 _OWNER_ACTION = re.compile(r"act_[a-z0-9]{8,32}")
@@ -255,6 +257,159 @@ def has_opening_line(path: Path, marker: str) -> bool:
     except OSError:
         raise _unavailable() from None
     return False
+
+
+def native_path(raw: str) -> Path:
+    """Normalise extended-length Windows paths as recorded by Desktop."""
+    if os.name != "nt":
+        return Path(raw)
+    if raw.startswith("\\\\?\\UNC\\"):
+        return Path("\\\\" + raw[8:])
+    return Path(raw.removeprefix("\\\\?\\"))
+
+
+def _automation_setting_ids(payload: dict[str, object], automations: Path) -> set[str]:
+    roots = _object(payload.get("thread_settings")).get("runtime_workspace_roots")
+    if not isinstance(roots, list):
+        return set()
+    matches: set[str] = set()
+    for raw in cast(list[object], roots):
+        if isinstance(raw, str):
+            candidate = native_path(raw)
+            if candidate.parent == automations and _AUTOMATION_ID.fullmatch(candidate.name):
+                matches.add(candidate.name)
+    return matches
+
+
+def _scheduled_cron_turn(payload: dict[str, object]) -> str | None:
+    attribution = _object(payload.get("turn_attribution"))
+    turn = _string(payload.get("turn_id"))
+    if (
+        not turn
+        or payload.get("root_turn_id") != turn
+        or attribution.get("turn_id") != turn
+        or attribution.get("root_turn_id") != turn
+        or attribution.get("parent_turn_id") is not None
+        or attribution.get("initiating_agent_path") is not None
+        or attribution.get("turn_trigger") != "automation_cron_scheduled"
+    ):
+        return None
+    return turn
+
+
+def _prompt_result(payload: dict[str, object], turn: str) -> bool:
+    return (
+        payload.get("type") == "function_call_output"
+        and payload.get("name") == "automation_update"
+        and payload.get("namespace") == "codex_app"
+        and "call_id" not in payload
+        and bool(_string(payload.get("id")))
+        and _object(payload.get("internal_chat_message_metadata_passthrough")).get("turn_id")
+        == turn
+    )
+
+
+def _prompt_has_exact_line(result: str, automation_id: str, markers: tuple[str, ...]) -> bool:
+    lines = result.splitlines()
+    return (
+        len(lines) > 5
+        and lines[0].startswith("Automation: ")
+        and lines[1] == f"Automation ID: {automation_id}"
+        and lines[2] == f"Automation memory: $CODEX_HOME/automations/{automation_id}/memory.md"
+        and lines[3].startswith("Last run:")
+        and lines[4] == ""
+        and any(marker in lines[5:] for marker in markers)
+    )
+
+
+def _native_automation_match(
+    records: Iterator[dict[str, object]],
+    thread: str,
+    home: Path,
+    markers: tuple[str, ...],
+) -> bool:
+    header = next(records, None)
+    if header is None:
+        return False
+    meta = _object(header.get("payload"))
+    if (
+        header.get("type") != "session_meta"
+        or meta.get("id") != thread
+        or meta.get("source") != "vscode"
+        or meta.get("originator") != "Codex Desktop"
+        or meta.get("thread_source") != "automation"
+    ):
+        return False
+    automations = native_path(str(home.absolute())) / "automations"
+    automation_ids: set[str] = set()
+    turn: str | None = None
+    for row in records:
+        payload = _object(row.get("payload"))
+        kind = payload.get("type")
+        match row.get("type"):
+            case "event_msg":
+                if kind == "thread_settings_applied":
+                    if payload.get("thread_id") != thread:
+                        return False
+                    automation_ids.update(_automation_setting_ids(payload, automations))
+                elif kind == "task_started" and turn is None:
+                    turn = _scheduled_cron_turn(payload)
+                    if turn is None:
+                        return False
+                else:
+                    return False  # An emitted item or second turn is already too late.
+            case "response_item":
+                if kind == "additional_tools" and payload.get("role") == "developer":
+                    continue
+                if kind == "message" and (
+                    payload.get("role") == "developer"
+                    or (payload.get("role") == "user" and not _message(payload, "user"))
+                ):
+                    continue
+                if turn is None or len(automation_ids) != 1 or not _prompt_result(payload, turn):
+                    return False
+                output = _string(payload.get("output"))
+                if output is None or not _prompt_has_exact_line(
+                    output, next(iter(automation_ids)), markers
+                ):
+                    return False
+                # Today's Desktop writes the canonical result and then its native mirror.
+                # The mirror binds the exact result to the exact thread and root turn.
+                row = next(records, None)
+                if row is None:
+                    return False
+                mirror = _object(row.get("payload"))
+                item = _object(mirror.get("item"))
+                return (
+                    row.get("type") == "event_msg"
+                    and mirror.get("type") == "item_completed"
+                    and mirror.get("thread_id") == thread
+                    and mirror.get("turn_id") == turn
+                    and item.get("type") == "FunctionCallOutput"
+                    and all(
+                        item.get(key) == payload.get(key)
+                        for key in ("id", "name", "namespace", "output")
+                    )
+                )
+            case "world_state" | "turn_context":
+                continue
+            case _:
+                return False
+    return False
+
+
+def has_automation_opening_line(
+    path: Path, thread: str, home: Path, markers: tuple[str, ...]
+) -> bool:
+    """Match a native scheduled prompt without exposing developer text or tool results."""
+    try:
+        with path.open("rb") as stream:
+            records = (row for row, _ in _records(stream, 0))
+            return _native_automation_match(records, thread, home, markers)
+    except FileNotFoundError:
+        return False
+    except OSError:
+        raise _unavailable() from None
 
 
 def _is_dispatch_start(payload: dict[str, object], thread: str, token: str, session: str) -> bool:

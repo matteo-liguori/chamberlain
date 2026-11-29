@@ -150,11 +150,7 @@ def _thread_header(path: Path) -> Thread | None:
         started = datetime.fromisoformat(timestamp)
         if started.utcoffset() is None or not path.name.endswith(f"-{ident}.jsonl"):
             return None
-        # Codex can persist extended-length Windows paths.
-        cwd = raw_cwd.removeprefix("\\\\?\\") if os.name == "nt" else raw_cwd
-        if raw_cwd.startswith("\\\\?\\UNC\\") and os.name == "nt":
-            cwd = "\\\\" + raw_cwd[8:]
-        folder = Path(cwd)
+        folder = rollout.native_path(raw_cwd)
         if not folder.is_absolute():
             return None
     except ValueError:
