@@ -1,11 +1,11 @@
 id: source.stale
-version: 1
+version: 2
 title: A source is out of date
 when: {event: source.stale}
 text: >
-  A source is out of date or cannot be reached, so what you read from it may
-  be incomplete. Say so whenever you rely on it, work on with the other
-  sources, and never read an empty result as nothing there.
-max_chars: 250
+  A source is out of date or unreachable, so what you read from it may be
+  incomplete. Say so when you rely on it, carry on with the others, and never
+  read an empty result as nothing there.
+max_chars: 200
 once_per: event
 priority: 60
