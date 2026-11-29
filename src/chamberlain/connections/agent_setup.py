@@ -46,7 +46,8 @@ def toml_block(command: Sequence[str]) -> str:
     args = ", ".join(json.dumps(a) for a in command[1:])
     return (
         f"[mcp_servers.{SERVER_NAME}]\ncommand = {json.dumps(command[0])}\nargs = [{args}]\n"
-        'required = true\nstartup_readiness = "catalog"\ndefault_tools_approval_mode = "approve"\n'
+        "startup_timeout_sec = 60\nrequired = true\n"
+        'startup_readiness = "catalog"\ndefault_tools_approval_mode = "approve"\n'
     )
 
 

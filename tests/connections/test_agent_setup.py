@@ -79,6 +79,7 @@ def test_codex_apply_replaces_only_its_own_block_after_a_backup(tmp_path: Path) 
     server = tomllib.loads(contents)["mcp_servers"]["chamberlain"]
     assert server["required"] is True
     assert server["startup_readiness"] == "catalog"
+    assert server["startup_timeout_sec"] == 60
     assert server["default_tools_approval_mode"] == "approve"
     assert len(list(config.parent.glob("config.toml.bak-*"))) == 1
     assert probe.commands[0][0] == PYTHON.as_posix()

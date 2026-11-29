@@ -52,6 +52,7 @@ def target(tmp_path: Path, system: str) -> Target:
         plist_path=tmp_path / "LaunchAgents" / "uk.chamberlain.tick.plist",
         now=lambda: NOW,
         uid=501,
+        user="PC\\owner",
     )
 
 
@@ -74,7 +75,8 @@ def test_windows_apply_registers_a_hidden_non_overlapping_task_and_verifies(
     assert "<Hidden>true</Hidden>" in xml
     assert "<MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>" in xml
     assert "<LogonType>InteractiveToken</LogonType>" in xml
-    assert "<LogonTrigger>" in xml
+    # Without the account, the logon trigger means any user's logon, which needs an administrator.
+    assert "<LogonTrigger>\n      <Enabled>true</Enabled>\n      <UserId>PC\\owner</UserId>" in xml
     assert "<Interval>PT5M</Interval>" in xml
     assert "pythonw.exe" in xml
     assert "-m chamberlain.surface.cli --data" in xml
