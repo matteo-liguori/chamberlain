@@ -75,7 +75,8 @@ class SourceStatus(Model):
     id: SourceId
     kind: Literal["mail", "calendar", "contacts"]
     state: HealthState
-    capabilities: tuple[str, ...] = ()
+    capabilities: tuple[str, ...] | None = None
+    """Only when this source differs from `StartResponse.capabilities` for its kind."""
 
 
 class WorkItem(Model):
@@ -148,6 +149,8 @@ class StartResponse(TriageIndex):
     session: SessionHandle
     now: Timestamp
     sources: tuple[SourceStatus, ...] = ()
+    capabilities: dict[str, tuple[str, ...]] | None = None
+    """The capabilities of the sources of each kind, once per kind; absent on a resumed session."""
     work: tuple[WorkItem, ...] = Field(default=(), max_length=START_WORK_ITEMS)
     more_work: int = Field(default=0, ge=0)
     housekeeping: tuple[Annotated[str, StringConstraints(max_length=SUMMARY_MAX)], ...] = Field(
@@ -730,8 +733,44 @@ class CardRequest(ToolRequest):
         return self
 
 
+CardChange = Literal[
+    "title",
+    "goal",
+    "position",
+    "rules",
+    "recognise",
+    "state",
+    "review_at",
+    "outcome",
+    "actions",
+    "links",
+    "complex",
+]
+
+
+class CardAck(Model):
+    """What a card write returns about the card: not the card. `open` shows it whole."""
+
+    handle: CardHandle
+    version: int = Field(ge=1)
+    changed: tuple[CardChange, ...] | None = None
+    """Fields that now differ (`title`, `goal`, `position`, `rules`, `recognise`, `review_at`,
+    `state`, `outcome`), plus `actions` or `links` when those changed."""
+    over_cap: Literal[True] | None = None
+    """Present only when the card is over its size limit."""
+
+
+class ActionAck(Model):
+    handle: ActionHandle
+    state: Literal["open", "done", "dropped"]
+    due_at: Timestamp | None = None
+    snooze_until: Timestamp | None = None
+
+
 class CardResponse(Model):
-    card: CardView
+    card: CardAck
+    action: ActionAck | None = None
+    """The action the op added, changed, finished or moved."""
 
 
 # --- propose, do, reconcile (writes) ----------------------------------------

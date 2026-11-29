@@ -46,6 +46,7 @@ from chamberlain.schema.tools import (
     SourceStatus,
     StartRequest,
     StartResponse,
+    WorkItem,
 )
 from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
@@ -61,6 +62,19 @@ _SETUP_GUIDE = GuideRule(
     text="Follow docs/setup-agent.md. Choose the providers with the user and resume from setup "
     "status. Leave credential entry and consent to the user.",
 )
+
+
+def _without_repeated_why(work: tuple[WorkItem, ...]) -> tuple[WorkItem, ...]:
+    """An item whose `next.why` equals the previous item's drops it; the first one keeps it."""
+    out: list[WorkItem] = []
+    last: str | None = None
+    for item in work:
+        why = item.next.why
+        if why is not None and why == last:
+            item = item.model_copy(update={"next": item.next.model_copy(update={"why": None})})
+        last = why
+        out.append(item)
+    return tuple(out)
 
 
 def _offer(
@@ -85,7 +99,7 @@ def _offer(
     with transaction(ctx.db):
         for count in range(len(events), -1, -1):
             offered = events[:count]
-            work = tuple(work_item(event) for event in offered)
+            work = _without_repeated_why(tuple(work_item(event) for event in offered))
             data = response.model_copy(update={"work": work, more_field: max(0, total - count)})
             steps = ()  # each work item carries its own `next`; the envelope repeats none
             if snapshot is not None and any(
@@ -130,14 +144,29 @@ def _capabilities(ctx: Context, source: str) -> tuple[SourceKind, list[str]]:
         return kind, []
 
 
-def _sources(ctx: Context, *, capabilities: bool) -> tuple[SourceStatus, ...]:
-    found: list[SourceStatus] = []
+def _sources(
+    ctx: Context, *, capabilities: bool
+) -> tuple[tuple[SourceStatus, ...], dict[str, tuple[str, ...]] | None]:
+    """Each source's id, kind and state, and its kind's capabilities once.
+
+    A source whose capabilities differ from the most common list of its kind carries its own."""
+    rows: list[tuple[str, SourceKind, HealthState, tuple[str, ...]]] = []
     for source in ctx.sources.daily_source_ids():
         health = source_health(ctx, source)
         state = HealthState.UNAVAILABLE if health is None else health.state
         kind, names = _capabilities(ctx, source) if capabilities else (_kind(source), [])
-        found.append(SourceStatus(id=source, kind=kind, state=state, capabilities=tuple(names)))
-    return tuple(found)
+        rows.append((source, kind, state, tuple(names)))
+    if not capabilities:
+        return tuple(SourceStatus(id=i, kind=k, state=s) for i, k, s, _ in rows), None
+    shared: dict[str, tuple[str, ...]] = {}
+    for kind in {k for _, k, _, _ in rows}:
+        lists = [names for _, k, _, names in rows if k == kind]
+        shared[kind] = max(lists, key=lists.count)
+    found = tuple(
+        SourceStatus(id=i, kind=k, state=s, capabilities=None if names == shared[k] else names)
+        for i, k, s, names in rows
+    )
+    return found, shared
 
 
 def start(ctx: Context, request: StartRequest) -> Result:
@@ -176,10 +205,12 @@ def start(ctx: Context, request: StartRequest) -> Result:
     housekeeping = _on_start(ctx, request.agent or "")
     asks = report_repo.waiting_for_owner(ctx.db, stamp(ctx.clock))
     live = None if request.purpose == "scheduled" else runs_repo.live_run(ctx.db)
+    sources, shared_capabilities = _sources(ctx, capabilities=row.handle != request.resume)
     response = StartResponse(
         session=row.handle,
         now=ctx.clock.now(),
-        sources=_sources(ctx, capabilities=row.handle != request.resume),
+        sources=sources,
+        capabilities=shared_capabilities,
         housekeeping=housekeeping,
         waiting_for_you=tuple(
             OwnerAsk(action=a.action, card=a.card, title=a.title, since=parse(a.since))

@@ -619,13 +619,13 @@ OWNER_CONFIRM_SECONDS = 900
 
 def _owner_action(lab: Lab, title: str) -> str:
     """An action on the test card waiting for the owner; finished in cleanup if still open."""
-    card = lab.ok(
+    made = lab.ok(
         "card",
         op="add_action",
         card=lab.card,
         action_fields={"title": title, "for_owner": True},
-    )["card"]
-    action = next(str(a["handle"]) for a in card["actions"] if a["title"] == title)
+    )
+    action = str(made["action"]["handle"])
     lab.defer(
         f"finish the test action {action}",
         lambda: lab.call("card", op="finish_action", action=action, outcome="Live test cleanup."),

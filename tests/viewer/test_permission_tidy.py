@@ -97,7 +97,7 @@ def test_g27_one_tidy_window_and_owner_choices_follow_the_stored_grant(rig: Rig)
             "title": "Remove permission: Send updates?",
             "for_owner": True,
         },
-    )["data"]["card"]["actions"][0]["handle"]
+    )["data"]["action"]["handle"]
     added = tool(
         "card",
         session=fresh_session,
@@ -106,8 +106,8 @@ def test_g27_one_tidy_window_and_owner_choices_follow_the_stored_grant(rig: Rig)
         action_fields={
             "permission_grant": never_used,
         },
-    )["data"]["card"]["actions"]
-    held = next(a["handle"] for a in added if a.get("permission_grant") == never_used)
+    )["data"]["action"]
+    held = added["handle"]
     pending = rig.call("GET", "/api/report").body["permission_tidy"]
     assert {item["action"]: item["grant"] for item in pending} == {held: never_used}
     assert rig.call("POST", f"/api/permission-tidy/{plain}/remove", {}).status != 200
@@ -134,8 +134,8 @@ def test_g27_one_tidy_window_and_owner_choices_follow_the_stored_grant(rig: Rig)
         op="add_action",
         card=card,
         action_fields={"permission_grant": used},
-    )["data"]["card"]["actions"]
-    held = next(a["handle"] for a in added if a.get("permission_grant") == used)
+    )["data"]["action"]
+    held = added["handle"]
     assert rig.call("POST", f"/api/permission-tidy/{held}/remove", {}).status == 200
     assert rig.engine().grants.get(used).state is GrantState.REVOKED
     assert rig.engine().grants.get(never_used).state is GrantState.ACTIVE

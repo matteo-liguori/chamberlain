@@ -22,14 +22,14 @@ def _ok(rig: Rig, tool: str, **args: Any) -> dict[str, Any]:
 
 
 def _action(rig: Rig, card: str, title: str, *, for_owner: bool) -> str:
-    view = _ok(
+    made = _ok(
         rig,
         "card",
         op="add_action",
         card=card,
         action_fields={"title": title, "for_owner": for_owner},
-    )["card"]
-    return next(str(item["handle"]) for item in view["actions"] if item["title"] == title)
+    )
+    return str(made["action"]["handle"])
 
 
 def _start_pass(rig: Rig) -> RunRow:
