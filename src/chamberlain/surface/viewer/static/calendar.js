@@ -27,7 +27,14 @@
       if (["https:", "http:", "mailto:"].indexOf(url.protocol) < 0) return document.createTextNode(title);
       var a = el("a", { text: title, target: "_blank", rel: "noopener noreferrer" });
       a.href = url.href;
-      return a;
+      // A label can say anything: show where an outside link really goes.
+      if (url.protocol === "mailto:") return a;
+      var host = url.hostname;
+      if (!host) return a;
+      var wrap = document.createDocumentFragment();
+      wrap.appendChild(a);
+      wrap.appendChild(document.createTextNode(" (" + host + ")"));
+      return wrap;
     } catch (_) {
       return document.createTextNode(title);
     }

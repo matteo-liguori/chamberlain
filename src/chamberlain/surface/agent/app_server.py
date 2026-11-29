@@ -19,7 +19,7 @@ from pathlib import Path
 from chamberlain.connections.agent_setup import server_command
 from chamberlain.connectors.thunderbird.native_host import private_directory
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
-from chamberlain.surface.agent.codex import thread_uuid, validate_message
+from chamberlain.surface.agent.codex import CODEX_MODEL, thread_uuid, validate_message
 
 _TOKEN_ENV = "CHAMBERLAIN_CODEX_CAPABILITY_TOKEN"
 _START_TIMEOUT = 20.0
@@ -43,7 +43,7 @@ def _start_command(executable: Path, root: Path, token_file: Path) -> list[str]:
     ]
     mcp_command = server_command(root)
     overrides: dict[str, str | bool | list[str]] = {
-        "model": "gpt-6.2-sol",
+        "model": CODEX_MODEL,
         "model_reasoning_effort": "medium",
         "sandbox_mode": "workspace-write",
         "approval_policy": "on-request",

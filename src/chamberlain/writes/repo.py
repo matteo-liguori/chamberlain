@@ -648,6 +648,14 @@ def audit_last(db: sqlite3.Connection) -> AuditRow | None:
     return None if row is None else _audit(row)
 
 
+def last_audit_at(db: sqlite3.Connection, kind: str, subject: str) -> str | None:
+    row = db.execute(
+        "SELECT at FROM audit_log WHERE kind = ? AND subject = ? ORDER BY seq DESC LIMIT 1",
+        (kind, subject),
+    ).fetchone()
+    return None if row is None else str(row["at"])
+
+
 def audit_next_seq(db: sqlite3.Connection) -> int:
     row = db.execute("SELECT seq FROM sqlite_sequence WHERE name = 'audit_log'").fetchone()
     return 1 if row is None else int(row["seq"]) + 1

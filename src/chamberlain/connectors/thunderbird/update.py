@@ -16,12 +16,14 @@ import sys
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Final, Protocol
 
 from chamberlain.connectors.thunderbird.client import BridgeClient, RuntimeConnector
 from chamberlain.connectors.thunderbird.protocol import Command, StatusArgs
 from chamberlain.connectors.thunderbird.setup import EXTENSION_ID, addon_version, build_package
+from chamberlain.ports.clock import SystemClock
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
 TRAY_PREFS: Final = ("mail.closeToTray", "mail.closeToTray.startInTray")
@@ -33,6 +35,31 @@ _OLD_TRAY_PREF: Final = "mail.minimizeToTray"
 CLOSE_WAIT_SECONDS: Final = 60
 CLOSE_RETRY_SECONDS: Final = 10
 """A graceful close sometimes needs a second request; it is repeated this often while waiting."""
+
+
+CLOSED_MARKER: Final = "thunderbird-closed"
+"""A file under `run/` holding the time Thunderbird was closed on purpose."""
+CLOSED_FOR: Final = timedelta(hours=12)
+"""The scheduled tick leaves Thunderbird closed for this long after a deliberate close."""
+_CLOCK: Final = SystemClock()
+
+
+def mark_closed(run_dir: Path, now: datetime) -> None:
+    run_dir.mkdir(parents=True, exist_ok=True)
+    (run_dir / CLOSED_MARKER).write_text(now.isoformat(), encoding="utf-8")
+
+
+def clear_closed(run_dir: Path) -> None:
+    (run_dir / CLOSED_MARKER).unlink(missing_ok=True)
+
+
+def closed_on_purpose(run_dir: Path, now: datetime) -> bool:
+    """True while a deliberate close is under 12 hours old and `thunderbird start` has not run."""
+    try:
+        closed = datetime.fromisoformat((run_dir / CLOSED_MARKER).read_text("utf-8").strip())
+    except (OSError, ValueError):
+        return False
+    return closed.utcoffset() is not None and timedelta(0) <= now - closed < CLOSED_FOR
 
 
 class Desktop(Protocol):
@@ -72,16 +99,29 @@ def close_and_wait(
 
 
 def control(
-    action: str, desktop: Desktop, *, sleep: Callable[[float], None] = time.sleep
+    action: str,
+    desktop: Desktop,
+    *,
+    sleep: Callable[[float], None] = time.sleep,
+    run_dir: Path | None = None,
+    now: Callable[[], datetime] = _CLOCK.now,
 ) -> tuple[int, str]:
-    """`thunderbird close|start|status` for setup steps: (exit status, one line to print)."""
+    """`thunderbird close|start|status` for setup steps: (exit status, one line to print).
+
+    With `run_dir`, a close writes the "closed on purpose" marker that stops the scheduled tick
+    from starting Thunderbird again, and a start removes it.
+    """
     running = desktop.running()
     if action == "status":
         return 0, "Thunderbird is running." if running else "Thunderbird is not running."
     if action == "close":
         if close_and_wait(desktop, sleep=sleep):
+            if run_dir is not None:
+                mark_closed(run_dir, now())
             return 0, "Thunderbird is closed."
         return 1, "Thunderbird did not close within a minute; answer any question it shows."
+    if run_dir is not None:
+        clear_closed(run_dir)
     if running:
         return 0, "Thunderbird is already running."
     desktop.start()
@@ -129,6 +169,9 @@ def ensure_tray(home: Path) -> list[Path]:
         kept = [line for line in lines if not any(f'"{name}"' in line for name in names)]
         if [line for line in lines if line not in kept] == wanted:
             continue
+        backup = prefs.with_name(prefs.name + ".chamberlain-backup")
+        if not backup.exists():
+            shutil.copy2(prefs, backup)
         prefs.write_text("".join(f"{line}\n" for line in [*kept, *wanted]), "utf-8")
         changed.append(profile)
     return changed
@@ -159,6 +202,8 @@ def update_addon(
     restart: bool,
     build: Callable[[Path], Path] = build_package,
     sleep: Callable[[float], None] = time.sleep,
+    run_dir: Path | None = None,
+    now: Callable[[], datetime] = _CLOCK.now,
 ) -> UpdateReport:
     """Build the package and replace the installed add-on file in every profile that has it."""
     targets = [p / "extensions" / f"{EXTENSION_ID}.xpi" for p in profiles(home)]
@@ -181,6 +226,9 @@ def update_addon(
                 "Thunderbird did not close within a minute; nothing was replaced.",
                 fix="Answer any question Thunderbird is showing, quit it, and run this again.",
             )
+    if run_dir is not None:
+        # Thunderbird stays closed while the file is replaced; the tick must not start it.
+        mark_closed(run_dir, now())
     data = package.read_bytes()
     for target in targets:
         staging = target.with_suffix(".xpi.new")
@@ -190,6 +238,8 @@ def update_addon(
     if restart and was_running:
         desktop.start()
         report.restarted = True
+    if run_dir is not None and report.restarted:
+        clear_closed(run_dir)
     return report
 
 
@@ -268,9 +318,12 @@ __all__ = [
     "Desktop",
     "SystemDesktop",
     "UpdateReport",
+    "clear_closed",
     "close_and_wait",
+    "closed_on_purpose",
     "control",
     "ensure_tray",
+    "mark_closed",
     "profiles",
     "thunderbird_home",
     "update_addon",

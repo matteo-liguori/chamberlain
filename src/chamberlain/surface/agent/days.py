@@ -24,6 +24,7 @@ from chamberlain.surface.agent.codex import CodexAdapter, Thread
 RETENTION = timedelta(days=14)
 _RETENTION_DISCOVERY_WINDOW = 2 * RETENTION
 _SCAN_INTERVAL = 12.0
+"""Seconds an answer of `resolve` (and a sessions-folder scan) is reused."""
 _HISTORY_INTERVAL = 3600.0
 # The existing desktop automation has this exact opening line. Once a generated
 # morning opener is in use, its per-date marker identifies that opener directly.
@@ -41,6 +42,14 @@ def morning_marker(day: date) -> str:
 
 def manual_marker(day: date) -> str:
     return f"Chamberlain day chat {day.isoformat()}"
+
+
+def _activity(thread: Thread) -> tuple[float, datetime, str]:
+    try:
+        modified = thread.path.stat().st_mtime
+    except OSError:
+        modified = 0.0
+    return modified, thread.started_at, thread.id
 
 
 def registry(ctx: Context) -> dict[date, str]:
@@ -79,13 +88,21 @@ class DayChats:
         adapter: CodexAdapter,
         *,
         elapsed: Callable[[], float] = monotonic,
+        opener: Callable[[str], object] | None = None,
     ) -> None:
         self.checkout = checkout.resolve() if checkout else None
         self.adapter = adapter
         self._elapsed = elapsed
-        self._scanned: dict[tuple[date, bool], float] = {}
         self._history_at = float("-inf")
         self._threads: dict[str, Thread] = {}
+        self._resolved: dict[tuple[date, bool, str], tuple[float, Thread | None]] = {}
+        self._notices: dict[date, str] = {}
+        self.opener = opener
+        """Opens a `codex://` link in the desktop app. None where nothing should be launched."""
+
+    def notice(self, day: date) -> str | None:
+        """A one-line note when more than one chat matched the day and one was chosen."""
+        return self._notices.get(day)
 
     def _owned(self, thread: Thread, zone: ZoneInfo, *, allow_manual: bool = False) -> bool:
         if thread.cwd.resolve() != self.checkout or not thread.app_owned:
@@ -105,9 +122,27 @@ class DayChats:
         return self.adapter.thread(ident)
 
     def resolve(self, ctx: Context, day: date, zone: ZoneInfo) -> Thread | None:
+        """The day's chat. The answer, including "none", is kept for `_SCAN_INTERVAL` seconds so
+        that a page polling every second does not re-read the sessions folder each time."""
         today = ctx.clock.now().astimezone(zone).date()
-        if ctx.rehearsal or self.checkout is None or not today - RETENTION < day <= today:
+        checkout = self.checkout
+        if ctx.rehearsal or checkout is None or not today - RETENTION < day <= today:
             return None
+        key = (day, ctx.dispatch_passes, zone.key)
+        now = self._elapsed()
+        cached = self._resolved.get(key)
+        if cached is not None and now < cached[0] + _SCAN_INTERVAL:
+            return cached[1]
+        thread = self._resolve(ctx, checkout, day, zone, today)
+        self._resolved = {
+            seen: kept for seen, kept in self._resolved.items() if now < kept[0] + _SCAN_INTERVAL
+        }
+        self._resolved[key] = (now, thread)
+        return thread
+
+    def _resolve(
+        self, ctx: Context, checkout: Path, day: date, zone: ZoneInfo, today: date
+    ) -> Thread | None:
         allow_manual = ctx.dispatch_passes
         ident = registry(ctx).get(day)
         if ident is not None:
@@ -115,25 +150,19 @@ class DayChats:
             if thread is not None and self._owned(thread, zone, allow_manual=True):
                 self._threads[ident] = thread
                 return thread
-        now = self._elapsed()
-        probe = (day, allow_manual)
-        if now < self._scanned.get(probe, float("-inf")) + _SCAN_INTERVAL:
-            return None
-        self._scanned = {
-            seen: last for seen, last in self._scanned.items() if now - last < _SCAN_INTERVAL
-        }
-        self._scanned[probe] = now
         matches = [
             thread
-            for thread in self.adapter.threads_in(
-                self.checkout, datetime.combine(day, time(), zone)
-            )
+            for thread in self.adapter.threads_in(checkout, datetime.combine(day, time(), zone))
             if thread.started_at.astimezone(zone).date() == day
             and self._owned(thread, zone, allow_manual=allow_manual)
         ]
         if len(matches) > 1:
-            raise ChamberlainError(
-                ErrorCode.REMOTE_AMBIGUOUS, "More than one scheduled Codex chat matched this day."
+            # Two chats on one day (for example one reopened by hand): keep the one with the
+            # latest activity, remember it below, and say so rather than failing every page.
+            matches.sort(key=_activity, reverse=True)
+            self._notices[day] = (
+                f"{len(matches)} Codex chats match {day.isoformat()}. "
+                "Chamberlain is using the one with the latest activity."
             )
         if matches:
             thread = matches[0]
@@ -251,3 +280,4 @@ class DayChats:
                     },
                 )
             self._threads.pop(ident, None)
+            self._resolved.clear()

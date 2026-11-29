@@ -582,3 +582,17 @@ def test_g6_returning_to_monthly_restores_an_earlier_owner_expiry(rig: WriteRig)
     restored = grant_of(rig, grant.handle)
     assert restored.expires_at == grant.expires_at
     assert restored.review_at == grant.review_at
+
+
+def test_g6_switching_review_off_never_revives_a_grant_already_past_its_expiry(
+    rig: WriteRig,
+) -> None:
+    grant = rig.standing_grant(("late@example.org",))
+    expiry = grant_of(rig, grant.handle).expires_at
+    assert expiry is not None
+    rig.clock.set(expiry + timedelta(days=1))
+    off = replace(rig.policy, grant_review=GrantReview.OFF)
+    assert not off.standing_available(grant_of(rig, grant.handle), rig.clock.now())
+    rig.policy = off
+    maintain(rig.ctx, off)
+    assert grant_of(rig, grant.handle).state is GrantState.EXPIRED
