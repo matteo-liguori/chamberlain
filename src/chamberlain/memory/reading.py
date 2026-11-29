@@ -16,7 +16,7 @@ from chamberlain.domain.handles import HandleKind, handle_kind
 from chamberlain.domain.mail import FolderRole, Message
 from chamberlain.domain.recurrence import describe
 from chamberlain.domain.timefmt import parse, ts
-from chamberlain.limits import ATTACHMENT_TEXT_MAX_BYTES
+from chamberlain.limits import ATTACHMENT_TEXT_MAX_BYTES, CARD_LINK_LABEL_MAX
 from chamberlain.memory import attachment_text, refs, repo
 from chamberlain.memory.cards import CardService
 from chamberlain.memory.retrieval import one_line
@@ -24,7 +24,7 @@ from chamberlain.ports.mail import MailPort
 from chamberlain.review.rounds import brief
 from chamberlain.runs import repo as runs_repo
 from chamberlain.runs.compose import Outline, outline_body
-from chamberlain.schema.envelope import Content, ContentKind
+from chamberlain.schema.envelope import Content, ContentKind, ContentLine
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.schema.tools import (
     ArtifactView,
@@ -103,7 +103,10 @@ def _card(ctx: Context, request: OpenRequest) -> OpenResponse:
     rows, total = repo.card_links_page(
         ctx.db, card.handle, request.offset, min(request.length, _CARD_LINKS_SHOWN)
     )
-    links = tuple(CardLink(handle=row["handle"], kind=row["kind"]) for row in rows)
+    links = tuple(
+        CardLink(handle=row["handle"], kind=row["kind"], content=_link_line(ctx, row["handle"]))
+        for row in rows
+    )
     notes = runs_repo.card_notes(ctx.db, card.handle)
     return OpenResponse(
         handle=card.handle,
@@ -119,6 +122,25 @@ def _card(ctx: Context, request: OpenRequest) -> OpenResponse:
         or None,
         owner_notes_total=len(notes) or None,
     )
+
+
+def _link_line(ctx: Context, handle: str) -> ContentLine | None:
+    """One line for a linked item: when, then who and what. None if the source cannot say."""
+    try:
+        source, locator = refs.locate(ctx.db, handle)
+        if handle.startswith("msg_"):
+            message = ctx.sources.mail_port(source).resolve(source, locator)
+            when, text = message.date, f"{message.sender.address}: {message.subject}"
+        else:
+            event = ctx.sources.calendar_port(source).read(source, locator)
+            when, text = event.fields.start, event.fields.title
+    except Exception:
+        return None
+    line = f"{when:%Y-%m-%d %H:%M} | " + " ".join(text.split())
+    if len(line) > CARD_LINK_LABEL_MAX:
+        line = line[: CARD_LINK_LABEL_MAX - 1] + "…"
+    kind = ContentKind.MAIL_LINE if handle.startswith("msg_") else ContentKind.CALENDAR_LINE
+    return one_line(line, kind, handle)
 
 
 def _page(text: str, request: OpenRequest, kind: ContentKind) -> tuple[Content, Range]:

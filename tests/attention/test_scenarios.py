@@ -74,7 +74,7 @@ def test_a2_an_uncertain_send_is_work_and_brings_its_rule(full_app: App, seed: A
     assert [w.kind.value for w in work] == ["operation.uncertain"]
     assert work[0].next.tool is ToolName.OPEN
     assert work[0].next.args == {"handle": op, "part": "summary"}
-    assert reply.next[0] == work[0].next
+    assert reply.next == ()  # the item's own `next` is not repeated in the envelope
 
 
 def test_a15_an_uncertain_calendar_write_gets_the_general_rule(full_app: App, seed: Any):

@@ -49,8 +49,10 @@ def test_start_pages_the_open_cards_in_update_order_and_keeps_a_snapshot(stack: 
     while True:
         assert len(json.dumps(page, ensure_ascii=False, separators=(",", ":"))) <= MAX_REPLY_CHARS
         data = page["data"]
-        index_lines.extend(data["open_cards"])
-        folders.extend(data["folders"])
+        index_lines.extend(data.get("open_cards", []))
+        for group in data.get("folders", []):
+            assert group["content"]["kind"] == "mail.folder"
+            folders.extend(group["content"]["text"].split("\n"))
         assert data["more_cards"] == len(cards) - len(index_lines)
         assert data["more_folders"] == 2 - len(folders)
         if page["coverage"]["complete"]:
@@ -59,13 +61,50 @@ def test_start_pages_the_open_cards_in_update_order_and_keeps_a_snapshot(stack: 
         assert page["ok"], page.get("error")
         assert not page["data"]["work"]
 
-    assert [line["handle"] for line in index_lines] == list(reversed(cards))
-    assert index_lines[-1]["title"].startswith("Client 0 ")
+    fields = [line.split(" | ") for line in index_lines]
+    assert [f[0] for f in fields] == list(reversed(cards))
+    assert fields[-1][1].startswith("Client 0 ")
     assert all(
-        set(line) == {"handle", "title", "goal", "recognise"}
-        and len(line["goal"]) == OPEN_CARD_GOAL_CHARS
-        and "\n" not in line["goal"]
-        and line["recognise"].startswith('References "CLIENT44"')
-        for line in index_lines
+        len(f) == 4
+        and len(f[2]) == OPEN_CARD_GOAL_CHARS
+        and "\n" not in f[2]
+        and f[3].startswith('References "CLIENT44"')
+        for f in fields
     )
-    assert {folder["id"] for folder in folders} == {"f-archive", "clients"}
+    assert set(folders) == {"f-archive | Archive", "clients | Client projects"}
+
+
+def test_a_later_session_the_same_day_gets_a_note_when_cards_and_folders_are_unchanged(
+    stack: Stack,
+) -> None:
+    stack.start()
+    card = stack.ok("card", op="create", fields={"title": "Lease", "recognise": "landlord"})["card"]
+    stack.fake.mail.add_folder(MAIL, "clients", "Client projects")
+    stack.fake.mail.add_message(MAIL, internet_message_id="<new@x>", sender="new@example.org")
+    stack.clock.advance(minutes=5)
+
+    first = stack.call("start", agent="one")["data"]
+    assert len(first["open_cards"]) == 1
+    assert "index_unchanged" not in first
+
+    stack.clock.advance(hours=1)
+    second = stack.call("start", agent="two")["data"]
+    assert "open_cards" not in second
+    assert "folders" not in second
+    assert second["index_unchanged"].startswith("open cards and folders unchanged since ")
+    assert second["triage_rules"]  # the rules still arrive: they are per session
+
+    stack.clock.advance(minutes=1)
+    asked = stack.call("start", agent="three", full_index=True)["data"]
+    assert len(asked["open_cards"]) == 1
+    assert "index_unchanged" not in asked
+
+    stack.clock.advance(minutes=1)
+    stack.ok("card", op="update", card=card["handle"], fields={"goal": "Renew it"})
+    changed = stack.call("start", agent="four")["data"]
+    assert changed["open_cards"][0].split(" | ")[2] == "Renew it"
+    assert "index_unchanged" not in changed
+
+    stack.clock.advance(hours=24)
+    next_day = stack.call("start", agent="five")["data"]
+    assert len(next_day["open_cards"]) == 1

@@ -7,7 +7,7 @@ import logging
 from collections.abc import Iterable
 
 from chamberlain.app.context import Context, TickStep
-from chamberlain.attention import grant_tidy, inbox, repo, sessions, sync
+from chamberlain.attention import grant_tidy, inbox, repo, sessions, sync, vanished
 from chamberlain.attention.collect import collect, due_actions, waiting_data
 from chamberlain.attention.detectors import DETECTORS
 from chamberlain.attention.models import DetectorInput, EventDraft
@@ -157,7 +157,7 @@ def tick(ctx: Context, *, force: bool = False) -> bool:
         with transaction(ctx.db):
             set_state(ctx.db, ctx.clock, _tick_key(ctx), stamp(ctx.clock))
         _run_steps(ctx, ctx.tick_steps.extra)
-        _run_steps(ctx, (grant_tidy.raise_when_due,))
+        _run_steps(ctx, (vanished.clear_gone, refresh_mail_work, grant_tidy.raise_when_due))
         return True
     except Exception:
         log_failure(log, "tick failed")

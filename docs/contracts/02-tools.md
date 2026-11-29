@@ -65,15 +65,20 @@ scheduled start: the run whose report is live, which the agent may rewrite with 
 `live_report_text?` (the stored item holding that report's current text).
 
 `WorkItem` is `{event, kind, subject?, summary, next}`: one event, one
-harness-written line of at most 160 characters, one exact tool call.
+harness-written line of at most 160 characters, one exact tool call. The envelope's own
+`next` does not repeat the first item's. `sources[].capabilities` is sent only when `start`
+opens a session, not when it resumes one.
 
 - **T-7** `start` returns at most 5 work items and no card bodies, mail
   bodies or command lists.
 - **T-7a** The first work batch showing `mail.new_unmatched` carries
-  `open_cards[] {handle, title, goal, recognise}` and
-  `folders[] {source, id, role, content}`. Open cards are ordered by last update, newest first.
-  Goals are one line of up to 120 characters. Filing folders are listed once per daily
-  mailbox, including Archive, with their names inside `content`. The index begins in the same
+  `open_cards[]` (one line each, `handle | title | goal | recognise`, title 60, goal 50 and
+  recognise 100 characters at most) and `folders[] {source, folders[]}` (one `id | path`
+  string per filing folder, grouped per daily mailbox). Open cards are ordered by last update,
+  newest first. Filing folders include Archive. A later session of the same local day whose
+  cards and folders are unchanged (by hash) gets `index_unchanged` ("open cards and folders
+  unchanged since 09:12 today ...") instead of the two lists, unless `start` or `next` passes
+  `full_index`. The triage rules still arrive in every session. The index begins in the same
   reply as the work, normally `start`, so the agent can compare the mail with the open cards
   before taking action. It uses only the space available in the 6,000-character envelope.
   `more_cards` and `more_folders` count lines beyond the page, and the envelope points to
@@ -129,7 +134,7 @@ Response: `handle`, `view` (a record view discriminated by `kind`: `card`,
 A `calendar_event` view of a repeating event carries `repeats` (`occurrence` or `series`) and, on an
 occurrence, `series`, the handle of the series (08-ports P-24).
 
-Opening a card with links lists message and calendar event handles and kinds in `linked_items`.
+Opening a card with links lists message and calendar event handles and kinds in `linked_items`, each with one `content` line of at most 100 characters: the time, then the sender and subject of a message or the title of an event. The line is left out when the source cannot be read.
 The `range` counts linked items. Use `offset` and `length` to continue through the links, up to
 10 per call, in order of when they were linked.
 

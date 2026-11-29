@@ -57,6 +57,8 @@ HARNESS_OR_USER_TEXT = frozenset(
         "capabilities",
         "field",
         "housekeeping",
+        "open_cards",
+        "index_unchanged",
     }
 )
 """Free-text response fields that never carry remote text (E-7, E-8).

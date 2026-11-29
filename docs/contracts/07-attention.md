@@ -377,6 +377,12 @@ never lose a true condition).
   ordinary guidance budget. Every reply still fits the envelope cap. A long private rule is
   split into numbered parts without changing its wording.
 
+- **A-31** Pending mail that has left the mailbox is cleared. At each tick, about once a day per
+  pending message, the harness looks it up by Message-ID and stamps it seen (`refs.last_seen_at`)
+  if it is in a scanned folder. A message not seen for 3 days and missing again now is decided as
+  `dismissed` (deciding session "harness: no longer in the mailbox"). A source with folders that
+  did not sync, or a search with gaps, changes nothing.
+
 ## Rehearsal reads
 
 - **A-29** A rehearsal uses Thunderbird's current mail cache without requesting folder
