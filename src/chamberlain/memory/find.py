@@ -18,7 +18,7 @@ from chamberlain.domain.contacts import ContactQuery
 from chamberlain.domain.handles import HandleKind, handle_kind
 from chamberlain.domain.mail import Folder, FolderRole, MailQuery, MessageSummary, message_key
 from chamberlain.domain.timefmt import parse, ts
-from chamberlain.limits import FIND_MAIL_DAYS
+from chamberlain.limits import FIND_MAIL_DAYS, SUMMARY_MAX
 from chamberlain.memory import refs, repo
 from chamberlain.memory.cards import CardService
 from chamberlain.memory.retrieval import (
@@ -103,11 +103,33 @@ def _cards(ctx: Context, request: FindRequest) -> Snapshot:
                 handle=handle,
                 kind="card",
                 when=parse(str(row["updated_at"])),
-                summary=f"{row['state']} card, version {row['version']}",
+                summary=_card_summary(ctx, row),
                 content=one_line(str(row["title"]), ContentKind.STORED_TEXT, handle),
             )
         )
     return Snapshot(hits=tuple(hits))
+
+
+_SHOWN_ACTIONS = 3
+
+
+def _card_summary(ctx: Context, row: repo.Row) -> str:
+    """State, version and up to three open actions with due dates, within SUMMARY_MAX."""
+    base = f"{row['state']} card, version {row['version']}"
+    actions = repo.open_actions(ctx.db, str(row["handle"]))
+    if not actions:
+        return base
+    parts: list[str] = []
+    for action in actions[:_SHOWN_ACTIONS]:
+        due = action["due_at"]
+        title = " ".join(str(action["title"]).split())[:40]
+        if due is not None:
+            day = parse(str(due))
+            title += f" (due {day.day} {day:%b})"
+        parts.append(title)
+    more = len(actions) - len(parts)
+    text = f"{base}; open: " + "; ".join(parts) + (f"; +{more} more" if more else "")
+    return text if len(text) <= SUMMARY_MAX else text[: SUMMARY_MAX - 1] + "…"
 
 
 _STORED: tuple[tuple[str, str, str, str], ...] = (
