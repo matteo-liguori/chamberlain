@@ -1,22 +1,27 @@
 """The compact open-card index for mail triage (T-7a)."""
 
 from chamberlain.app.context import Context
-from chamberlain.limits import CARD_RECOGNISE_MAX, CARD_TITLE_MAX, OPEN_CARD_GOAL_CHARS
-from chamberlain.schema.tools import CardLine
+from chamberlain.limits import (
+    OPEN_CARD_GOAL_CHARS,
+    OPEN_CARD_RECOGNISE_CHARS,
+    OPEN_CARD_TITLE_CHARS,
+)
 
 
-def open_cards_index(ctx: Context) -> tuple[CardLine, ...]:
-    """Open cards most recently updated first, ready for the reply's character budget."""
+def open_cards_index(ctx: Context) -> tuple[str, ...]:
+    """Open cards most recently updated first, one `handle | title | goal | recognise` line each."""
     rows = ctx.db.execute(
         "SELECT handle, title, goal, recognise FROM cards WHERE state = 'open' "
         "ORDER BY updated_at DESC, handle"
     )
     return tuple(
-        CardLine(
-            handle=row["handle"],
-            title=_line(row["title"], CARD_TITLE_MAX),
-            goal=_line(row["goal"], OPEN_CARD_GOAL_CHARS),
-            recognise=_line(row["recognise"], CARD_RECOGNISE_MAX),
+        " | ".join(
+            (
+                row["handle"],
+                _line(row["title"], OPEN_CARD_TITLE_CHARS),
+                _line(row["goal"], OPEN_CARD_GOAL_CHARS),
+                _line(row["recognise"], OPEN_CARD_RECOGNISE_CHARS),
+            )
         )
         for row in rows
     )

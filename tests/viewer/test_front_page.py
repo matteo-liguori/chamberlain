@@ -466,7 +466,8 @@ def test_snoozed_owner_ask_returns_after_seen_until_the_owner_answers(rig: Rig) 
     handled = tools(rig, "next", session=first.session, handled=[alert.event])
     assert all(w.subject != action.handle for w in handled.data.work)
     resumed = tools(rig, "start", resume=first.session, purpose="scheduled")
-    assert all(w.subject != action.handle for w in resumed.data.work)
+    [seen_again] = [w for w in resumed.data.work if w.subject == action.handle]
+    tools(rig, "next", session=first.session, handled=[seen_again.event])
 
     second = scheduled()
     [again] = [w for w in second.work if w.subject == action.handle]
@@ -479,7 +480,9 @@ def test_snoozed_owner_ask_returns_after_seen_until_the_owner_answers(rig: Rig) 
     )
     settled = scheduled()
     assert settled.waiting_for_you is None
-    assert all(w.subject != action.handle for w in settled.work)
+    assert [w.kind.value for w in settled.work if w.subject == action.handle] == [
+        "owner.action_answered"
+    ]
 
 
 def test_important_appointment_milestones_return_until_acknowledged_or_started(rig: Rig) -> None:

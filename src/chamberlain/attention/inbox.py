@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 
 from chamberlain.attention import repo
 from chamberlain.attention.models import EventDraft, EventRow
-from chamberlain.attention.tuning import RERAISE
+from chamberlain.attention.tuning import RERAISE, RERAISE_AT_PASS
 from chamberlain.domain.events import NOT_AGENT_HANDLEABLE, EventKind
 from chamberlain.domain.handles import HandleKind, new_handle
 from chamberlain.domain.timefmt import ts
@@ -24,8 +24,9 @@ def _suppressed(handled: EventRow, now: datetime, *, new_pass: bool) -> bool:
     if handled.kind is EventKind.MAIL_NEW_UNMATCHED:
         # The rows themselves are deferred. An eligible draft now represents pending work.
         return False
-    if new_pass and handled.kind in (EventKind.ACTION_DUE, EventKind.REMINDER_DUE):
-        return False
+    if new_pass and handled.kind in RERAISE_AT_PASS:
+        # An owner's answer about a card limit is information, not a waiting commitment.
+        return (handled.attrs.reason or "").startswith("complex_")
     if handled.quiet_until is None:
         return True
     return now < datetime.fromisoformat(handled.quiet_until)

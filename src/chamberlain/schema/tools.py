@@ -28,7 +28,6 @@ from chamberlain.limits import (
     FIX_MAX,
     NEXT_WORK_ITEMS_MAX,
     NOTE_MAX,
-    OPEN_CARD_GOAL_CHARS,
     OUTCOME_MAX,
     PAGE_CHARS,
     REASON_MAX,
@@ -97,6 +96,8 @@ class StartRequest(ToolRequest):
     """The local day a scheduled run was meant for, given by the wake adapter (R10)."""
     scheduled_dispatch: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
     """The dispatch token supplied in a Chamberlain pass prompt. Copy it exactly."""
+    full_index: bool = False
+    """List the open cards and filing folders even if they are unchanged since earlier today."""
 
 
 class OwnerAsk(Model):
@@ -109,18 +110,18 @@ class OwnerAsk(Model):
     since: Timestamp
 
 
-class CardLine(Model):
-    handle: CardHandle
-    title: str = Field(max_length=CARD_TITLE_MAX)
-    goal: str = Field(max_length=OPEN_CARD_GOAL_CHARS)
-    recognise: str = Field(max_length=CARD_RECOGNISE_MAX)
-
-
 class FilingFolder(Model):
+    """One filing folder in a triage snapshot; the reply groups these per source."""
+
     source: SourceId
-    id: str
-    role: Literal[FolderRole.ARCHIVE, FolderRole.OTHER]
-    content: ContentLine
+    line: str
+    """`id | path`."""
+
+
+class FolderGroup(Model):
+    source: SourceId
+    content: Content
+    """One `id | path` line per filing folder of the source. The paths are remote text (E-7)."""
 
 
 class TriageRule(Model):
@@ -134,10 +135,13 @@ class TriageRule(Model):
 class TriageIndex(Model):
     triage_rules: tuple[TriageRule, ...] | None = None
     more_rule_parts: int | None = Field(default=None, ge=0)
-    open_cards: tuple[CardLine, ...] | None = None
+    open_cards: tuple[str, ...] | None = None
+    """One `handle | title | goal | recognise` line per open card, newest update first."""
     more_cards: int | None = Field(default=None, ge=0)
-    folders: tuple[FilingFolder, ...] | None = None
+    folders: tuple[FolderGroup, ...] | None = None
     more_folders: int | None = Field(default=None, ge=0)
+    index_unchanged: str | None = None
+    """Instead of the cards and folders: they match what an earlier session today was given."""
 
 
 class StartResponse(TriageIndex):
@@ -194,6 +198,10 @@ class NextRequest(ToolRequest):
     """An old-mail question handled without being listed here is a no (A-23)."""
     limit: int = Field(default=5, ge=1, le=NEXT_WORK_ITEMS_MAX)
     cursor: str | None = Field(default=None, description="Continue the mail triage index.")
+    full_index: bool = Field(
+        default=False,
+        description="List the open cards and folders even if unchanged since earlier today.",
+    )
 
 
 class NextResponse(TriageIndex):
@@ -505,6 +513,9 @@ class TextInfo(Model):
 class CardLink(Model):
     handle: MessageHandle | CalendarEventHandle
     kind: Literal["message", "calendar_event"]
+    content: ContentLine | None = None
+    """One line: the time, then the sender and subject of a message or the title of an event.
+    Missing when the source could not be read just now."""
 
 
 class CardOwnerNote(Model):

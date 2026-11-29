@@ -69,14 +69,13 @@ def test_next_adds_index_after_a_quiet_start_and_lists_only_daily_filing_folders
         assert first["coverage"]["gaps"] == [
             {"source": daily, "reason": "Could not list filing folders."}
         ]
-    assert [card["title"] for card in first["data"]["open_cards"]] == ["Open project"]
+    assert [card.split(" | ")[1] for card in first["data"]["open_cards"]] == ["Open project"]
     assert {
-        (folder["source"], folder["id"], folder["content"]["text"])
-        for folder in first["data"]["folders"]
+        group["source"]: set(group["content"]["text"].split("\n"))
+        for group in first["data"]["folders"]
     } == {
-        (source, folder, name)
+        source: {"clients | Clients", "f-archive | Archive"}
         for source in (("mail:test",) if listing_unavailable else (daily, "mail:test"))
-        for folder, name in (("clients", "Clients"), ("f-archive", "Archive"))
     }
     second = app.call("next", request).model_dump(mode="json", exclude_none=True)
     assert second["ok"]
