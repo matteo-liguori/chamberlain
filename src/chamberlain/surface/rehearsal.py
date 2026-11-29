@@ -1,8 +1,6 @@
 """The rehearsal operator command and its isolated Codex process."""
 
 import json
-import os
-import shutil
 import subprocess
 import sys
 from contextlib import closing
@@ -22,7 +20,7 @@ from chamberlain.runs.models import RunState
 from chamberlain.runs.reports import read_reports
 from chamberlain.runs.schedule import REHEARSAL_AGENT, pass_prompt
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
-from chamberlain.surface.agent.codex import CODEX_MODEL
+from chamberlain.surface.agent.codex import CODEX_MODEL, codex_exe
 from chamberlain.writes import held
 from chamberlain.writes import repo as writes_repo
 from chamberlain.writes.rehearsal import list_intents
@@ -41,13 +39,6 @@ def _main_checkout() -> Path:
         check=False,
     )
     return Path(found.stdout.strip()).parent if found.returncode == 0 else here
-
-
-def _codex() -> str:
-    binary = shutil.which("codex.exe" if os.name == "nt" else "codex")
-    if binary is None:
-        raise ChamberlainError(ErrorCode.CONFIG_INVALID, "The Codex CLI was not found on PATH.")
-    return binary
 
 
 def _command(binary: str, root: Path, checkout: Path, model: str, effort: str) -> list[str]:
@@ -99,7 +90,7 @@ def _command(binary: str, root: Path, checkout: Path, model: str, effort: str) -
 
 
 def run(root: Path, out: TextIO, *, selection: str | None, model: str, effort: str) -> int:
-    binary = _codex()
+    binary = str(codex_exe())
     checkout = _main_checkout()
     copy = copy_path(root)
     if not copy.exists():
