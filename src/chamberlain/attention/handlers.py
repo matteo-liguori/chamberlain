@@ -12,7 +12,7 @@ from typing import Literal
 
 from chamberlain.app.context import Context, DoctorCheckFn, Handler, Hooks, Result
 from chamberlain.attention import inbox, older, repo, sessions, sync, tick, triage
-from chamberlain.attention.collect import source_health
+from chamberlain.attention.collect import source_healths
 from chamberlain.attention.hooks import HOOKS as _HOOKS
 from chamberlain.attention.overrides import apply_overrides
 from chamberlain.attention.rules import Rule, load_rules, rule_problems
@@ -151,8 +151,10 @@ def _sources(
 
     A source whose capabilities differ from the most common list of its kind carries its own."""
     rows: list[tuple[str, SourceKind, HealthState, tuple[str, ...]]] = []
-    for source in ctx.sources.daily_source_ids():
-        health = source_health(ctx, source)
+    sources = ctx.sources.daily_source_ids()
+    healths = source_healths(ctx, sources)
+    for source in sources:
+        health = healths[source]
         state = HealthState.UNAVAILABLE if health is None else health.state
         kind, names = _capabilities(ctx, source) if capabilities else (_kind(source), [])
         rows.append((source, kind, state, tuple(names)))

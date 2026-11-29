@@ -136,3 +136,20 @@ def test_a4_a17_t7_e13_a12_the_agent_cannot_close_an_uncertain_operation_and_3_r
     ]
     assert index.coverage.total == len(load_rules()) + 1
     assert index.coverage.returned == 25
+
+
+def test_start_asks_each_source_for_its_health_once(app: App, seed: Any, fake: Any) -> None:
+    # The tick and the reply's source list share one answer per source: a second round of slow
+    # provider round trips would double what the agent waits for before its first work.
+    asked: list[str] = []
+    real = fake.world.health
+
+    def counting(source: str) -> Any:
+        asked.append(source)
+        return real(source)
+
+    fake.world.health = counting
+    reply = app.call("start", {})
+    assert reply.ok
+    assert sorted(asked) == ["calendar:test", "contacts:test", "mail:test"]
+    assert {s.id for s in reply.data.sources} == set(asked)

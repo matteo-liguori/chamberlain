@@ -96,6 +96,19 @@ def test_p5_health_is_ok_only_after_a_verified_refresh_and_two_stable_samples(
     assert health.state is HealthState.OK
     assert health.fresh_as_of == health.checked_at
     stack.inject(Fault.STALE)
+    stack.clock.advance(minutes=6)
+    assert stack.mail.health(SOURCE).state is HealthState.STALE
+
+
+def test_p5_an_ok_health_is_repeated_inside_its_window_and_checked_again_after_it(
+    stack: Stack,
+) -> None:
+    seed(stack)
+    assert stack.mail.health(SOURCE).state is HealthState.OK
+    stack.inject(Fault.STALE)  # a real check now would say stale
+    stack.clock.advance(minutes=4)
+    assert stack.mail.health(SOURCE).state is HealthState.OK
+    stack.clock.advance(minutes=2)
     assert stack.mail.health(SOURCE).state is HealthState.STALE
 
 
