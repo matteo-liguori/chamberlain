@@ -104,6 +104,9 @@ class MailLimits:
     page_size: int = 200
     freshness_ttl_seconds: float = 900.0
     sample_interval_seconds: float = 1.0
+    health_reuse_seconds: float = 300.0
+    """How long an `ok` health answer is repeated without refreshing the folders again, so the
+    checks within one pass cost one refresh. The first check of a pass is still real."""
     duplicate_lookback_days: int = 30
     reconcile_window_hours: int = 24
 
@@ -165,6 +168,7 @@ class MailReads:
         self._monotonic = monotonic
         self._cache_only = cache_only
         self._fresh: dict[str, datetime] = {}
+        self._healthy: dict[str, SourceHealth] = {}
 
     # --- description ------------------------------------------------------------------
 
@@ -202,6 +206,11 @@ class MailReads:
         """`ok` only after a verified provider callback and two equal recent Inbox samples (P-5)."""
         binding = self.binding(source)
         checked = self.clock.now()
+        known = self._healthy.get(source)
+        if known is not None and checked - known.checked_at < timedelta(
+            seconds=self.limits.health_reuse_seconds
+        ):
+            return known
         state = HealthState.STALE
         try:
             if self._cache_only:
@@ -218,12 +227,17 @@ class MailReads:
                         state = HealthState.OK
         except BridgeFailure:
             state = HealthState.UNAVAILABLE
-        return SourceHealth(
+        health = SourceHealth(
             source=source,
             state=state,
             checked_at=checked,
             fresh_as_of=checked if state is HealthState.OK else None,
         )
+        if state is HealthState.OK:
+            self._healthy[source] = health
+        else:
+            self._healthy.pop(source, None)
+        return health
 
     def _inbox_sample(self, binding: ThunderbirdBinding, checked: datetime) -> protocol.QueryResult:
         # Thunderbird's bounded scan must reach recent mail even in a large Inbox.

@@ -109,7 +109,9 @@ class App:
     ) -> tuple[Reply[Model], Callable[[], None] | None]:
         if spec.needs_session and request.session is None:
             raise ChamberlainError(ErrorCode.SESSION_REQUIRED, "This tool needs a session.")
-        ctx = replace(self._context, session=request.session, sync_budget=SyncBudget())
+        ctx = replace(
+            self._context, session=request.session, sync_budget=SyncBudget(), health_memo={}
+        )
         on_reply = None
         try:
             if self._hooks is not None:
