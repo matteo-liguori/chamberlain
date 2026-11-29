@@ -338,6 +338,10 @@ def card(ctx: Context, request: CardRequest) -> Result:
             view = service.finish_action(
                 _need(request.action), request.expected_version, _need(request.outcome)
             )
+        case CardOp.MOVE_ACTION:
+            view = service.move_action(
+                _need(request.action), _need(request.card), request.expected_version
+            )
         case CardOp.REVIEW_ACTION:
             view = service.review_action(
                 _need(request.action), request.expected_version, ctx.services.artifacts

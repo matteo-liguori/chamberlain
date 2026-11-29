@@ -604,6 +604,8 @@ class CardOp(StrEnum):
     REVIEW_ACTION = "review_action"
     """After reviewing an open action, extend the life of the artifacts it still holds."""
     FINISH_ACTION = "finish_action"
+    MOVE_ACTION = "move_action"
+    """Move an open action to another open card (card), keeping its handle, dates and notes."""
 
 
 class CardFields(Model):
@@ -654,10 +656,20 @@ class ActionFields(Model):
 
 
 _NEEDS_CARD = frozenset(
-    {CardOp.UPDATE, CardOp.CLOSE, CardOp.REOPEN, CardOp.LINK, CardOp.UNLINK, CardOp.ADD_ACTION}
+    {
+        CardOp.UPDATE,
+        CardOp.CLOSE,
+        CardOp.REOPEN,
+        CardOp.LINK,
+        CardOp.UNLINK,
+        CardOp.ADD_ACTION,
+        CardOp.MOVE_ACTION,
+    }
 )
 _NEEDS_REF = frozenset({CardOp.LINK, CardOp.UNLINK})
-_NEEDS_ACTION = frozenset({CardOp.UPDATE_ACTION, CardOp.REVIEW_ACTION, CardOp.FINISH_ACTION})
+_NEEDS_ACTION = frozenset(
+    {CardOp.UPDATE_ACTION, CardOp.REVIEW_ACTION, CardOp.FINISH_ACTION, CardOp.MOVE_ACTION}
+)
 _NEEDS_OUTCOME = frozenset({CardOp.CLOSE, CardOp.FINISH_ACTION})
 
 
