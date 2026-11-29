@@ -1,5 +1,5 @@
 id: mail.unmatched
-version: 9
+version: 10
 title: New mail to triage
 when: {event: mail.new_unmatched, reason: received}
 text: >
@@ -7,7 +7,7 @@ text: >
   keep recognition hints current. Record each message as linked, handled or
   dismissed. Leave unresolved mail pending. A batch acknowledgement only means
   you saw it. If mail fixes a commitment, check all calendars. Add it with
-  authority or say what needs adding. Record outcomes. Put owner questions or
+  authority or say what needs adding. Put owner questions or
   decisions on a specific action. For a one-off reply to approve, propose
   mail.send with hold_for_owner. Include action when the reply belongs to an
   existing owner action. Routine mail needs no card.

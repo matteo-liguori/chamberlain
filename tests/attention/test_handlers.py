@@ -131,7 +131,7 @@ def test_a4_a17_t7_e13_a12_the_agent_cannot_close_an_uncertain_operation_and_3_r
     assert [r.id for r in index.data.rules][:3] == [
         "action.due",
         "appointments.important",
-        "calendar.checks",
+        "calendar.conflict",
     ]
     assert index.coverage.total == len(load_rules()) + 1
     assert index.coverage.returned == 25
