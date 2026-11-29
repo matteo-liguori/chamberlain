@@ -44,7 +44,7 @@
     var dateOptions = "";
     var fallback = null;
     var delivery = null;
-    var notice = "";
+    var chatNotice = ""; // the server's notice about today's chat
     var dispatchProblem = null;
     var readError = "";
     var sendingAllowed = false;
@@ -123,8 +123,8 @@
       } else if (dispatchProblem) {
         text = dispatchProblem.message;
         warning = true;
-      } else if (notice) {
-        text = notice;
+      } else if (chatNotice) {
+        text = chatNotice;
         warning = true;
       } else if (!day) {
         text = "Loading conversation…";
@@ -216,7 +216,7 @@
       thread = data.thread;
       fallback = data.fallback;
       delivery = data.delivery || null;
-      notice = data.notice || "";
+      chatNotice = data.notice || "";
       if (!refetch) {
         data.items.forEach(function (item) {
           if (item.offset <= after || item.offset <= lastItem) return;
@@ -267,7 +267,7 @@
       selection = dates.value;
       generation++;
       day = thread = fallback = delivery = dispatchProblem = null;
-      notice = "";
+      chatNotice = "";
       readError = "";
       sendingAllowed = false;
       resetTranscript();
