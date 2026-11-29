@@ -73,7 +73,7 @@ def test_the_whole_scenario_confirms_a_send_exactly_once(stack: Stack) -> None:
     assert stack.ok("open", handle=card_handle)["view"]["title"] == "Dinner on Friday"
     action = stack.ok(
         "card", op="add_action", card=card_handle, action_fields={"title": "Reply about Friday"}
-    )["card"]["actions"][0]["handle"]
+    )["action"]["handle"]
     note = stack.ok(
         "keep", kind="note", owner=action, text="Friend asked for 7pm.", reason="Context."
     )

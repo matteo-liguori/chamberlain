@@ -55,7 +55,7 @@ Request: `agent?` (label, 40 chars), `purpose` (`interactive` | `scheduled`),
 `resume?` (`ses_` handle), `scheduled_day?` (`YYYY-MM-DD`, the local day a scheduled
 run was meant for, given by the wake adapter; without it a start is a live chat, R10),
 and `scheduled_dispatch?` (the one-use token supplied by a locally queued pass prompt).
-Response: `session`, `now`, `sources[] {id, kind, state, capabilities[]}`,
+Response: `session`, `now`, `sources[] {id, kind, state, capabilities[]?}`, `capabilities?` (kind to capability names, once per kind),
 `work[]` (`WorkItem`), `more_work` (count not shown), `housekeeping[]` (at most 10
 lines of what the harness just did by itself, for the report: the owner's mail clean-up,
 docs/cleanup.md; empty when nothing happened), `waiting_for_you[]?` (at most 5 open actions
@@ -66,8 +66,10 @@ scheduled start: the run whose report is live, which the agent may rewrite with 
 
 `WorkItem` is `{event, kind, subject?, summary, next}`: one event, one
 harness-written line of at most 160 characters, one exact tool call. The envelope's own
-`next` does not repeat the first item's. `sources[].capabilities` is sent only when `start`
-opens a session, not when it resumes one.
+`next` does not repeat the first item's. `next.why` is left out of an item whose `why` equals
+the previous item's. `capabilities` and `sources[].capabilities` are sent only when `start` opens
+a session, not when it resumes one; a source lists its own capabilities only when they differ
+from its kind's.
 
 - **T-7** `start` returns at most 5 work items and no card bodies, mail
   bodies or command lists.
@@ -204,7 +206,13 @@ snooze_until, important, for_owner}`, `outcome?` (240 chars, required for `close
 `context?` (the handle of notes carried over from the old harness, M-35) and
 `complex?` (`pending`, `approved` or `declined`); neither counts against the
 card's size.
-Response: `card` (`CardView` with its open actions and `version`).
+Response: a compact acknowledgement, not the card: `card {handle, version, changed?, over_cap?}`
+and, for the action ops, `action {handle, state, due_at?, snooze_until?}`. `changed` names the
+fields that now differ (`title`, `goal`, `position`, `rules`, `recognise`, `review_at`, `state`,
+`outcome`, plus `actions`, `links` or `complex` for those ops); `create` returns only the handle
+and version. `over_cap` appears only when true. `add_action` returns the new action;
+`move_action` returns the target card and the moved action. Read the whole card (`CardView`,
+its open actions and `version`) with `open ... part:summary`.
 
 `recognise` holds up to 200 characters identifying the matter, such as people, organisations,
 reference numbers and topics. Keep it current to help recognise new mail. Closing a card

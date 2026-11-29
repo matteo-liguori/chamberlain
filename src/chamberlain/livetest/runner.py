@@ -219,7 +219,7 @@ def _start_action(lab: Lab) -> str:
         card=lab.card,
         action_fields={"title": f"{RUN_ACTION_PREFIX}{lab.run_id}"},
     )
-    return str(made["card"]["actions"][-1]["handle"])
+    return str(made["action"]["handle"])
 
 
 def _run_one(lab: Lab, item: Planned, keep: bool) -> ScenarioResult:
