@@ -12,4 +12,4 @@ text: >
   with the cancellation as its outcome.
 max_chars: 525
 once_per: session
-priority: 35
+priority: 50

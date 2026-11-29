@@ -135,10 +135,13 @@ def test_a_second_import_adds_the_owners_knowledge_and_keeps_what_v2_changed(
     assert "Acme Ltd" in start.text
     situation = Situation("start", {}, {}, None, None, ())
     assert [c.rule.id for c in select((start,), situation, {}).full] == ["owner.start"]
-    long_text = start.model_copy(update={"text": "x" * 700})
+    long_text = start.model_copy(update={"text": "x" * 3_500})
     pointed = select((long_text,), situation, {})
     assert pointed.full == ()
     assert [r.rule.id for r in pointed.pointers] == ["owner.start"]
+    # Up to the inline limit the owner's words arrive whole, outside the 800-character budget.
+    big = start.model_copy(update={"text": "x" * 2_500})
+    assert [c.rule.id for c in select((big,), situation, {}).full] == ["owner.start"]
 
     # The owner's v1 read-state settings are on: profile options, and one proposed grant per
     # mailbox that only a click can confirm.

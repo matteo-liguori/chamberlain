@@ -362,10 +362,12 @@ never lose a true condition).
   `calendar`; a topic with no `where` is placed by its name, else `start`). They are the owner's
   words, not untrusted text, so the A-11 and A-14 content checks do not apply to them. Topics with
   the same `where` form ONE rule (`owner.<where>`), priority 66, delivered once per session at that
-  trigger (`start`; a mail batch to triage; `report.due`; a calendar `find`). A group whose text is
-  over `RULE_MAX_CHARS` is never put in a reply: it arrives as a pointer (`guide owner.<where>`
-  returns the whole text), so one pass carries at most 60 characters per group until the agent reads
-  it. A file that cannot be read is skipped and shows in `doctor --check guidance`.
+  trigger (`start`; a mail batch to triage; `report.due`; a calendar `find`). The mail group
+  arrives with the triage index (A-30). Each other group arrives whole, once per session,
+  outside the guidance budget, in numbered parts of at most `RULE_MAX_CHARS` when it is longer
+  (`owner.start`, `owner.report` and `owner.calendar`; the triage index leaves room for them).
+  A group over 3,000 characters arrives as a pointer (`guide owner.<where>` returns the whole
+  text). A file that cannot be read is skipped and shows in `doctor --check guidance`.
 
 ### Mail triage guidance
 

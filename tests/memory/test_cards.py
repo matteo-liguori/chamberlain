@@ -93,6 +93,21 @@ def test_m12_each_field_cap_refuses_and_names_field_size_and_3_related_checks(
     cards.finish_action(finish, None, "Done.")
     cards.add_action(card.handle, None, title="Now it fits", due_at=None, snooze_until=None)
 
+    # m12_appointment_milestones_do_not_use_the_seven
+    card = cards.create(title="Two appointments")
+    for index in range(7):
+        cards.add_action(card.handle, None, title=f"Step {index}", due_at=None, snooze_until=None)
+    for _ in range(8):
+        cards.add_action(
+            card.handle,
+            None,
+            title="Scan",
+            due_at="2026-02-01T09:00:00Z",
+            snooze_until=None,
+            important=True,
+        )
+    assert len(cards.view(card.handle).actions) == 15
+
     # m12_action_title_and_outcome_caps
     card = cards.create(title="Another")
     refused(

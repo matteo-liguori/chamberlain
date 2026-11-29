@@ -4,6 +4,7 @@ import logging
 
 from chamberlain.app.context import Context, Result
 from chamberlain.attention.overrides import apply_overrides
+from chamberlain.attention.owner_rules import INLINE_MAX, OUTSIDE_BUDGET
 from chamberlain.attention.rules import load_rules
 from chamberlain.domain.canonical import sha256_text
 from chamberlain.domain.mail import FolderRole
@@ -30,18 +31,20 @@ class TriageSnapshot(Model):
     cards: tuple[CardLine, ...]
     folders: tuple[FilingFolder, ...]
     gaps: tuple[CoverageGap, ...]
+    reserve: int = 0
+    """Characters left free for the owner's start and report rules, which ride in the guidance."""
 
     @property
     def total(self) -> int:
         return len(self.rules) + len(self.cards) + len(self.folders)
 
 
-def _parts(text: str) -> list[str]:
+def parts_of(text: str, size: int = _RULE_PART_CHARS) -> list[str]:
     """Split long private instructions into page-sized pieces, preserving their wording."""
     result: list[str] = []
-    while len(text) > _RULE_PART_CHARS:
-        boundary = text.rfind("\n", _RULE_PART_CHARS // 2, _RULE_PART_CHARS)
-        end = boundary + 1 if boundary >= 0 else _RULE_PART_CHARS
+    while len(text) > size:
+        boundary = text.rfind("\n", size // 2, size)
+        end = boundary + 1 if boundary >= 0 else size
         result.append(text[:end])
         text = text[end:]
     result.append(text)
@@ -55,12 +58,21 @@ def _rules(ctx: Context) -> tuple[TriageRule, ...]:
         rule = effective.get(rule_id)
         if rule is None:
             continue
-        parts = _parts(rule.text)
+        parts = parts_of(rule.text)
         lines.extend(
             TriageRule(id=rule.id, version=rule.version, part=i, parts=len(parts), text=text)
             for i, text in enumerate(parts, 1)
         )
     return tuple(lines)
+
+
+def _reserve(ctx: Context) -> int:
+    effective = apply_overrides(load_rules(), ctx.data_root).rules
+    return sum(
+        len(r.text) + 40 * (len(r.text) // 500 + 1)
+        for r in effective
+        if r.id in OUTSIDE_BUDGET and len(r.text) <= INLINE_MAX
+    )
 
 
 def gather(ctx: Context) -> TriageSnapshot:
@@ -101,7 +113,11 @@ def gather(ctx: Context) -> TriageSnapshot:
                 continue
             folders.append(line)
     return TriageSnapshot(
-        rules=_rules(ctx), cards=open_cards_index(ctx), folders=tuple(folders), gaps=tuple(gaps)
+        rules=_rules(ctx),
+        cards=open_cards_index(ctx),
+        folders=tuple(folders),
+        gaps=tuple(gaps),
+        reserve=_reserve(ctx),
     )
 
 
@@ -136,7 +152,7 @@ def _fit(
         reply = ok_reply(page.data, coverage=page.coverage, next_steps=page.next)
         return len(reply.model_dump_json(exclude_none=True))
 
-    budget = MAX_REPLY_CHARS - GUIDANCE_REPLY_CHARS
+    budget = MAX_REPLY_CHARS - GUIDANCE_REPLY_CHARS - snapshot.reserve
     count = 0
     if size(0) > MAX_REPLY_CHARS:
         return None

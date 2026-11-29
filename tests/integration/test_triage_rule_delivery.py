@@ -21,7 +21,8 @@ def test_triage_index_pages_full_owner_instructions_once(stack: Stack) -> None:
     assert page["ok"], page.get("error")
     sid = page["data"]["session"]
     assert any(item["kind"] == "mail.new_unmatched" for item in page["data"]["work"])
-    assert any(g.get("id") == "owner.start" and g.get("more") for g in page.get("guidance", []))
+    start_parts = [g["text"] for g in page.get("guidance", []) if g.get("id") == "owner.start"]
+    assert "".join(p.split(") ", 1)[1] for p in start_parts) == "General practice: " + plain.strip()
     assert page["coverage"]["cursor"]
     read: dict[str, list[str]] = {}
     while True:
