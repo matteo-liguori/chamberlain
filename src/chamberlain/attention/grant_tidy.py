@@ -14,6 +14,7 @@ from chamberlain.memory.repo import open_permission_actions
 from chamberlain.store.db import transaction
 from chamberlain.store.schema import get_state, set_state
 from chamberlain.writes.repo import grant_uses_in_window, grants_in_states
+from chamberlain.writes.tidy_kept import kept_recently
 
 _KEY = "attention.grant_tidy_at"
 _INTERVAL = timedelta(days=GRANT_TIDY_DAYS)
@@ -34,6 +35,7 @@ def raise_when_due(ctx: Context) -> None:
             g
             for g in grants_in_states(ctx.db, (GrantState.ACTIVE,))
             if ctx.write_policy.standing_available(g, now)
+            and not kept_recently(ctx, g.handle)  # the owner chose Keep lately
         ]
         since, until = ts(now - _INTERVAL), ts(now)
         counts = grant_uses_in_window(ctx.db, (g.handle for g in grants), since, until)

@@ -1,11 +1,9 @@
 """Owner decisions on the agent's standing permission suggestions (G-27)."""
 
-from datetime import timedelta
 from typing import Any
 
 from chamberlain.app.context import Context
 from chamberlain.domain.grants import GrantState
-from chamberlain.domain.timefmt import parse
 from chamberlain.memory import repo as memory_repo
 from chamberlain.memory.cards import CardService
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
@@ -13,18 +11,9 @@ from chamberlain.schema.tools import CardView
 from chamberlain.store.db import transaction
 from chamberlain.writes import repo
 from chamberlain.writes.core import Engine
+from chamberlain.writes.tidy_kept import KEPT_KIND, kept_recently
 
 _VIEWER = "human:viewer"
-KEPT_KIND = "grant.tidy_kept"
-KEPT_QUIET = timedelta(days=60)
-"""After the owner keeps a permission, it is not put before them for removal for this long."""
-
-
-def kept_recently(ctx: Context, grant_handle: str) -> bool:
-    """Did the owner choose Keep for this permission within `KEPT_QUIET`? The audit row of that
-    choice holds the time. The tidy-up skips such a permission."""
-    kept = repo.last_audit_at(ctx.db, KEPT_KIND, grant_handle)
-    return kept is not None and ctx.clock.now() - parse(kept) < KEPT_QUIET
 
 
 def suggest(ctx: Context, card: str, expected_version: int | None, grant_handle: str) -> CardView:

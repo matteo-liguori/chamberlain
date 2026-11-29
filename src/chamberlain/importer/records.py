@@ -20,6 +20,7 @@ from chamberlain.importer.report import ImportReport
 from chamberlain.limits import (
     ACTION_TITLE_MAX,
     CARD_GOAL_MAX,
+    CARD_MILESTONE_ACTIONS_MAX,
     CARD_OPEN_ACTIONS_MAX,
     CARD_OUTCOME_DAYS,
     CARD_POSITION_MAX,
@@ -157,7 +158,8 @@ def _over_cap(fields: tuple[str, str, str, str], actions: list[ActionView], hand
         or len(goal) > CARD_GOAL_MAX
         or len(position) > CARD_POSITION_MAX
         or len(rules) > CARD_RULES_MAX
-        or len(actions) > CARD_OPEN_ACTIONS_MAX
+        or sum(not a.important for a in actions) > CARD_OPEN_ACTIONS_MAX
+        or sum(a.important for a in actions) > CARD_MILESTONE_ACTIONS_MAX
     ):
         return True
     view = CardView(
