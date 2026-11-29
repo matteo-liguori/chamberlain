@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from chamberlain.attention.models import EventRow
+from chamberlain.attention.owner_rules import INLINE_MAX, OUTSIDE_BUDGET
 from chamberlain.attention.rules import Rule, Trigger, result_matches
 from chamberlain.limits import (
     GUIDANCE_POINTER_COST,
@@ -128,7 +129,9 @@ def select(
     pointers: list[Chosen] = []
     for chosen in urgent + ordinary:
         size = len(chosen.rule.text)
-        if size <= remaining and size <= RULE_MAX_CHARS:
+        if chosen.rule.id in OUTSIDE_BUDGET and size <= INLINE_MAX:
+            full.append(chosen)  # the owner's own words, whole and free of the budget (A-28)
+        elif size <= remaining and size <= RULE_MAX_CHARS:
             full.append(chosen)
             remaining -= size
         elif len(pointers) < GUIDANCE_POINTERS_MAX and remaining >= GUIDANCE_POINTER_COST:

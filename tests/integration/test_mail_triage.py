@@ -93,6 +93,9 @@ def test_a_firm_date_from_new_mail_is_checked_added_and_linked(stack: Stack) -> 
     stack.ok("card", op="link", card=card, ref=event["handle"])
     linked = stack.ok("open", handle=card)["linked_items"]
     assert {item["handle"] for item in linked} == {message["handle"], event["handle"]}
+    lines = {item["handle"]: item["content"] for item in linked}
+    assert subject in lines[event["handle"]]["text"]
+    assert all(len(line["text"]) <= 100 and "|" in line["text"] for line in lines.values())
 
 
 def test_pending_mail_survives_acknowledgement_and_paging(stack: Stack) -> None:

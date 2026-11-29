@@ -63,7 +63,9 @@ _SETUP_GUIDE = GuideRule(
 )
 
 
-def _offer(ctx: Context, response: StartResponse | NextResponse, limit: int) -> Result:
+def _offer(
+    ctx: Context, response: StartResponse | NextResponse, limit: int, *, full_index: bool = False
+) -> Result:
     """Fit the work and triage index before marking the offered events delivered (A-9)."""
     session = ctx.session
     assert session is not None
@@ -78,16 +80,18 @@ def _offer(ctx: Context, response: StartResponse | NextResponse, limit: int) -> 
         and not repo.has_delivered_mail(ctx.db, session)
         else None
     )
+    if snapshot is not None and not full_index:
+        snapshot = triage.unchanged_since(ctx, session, snapshot)
     with transaction(ctx.db):
         for count in range(len(events), -1, -1):
             offered = events[:count]
             work = tuple(work_item(event) for event in offered)
             data = response.model_copy(update={"work": work, more_field: max(0, total - count)})
-            steps = (work[0].next,) if start_reply and work else ()
+            steps = ()  # each work item carries its own `next`; the envelope repeats none
             if snapshot is not None and any(
                 e.kind is EventKind.MAIL_NEW_UNMATCHED for e in offered
             ):
-                page = triage.first_page(ctx, data, (work[0].next,), snapshot)
+                page = triage.first_page(ctx, data, steps, snapshot)
                 if page is None:
                     continue
                 result = page
@@ -98,27 +102,33 @@ def _offer(ctx: Context, response: StartResponse | NextResponse, limit: int) -> 
                     continue
                 result = Result(data, next=steps)
             inbox.deliver(ctx.db, ctx.clock, session, offered)
+            if snapshot is not None and any(
+                e.kind is EventKind.MAIL_NEW_UNMATCHED for e in offered
+            ):
+                triage.record_index(ctx, session, snapshot)
             return result
     raise ChamberlainError(ErrorCode.REPLY_TOO_LARGE, "The work reply was too large to return.")
 
 
-def _capabilities(ctx: Context, source: str) -> tuple[SourceKind, list[str]]:
+def _kind(source: str) -> SourceKind:
     role = source.split(":", 1)[0]
-    kind: SourceKind = (
-        "mail" if role == "mail" else "calendar" if role == "calendar" else "contacts"
-    )
+    return "mail" if role == "mail" else "calendar" if role == "calendar" else "contacts"
+
+
+def _capabilities(ctx: Context, source: str) -> tuple[SourceKind, list[str]]:
+    kind = _kind(source)
     try:
         return kind, ctx.sources.port(source).capabilities(source).names()
     except Exception:
         return kind, []
 
 
-def _sources(ctx: Context) -> tuple[SourceStatus, ...]:
+def _sources(ctx: Context, *, capabilities: bool) -> tuple[SourceStatus, ...]:
     found: list[SourceStatus] = []
     for source in ctx.sources.daily_source_ids():
         health = source_health(ctx, source)
         state = HealthState.UNAVAILABLE if health is None else health.state
-        kind, names = _capabilities(ctx, source)
+        kind, names = _capabilities(ctx, source) if capabilities else (_kind(source), [])
         found.append(SourceStatus(id=source, kind=kind, state=state, capabilities=tuple(names)))
     return tuple(found)
 
@@ -147,8 +157,8 @@ def start(ctx: Context, request: StartRequest) -> Result:
         if dispatch is not None:
             run, attempt = dispatch
             freeze = runs_plan.attach_dispatch(ctx, run, attempt, row.handle, row.started_at)
-        if row.purpose == "scheduled" and row.handle != request.resume:
-            tick.refresh_pass_work(ctx)
+        if row.purpose == "scheduled":
+            tick.refresh_pass_work(ctx)  # also a resumed pass: each start is a new look (A-3)
     if freeze is not None:
         runs_plan.freeze_legacy(ctx, freeze)
     if row.purpose == "scheduled" and row.handle != request.resume:
@@ -162,7 +172,7 @@ def start(ctx: Context, request: StartRequest) -> Result:
     response = StartResponse(
         session=row.handle,
         now=ctx.clock.now(),
-        sources=_sources(ctx),
+        sources=_sources(ctx, capabilities=row.handle != request.resume),
         housekeeping=housekeeping,
         waiting_for_you=tuple(
             OwnerAsk(action=a.action, card=a.card, title=a.title, since=parse(a.since))
@@ -175,7 +185,9 @@ def start(ctx: Context, request: StartRequest) -> Result:
         if live is None
         else _newest(runs_repo.report_handles(ctx.db, live.handle)),
     )
-    return _offer(replace(ctx, session=row.handle), response, START_WORK_ITEMS)
+    return _offer(
+        replace(ctx, session=row.handle), response, START_WORK_ITEMS, full_index=request.full_index
+    )
 
 
 def _newest(handles: list[str]) -> str | None:
@@ -207,6 +219,13 @@ def next_work(ctx: Context, request: NextRequest) -> Result:
     page = None
     if request.cursor is not None:
         page = triage.continue_page(ctx, request.cursor, repo.count_candidates(ctx.db, session))
+    elif request.full_index:
+        page = triage.first_page(
+            ctx,
+            NextResponse(remaining=repo.count_candidates(ctx.db, session)),
+            (),
+            triage.gather(ctx),
+        )
     if request.handled or request.older_mail or request.mail_decisions:
         with transaction(ctx.db):
             _record_mail_decisions(ctx, request, session)
@@ -224,7 +243,11 @@ def next_work(ctx: Context, request: NextRequest) -> Result:
                     )
             if request.mail_decisions:
                 tick.refresh_mail_work(ctx)
-    return page if page is not None else _offer(ctx, NextResponse(), request.limit)
+    return (
+        page
+        if page is not None
+        else _offer(ctx, NextResponse(), request.limit, full_index=request.full_index)
+    )
 
 
 def _record_mail_decisions(ctx: Context, request: NextRequest, session: str) -> None:

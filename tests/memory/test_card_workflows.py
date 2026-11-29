@@ -94,7 +94,25 @@ def test_card_review_returns_on_new_date_after_acknowledgement_and_ordinary_edit
         card=created.handle,
         fields={"review_at": None},
     ).card
-    assert cleared.review_at is None
+    assert cleared.review_at == parse(plus(clock.now(), days=7))
+
+
+def test_card_without_review_date_gets_one_week_and_returns_until_rescheduled(
+    app: App, clock: ManualClock
+) -> None:
+    first = start(app)
+    created = call(
+        app, CardResponse, "card", session=first.session, op="create", fields={"title": "Lease"}
+    ).card
+    assert created.review_at == parse(plus(clock.now(), days=7))
+
+    clock.advance(hours=7 * 24)
+    due = start(app)
+    [item] = [w for w in due.work if w.kind == "card.review_due"]
+    call(app, NextResponse, "next", session=due.session, handled=[item.event])
+    clock.advance(hours=24)
+    again = start(app)
+    assert [w.subject for w in again.work if w.kind == "card.review_due"] == [created.handle]
 
 
 def test_overdue_action_opens_current_parent_card(app: App, clock: ManualClock) -> None:

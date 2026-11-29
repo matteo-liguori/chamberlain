@@ -32,6 +32,11 @@ WHERE_TITLE = {
     "calendar": "Your own rules for the calendar",
 }
 PRIORITY = 66
+INLINE_MAX = 3_000
+"""An owner group up to this long arrives whole in the reply, outside the guidance budget (A-28);
+a longer one arrives as a pointer and `guide owner.<where>` returns it all."""
+OUTSIDE_BUDGET = frozenset(f"owner.{where}" for where in WHERE_WHEN if where != "mail")
+"""Mail rules page with the triage index (A-30); the other groups ride in the guidance."""
 _BY_NAME = (
     ("report", "report"),
     ("calendar", "calendar"),

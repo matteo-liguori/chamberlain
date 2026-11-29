@@ -19,7 +19,12 @@ NOTICES_MAX: Final = 3
 NEXT_STEPS_MAX: Final = 3
 NOTICE_PRIORITY: Final = 80
 START_WORK_ITEMS: Final = 5
-OPEN_CARD_GOAL_CHARS: Final = 120
+CARD_LINK_LABEL_MAX: Final = 100
+"""A linked item on an open card is one line of at most this many characters."""
+OPEN_CARD_GOAL_CHARS: Final = 50
+OPEN_CARD_TITLE_CHARS: Final = 60
+OPEN_CARD_RECOGNISE_CHARS: Final = 100
+"""The triage index shows each open card on one short line; `open` has the whole card."""
 NEXT_WORK_ITEMS_MAX: Final = 10
 TICK_MIN_INTERVAL_SECONDS: Final = 60
 SESSION_IDLE_HOURS: Final = 4
@@ -48,6 +53,10 @@ COMPLEX_REASON_MAX: Final = 240
 IMPORTED_CONTEXT_DAYS: Final = 60
 """Context carried over from the old harness expires on its own after this many days."""
 CARD_OPEN_ACTIONS_MAX: Final = 7
+CARD_MILESTONE_ACTIONS_MAX: Final = 20
+"""Open important (appointment milestone) actions on one card, counted apart from the 7."""
+CARD_REVIEW_DAYS: Final = 7
+"""A card with no review date gets one this many days ahead, on create and on update."""
 ACTION_TITLE_MAX: Final = 160
 NOTE_MAX: Final = 1_000
 CARD_OWNER_NOTE_MAX: Final = 2_000

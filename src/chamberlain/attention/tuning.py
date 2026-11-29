@@ -38,6 +38,30 @@ RERAISE: Final[dict[EventKind, timedelta]] = {
 }
 """Kinds with a time-based re-raise after acknowledgement (A-3)."""
 
+RERAISE_AT_PASS: Final = frozenset(
+    {
+        EventKind.ACTION_DUE,
+        EventKind.REMINDER_DUE,
+        EventKind.CARD_REVIEW_DUE,
+        EventKind.OPERATION_UNCERTAIN,
+        EventKind.SEND_MISSING,
+        EventKind.GRANT_NEEDED,
+        EventKind.OWNER_ACTION_ANSWERED,
+        EventKind.STORAGE_OVER_BUDGET,
+        EventKind.STORAGE_ORPHANS,
+        EventKind.SOURCE_SIGN_IN_NEEDED,
+        EventKind.SOURCE_STALE,
+        EventKind.CALENDAR_CONFLICT,
+    }
+)
+"""Kinds where something or someone is still waiting: `handled` only means seen, so each new
+scheduled pass offers the event again while its condition holds (A-3). Kinds in
+`PASS_NEEDS_TICK` need provider data, so they are forgotten at the pass and the next tick
+raises them again if still true."""
+PASS_NEEDS_TICK: Final = frozenset(
+    {EventKind.SOURCE_SIGN_IN_NEEDED, EventKind.SOURCE_STALE, EventKind.CALENDAR_CONFLICT}
+)
+
 NOTE_OPEN: Final = timedelta(days=7)
 """A viewer note keeps raising `user.note` this long (runs track `user_notes`)."""
 MAIL_BOOTSTRAP: Final = timedelta(hours=48)
@@ -57,6 +81,11 @@ MAIL_MAX_PAGES: Final = 5
 mail first, in time slices that shrink until each one fits (A-20)."""
 MAIL_ESTIMATE_PAGES: Final = 3
 """Pages read to estimate how much mail an older span holds; the rest is extrapolated."""
+MAIL_GONE_AFTER: Final = timedelta(days=3)
+"""Pending mail this old that is missing from every scanned folder is decided as dismissed
+(A-31)."""
+MAIL_GONE_LOOKUPS: Final = 20
+"""Pending messages looked up per source and tick to see if they are still in the mailbox."""
 MAIL_DECISION_KEEP: Final = timedelta(days=30)
 """How long a decided message's state remains available to history search."""
 MAIL_SENT_PRIORITY: Final = 25

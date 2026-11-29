@@ -175,3 +175,17 @@ def test_an_open_card_is_prompted_for_a_missing_hint_once_per_card() -> None:
     assert ids(select((nudge,), opened("card_other", "open"), delivered)) == [nudge.id]
     assert ids(select((nudge,), opened("card_other", "closed"), delivered)) == []
     assert ids(select((nudge,), opened("card_other", "open", "Supplier"), delivered)) == []
+
+
+def test_important_appointment_rule_is_whole_beside_card_upkeep_and_reminder() -> None:
+    from chamberlain.attention.rules import load_rules
+
+    rules = tuple(
+        r
+        for r in load_rules()
+        if r.id in {"appointments.important", "card.upkeep", "card.reminder"}
+    )
+    situation = Situation("card", {"op": "add_action"}, {}, None, None, ())
+    picked = select(rules, situation, {})
+    assert "appointments.important" in [c.rule.id for c in picked.full]
+    assert "appointments.important" not in [c.rule.id for c in picked.pointers]

@@ -48,14 +48,20 @@ States: `new -> delivered -> handled`, and `new | delivered -> expired`.
   The note stays pending until the agent lists the event in `next.handled` or the owner
   withdraws it. Acknowledging the event and resolving its card note are one transaction.
 - **A-3** A handled event whose condition is still true MUST NOT reappear
-  until the condition has been false once, or its kind's re-raise interval
-  passes (`grant.review_due`: 7 days). For `action.due` and `reminder.due`, handling only
+  until the condition has been false once, its kind's re-raise interval
+  passes (`grant.review_due`: 7 days), or a new scheduled pass starts. `handled` only means
+  the agent saw it. At each scheduled `start`, resumed or not, these kinds are offered again
+  while their condition holds: `action.due`, `reminder.due`, `card.review_due` (not the notes
+  that tell the agent how the owner answered a card-limit request), `operation.uncertain`,
+  `send.missing`, `grant.needed`, `owner.action_answered`, `storage.over_budget`,
+  `storage.orphans`, `source.sign_in_needed`, `source.stale` and `calendar.conflict` (the
+  last three at the next tick). For `action.due` and `reminder.due`, handling only
   acknowledges that the agent saw the alert. At each new scheduled pass, an open action on
   an open card is offered again when its deadline has passed and its snooze has ended or is
   unset, or when its snooze has ended ahead of its deadline. An important appointment
   reminder is offered only between its snooze time (or immediately if unset) and the
   appointment's start, exclusive. The owner acknowledges it in the viewer.
-  Ordinary ticks and resuming a session do not re-raise an acknowledged alert while it
+  Ordinary ticks and interactive sessions do not re-raise an acknowledged alert while it
   is still due. Finish the action with an outcome, or reschedule it and record why.
   When waiting on someone, keep the deadline, set a dated snooze for the check-in,
   and leave a short action note saying who must act and why. The alert identifies the
@@ -65,8 +71,9 @@ States: `new -> delivered -> handled`, and `new | delivered -> expired`.
   For a mail batch, acknowledgement defers only the pending rows offered with it until the
   next new scheduled pass (A-21).
 - **A-4** `source.sign_in_needed` cannot be marked handled by the agent; it closes only when the
-  condition ends. `operation.uncertain` and `send.missing` can be handled, once, and then never
-  come back for the same write (owner ruling 2026-11-25: uncertain writes never need the owner).
+  condition ends. `operation.uncertain` and `send.missing` can be handled. Handling only means seen: while the
+  write stays unsettled they return at each new scheduled pass (A-3), so a stuck write is never
+  silent. The first 24 hours stay the harness's business (owner ruling 2026-11-25).
 - **A-4a** `send.missing` (priority 94) is raised for an uncertain mail send once the harness's
   24-hour look (04-writes.md W-37) found it missing (`reason: missing`) or waiting in the Outbox
   (`reason: outbox`); that send then no longer raises `operation.uncertain`. A change of answer is
@@ -355,10 +362,12 @@ never lose a true condition).
   `calendar`; a topic with no `where` is placed by its name, else `start`). They are the owner's
   words, not untrusted text, so the A-11 and A-14 content checks do not apply to them. Topics with
   the same `where` form ONE rule (`owner.<where>`), priority 66, delivered once per session at that
-  trigger (`start`; a mail batch to triage; `report.due`; a calendar `find`). A group whose text is
-  over `RULE_MAX_CHARS` is never put in a reply: it arrives as a pointer (`guide owner.<where>`
-  returns the whole text), so one pass carries at most 60 characters per group until the agent reads
-  it. A file that cannot be read is skipped and shows in `doctor --check guidance`.
+  trigger (`start`; a mail batch to triage; `report.due`; a calendar `find`). The mail group
+  arrives with the triage index (A-30). Each other group arrives whole, once per session,
+  outside the guidance budget, in numbered parts of at most `RULE_MAX_CHARS` when it is longer
+  (`owner.start`, `owner.report` and `owner.calendar`; the triage index leaves room for them).
+  A group over 3,000 characters arrives as a pointer (`guide owner.<where>` returns the whole
+  text). A file that cannot be read is skipped and shows in `doctor --check guidance`.
 
 ### Mail triage guidance
 
@@ -367,6 +376,12 @@ never lose a true condition).
   and folder lines and page through the same cursor. Their text does not count against the
   ordinary guidance budget. Every reply still fits the envelope cap. A long private rule is
   split into numbered parts without changing its wording.
+
+- **A-31** Pending mail that has left the mailbox is cleared. At each tick, about once a day per
+  pending message, the harness looks it up by Message-ID and stamps it seen (`refs.last_seen_at`)
+  if it is in a scanned folder. A message not seen for 3 days and missing again now is decided as
+  `dismissed` (deciding session "harness: no longer in the mailbox"). A source with folders that
+  did not sync, or a search with gaps, changes nothing.
 
 ## Rehearsal reads
 
