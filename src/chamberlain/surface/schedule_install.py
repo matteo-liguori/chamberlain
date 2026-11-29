@@ -139,9 +139,14 @@ def task_xml(
     *,
     start: datetime,
     pre_pass: Sequence[PrePass] = (),
+    user: str | None = None,
 ) -> str:
-    """A Task Scheduler 1.2 definition: hidden, logged-on only, one run at a time."""
+    """A Task Scheduler 1.2 definition: hidden, logged-on only, one run at a time.
+
+    The logon trigger names `user`: without one it means any user's logon, which only an
+    administrator may register."""
     arguments = " ".join(_quote(a) for a in tick_arguments(root))
+    logon_user = f"\n      <UserId>{escape(user)}</UserId>" if user else ""
     return f"""<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
@@ -149,7 +154,7 @@ def task_xml(
   </RegistrationInfo>
   <Triggers>
     <LogonTrigger>
-      <Enabled>true</Enabled>
+      <Enabled>true</Enabled>{logon_user}
     </LogonTrigger>
     <TimeTrigger>
       <StartBoundary>{start.astimezone().strftime("%Y-%m-%dT%H:%M:%S")}</StartBoundary>
@@ -238,6 +243,13 @@ class Target:
     plist_path: Path
     now: Callable[[], datetime] = _CLOCK.now
     uid: int = 0
+    user: str = ""
+    """The signed-in Windows account (DOMAIN\\name) whose logon starts the tick."""
+
+
+def _windows_user() -> str:
+    name, domain = os.environ.get("USERNAME", ""), os.environ.get("USERDOMAIN", "")
+    return f"{domain}\\{name}" if name and domain else name
 
 
 def default_target(root: Path) -> Target:
@@ -248,6 +260,7 @@ def default_target(root: Path) -> Target:
         work_dir=root / "run",
         plist_path=Path.home() / "Library" / "LaunchAgents" / f"{LAUNCHD_LABEL}.plist",
         uid=int(getattr(os, "getuid", lambda: 0)()),
+        user=_windows_user() if sys.platform == "win32" else "",
     )
 
 
@@ -312,7 +325,12 @@ def install(
         definition = target.work_dir / "tick-task.xml"
         definition.write_text(
             task_xml(
-                target.python, target.root, every_minutes, start=target.now(), pre_pass=pre_pass
+                target.python,
+                target.root,
+                every_minutes,
+                start=target.now(),
+                pre_pass=pre_pass,
+                user=target.user or None,
             ),
             encoding="utf-16",
         )
