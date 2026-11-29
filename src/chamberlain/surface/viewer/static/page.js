@@ -59,8 +59,14 @@
     return node;
   }
 
+  var API_TIMEOUT_MS = 45000;
+  // A request that never answers would otherwise leave buttons disabled and polling stopped
+  // for good. After the timeout it fails like any network error, without a status.
+
   function api(method, path, body) {
-    var options = { method: method, headers: { "X-Chamberlain-Token": token } };
+    var abort = new AbortController();
+    var timer = setTimeout(function () { abort.abort(); }, API_TIMEOUT_MS);
+    var options = { method: method, headers: { "X-Chamberlain-Token": token }, signal: abort.signal };
     if (method === "POST") {
       options.headers["Content-Type"] = "application/json";
       options.body = JSON.stringify(body || {});
@@ -80,7 +86,7 @@
         }
         return data;
       });
-    });
+    }).finally(function () { clearTimeout(timer); });
   }
 
   function clear() {
