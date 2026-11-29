@@ -230,10 +230,17 @@ def sweep(ctx, now) -> SweepReport
 ## Budgets
 
 - **M-27** The default limits are 20 MB of artifacts per card and 500 MB for all stored
-  artifacts plus the managed viewer browser profile. Both are configurable in private settings.
-  Passing either raises `storage.over_budget` with the largest releasable handles. A
-  `keep` beyond the global limit is refused with the same code. The Chromium viewer launches
-  with a 16 MiB HTTP disk-cache limit inside its own profile. Chromium handles cache eviction.
+  artifacts. Both are configurable in private settings. Passing either raises
+  `storage.over_budget`, which states the bytes in use and names the largest releasable
+  handles. A `keep` beyond the global limit is refused with the same code.
+- **M-27a** The managed viewer browser profile is not part of that budget. It has its own cap
+  (`VIEWER_PROFILE_MAX_BYTES`, 300 MiB), reported separately by `doctor` and the storage view.
+  Over the cap, the viewer launch and the sweeper delete the profile's regenerable Chromium
+  folders (`Cache`, `Code Cache`, `GPUCache`, `GrShaderCache`, `ShaderCache`,
+  `component_crx_cache`, `optimization_guide_model_store`, `CertificateRevocation`,
+  `WasmTtsEngine`, `Safe Browsing`), largest first, only while Chrome does not hold the profile.
+  Nothing else is deleted. Profile sizes are cached for 60 seconds. The viewer launches with a
+  16 MiB HTTP disk-cache limit.
 
 ## Property tests that define done
 
