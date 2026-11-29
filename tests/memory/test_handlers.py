@@ -64,21 +64,60 @@ def card_of(reply: Reply[Model]) -> Any:
     return reply.data.card
 
 
+def action_of(reply: Reply[Model]) -> Any:
+    assert isinstance(reply.data, CardResponse), reply.error
+    assert reply.data.action is not None
+    return reply.data.action
+
+
+def recognise_of(app: App, handle: str) -> str:
+    opened = call(app, "open", handle=handle)
+    assert opened.data is not None
+    return str(opened.data.model_dump(mode="json")["view"]["recognise"])
+
+
 def test_the_card_hint_round_trips_and_is_cleared_at_close(app: App) -> None:
     card = card_of(
         call(app, "card", op="create", fields={"title": "Evidence only", "recognise": "AB-1234"})
     )
-    assert card.recognise == "AB-1234"
+    assert recognise_of(app, card.handle) == "AB-1234"
     card = card_of(call(app, "card", op="update", card=card.handle, fields={"goal": "File it"}))
-    assert card.recognise == "AB-1234"
+    assert card.changed == ("goal",)
+    assert recognise_of(app, card.handle) == "AB-1234"
     card = card_of(
         call(app, "card", op="update", card=card.handle, fields={"recognise": "case@example.org"})
     )
+    assert recognise_of(app, card.handle) == "case@example.org"
+    closed = card_of(call(app, "card", op="close", card=card.handle, outcome="Filed."))
+    assert recognise_of(app, closed.handle) == ""
+
+
+def test_a_card_write_replies_with_the_handle_version_and_changes_not_the_card(app: App) -> None:
+    body = "Reception owes us a confirmation of the accessible room. " * 8
+    created = call(
+        app, "card", op="create", fields={"title": "Hotel", "goal": "A room", "position": body}
+    )
+    assert isinstance(created.data, CardResponse)
+    assert created.data.model_dump(mode="json", exclude_none=True)["card"].keys() == {
+        "handle",
+        "version",
+    }
+    card = created.data.card
+    updated = call(app, "card", op="update", card=card.handle, fields={"position": body + "x"})
+    assert isinstance(updated.data, CardResponse)
+    dumped = updated.data.model_dump(mode="json", exclude_none=True)
+    assert dumped == {
+        "card": {"handle": card.handle, "version": card.version + 1, "changed": ["position"]}
+    }
+    added = call(app, "card", op="add_action", card=card.handle, action_fields={"title": "Ring"})
+    assert isinstance(added.data, CardResponse)
+    assert added.data.card.changed == ("actions",)
+    assert added.data.action is not None
+    assert added.data.action.state == "open"
     opened = call(app, "open", handle=card.handle)
     assert opened.data is not None
-    assert opened.data.model_dump(mode="json")["view"]["recognise"] == "case@example.org"
-    closed = card_of(call(app, "card", op="close", card=card.handle, outcome="Filed."))
-    assert closed.recognise == ""
+    view = opened.data.model_dump(mode="json")["view"]
+    assert [a["handle"] for a in view["actions"]] == [added.data.action.handle]
 
 
 def test_t12a_card_link_stores_a_real_ref_and_can_be_retried(app: App, ctx: Context) -> None:
@@ -130,11 +169,9 @@ def test_t10_keep_without_a_live_owner_is_refused_with_a_fix_golden(app: App, ct
     assert refused.error is not None
     assert refused.error.code.value == "artifact.no_owner"
 
-    ended_action = (
-        card_of(call(app, "card", op="add_action", card=card, action_fields={"title": "short"}))
-        .actions[0]
-        .handle
-    )
+    ended_action = action_of(
+        call(app, "card", op="add_action", card=card, action_fields={"title": "short"})
+    ).handle
     call(app, "card", op="finish_action", action=ended_action, outcome="Done.")
     ended = call(app, "keep", kind="note", owner=ended_action, reason="r", text="late")
     assert ended.error is not None
@@ -181,11 +218,9 @@ def test_t11_m20_forget_routes_grants_and_operations_to_writes_and_1_related_che
     assert isinstance(found.data, FindResponse)
     message = found.data.hits[0].handle
     card = card_of(call(app, "card", op="create", fields={"title": "Caches"})).handle
-    action = (
-        card_of(call(app, "card", op="add_action", card=card, action_fields={"title": "Read it"}))
-        .actions[0]
-        .handle
-    )
+    action = action_of(
+        call(app, "card", op="add_action", card=card, action_fields={"title": "Read it"})
+    ).handle
     body = call(app, "keep", kind="artifact", owner=action, reason="body", from_handle=message)
     attachment = call(
         app,
@@ -262,11 +297,9 @@ def test_keep_kinds_preserve_contents_through_the_tool(
     app: App, kind: str, owner_kind: str
 ) -> None:
     card = card_of(call(app, "card", op="create", fields={"title": "Owner"})).handle
-    action = (
-        card_of(call(app, "card", op="add_action", card=card, action_fields={"title": "Next"}))
-        .actions[0]
-        .handle
-    )
+    action = action_of(
+        call(app, "card", op="add_action", card=card, action_fields={"title": "Next"})
+    ).handle
     kept = call(
         app,
         "keep",

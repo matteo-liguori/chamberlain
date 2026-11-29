@@ -79,7 +79,8 @@ class NextStep(Model):
 
     tool: ToolName
     args: dict[str, JsonValue] = Field(default_factory=dict)
-    why: str = Field(max_length=WHY_MAX)
+    why: str | None = Field(default=None, max_length=WHY_MAX)
+    """Left out of a work item when the item before it has the same one."""
 
 
 class GuidanceItem(Model):

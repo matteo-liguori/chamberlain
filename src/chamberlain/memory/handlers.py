@@ -13,7 +13,7 @@ from chamberlain.domain.canonical import sha256_bytes
 from chamberlain.domain.handles import HandleKind, handle_kind
 from chamberlain.domain.senders import AuthorisedSenders, Refusal, evaluate, instruction_ref
 from chamberlain.domain.timefmt import parse, ts
-from chamberlain.memory import refs
+from chamberlain.memory import refs, repo
 from chamberlain.memory.artifacts import Kept, read_import, refuse_data_root
 from chamberlain.memory.cards import CardService
 from chamberlain.memory.checks import storage_checks
@@ -25,9 +25,13 @@ from chamberlain.review.findings import keep_finding
 from chamberlain.schema.base import ToolName
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.schema.tools import (
+    ActionAck,
+    CardAck,
+    CardChange,
     CardOp,
     CardRequest,
     CardResponse,
+    CardView,
     DoctorCheck,
     ForgetRequest,
     ForgetResponse,
@@ -245,6 +249,78 @@ def _stored(moment: datetime | None) -> str | None:
     return None if moment is None else ts(moment)
 
 
+_DIFFED: tuple[CardChange, ...] = (
+    "title",
+    "goal",
+    "position",
+    "rules",
+    "recognise",
+    "state",
+    "review_at",
+    "outcome",
+)
+
+
+def _reply(
+    ctx: Context,
+    service: CardService,
+    before: CardView | None,
+    after: CardView,
+    request: CardRequest,
+    *,
+    known: set[str] | None = None,
+) -> Result:
+    """The compact card write reply: handle, version, changed fields and the action touched."""
+    changed: list[CardChange] = [
+        name
+        for name in _DIFFED
+        if before is not None and getattr(before, name) != getattr(after, name)
+    ]
+    if before is not None:
+        if request.op in (CardOp.LINK, CardOp.UNLINK):
+            changed.append("links")
+        if request.op is CardOp.REOPEN and "state" not in changed:
+            changed.append("state")
+        if (
+            request.op
+            in (CardOp.ADD_ACTION, CardOp.UPDATE_ACTION, CardOp.FINISH_ACTION, CardOp.MOVE_ACTION)
+            or request.complex_reason is not None
+        ):
+            changed.append("actions" if request.complex_reason is None else "complex")
+    handle = request.action
+    if request.op is CardOp.ADD_ACTION:
+        added = [a.handle for a in after.actions if a.handle not in (known or set())]
+        handle = added[-1] if added else None
+    action = None
+    row = None if handle is None else repo.get_action(ctx.db, handle)
+    if row is not None:
+        view = service.action_view(row)
+        action = ActionAck(
+            handle=view.handle, state=view.state, due_at=view.due_at, snooze_until=view.snooze_until
+        )
+    card = CardAck(
+        handle=after.handle,
+        version=after.version,
+        changed=tuple(changed) or None,
+        over_cap=True if after.over_cap else None,
+    )
+    return Result(CardResponse(card=card, action=action))
+
+
+def _before(ctx: Context, service: CardService, request: CardRequest) -> CardView | None:
+    """The card as it was, for the changed-fields list; None for create."""
+    handle = request.card
+    if request.op in (CardOp.UPDATE_ACTION, CardOp.FINISH_ACTION, CardOp.REVIEW_ACTION):
+        row = repo.get_action(ctx.db, request.action or "")
+        handle = None if row is None else str(row["card"])
+    if request.op is CardOp.CREATE or handle is None:
+        return None
+    try:
+        return service.view(handle)
+    except ChamberlainError:
+        return None
+
+
 def card(ctx: Context, request: CardRequest) -> Result:
     service = CardService(ctx.db, ctx.clock)
     card_fields = request.fields
@@ -256,12 +332,14 @@ def card(ctx: Context, request: CardRequest) -> Result:
     review_at = None if card_fields is None else _stored(card_fields.review_at)
     set_review = card_fields is not None and "review_at" in card_fields.model_fields_set
     action_fields = request.action_fields
+    before = _before(ctx, service, request)
+    known = None if before is None else {a.handle for a in before.actions}
     if request.complex_reason is not None:
         card_handle = _need(request.card)
         ComplexCards(ctx.db, ctx.clock, ctx.services.audit).request(
             card_handle, request.complex_reason, agent_actor(ctx.session)
         )
-        return Result(CardResponse(card=service.view(card_handle)))
+        return _reply(ctx, service, before, service.view(card_handle), request)
     match request.op:
         case CardOp.CREATE:
             view = service.create(
@@ -303,7 +381,7 @@ def card(ctx: Context, request: CardRequest) -> Result:
                 view = permission_tidy.suggest(
                     ctx, _need(request.card), request.expected_version, new.permission_grant
                 )
-                return Result(CardResponse(card=view))
+                return _reply(ctx, service, before, view, request, known=known)
             view = service.add_action(
                 _need(request.card),
                 request.expected_version,
@@ -346,7 +424,7 @@ def card(ctx: Context, request: CardRequest) -> Result:
             view = service.review_action(
                 _need(request.action), request.expected_version, ctx.services.artifacts
             )
-    return Result(CardResponse(card=view))
+    return _reply(ctx, service, before, view, request, known=known)
 
 
 HANDLERS: dict[ToolName, Handler] = {

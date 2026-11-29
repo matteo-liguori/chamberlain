@@ -26,7 +26,8 @@ def test_t3_t7_a9_next_needs_a_session_but_start_and_guide_do_not_and_3_related_
     reply = app.call("start", {"agent": "test"})
     sources = {s.id: s for s in reply.data.sources}
     assert set(sources) == {"mail:test", "calendar:test", "contacts:test"}
-    assert "mail.read" in sources["mail:test"].capabilities
+    assert "mail.read" in reply.data.capabilities["mail"]
+    assert all(s.capabilities is None for s in sources.values())  # none differs from its kind
     assert sources["mail:test"].state.value == "ok"
 
     # a9_next_marks_handled_and_does_not_repeat

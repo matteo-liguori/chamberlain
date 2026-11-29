@@ -34,7 +34,8 @@ Every tool reply, on every surface, is one JSON object:
   complete, and an empty incomplete result MUST NOT be reported as "nothing
   found".
 - **E-4** `NextStep` is `{tool, args, why}`. `args` MUST validate against
-  that tool's request model. `why` is at most 120 characters.
+  that tool's request model. `why` is at most 120 characters; a work item leaves it out when the
+  item before it has the same one.
 - **E-5** `GuidanceItem` is `{id, version, text?, more?}`: either the text,
   or a pointer `more: "guide <id>"` when the budget was spent.
 - **E-6** `Notice` is `{event, kind, summary, next?}`; `summary` is at most
