@@ -230,3 +230,30 @@ def test_a_v2_report_whose_text_expired_says_so_like_v1(
     assert report is not None
     assert report["version"] == 2
     assert report["note"] == "The assistant's written part of this report has expired."
+
+
+def test_facts_name_a_late_start_and_earlier_missed_passes_only(rig: Rig) -> None:
+    def run(handle: str, name: str, state: RunState, due: str, started: str | None) -> RunRow:
+        return RunRow(handle, name, "2026-01-05", state, due, started, None, None)
+
+    on_time = run("r1", "morning", RunState.RUNNING, "2026-01-05T08:00:00Z", "2026-01-05T08:10:00Z")
+    assert [f.text for f in report_facts(rig.ctx, on_time)] == []
+    late = run("r2", "afternoon", RunState.RUNNING, "2026-01-05T14:00:00Z", "2026-01-05T14:30:00Z")
+    assert [f.text for f in report_facts(rig.ctx, late)] == [
+        "This pass started late — due 14:00, started 14:30."
+    ]
+    set_schedule(rig.ctx, ScheduleSpec("noon", PassKind.MAIL, "12:00", "UTC"))
+    repo.insert_run(
+        rig.ctx.db,
+        handle="r3",
+        schedule="noon",
+        day="2026-01-05",
+        state="missed",
+        due_at="2026-01-05T12:00:00Z",
+        finished_at="2026-01-05T13:00:00Z",
+    )
+    assert [f.text for f in report_facts(rig.ctx, on_time)] == []
+    assert [f.text for f in report_facts(rig.ctx, late)] == [
+        "This pass started late — due 14:00, started 14:30.",
+        "Missed pass today — noon, due 12:00.",
+    ]
