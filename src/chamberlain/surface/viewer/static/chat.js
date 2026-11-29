@@ -68,7 +68,7 @@
     var clearContext = el("button", { class: "act", type: "button", text: "Clear context",
       onclick: function () { V.chat.clearEditing(); } });
     contextLine.append(contextLabel, clearContext);
-    var input = el("textarea", { rows: "3", "aria-label": "Message", placeholder: "Write a message…" });
+    var input = el("textarea", { rows: "3", "aria-label": "Message", placeholder: "Write a message… (Ctrl+Enter to send)" });
     input.value = draft;
     var send = el("button", { class: "act primary", type: "submit", text: "Send message" });
     var notice = el("p", { class: "muted", role: "status" });
@@ -280,6 +280,13 @@
       draft = input.value;
       draftVersion++;
       updateComposer();
+    });
+
+    // Ctrl+Enter (Cmd+Enter on a Mac) sends, like the button; plain Enter keeps a new line.
+    input.addEventListener("keydown", function (event) {
+      if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey) || event.isComposing) return;
+      event.preventDefault();
+      if (!send.disabled) form.requestSubmit(send);
     });
 
     form.addEventListener("submit", function (event) {
