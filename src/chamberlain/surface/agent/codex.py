@@ -31,7 +31,13 @@ _DESKTOP_NAMES = (Path("app/ChatGPT.exe"), Path("app/Codex.exe"))
 _DESKTOP_LOCK = threading.Lock()
 _COMMAND_TIMEOUT = 10.0
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-_MAX_QUEUE_UTF16_UNITS = 12_000
+MAX_QUEUE_UTF16_UNITS = 12_000
+CODEX_MODEL = "gpt-6.2-sol"
+"""The one model policy: the private server, the rehearsal default and the page all read it."""
+APP_START_WAIT = 20.0
+"""Seconds to wait for Codex Desktop to show as running after it is started. A slow start must
+not look like a missing Desktop, so this is long and is only waited in a background worker."""
+_APP_POLL = 0.5
 
 
 def _installed_packages() -> list[Path]:
@@ -105,6 +111,11 @@ def thread_uuid(thread_id: str) -> str:
         ) from None
 
 
+def message_units(text: str) -> int:
+    """The size the queue command limits, in UTF-16 code units."""
+    return len(text.encode("utf-16-le", errors="replace")) // 2
+
+
 def validate_message(text: str) -> None:
     try:
         units = len(text.encode("utf-16-le")) // 2
@@ -114,8 +125,30 @@ def validate_message(text: str) -> None:
         ) from None
     if not text.strip() or "\x00" in text:
         raise ChamberlainError(ErrorCode.REQUEST_INVALID, "Enter a valid Codex message.")
-    if units > _MAX_QUEUE_UTF16_UNITS:
+    if units > MAX_QUEUE_UTF16_UNITS:
         raise ChamberlainError(ErrorCode.REQUEST_TOO_LARGE, "The Codex message is too long.")
+
+
+def open_link(url: str) -> None:
+    """Ask the operating system to open a `codex://` link in the desktop app."""
+    if not url.startswith("codex://"):
+        raise ChamberlainError(ErrorCode.REQUEST_INVALID, "Only a Codex link can be opened.")
+    try:
+        if sys.platform == "win32":
+            getattr(os, "startfile")(url)  # noqa: B009 (absent from other platforms' os)
+        else:
+            subprocess.run(
+                ["open" if sys.platform == "darwin" else "xdg-open", url],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=_COMMAND_TIMEOUT,
+                check=False,
+            )
+    except (OSError, subprocess.TimeoutExpired):
+        raise ChamberlainError(
+            ErrorCode.SOURCE_UNAVAILABLE, "Could not open the Codex chat."
+        ) from None
 
 
 @dataclass(frozen=True)
@@ -250,7 +283,7 @@ class CodexAdapter:
         )
 
     def ensure_app(self) -> bool:
-        """Check or start the desktop with a bounded wait. A failed probe raises."""
+        """Check or start the desktop, waiting up to `APP_START_WAIT`. A failed probe raises."""
         with _DESKTOP_LOCK:
             if self.app_running():
                 return True
@@ -260,8 +293,8 @@ class CodexAdapter:
                 if exc.code in (ErrorCode.CAPABILITY_UNSUPPORTED, ErrorCode.SOURCE_NOT_CONFIGURED):
                     return False
                 raise
-            for _ in range(8):
-                time.sleep(0.5)
+            for _ in range(round(APP_START_WAIT / _APP_POLL)):
+                time.sleep(_APP_POLL)
                 if self.app_running():
                     return True
         return False
@@ -374,13 +407,3 @@ class CodexAdapter:
             and thread.id == thread_id
             and rollout.dispatch_turn_ended(thread.path, thread_id, token, session)
         )
-
-
-_default = CodexAdapter()
-app_running = _default.app_running
-start_app = _default.start_app
-ensure_app = _default.ensure_app
-queue = _default.queue
-archive = _default.archive
-threads_in = _default.threads_in
-thread = _default.thread

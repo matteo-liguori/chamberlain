@@ -221,3 +221,12 @@ def test_codex_migrates_quoted_global_and_project_tables_through_safe_setup(
     assert server["command"] == PYTHON.as_posix()
     assert server["startup_readiness"] == "catalog"
     assert local.read_bytes().startswith(b'model = "keep"\r\n\r\n')
+
+
+def test_codex_preview_says_plainly_what_apply_does(tmp_path: Path) -> None:
+    config = tmp_path / ".codex" / "config.toml"
+    text = "\n".join(codex(config, apply=False, probe=Probe()))
+    assert f"Remove the global Chamberlain server from {config}" in text
+    assert "Add it to this folder's settings" in text
+    assert 'default_tools_approval_mode = "approve"' in text
+    assert "Chamberlain's own permissions and approvals guard every action" in text

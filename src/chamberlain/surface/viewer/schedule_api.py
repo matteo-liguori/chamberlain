@@ -36,10 +36,16 @@ def state(ctx: Context, days: DayChats | None = None) -> dict[str, Any]:
     link = None
     native_chat = None
     model = None
+    notice = None
     if days is not None and days.checkout is not None:
         zone = report_zone(ctx)
         day = ctx.clock.now().astimezone(zone).date()
-        thread = days.resolve(ctx, day, zone)
+        try:
+            thread = days.resolve(ctx, day, zone)
+        except ChamberlainError as error:
+            # The Schedule page must draw even when the day's chat cannot be found.
+            thread, notice = None, error.message
+        notice = notice or days.notice(day)
         if thread is not None:
             native_chat = f"codex://threads/{thread.id}"
             model = rollout.latest_turn_model(thread.path)
@@ -53,6 +59,7 @@ def state(ctx: Context, days: DayChats | None = None) -> dict[str, Any]:
         "new_chat": link,
         "native_chat": native_chat,
         "last_model": model,
+        "notice": notice,
         "problem": problem.model_dump(mode="json") if problem else None,
     }
 

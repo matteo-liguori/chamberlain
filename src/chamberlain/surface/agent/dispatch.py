@@ -1,5 +1,6 @@
 """Send each eligible pass to an existing app-owned Desktop conversation."""
 
+import logging
 from typing import Literal
 
 from chamberlain.app.context import Context
@@ -15,8 +16,11 @@ from chamberlain.runs.schedule import pass_prompt
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import transaction
 from chamberlain.surface.agent import app_server
-from chamberlain.surface.agent.codex import CodexAdapter, Thread
+from chamberlain.surface.agent.codex import CodexAdapter, Thread, open_link
 from chamberlain.surface.agent.days import DayChats
+
+log = logging.getLogger(__name__)
+NEVER_STARTED = "Codex did not start a queued pass. Open the Codex day chat and check it."
 
 
 def _blocked(message: str) -> ChamberlainError:
@@ -118,7 +122,19 @@ def _send(
         return {"state": "started", "run": run.handle, "route": "private"}
     with transaction(ctx.db):
         dispatch_repo.confirm_queue(ctx.db, claim.token)
+    _open_thread(days, claim.thread)
     return {"state": "queued", "run": run.handle}
+
+
+def _open_thread(days: DayChats, thread: str) -> None:
+    """Open the chat once, so Codex Desktop picks up the queued prompt. A miss is not fatal:
+    the queue is already confirmed, and a prompt that never starts is reported by the tick."""
+    if days.opener is None:
+        return
+    try:
+        days.opener(f"codex://threads/{thread}")
+    except (ChamberlainError, OSError):
+        log.warning("could not open the Codex chat for a queued pass")
 
 
 def dispatch(
@@ -172,16 +188,41 @@ def dispatch(
     return _send(ctx, days, run, schedule, claimed, thread, private=private)
 
 
+def _never_started(ctx: Context) -> ChamberlainError | None:
+    """A queued prompt whose window has passed without a turn is a miss the owner should see.
+
+    Looked for before anything expires it: `policy.active_dispatch` ends it silently.
+    """
+    attempt = dispatch_repo.pending(ctx.db)
+    if attempt is None or attempt.state != "queued":
+        return None
+    run = repo.get_run(ctx.db, attempt.run)
+    if run is not None and policy.valid_start(ctx, run, attempt):
+        return None
+    with transaction(ctx.db):
+        dispatch_repo.expire(ctx.db, attempt.token)
+    return ChamberlainError(ErrorCode.OPERATION_UNCERTAIN, NEVER_STARTED)
+
+
 def tick(ctx: Context, days: DayChats | None = None) -> dict[str, str] | None:
     """Called only by the operator's CLI tick, after the run planner."""
     if not policy.enabled(ctx):
         return None
+    missed = _never_started(ctx)
     try:
         status = dispatch(
-            ctx, days or DayChats(checkout_root(), CodexAdapter()), "automatic", allow_private=True
+            ctx,
+            days or DayChats(checkout_root(), CodexAdapter(), opener=open_link),
+            "automatic",
+            allow_private=True,
         )
     except ChamberlainError as error:
         dispatch_status.record(ctx, error)
         return {"state": error.code.value, "message": error.message}
-    dispatch_status.record(ctx, None)
+    current = dispatch_status.read(ctx)
+    kept = current is not None and current.message == NEVER_STARTED
+    if missed is not None:
+        dispatch_status.record(ctx, missed)
+    elif status is not None or not kept:
+        dispatch_status.record(ctx, None)
     return status

@@ -404,10 +404,11 @@
             el("a", { href: "codex://settings", text: "Open Codex to sign in" }) : "";
           box.appendChild(el("p", { class: "warn", role: "status" }, dispatch.problem.message, " ", signIn));
         }
+        if (dispatch.notice) box.appendChild(el("p", { class: "warn", role: "status", text: dispatch.notice }));
         if (dispatch.new_chat) {
           box.appendChild(el("p", { class: "muted" },
             el("a", { href: dispatch.new_chat, text: "Open today’s chat in Codex" }),
-            ", choose GPT-6.2 Sol at medium, and send the prefilled opening line."));
+            ", choose " + (window.ChamberlainViewer.model || "the Chamberlain model") + " at medium, and send the prefilled opening line."));
         }
         if (dispatch.native_chat) {
           var latestModel = dispatch.last_model;
@@ -608,6 +609,7 @@
   function start() {
     api("GET", "/api/startup").then(function (data) {
       window.ChamberlainViewer.rehearsal = data.rehearsal;
+      window.ChamberlainViewer.model = data.model || "";
       if (data.rehearsal) {
         document.body.prepend(el("div", { class: "rehearsal-banner", text: "Rehearsal" }));
         document.title = "Rehearsal | " + baseTitle;
