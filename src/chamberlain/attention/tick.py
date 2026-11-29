@@ -8,9 +8,10 @@ from collections.abc import Iterable
 
 from chamberlain.app.context import Context, TickStep
 from chamberlain.attention import grant_tidy, inbox, repo, sessions, sync
-from chamberlain.attention.collect import collect, due_actions
+from chamberlain.attention.collect import collect, due_actions, waiting_data
 from chamberlain.attention.detectors import DETECTORS
 from chamberlain.attention.models import DetectorInput, EventDraft
+from chamberlain.attention.tuning import PASS_NEEDS_TICK, RERAISE_AT_PASS
 from chamberlain.domain.events import EventKind
 from chamberlain.domain.timefmt import parse, ts
 from chamberlain.limits import TICK_MIN_INTERVAL_SECONDS
@@ -75,6 +76,27 @@ def refresh_pass_work(ctx: Context) -> None:
     repo.release_deferred_mail(ctx.db)
     refresh_mail_work(ctx)
     refresh_action_work(ctx, new_pass=True)
+    refresh_waiting_work(ctx)
+
+
+def refresh_waiting_work(ctx: Context) -> None:
+    """At a new scheduled pass, offer again what still waits on the owner (A-3).
+
+    Kinds the store can judge are reconciled now. Kinds that need provider data are forgotten
+    as handled, so the next tick raises them again if they are still true."""
+    stored = RERAISE_AT_PASS - PASS_NEEDS_TICK - {EventKind.ACTION_DUE, EventKind.REMINDER_DUE}
+    with transaction(ctx.db):
+        for event in repo.handled_by_key(ctx.db).values():
+            if event.kind in PASS_NEEDS_TICK:
+                repo.delete_event(ctx.db, event.handle)
+        data = waiting_data(ctx)
+        inbox.reconcile(
+            ctx.db,
+            ctx.clock,
+            (draft for kind in stored for draft in DETECTORS[kind](data)),
+            evaluated=frozenset(stored),
+            new_pass=True,
+        )
 
 
 def refresh_action_work(ctx: Context, *, new_pass: bool = False) -> None:

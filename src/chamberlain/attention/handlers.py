@@ -147,8 +147,8 @@ def start(ctx: Context, request: StartRequest) -> Result:
         if dispatch is not None:
             run, attempt = dispatch
             freeze = runs_plan.attach_dispatch(ctx, run, attempt, row.handle, row.started_at)
-        if row.purpose == "scheduled" and row.handle != request.resume:
-            tick.refresh_pass_work(ctx)
+        if row.purpose == "scheduled":
+            tick.refresh_pass_work(ctx)  # also a resumed pass: each start is a new look (A-3)
     if freeze is not None:
         runs_plan.freeze_legacy(ctx, freeze)
     if row.purpose == "scheduled" and row.handle != request.resume:
