@@ -453,6 +453,51 @@ class CardService:
             repo.bump_card(self._db, card, ts(now))
         return self.view(card)
 
+    def move_action(self, action: str, target: str, expected_version: int | None) -> CardView:
+        """Move an open action to another open card, keeping its handle, dates, notes and holds.
+
+        Merge is move then close the old card; split is a new card then move. Returns the target."""
+        row = self._action(action)
+        source = str(row["card"])
+        if str(row["state"]) != "open":
+            raise ChamberlainError(ErrorCode.REQUEST_INVALID, "That action is finished.")
+        if source == target:
+            raise ChamberlainError(
+                ErrorCode.REQUEST_INVALID, "The action is already on that card.", field="card"
+            )
+        self._open_card(target, expected_version)
+        if repo.live_grant_for_action(self._db, action) is not None:
+            raise ChamberlainError(
+                ErrorCode.REQUEST_INVALID,
+                "A draft or permission held for the owner is tied to this action's card.",
+                fix="Finish or withdraw it first, then move the action.",
+                field="action",
+            )
+        now = self._clock.now()
+        with transaction(self._db):
+            open_rows = repo.open_actions(self._db, target)
+            milestones = sum(1 for r in open_rows if r["important"])
+            limit_here, used = (
+                (CARD_MILESTONE_ACTIONS_MAX, milestones)
+                if row["important"]
+                else (CARD_OPEN_ACTIONS_MAX, len(open_rows) - milestones)
+            )
+            if used >= limit_here:
+                raise ChamberlainError(
+                    ErrorCode.CARD_OVER_CAP,
+                    f"The target card already has {limit_here} open actions of this kind.",
+                    fix="Finish an open action on the target card first.",
+                    field="actions",
+                )
+            repo.move_action(self._db, action, target, ts(now))
+            repo.bump_card(self._db, source, ts(now))
+            repo.bump_card(self._db, target, ts(now))
+            view = self.view(target)
+            limit = caps_for(self._db, target).card
+            if card_over_cap(view, limit):
+                raise _over("card", card_size(view), limit)
+        return view
+
     def _release_owned(self, actions: list[str]) -> None:
         """Notes go with their actions; artifacts they held are released (M-10)."""
         for action in actions:
