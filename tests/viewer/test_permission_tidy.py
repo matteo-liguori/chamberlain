@@ -7,7 +7,7 @@ from viewer_rig import MAIL, Rig
 from chamberlain.domain.events import EventKind
 from chamberlain.domain.grants import GrantState
 from chamberlain.limits import GRANT_TIDY_DAYS
-from chamberlain.writes import permission_tidy
+from chamberlain.writes import tidy_kept as permission_tidy
 
 
 def test_g27_one_tidy_window_and_owner_choices_follow_the_stored_grant(rig: Rig) -> None:
@@ -155,10 +155,8 @@ def test_g27_one_tidy_window_and_owner_choices_follow_the_stored_grant(rig: Rig)
     assert not any(item["kind"] == EventKind.GRANT_TIDY_DUE for item in tomorrow["data"]["work"])
     rig.clock.advance(hours=24 * (GRANT_TIDY_DAYS - 1))
     again = tool("start", agent="next tidy")
-    assert (
-        len([item for item in again["data"]["work"] if item["kind"] == EventKind.GRANT_TIDY_DUE])
-        == 1
-    )
+    # The only live permission left is the one the owner just kept: nothing to tidy yet.
+    assert not any(item["kind"] == EventKind.GRANT_TIDY_DUE for item in again["data"]["work"])
     # Sixty days after Keep, the permission may be suggested again.
     rig.clock.set(kept_at + timedelta(days=59))
     assert permission_tidy.kept_recently(rig.ctx, never_used)
