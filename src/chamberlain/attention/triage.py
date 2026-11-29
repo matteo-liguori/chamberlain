@@ -2,6 +2,7 @@
 
 import json
 import logging
+from collections.abc import Collection
 from itertools import groupby
 
 from pydantic import ValidationError
@@ -9,7 +10,7 @@ from pydantic import ValidationError
 from chamberlain.app.context import Context, Result
 from chamberlain.attention import repo
 from chamberlain.attention.overrides import apply_overrides
-from chamberlain.attention.owner_rules import INLINE_MAX, OUTSIDE_BUDGET
+from chamberlain.attention.owner_rules import INLINE_MAX, OUTSIDE_BUDGET, WHERE_WHEN
 from chamberlain.attention.rules import load_rules
 from chamberlain.domain.canonical import sha256_text
 from chamberlain.domain.mail import FolderRole
@@ -60,8 +61,6 @@ class TriageSnapshot(Model):
     unchanged_since: str | None = None
     note: str | None = None
     """Set when the cards and folders are left out because an earlier session got them."""
-    reserve: int = 0
-    """Characters left free for the owner's start and report rules, which ride in the guidance."""
 
     @property
     def total(self) -> int:
@@ -95,12 +94,20 @@ def _rules(ctx: Context) -> tuple[TriageRule, ...]:
     return tuple(lines)
 
 
-def _reserve(ctx: Context) -> int:
+def reserve(ctx: Context, tool: str, kinds: Collection[str]) -> int:
+    """Characters to leave free for the owner's groups that ride in the guidance of this reply.
+
+    A group rides only where `WHERE_WHEN` says: on its tool, or with its event among the work."""
+
+    def rides(rule_id: str) -> bool:
+        when = WHERE_WHEN[rule_id.removeprefix("owner.")]
+        return when.get("event") in kinds or when.get("tool") == tool
+
     effective = apply_overrides(load_rules(), ctx.data_root).rules
     return sum(
         len(r.text) + 40 * (len(r.text) // 500 + 1)
         for r in effective
-        if r.id in OUTSIDE_BUDGET and len(r.text) <= INLINE_MAX
+        if r.id in OUTSIDE_BUDGET and len(r.text) <= INLINE_MAX and rides(r.id)
     )
 
 
@@ -142,7 +149,6 @@ def gather(ctx: Context) -> TriageSnapshot:
         folders=tuple(folders),
         gaps=tuple(gaps),
         digest=sha256_text(json.dumps([cards, [f.line for f in folders]]))[:16],
-        reserve=_reserve(ctx),
     )
 
 
@@ -181,9 +187,13 @@ def record_index(ctx: Context, session: str, snapshot: TriageSnapshot) -> None:
 
 
 def first_page(
-    ctx: Context, data: TriageIndex, steps: tuple[NextStep, ...], snapshot: TriageSnapshot
+    ctx: Context,
+    data: TriageIndex,
+    steps: tuple[NextStep, ...],
+    snapshot: TriageSnapshot,
+    reserved: int = 0,
 ) -> Result | None:
-    count = _fit(data, steps, snapshot, 0)
+    count = _fit(data, steps, snapshot, 0, reserved)
     if count is None:
         return None
     cursor_id = (
@@ -204,7 +214,11 @@ def continue_page(ctx: Context, cursor: str, remaining: int) -> Result:
 
 
 def _fit(
-    data: TriageIndex, steps: tuple[NextStep, ...], snapshot: TriageSnapshot, offset: int
+    data: TriageIndex,
+    steps: tuple[NextStep, ...],
+    snapshot: TriageSnapshot,
+    offset: int,
+    reserved: int = 0,
 ) -> int | None:
     def size(count: int) -> int:
         try:
@@ -214,7 +228,7 @@ def _fit(
         reply = ok_reply(page.data, coverage=page.coverage, next_steps=page.next)
         return len(reply.model_dump_json(exclude_none=True))
 
-    budget = MAX_REPLY_CHARS - GUIDANCE_REPLY_CHARS - snapshot.reserve
+    budget = MAX_REPLY_CHARS - GUIDANCE_REPLY_CHARS - reserved
     count = 0
     if size(0) > MAX_REPLY_CHARS:
         return None
@@ -223,6 +237,8 @@ def _fit(
         if size(candidate) > budget:
             break
         count = candidate
+    if count == 0 and snapshot.total > offset and size(1) <= MAX_REPLY_CHARS:
+        count = 1  # a page of one is better than none; the guidance degrades to fit
     return count
 
 
