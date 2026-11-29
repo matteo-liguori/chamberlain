@@ -24,13 +24,15 @@ from chamberlain.surface.agent.codex import (
 )
 from chamberlain.surface.agent.days import DayChats
 from chamberlain.surface.agent.dispatch import open_thread
-from chamberlain.surface.viewer.owner_api import link_title
+from chamberlain.surface.viewer.owner_api import OWNER_OUTCOMES, link_title, recorded_answer
 
 PICKUP_WAIT = 10.0
 """Seconds after queueing before the page is told that Codex has not opened the chat."""
 _WATCH_LIMIT = 600.0
 QUOTE_LIMIT = 4000
 """Characters of a draft quoted to Codex for "Ask for changes"; the full draft stays on its card."""
+ANSWER_QUOTE_LIMIT = 1500
+"""Characters of an owner's answer put in the chat message; the whole is on the action."""
 
 _SETTLED = frozenset({"seen", "saved", "failed"})
 _SETTLED_SHOWN = 600.0
@@ -153,11 +155,7 @@ class ChatAPI:
         pointer to it and never starts a private agent session (`allow_fallback=False`): with
         Desktop closed, the chat reads the answer at its next pass.
         """
-        text = (
-            f"The owner answered action {action} in the Chamberlain viewer. "
-            "Open that action in Chamberlain to read the recorded response and continue the work. "
-            "Use Google Chrome for any browsing."
-        )
+        text = _answer_message(ctx, action)
         try:
             self.post(ctx, {"text": text}, allow_fallback=False)
         except ChamberlainError as exc:
@@ -345,6 +343,34 @@ def _composed(body: dict[str, Any]) -> str:
                 "Shorten it, or send it without asking for changes to the draft.",
             )
         limit = max(0, limit - max(over, 200))
+
+
+def _answer_message(ctx: Context, action: str) -> str:
+    """The owner's answer stated outright, from the stored record, else the pointer."""
+    try:
+        recorded = recorded_answer(ctx, action)
+    except Exception:
+        recorded = None
+    if recorded is None:
+        return (
+            f"The owner answered action {action} in the Chamberlain viewer. "
+            "Open that action in Chamberlain to read the recorded response and continue the work. "
+            "Use Google Chrome for any browsing."
+        )
+    title, card, outcome = (" ".join(part.split()) for part in recorded)
+    if outcome == OWNER_OUTCOMES["done"]:
+        said = "Done."
+    elif outcome == OWNER_OUTCOMES["decline"]:
+        said = "Not doing it."
+    else:
+        outcome = recorded[2].strip()
+        if len(outcome) > ANSWER_QUOTE_LIMIT:
+            outcome = outcome[:ANSWER_QUOTE_LIMIT].rstrip() + "…"
+        said = f'Answered. "{outcome}"'
+    return (
+        f'Owner\'s answer to "{title}" (card "{card}", {action}): {said} '
+        "Continue the work in Chamberlain; use Google Chrome for any browsing."
+    )
 
 
 def _with_quote(action: str, current_text: str, limit: int, text: str) -> str:

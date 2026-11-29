@@ -12,11 +12,12 @@ from zoneinfo import ZoneInfo
 import pytest
 from viewer_rig import ORIGIN, Rig
 
+from chamberlain.memory.cards import CardService
 from chamberlain.ports.clock import Clock
 from chamberlain.surface.agent import app_server
 from chamberlain.surface.agent.codex import CodexAdapter, Thread
 from chamberlain.surface.agent.days import DayChats, manual_marker, morning_marker, registry
-from chamberlain.surface.viewer import views
+from chamberlain.surface.viewer import chat_api, owner_api, views
 from chamberlain.surface.viewer.app import ViewerApp
 from chamberlain.surface.viewer.chat_api import ChatAPI
 
@@ -349,6 +350,39 @@ def test_an_owner_answer_never_starts_a_private_session_but_a_chat_message_may(
     assert "next pass" in delivery["message"]
     api.post(ctx, {"text": "A message from the owner."})
     assert started == [ident]
+
+
+def test_an_owner_answer_reaches_the_chat_with_the_question_and_the_answer(
+    rig: Rig, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The viewer caps an answer at 240 characters, so the chat's own cut is lowered to show it.
+    monkeypatch.setattr(chat_api, "ANSWER_QUOTE_LIMIT", 60)
+    checkout, home = tmp_path / "checkout", tmp_path / "codex"
+    desktop = Desktop(home)
+    _rollout(home, checkout, rig.clock.now().date(), 1)
+    api = _chat(DayChats(checkout, desktop))
+    ctx = rig.app.context
+    service = CardService(ctx.db, rig.clock)
+    card = service.create(title="Trip to  Lisbon")
+    added = service.add_action(
+        card.handle, None, title="Which   date works?", due_at=None, snooze_until=None,
+        for_owner=True,
+    )  # fmt: skip
+    action = added.actions[0].handle
+    long_answer = "Monday " + "x" * 200
+    path = f"/api/owner/{action}/answer"
+    done = owner_api.post(ctx, path, {"answer": long_answer, "version": added.version}, None)
+    assert done is not None
+    api.send_owner_answer(ctx, action)
+    api.post(ctx, {"text": "flush"})  # the queue is only inspected, never started
+    sent = next(text for _, text in desktop.sent if text != "flush")
+    assert sent.startswith(
+        f'Owner\'s answer to "Which date works?" (card "Trip to Lisbon", {action}): '
+    )
+    assert 'Answered. "Monday x' in sent
+    assert long_answer not in sent
+    assert '…" Continue the work in Chamberlain' in sent
+    assert len(sent) < 300
 
 
 def test_asking_for_changes_to_a_long_draft_quotes_part_and_points_to_the_card(
