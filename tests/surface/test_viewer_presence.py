@@ -301,3 +301,18 @@ def test_only_one_window_an_old_one_is_closed_and_a_fresh_launch_is_not_repeated
     clock[0] += 31
     opener("http://127.0.0.1:1/#token=t")
     assert events == ["close old", "launch", "close old", "launch"]
+
+
+def test_a_viewer_launch_trims_the_profile_after_closing_windows_and_before_chrome(
+    tmp_path: Path,
+) -> None:
+    steps: list[str] = []
+    opener = presence.window_opener(
+        tmp_path,
+        spawn=lambda args: steps.append("spawn"),
+        find=lambda: ["chrome"],
+        close=lambda _root: steps.append("close"),
+        trim=lambda _root: steps.append("trim"),
+    )
+    opener("http://127.0.0.1:1/#token=t")
+    assert steps == ["close", "trim", "spawn"]

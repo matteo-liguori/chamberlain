@@ -1,7 +1,7 @@
 """Assemble the app, its handlers and tick steps over one store (S-18, A-6)."""
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
 
@@ -83,12 +83,13 @@ def tick_steps(
     review: ReviewSettings | None = None,
     cleanup: CleanupConfig | None = None,
     open_viewer: bool = False,
+    compactors: Sequence[tuple[str, Compactor]] = (),
 ) -> TickSteps:
     """What the tick runs on every call (`always`), when due (`extra`) and what `start`
     runs before offering work (`on_start`)."""
 
     def sweep_everything(ctx: Context) -> None:
-        sweep(ctx, ctx.clock.now(), compactors=COMPACTORS)
+        sweep(ctx, ctx.clock.now(), compactors=(*COMPACTORS, *compactors))
 
     def maintain_writes(ctx: Context) -> None:
         write_maintenance.maintain(ctx)
@@ -154,6 +155,7 @@ def build_app(
     notify_owner_on_pass: bool = False,
     rehearsal: RehearsalInfo | None = None,
     dispatch_passes: bool = False,
+    compactors: Sequence[tuple[str, Compactor]] = (),
 ) -> App:
     """Open the store under `data_root` and assemble the app (S-18).
 
@@ -186,6 +188,7 @@ def build_app(
             review=review,
             cleanup=cleanup,
             open_viewer=open_viewer and rehearsal is None,
+            compactors=compactors,
         ),
         rehearsal=rehearsal is not None,
         notify_owner_on_pass=notify_owner_on_pass,

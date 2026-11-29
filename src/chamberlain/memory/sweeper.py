@@ -30,6 +30,7 @@ from chamberlain.limits import (
     REF_DAYS,
     SESSION_IDLE_HOURS,
     SUMMARY_MAX,
+    VIEWER_PROFILE_MAX_BYTES,
 )
 from chamberlain.memory import backups, labels, repo
 from chamberlain.memory.artifacts import (
@@ -39,6 +40,7 @@ from chamberlain.memory.artifacts import (
     Budgets,
     blob_path,
 )
+from chamberlain.memory.disk import trim_viewer_profile
 from chamberlain.memory.history import record_snapshot
 from chamberlain.schema.base import Model
 from chamberlain.store.db import DB_NAME, transaction
@@ -507,6 +509,12 @@ def _rotate_system_files(run: _Run) -> None:
     run.add("system_files_rotated", removed, freed)
 
 
+def _viewer_profile(run: _Run) -> None:
+    """Shed the viewer profile's regenerable caches when it is over its own cap and idle."""
+    freed = trim_viewer_profile(run.root, max_bytes=VIEWER_PROFILE_MAX_BYTES)
+    run.add("viewer_profile_trimmed", 1 if freed else 0, freed)
+
+
 def _check_budgets(run: _Run) -> None:
     total = run.ctx.services.artifacts.budgeted_bytes()
     parts: list[str] = []
@@ -530,6 +538,7 @@ _RULES: tuple[tuple[str, Callable[[_Run], None]], ...] = (
     ("ephemeral", _trim_ephemeral),
     ("orphans", _scan_orphans),
     ("rotate", _rotate_system_files),
+    ("viewer_profile", _viewer_profile),
     ("budgets", _check_budgets),
 )
 """The rule table of M-22: one named function per step, in order."""

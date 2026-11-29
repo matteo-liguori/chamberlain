@@ -114,3 +114,13 @@ def test_rehearsal_summary_names_the_draft_waiting_for_approval(
         cli.summary(tmp_path, out)
         assert "Held for approval: Approval example" in out.getvalue()
         assert "Draft body" not in out.getvalue()
+
+
+def test_operate_recognises_a_rehearsal_path_whatever_its_case(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reset_paths: list[Path] = []
+    monkeypatch.setattr(cli, "reset", reset_paths.append)
+    copy = tmp_path / "Data-REHEARSAL"
+    cli.operate(copy, "reset", StringIO(), selection=None, model="m", effort="e")
+    assert reset_paths == [copy]
