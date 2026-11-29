@@ -201,6 +201,16 @@ def latest_run_for_schedule(db: sqlite3.Connection, schedule: str) -> RunRow | N
     return None if row is None else _run(row)
 
 
+def missed_runs_before(db: sqlite3.Connection, run: RunRow, after: str | None) -> list[RunRow]:
+    """Passes of this run's day marked missed, due earlier, and marked after `after`."""
+    rows = db.execute(
+        f"SELECT {_RUN_COLUMNS} FROM runs WHERE day = ? AND state = 'missed' AND due_at < ? "
+        "AND (? IS NULL OR finished_at > ?) ORDER BY due_at, handle",
+        (run.day, run.due_at, after, after),
+    )
+    return [_run(row) for row in rows]
+
+
 def recent_runs(db: sqlite3.Connection, limit: int) -> list[RunRow]:
     rows = db.execute(
         f"SELECT {_RUN_COLUMNS} FROM runs ORDER BY due_at DESC, handle LIMIT ?", (limit,)
