@@ -31,6 +31,10 @@ _INSTRUCTION_PREFIXES = (
     "<user_action>",
 )
 _BIDI_CONTROLS = frozenset("\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
+_APP_MARKUP = re.compile(
+    r"<heartbeat>.*?</heartbeat>|^[ \t]*::[a-z][a-z-]*\{[^\n]*\}[ \t]*$", re.DOTALL | re.MULTILINE
+)
+"""Codex Desktop's own markup in replies: heartbeat decisions and inbox or browser cards."""
 
 
 @dataclass(frozen=True)
@@ -195,6 +199,8 @@ def _item(row: dict[str, object], offset: int) -> ChatItem | None:
         role = _string(payload.get("role"))
         if kind == "message" and (role == "user" or role == "assistant"):
             text = _display_text(_message(payload, role))
+            if role == "assistant":
+                text = re.sub(r"\n{3,}", "\n\n", _APP_MARKUP.sub("", text)).strip()
             phase = payload.get("phase")
             shown_phase = phase if phase in ("commentary", "final_answer") else None
             if text:

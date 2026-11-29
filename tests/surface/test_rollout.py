@@ -80,6 +80,19 @@ def test_reads_canonical_messages_and_summaries_across_partial_utf8_writes(tmp_p
     assert rollout.read(log, offset) == ([], offset)
 
 
+def test_replies_drop_codex_app_markup_but_keep_the_owner_text(tmp_path: Path) -> None:
+    log = tmp_path / "rollout.jsonl"
+    reply = (
+        "The check is done.\n\n<heartbeat>\n  <decision>NOTIFY</decision>\n</heartbeat>\n\n"
+        '::inbox-item{title="Done" summary="All fine."}\n::browser-complete{title="Read"}'
+    )
+    log.write_bytes(
+        _message("assistant", reply) + _message("assistant", '::inbox-item{title="Only"}')
+    )
+    items, _ = rollout.read(log, 0)
+    assert [(i.kind, i.text) for i in items] == [("assistant", "The check is done.")]
+
+
 def test_bounded_pages_make_progress_past_an_oversized_record(tmp_path: Path) -> None:
     log = tmp_path / "rollout.jsonl"
     # The prefix consumes enough space that the scanner first reaches a page
