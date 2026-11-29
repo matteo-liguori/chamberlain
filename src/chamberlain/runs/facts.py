@@ -16,7 +16,8 @@ from chamberlain.review import findings as review_findings
 from chamberlain.runs import appointments
 from chamberlain.runs import report_repo as repo
 from chamberlain.runs.models import RunRow
-from chamberlain.runs.repo import schedules
+from chamberlain.runs.repo import missed_runs_before, report_update, schedules
+from chamberlain.runs.tuning import LATE_START
 from chamberlain.store.migrate import stamp
 from chamberlain.writes.rehearsal import list_intents
 
@@ -172,6 +173,21 @@ def _source_label(source: repo.SourceFact) -> str:
     return _one_line(source.label or source.id, 80)
 
 
+def _timing(facts: Facts) -> list[str]:
+    run, zone = facts.run, facts.zone
+    lines: list[str] = []
+    if run.started_at and parse(run.started_at) - parse(run.due_at) > LATE_START:
+        due, began = (
+            parse(t).astimezone(zone).strftime("%H:%M") for t in (run.due_at, run.started_at)
+        )
+        lines.append(f"This pass started late — due {due}, started {began}.")
+    update = report_update(facts.ctx.db, run.report_owner) if run.report_owner else None
+    for missed in missed_runs_before(facts.ctx.db, run, update.updated_at if update else None):
+        at = parse(missed.due_at).astimezone(zone).strftime("%H:%M")
+        lines.append(f"Missed pass today — {missed.schedule}, due {at}.")
+    return lines
+
+
 def _actions(facts: Facts) -> list[str]:
     db = facts.ctx.db
     held = repo.held_drafts(db)
@@ -283,7 +299,7 @@ def report_facts(ctx: Context, run: RunRow) -> list[ReportFact]:
         for ident, text in review_findings.pending_concerns(ctx)
     ]
     return [
-        *(ReportFact(text) for text in _coverage(facts)),
+        *(ReportFact(text) for text in [*_coverage(facts), *_timing(facts)]),
         *concerns,
         *(ReportFact(text) for text in [*_actions(facts), *_dates(facts), *_changes(facts)]),
     ]
