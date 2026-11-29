@@ -27,7 +27,7 @@ from chamberlain import __version__
 from chamberlain.dataroot import refuse_inside_checkout
 from chamberlain.schema.envelope import error_reply
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
-from chamberlain.schema.registry import STANDING_PROMPT, TOOLS
+from chamberlain.schema.registry import STANDING_PROMPT, TOOLS, ToolSpec
 from chamberlain.surface.runner import DATA_ENV, ToolCaller, configured_caller
 
 PROTOCOL_VERSION = "2025-06-18"
@@ -47,16 +47,72 @@ _STALE_MESSAGE = (
 _STALE_FIX = "Restart the chamberlain MCP server (or the Codex app)."
 
 
+_KEPT_PATTERN = r"\d{4}"  # a date shape is a useful hint; id, email and source shapes are not
+
+
+def lean_schema(node: Any) -> Any:
+    """Shrink a JSON schema for the agent without changing what it means. Validation stays on
+    the server, which answers a bad value with a `fix` and `example`."""
+    if isinstance(node, list):
+        return [lean_schema(item) for item in cast(list[Any], node)]
+    if not isinstance(node, dict):
+        return node
+    out: dict[str, Any] = {}
+    for key, value in cast(dict[str, Any], node).items():
+        if key == "properties" and isinstance(value, dict):
+            out[key] = {n: lean_schema(sub) for n, sub in cast(dict[str, Any], value).items()}
+        elif (
+            key in ("title", "default")
+            or (key == "additionalProperties" and value is False)
+            or (key == "pattern" and _KEPT_PATTERN not in str(value))
+        ):
+            continue
+        else:
+            out[key] = lean_schema(value)
+    options = out.get("anyOf")
+    if isinstance(options, list):
+        every = cast(list[Any], options)
+        rest = [o for o in every if o != {"type": "null"}]
+        if len(rest) < len(every):
+            del out["anyOf"]
+            if len(rest) == 1 and isinstance(rest[0], dict):
+                out = {**cast(dict[str, Any], rest[0]), **out}
+            else:
+                out["anyOf"] = rest
+    return out
+
+
+def _agent_schema(spec: ToolSpec) -> dict[str, Any]:
+    schema = lean_schema(spec.input_schema())
+    if spec.name.value != "start":  # SessionMemory fills it in; a call that sends it still works
+        schema.get("properties", {}).pop("session", None)
+        if "session" in schema.get("required", ()):
+            schema["required"].remove("session")
+    return cast(dict[str, Any], schema)
+
+
 def list_tools() -> list[dict[str, Any]]:
-    """One MCP tool definition per registry entry (T-15)."""
+    """One MCP tool definition per registry entry (T-15), in the lean form the agent reads."""
     return [
         {
             "name": spec.name.value,
             "description": spec.description,
-            "inputSchema": spec.input_schema(),
+            "inputSchema": _agent_schema(spec),
         }
         for spec in TOOLS
     ]
+
+
+def lean_envelope(envelope: dict[str, Any]) -> dict[str, Any]:
+    """The reply the agent reads: empty `next`, `guidance` and `notices`, and `ok` when true, are
+    absent (the standing prompt says so)."""
+    lean = {k: v for k, v in envelope.items() if k not in _EMPTY_WHEN_ABSENT or v}
+    if lean.get("ok") is True:
+        del lean["ok"]
+    return lean
+
+
+_EMPTY_WHEN_ABSENT = frozenset({"next", "guidance", "notices"})
 
 
 _TAKES_SESSION = frozenset(
@@ -108,7 +164,7 @@ def handle(message: Mapping[str, Any], call_tool: ToolCaller | None) -> dict[str
     elif method == "tools/call" and call_tool is not None:
         params: Mapping[str, Any] = message.get("params") or {}
         reply = call_tool(str(params.get("name", "")), params.get("arguments") or {})
-        envelope = reply.model_dump(mode="json", exclude_none=True)
+        envelope = lean_envelope(reply.model_dump(mode="json", exclude_none=True))
         result = {
             "content": [{"type": "text", "text": json.dumps(envelope, ensure_ascii=False)}],
             "structuredContent": envelope,
@@ -181,7 +237,7 @@ Handover = Callable[[bytes, Mapping[str, Any], str | None], int | None]
 
 def _stale_answer(message: Mapping[str, Any]) -> dict[str, Any]:
     error = ChamberlainError(ErrorCode.INTERNAL_UNEXPECTED, _STALE_MESSAGE, fix=_STALE_FIX)
-    envelope = error_reply(error).model_dump(mode="json", exclude_none=True)
+    envelope = lean_envelope(error_reply(error).model_dump(mode="json", exclude_none=True))
     result = {
         "content": [{"type": "text", "text": json.dumps(envelope, ensure_ascii=False)}],
         "structuredContent": envelope,

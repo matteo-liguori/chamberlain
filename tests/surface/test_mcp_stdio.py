@@ -6,7 +6,7 @@ import os
 import shutil
 import subprocess
 import sys
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +15,7 @@ import pytest
 import chamberlain
 from chamberlain.schema.registry import TOOLS
 from chamberlain.surface import mcp_server
+from chamberlain.surface.runner import configured_caller
 
 NEWLINE = chr(10)
 NAMES = [spec.name.value for spec in TOOLS]
@@ -23,7 +24,7 @@ NAMES = [spec.name.value for spec in TOOLS]
 def _structured(answer: dict[str, Any]) -> dict[str, Any]:
     assert answer["result"]["isError"] is False
     reply: dict[str, Any] = answer["result"]["structuredContent"]
-    assert reply["ok"] is True
+    assert "ok" not in reply  # success is the absence of `ok`
     return reply
 
 
@@ -203,7 +204,7 @@ def test_a_server_whose_code_changed_hands_over_in_place(data_root: Path, tmp_pa
         for answer in answers:
             assert answer["result"]["isError"] is False
             assert answer["result"]["_v"] == "new"
-            assert answer["result"]["structuredContent"]["ok"] is True
+            assert "ok" not in answer["result"]["structuredContent"]
     finally:
         stdin.close()
         server.wait(timeout=60)
@@ -297,3 +298,64 @@ def test_a_handover_passes_the_remembered_session_on() -> None:
     reloader = mcp_server.Reloader(Flip(), interval=0)
     mcp_server.serve(stdin, io.StringIO(), caller, reloader=reloader, handover=hand)
     assert passed == ["ses_x"]
+
+
+# --- lean tool list and replies ------------------------------------------------------------------
+
+
+def _walk(node: Any) -> Iterator[dict[str, Any]]:
+    if isinstance(node, dict):
+        yield node
+        for value in node.values():
+            yield from _walk(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from _walk(value)
+
+
+def test_listed_schemas_are_lean_and_a_bad_id_still_gets_a_fix_and_an_example(
+    data_root: Path,
+) -> None:
+    tools = mcp_server.list_tools()
+    for tool in tools:
+        for node in _walk(tool["inputSchema"]):
+            assert not isinstance(node.get("title"), str)  # a field named title is a dict
+            assert "default" not in node
+            assert "pattern" not in node or "{4}" in node["pattern"]
+            assert {"type": "null"} not in node.get("anyOf", [])
+        has_session = "session" in tool["inputSchema"].get("properties", {})
+        assert has_session is (tool["name"] == "start")
+    profile = data_root / "config" / "connections.yaml"
+    profile.parent.mkdir(parents=True)
+    profile.write_text("version: 1\nsources: {}\n", encoding="utf-8")
+    stdin = io.StringIO(
+        json.dumps(
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {"name": "card", "arguments": {"op": "open", "card": "not-an-id"}},
+            }
+        )
+        + NEWLINE
+    )
+    stdout = io.StringIO()
+    mcp_server.serve(stdin, stdout, configured_caller(data_root))
+    result = json.loads(stdout.getvalue())["result"]
+    assert result["isError"] is True
+    error = result["structuredContent"]["error"]
+    assert result["structuredContent"]["ok"] is False
+    assert error["fix"]
+    assert error["example"]
+
+
+def test_an_ok_reply_omits_empty_keys_and_ok_but_a_failure_keeps_ok_false() -> None:
+    ok = mcp_server.lean_envelope(
+        {"ok": True, "data": {"x": 1}, "next": [], "guidance": [], "notices": []}
+    )
+    assert ok == {"data": {"x": 1}}
+    step = [{"tool": "next", "args": {}, "why": "w"}]
+    kept = mcp_server.lean_envelope({"ok": True, "data": {}, "next": step, "guidance": []})
+    assert kept == {"data": {}, "next": step}
+    failed = mcp_server.lean_envelope({"ok": False, "error": {"code": "x"}, "next": []})
+    assert failed == {"ok": False, "error": {"code": "x"}}
