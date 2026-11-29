@@ -140,5 +140,40 @@ def test_start_in_tray_is_turned_on_once_only_where_the_add_on_is(tmp_path: Path
     assert 'user_pref("mail.closeToTray.startInTray", true);' in text
     assert "minimizeToTray" not in text, "the old setting is removed"
     assert 'user_pref("x.y", 1);' in text, "other settings stay"
+    backup = profile / "prefs.js.chamberlain-backup"
+    assert (
+        backup.read_text("utf-8")
+        == 'user_pref("mail.minimizeToTray", false);\nuser_pref("x.y", 1);\n'
+    )
     assert ensure_tray(home) == [], "already on: the file is left alone"
     assert "closeToTray" not in (other / "prefs.js").read_text("utf-8")
+
+
+def test_a_deliberate_close_keeps_the_tick_from_starting_thunderbird_for_twelve_hours(
+    tmp_path: Path,
+) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from chamberlain.connectors.thunderbird.update import closed_on_purpose, control
+
+    class Gone:
+        def __init__(self) -> None:
+            self.up = True
+
+        def running(self) -> bool:
+            return self.up
+
+        def close(self) -> None:
+            self.up = False
+
+        def start(self) -> None:
+            self.up = True
+
+    run = tmp_path / "run"
+    at = datetime(2026, 1, 5, 9, 0, tzinfo=UTC)
+    desktop = Gone()
+    assert control("close", desktop, run_dir=run, now=lambda: at, sleep=lambda _: None)[0] == 0
+    assert closed_on_purpose(run, at + timedelta(hours=11))
+    assert not closed_on_purpose(run, at + timedelta(hours=13))
+    control("start", desktop, run_dir=run, now=lambda: at)
+    assert not closed_on_purpose(run, at + timedelta(hours=1)), "start clears the marker"

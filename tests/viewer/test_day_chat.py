@@ -2,6 +2,7 @@
 
 import json
 import os
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -11,8 +12,10 @@ from zoneinfo import ZoneInfo
 import pytest
 from viewer_rig import ORIGIN, Rig
 
+from chamberlain.surface.agent import app_server
 from chamberlain.surface.agent.codex import CodexAdapter, Thread
 from chamberlain.surface.agent.days import DayChats, manual_marker, morning_marker, registry
+from chamberlain.surface.viewer import views
 from chamberlain.surface.viewer.app import ViewerApp
 from chamberlain.surface.viewer.chat_api import ChatAPI
 
@@ -31,6 +34,24 @@ class Desktop(CodexAdapter):
 
     def archive(self, thread_id: str) -> None:
         self.archived.append(thread_id)
+
+
+class Ticks:
+    """Time that only moves when the code sleeps, so a waiting loop ends at once."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def sleep(self, seconds: float) -> None:
+        self.now += seconds
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def _chat(days: DayChats, *, spawn: Callable[[Callable[[], None]], None] | None = None) -> ChatAPI:
+    ticks = Ticks()
+    return ChatAPI(days, spawn=spawn or (lambda work: work()), sleep=ticks.sleep, elapsed=ticks)
 
 
 def _rollout(
@@ -91,7 +112,7 @@ def test_chat_round_trip_uses_owned_day_exactly(rig: Rig, tmp_path: Path) -> Non
         token=rig.token,
         origin=ORIGIN,
         policy=rig.policy,
-        chat=ChatAPI(DayChats(checkout, desktop)),
+        chat=_chat(DayChats(checkout, desktop)),
     )
     assert rig.call("GET", "/api/chat", token=None).status == 403
     opened = rig.call("GET", "/api/chat")
@@ -107,7 +128,11 @@ def test_chat_round_trip_uses_owned_day_exactly(rig: Rig, tmp_path: Path) -> Non
     }
     assert rig.call("POST", "/api/chat", message, origin="http://wrong.test").status == 403
     assert desktop.sent == []
-    assert rig.call("POST", "/api/chat", message).body == {"queued": True, "thread": ident}
+    assert rig.call("POST", "/api/chat", message).body == {
+        "queued": False,
+        "pending": True,
+        "thread": ident,
+    }
     assert len(desktop.sent) == 1
     assert desktop.sent[0][0] == ident
     assert '"Hello!\\nMy edit."' in desktop.sent[0][1]
@@ -191,17 +216,156 @@ def test_archive_discovers_unvisited_days_across_an_offline_gap_only_once_per_da
     assert len(desktop.archived) == 3
 
 
-def test_ambiguous_or_unavailable_day_will_not_queue(rig: Rig, tmp_path: Path) -> None:
+def test_two_chats_on_one_day_use_the_busiest_and_say_so(rig: Rig, tmp_path: Path) -> None:
     checkout, home = tmp_path / "checkout", tmp_path / "codex"
     desktop = Desktop(home)
     day = rig.clock.now().date()
-    for seq in (1, 2):
-        _rollout(home, checkout, day, seq)
-    api = ChatAPI(DayChats(checkout, desktop))
+    _, older = _rollout(home, checkout, day, 1)
+    newer_id, newer = _rollout(home, checkout, day, 2)
+    os.utime(older, (1_000, 1_000))
+    os.utime(newer, (2_000, 2_000))
+    api = _chat(DayChats(checkout, desktop))
     rig.viewer = ViewerApp(lambda: rig.app.context, token=rig.token, origin=ORIGIN, chat=api)
-    assert rig.call("GET", "/api/chat").body["error"] == "remote.ambiguous"
-    assert rig.call("POST", "/api/chat", {"text": "Hello?"}).status >= 400
-    assert not desktop.sent
+    opened = rig.call("GET", "/api/chat")
+    assert opened.status == 200
+    assert opened.body["thread"] == newer_id
+    assert "2 Codex chats" in opened.body["notice"]
+    assert rig.call("POST", "/api/chat", {"text": "Hello?"}).status == 200
+    assert desktop.sent == [(newer_id, "Hello?")]
+    # The Schedule page draws with the same notice instead of failing.
+    enabled = replace(rig.app.context, dispatch_passes=True)
+    shown = views.runs(enabled, api.days)
+    assert "2 Codex chats" in shown["dispatch"]["notice"]
+    # Later activity in the other chat does not move the day's chat: the registry wins.
+    os.utime(older, (3_000, 3_000))
+    api.days._resolved.clear()  # pyright: ignore[reportPrivateUsage]
+    assert rig.call("GET", "/api/chat").body["thread"] == newer_id
+
+
+def test_a_poll_does_not_rescan_the_sessions_folder_for_twelve_seconds(
+    rig: Rig, tmp_path: Path
+) -> None:
+    checkout, home = tmp_path / "checkout", tmp_path / "codex"
+    day = rig.clock.now().date()
+    ctx, zone = rig.app.context, ZoneInfo("UTC")
+    ticks = Ticks()
+
+    class Counting(Desktop):
+        scans = 0
+
+        def threads_in(self, folder: Path, since: datetime) -> list[Thread]:
+            self.scans += 1
+            return super().threads_in(folder, since)
+
+    desktop = Counting(home)
+    days = DayChats(checkout, desktop, elapsed=ticks)
+    assert days.resolve(ctx, day, zone) is None  # a negative answer is kept too
+    ticks.now = 11
+    assert days.resolve(ctx, day, zone) is None
+    assert desktop.scans == 1
+    _rollout(home, checkout, day, 1)
+    ticks.now = 13
+    assert days.resolve(ctx, day, zone) is not None
+    assert desktop.scans == 2
+
+
+def test_a_message_is_accepted_at_once_and_delivered_in_the_background(
+    rig: Rig, tmp_path: Path
+) -> None:
+    checkout, home = tmp_path / "checkout", tmp_path / "codex"
+    desktop = Desktop(home)
+    ident, _ = _rollout(home, checkout, rig.clock.now().date(), 1)
+    held: list[Callable[[], None]] = []
+    rig.viewer = ViewerApp(
+        lambda: rig.app.context,
+        token=rig.token,
+        origin=ORIGIN,
+        chat=_chat(DayChats(checkout, desktop), spawn=held.append),
+    )
+    posted = rig.call("POST", "/api/chat", {"text": "Hello"})
+    assert posted.body == {"queued": False, "pending": True, "thread": ident}
+    assert desktop.sent == []
+    assert rig.call("GET", "/api/chat").body["delivery"]["state"] == "sending"
+    assert rig.call("POST", "/api/chat", {"text": "Again"}).body["error"] == "source.busy"
+    held[0]()
+    assert desktop.sent == [(ident, "Hello")]
+
+
+def test_a_queued_message_codex_never_opens_shows_the_waiting_notice(
+    rig: Rig, tmp_path: Path
+) -> None:
+    checkout, home = tmp_path / "checkout", tmp_path / "codex"
+    day = rig.clock.now().date()
+    _, path = _rollout(home, checkout, day, 1)
+
+    class Opens(Desktop):
+        def queue(self, thread_id: str, text: str) -> None:
+            super().queue(thread_id, text)
+            if text == "Seen":
+                with path.open("ab") as stream:
+                    stream.write(json.dumps(_message("user", text)).encode() + b"\n")
+
+    api = _chat(DayChats(checkout, Opens(home)))
+    rig.viewer = ViewerApp(lambda: rig.app.context, token=rig.token, origin=ORIGIN, chat=api)
+    assert rig.call("POST", "/api/chat", {"text": "Seen"}).status == 200
+    assert rig.call("GET", "/api/chat").body["delivery"]["state"] == "seen"
+    assert rig.call("POST", "/api/chat", {"text": "Ignored"}).status == 200
+    delivery = rig.call("GET", "/api/chat").body["delivery"]
+    assert delivery["state"] == "waiting"
+    assert delivery["message"] == "Waiting for Codex to open this chat."
+    script = (STATIC / "chat.js").read_text(encoding="utf-8")
+    assert "Waiting for Codex to open this chat." in script
+    assert '"codex://threads/" + thread' in script
+
+
+def test_an_owner_answer_never_starts_a_private_session_but_a_chat_message_may(
+    rig: Rig, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checkout, home = tmp_path / "checkout", tmp_path / "codex"
+    ident, _ = _rollout(home, checkout, rig.clock.now().date(), 1)
+    started: list[str] = []
+
+    class Closed(Desktop):
+        def ensure_app(self) -> bool:
+            return False
+
+        def require_login(self) -> None:
+            return None
+
+        @property
+        def executable(self) -> Path:
+            return tmp_path / "codex.exe"
+
+    monkeypatch.setattr(
+        app_server, "run_remote", lambda *args, **kwargs: started.append(kwargs["thread_id"])
+    )
+    api = _chat(DayChats(checkout, Closed(home)))
+    ctx = rig.app.context
+    assert api.send_owner_answer(ctx, "act_abcdabcd") == "pending"
+    assert started == []
+    delivery = api.read(ctx, None, None)["delivery"]
+    assert delivery["state"] == "saved"
+    assert "next pass" in delivery["message"]
+    api.post(ctx, {"text": "A message from the owner."})
+    assert started == [ident]
+
+
+def test_asking_for_changes_to_a_long_draft_quotes_part_and_points_to_the_card(
+    rig: Rig, tmp_path: Path
+) -> None:
+    checkout, home = tmp_path / "checkout", tmp_path / "codex"
+    desktop = Desktop(home)
+    _rollout(home, checkout, rig.clock.now().date(), 1)
+    api = _chat(DayChats(checkout, desktop))
+    body = {
+        "text": "Make it shorter.",
+        "editing": {"action": "grant_abcdabcd", "current_text": "word " * 5000},
+    }
+    assert api.post(rig.app.context, body)["pending"] is True
+    sent = desktop.sent[0][1]
+    assert "(the full draft is on card grant_abcdabcd)" in sent
+    assert len(sent) < 4600
+    assert sent.endswith("Owner message:\nMake it shorter.")
 
 
 def test_known_history_and_explicit_manual_handoff(rig: Rig, tmp_path: Path) -> None:
@@ -218,12 +382,13 @@ def test_known_history_and_explicit_manual_handoff(rig: Rig, tmp_path: Path) -> 
     assert registry(ctx) == {yesterday: automatic}
 
     enabled = replace(ctx, dispatch_passes=True)
-    rig.viewer = ViewerApp(lambda: enabled, token=rig.token, origin=ORIGIN, chat=ChatAPI(days))
+    rig.viewer = ViewerApp(lambda: enabled, token=rig.token, origin=ORIGIN, chat=_chat(days))
     opened = rig.call("GET", "/api/chat")
     assert opened.body["thread"] == manual
     assert opened.body["days"] == [today.isoformat(), yesterday.isoformat()]
     assert rig.call("POST", "/api/chat", {"text": "Continue here."}).body == {
-        "queued": True,
+        "queued": False,
+        "pending": True,
         "thread": manual,
     }
     assert desktop.sent == [(manual, "Continue here.")]
@@ -322,7 +487,7 @@ def test_day_chat_recognises_a_native_scheduled_prompt_without_showing_it(
         token=rig.token,
         origin=ORIGIN,
         policy=rig.policy,
-        chat=ChatAPI(days),
+        chat=_chat(days),
     )
 
     opened = rig.call("GET", "/api/chat")
@@ -354,3 +519,6 @@ def test_day_chat_does_not_adopt_unbound_or_late_native_prompt_results(
 
     assert DayChats(checkout, Desktop(home)).resolve(rig.app.context, day, ZoneInfo("UTC")) is None
     assert registry(rig.app.context) == {}
+
+
+STATIC = Path(__file__).parents[2] / "src" / "chamberlain" / "surface" / "viewer" / "static"

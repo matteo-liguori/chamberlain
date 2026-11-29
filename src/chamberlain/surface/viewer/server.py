@@ -21,6 +21,7 @@ from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 from chamberlain.app.context import Context
 from chamberlain.app.core import App
 from chamberlain.connections import load_connections, open_app, policy_of
+from chamberlain.connectors.thunderbird.native_host import private_directory
 from chamberlain.dataroot import refuse_inside_checkout, rehearsal_info
 from chamberlain.ports.clock import Clock, SystemClock
 from chamberlain.surface.agent.runtime import show_desktop
@@ -163,7 +164,7 @@ def launch(
     if policy is None and app_factory is None:
         policy = policy_of(load_connections(data_root))
     server = _bind(port)
-    token = create_token(data_root)
+    token = create_token(data_root, restrict=private_directory)
 
     def configured_app() -> App:
         return open_app(data_root, clock=clock)

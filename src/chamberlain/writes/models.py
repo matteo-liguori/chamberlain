@@ -59,9 +59,14 @@ class WritePolicy:
             grant.state is GrantState.ACTIVE
             and grant.confirmed_standing
             and (
-                self.grant_review is GrantReview.OFF
+                # Switching review off never revives a grant whose expiry has already passed.
+                (
+                    self.grant_review is GrantReview.OFF
+                    and (grant.expires_at is None or grant.expires_at > now)
+                )
                 or (
-                    grant.expires_at is not None
+                    self.grant_review is not GrantReview.OFF
+                    and grant.expires_at is not None
                     and grant.expires_at > now
                     and (grant.review_at is None or suspend_at(grant.review_at) > now)
                 )

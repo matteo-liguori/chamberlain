@@ -22,11 +22,12 @@ from chamberlain.runs.models import RunState
 from chamberlain.runs.reports import read_reports
 from chamberlain.runs.schedule import REHEARSAL_AGENT, pass_prompt
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
+from chamberlain.surface.agent.codex import CODEX_MODEL
 from chamberlain.writes import held
 from chamberlain.writes import repo as writes_repo
 from chamberlain.writes.rehearsal import list_intents
 
-DEFAULT_MODEL = "gpt-6.2-sol"
+DEFAULT_MODEL = CODEX_MODEL
 DEFAULT_EFFORT = "medium"
 _RUN_GUARD = "codex-running"
 

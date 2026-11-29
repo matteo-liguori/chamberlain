@@ -53,15 +53,19 @@ class Response:
     body: dict[str, Any]
 
 
-def create_token(data_root: Path) -> str:
+def create_token(data_root: Path, *, restrict: Callable[[Path], None] | None = None) -> str:
     """A fresh viewer token, kept in memory by the caller and in `run/viewer.token` (G-18).
 
     The file is written to a sibling and renamed into place, so a reader never sees a
-    half-written token, and it is restricted to the user where the platform allows it.
+    half-written token. `restrict` limits the `run` folder to the current user before the
+    token is written (the viewer passes `private_directory`, which uses an ACL on Windows,
+    where `chmod` does nothing). The file keeps its name and place, so readers are unchanged.
     """
     token = secrets.token_urlsafe(32)
     run = data_root / "run"
     run.mkdir(parents=True, exist_ok=True)
+    if restrict is not None:
+        restrict(run)
     target = run / "viewer.token"
     partial = run / "viewer.token.partial"
     partial.write_text(token, encoding="utf-8")

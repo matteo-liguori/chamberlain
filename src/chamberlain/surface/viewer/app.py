@@ -35,7 +35,7 @@ from chamberlain.livetest.viewer import recent_runs
 from chamberlain.runs.notes import add_note, withdraw_note
 from chamberlain.runs.notifications import pending_owner_passes
 from chamberlain.schema.errors import ChamberlainError, ErrorCategory, ErrorCode
-from chamberlain.surface.agent.codex import CodexAdapter
+from chamberlain.surface.agent.codex import CODEX_MODEL, CodexAdapter, open_link
 from chamberlain.surface.agent.days import DayChats
 from chamberlain.surface.viewer import (
     chat_api,
@@ -111,7 +111,9 @@ class ViewerApp:
         self._origin = origin
         self._host = origin.split("://", 1)[-1]
         self._zone = "UTC" if policy is None else policy.zone
-        self._chat = chat or chat_api.ChatAPI(DayChats(checkout_root(), CodexAdapter()))
+        self._chat = chat or chat_api.ChatAPI(
+            DayChats(checkout_root(), CodexAdapter(), opener=open_link)
+        )
         self._policy = policy
         self._confirm = ConfirmationApp(context, token=token, origin=origin, policy=policy)
 
@@ -309,7 +311,7 @@ def _arg(query: _Query, name: str, default: str | None = None) -> str | None:
 
 
 _READS: dict[str, Callable[[Context, str, _Query], dict[str, Any]]] = {
-    "/api/startup": lambda c, z, q: {"rehearsal": c.rehearsal},
+    "/api/startup": lambda c, z, q: {"rehearsal": c.rehearsal, "model": CODEX_MODEL},
     "/api/overview": lambda c, z, q: views.overview(c),
     "/api/work": lambda c, z, q: views.work(c),
     "/api/uncertain": lambda c, z, q: views.uncertain(c),

@@ -24,6 +24,14 @@
     return item.text || (item.status === "completed" ? "Turn complete." : item.status || "Turn ended.");
   }
 
+  function deliveryText(item) {
+    if (item.state === "sending") return "Sending to Codex…";
+    if (item.state === "queued") return item.message || "Queued in Codex.";
+    if (item.state === "waiting") return "Waiting for Codex to open this chat.";
+    if (item.state === "saved" || item.state === "failed") return item.message;
+    return "";
+  }
+
   function chatPanel(sidebar, requestedDay) {
     var day = null;
     var today = null;
@@ -35,6 +43,8 @@
     var shownCards = new Set();
     var dateOptions = "";
     var fallback = null;
+    var delivery = null;
+    var notice = "";
     var dispatchProblem = null;
     var readError = "";
     var sendingAllowed = false;
@@ -47,6 +57,8 @@
     var desktop = el("a", { class: "chat-desktop-link", text: "Open in Codex" });
     desktop.hidden = true;
     var status = el("p", { class: "chat-status muted", role: "status" });
+    var waitLink = el("a", { class: "chat-status", text: "Open this chat in Codex" });
+    waitLink.hidden = true;
     var signIn = el("a", { class: "chat-status", href: "codex://settings", text: "Open Codex to sign in" });
     var log = el("div", { class: "chat-log", role: "log", "aria-label": "Conversation", tabindex: "0" });
     var messages = el("div", { class: "chat-messages" });
@@ -67,7 +79,7 @@
     }, el("header", { class: "chat-heading" }, heading, el("div", { class: "chat-heading-actions" },
       desktop, sidebar ? el("button", { class: "act", type: "button", text: "Chat history",
         onclick: function () { V.openView("chat"); } }) : dates)),
-    status, signIn, log, form);
+    status, waitLink, signIn, log, form);
 
     function live() {
       return active === panel && node.isConnected;
@@ -86,6 +98,7 @@
       notice.className = sendFailed ? "warn" : "muted";
       if (notice.textContent !== sendStatus) notice.textContent = sendStatus;
       signIn.hidden = V.rehearsal || !!selection || (sendCode !== "source.sign_in_needed" &&
+        !(delivery && delivery.code === "source.sign_in_needed") &&
         (!dispatchProblem || dispatchProblem.code !== "source.sign_in_needed"));
     }
 
@@ -104,8 +117,14 @@
         warning = fallback !== "running" && fallback !== "finished";
         text = fallback === "running" ? "The fallback is running. Browser control is unavailable." :
           fallback === "finished" ? "The fallback run has finished." : fallback;
+      } else if (!selection && delivery && deliveryText(delivery)) {
+        text = deliveryText(delivery);
+        warning = delivery.state === "waiting" || delivery.state === "failed" || delivery.state === "saved";
       } else if (dispatchProblem) {
         text = dispatchProblem.message;
+        warning = true;
+      } else if (notice) {
+        text = notice;
         warning = true;
       } else if (!day) {
         text = "Loading conversation…";
@@ -114,6 +133,10 @@
       } else if (!messages.childElementCount) {
         text = "No messages yet.";
       }
+      var waiting = !selection && !!delivery && delivery.state === "waiting" && !desktop.hidden;
+      waitLink.hidden = !waiting;
+      if (waiting) waitLink.href = "codex://threads/" + thread;
+      else waitLink.removeAttribute("href");
       if (status.textContent !== text) status.textContent = text;
       status.className = "chat-status " + (warning ? "warn" : "muted");
       status.hidden = !text;
@@ -192,6 +215,8 @@
       if (selection === today) selection = "";
       thread = data.thread;
       fallback = data.fallback;
+      delivery = data.delivery || null;
+      notice = data.notice || "";
       if (!refetch) {
         data.items.forEach(function (item) {
           if (item.offset <= after || item.offset <= lastItem) return;
@@ -241,7 +266,8 @@
     dates.addEventListener("change", function () {
       selection = dates.value;
       generation++;
-      day = thread = fallback = dispatchProblem = null;
+      day = thread = fallback = delivery = dispatchProblem = null;
+      notice = "";
       readError = "";
       sendingAllowed = false;
       resetTranscript();
@@ -280,13 +306,13 @@
       updateComposer();
 
       V.api("POST", "/api/chat", body).then(function (result) {
-        if (!result.queued) {
+        if (!result.queued && !result.pending) {
           sendFailed = true;
           sendStatus = result.fallback || "The message was not queued.";
           return;
         }
         if (draftVersion === version) draft = "";
-        sendStatus = "Message queued.";
+        sendStatus = result.pending ? "Message sent. Codex is being told." : "Message queued.";
       }, function (error) {
         sendFailed = true;
         sendCode = error.code || "";

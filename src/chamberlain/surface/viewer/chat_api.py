@@ -1,8 +1,11 @@
 """The viewer's window onto the scheduled, app-owned Codex conversation."""
 
 import json
-from dataclasses import asdict
+import time
+from collections.abc import Callable
+from dataclasses import asdict, dataclass
 from datetime import date
+from pathlib import Path
 from threading import Lock
 from threading import Thread as Worker
 from typing import Any, cast
@@ -12,16 +15,61 @@ from chamberlain.runs import dispatch_status
 from chamberlain.runs.plan import report_zone
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.surface.agent import app_server, rollout
-from chamberlain.surface.agent.codex import Thread, validate_message
+from chamberlain.surface.agent.codex import (
+    MAX_QUEUE_UTF16_UNITS,
+    Thread,
+    message_units,
+    validate_message,
+)
 from chamberlain.surface.agent.days import DayChats
 from chamberlain.surface.viewer.owner_api import link_title
 
+PICKUP_WAIT = 10.0
+"""Seconds after queueing before the page is told that Codex has not opened the chat."""
+_WATCH_LIMIT = 600.0
+QUOTE_LIMIT = 4000
+"""Characters of a draft quoted to Codex for "Ask for changes"; the full draft stays on its card."""
+
+_SETTLED = frozenset({"seen", "saved", "failed"})
+_SETTLED_SHOWN = 600.0
+"""A finished delivery is shown this long, so an old failure is not shown for the whole day."""
+
+Spawn = Callable[[Callable[[], None]], None]
+
+
+def _in_background(work: Callable[[], None]) -> None:
+    Worker(target=work, name="chamberlain-codex-delivery", daemon=True).start()
+
+
+@dataclass
+class _Delivery:
+    state: str  # sending, queued, waiting, seen, saved, failed
+    message: str = ""
+    code: str = ""
+    at: float = 0.0
+
 
 class ChatAPI:
-    def __init__(self, days: DayChats) -> None:
+    """Chat reads and sends. Everything that talks to Codex Desktop runs in a background worker
+    (starting the app, signing in, queueing and the fallback take up to a minute), so the
+    viewer's single serving thread never waits on it. Workers touch no database connection:
+    the chat, its thread and the data root are resolved first, on the serving thread."""
+
+    def __init__(
+        self,
+        days: DayChats,
+        *,
+        spawn: Spawn = _in_background,
+        sleep: Callable[[float], None] = time.sleep,
+        elapsed: Callable[[], float] = time.monotonic,
+    ) -> None:
         self.days = days
+        self._spawn = spawn
+        self._sleep = sleep
+        self._elapsed = elapsed
         self._lock = Lock()
         self._fallback: dict[str, str] = {}
+        self._delivery: dict[str, _Delivery] = {}
 
     def read(self, ctx: Context, raw_day: str | None, raw_offset: str | None) -> dict[str, Any]:
         timezone = report_zone(ctx)
@@ -33,6 +81,13 @@ class ChatAPI:
         dispatch_problem = dispatch_status.read(ctx) if day == today else None
         with self._lock:
             fallback = self._fallback.get(thread.id) if thread else None
+            delivery = self._delivery.get(thread.id) if thread else None
+        if (
+            delivery is not None
+            and delivery.state in _SETTLED
+            and self._elapsed() - delivery.at > _SETTLED_SHOWN
+        ):
+            delivery = None
         return {
             "day": day.isoformat(),
             "today": today.isoformat(),
@@ -41,12 +96,17 @@ class ChatAPI:
             "after": next_offset,
             "items": [_item(ctx, item) for item in items],
             "fallback": fallback,
+            "delivery": None if delivery is None else asdict(delivery),
+            "notice": self.days.notice(day),
             "dispatch_problem": dispatch_problem.model_dump(mode="json")
             if dispatch_problem
             else None,
         }
 
-    def post(self, ctx: Context, body: dict[str, Any]) -> dict[str, object]:
+    def post(
+        self, ctx: Context, body: dict[str, Any], *, allow_fallback: bool = True
+    ) -> dict[str, object]:
+        """Accept a message and return at once; its status flows through `read`'s `delivery`."""
         if ctx.rehearsal:
             raise ChamberlainError(
                 ErrorCode.CAPABILITY_UNSUPPORTED, "Chat is unavailable in a rehearsal."
@@ -62,58 +122,121 @@ class ChatAPI:
             raise ChamberlainError(
                 ErrorCode.SOURCE_UNAVAILABLE, "Today's Codex chat has not started yet."
             )
-        adapter = self.days.adapter
+        run_dir = ctx.data_root / "run"
         with self._lock:
             if self._fallback.get(thread.id) == "running":
                 raise ChamberlainError(
                     ErrorCode.SOURCE_BUSY, "A private Codex turn is still running."
                 )
-        if adapter.ensure_app():
-            adapter.queue(thread.id, text)
-            with self._lock:
-                self._fallback.pop(thread.id, None)
-            return {"queued": True, "thread": thread.id}
-        self._start_fallback(ctx, thread, text)
-        return {"queued": True, "thread": thread.id, "fallback": True}
+            current = self._delivery.get(thread.id)
+            if current is not None and current.state == "sending":
+                raise ChamberlainError(
+                    ErrorCode.SOURCE_BUSY, "The previous message is still being sent."
+                )
+            self._delivery[thread.id] = _Delivery("sending", at=self._elapsed())
+            self._fallback.pop(thread.id, None)
+        self._spawn(lambda: self._deliver(thread, text, run_dir, allow_fallback))
+        return {"queued": False, "pending": True, "thread": thread.id}
 
     def send_owner_answer(self, ctx: Context, action: str) -> str:
-        """Tell today's chat about an answer already recorded in Chamberlain."""
+        """Tell today's chat about an answer already recorded in Chamberlain.
+
+        The answer is saved first and is the whole of the owner's act. This only queues a
+        pointer to it and never starts a private agent session (`allow_fallback=False`): with
+        Desktop closed, the chat reads the answer at its next pass.
+        """
         text = (
             f"The owner answered action {action} in the Chamberlain viewer. "
             "Open that action in Chamberlain to read the recorded response and continue the work."
         )
         try:
-            self.post(ctx, {"text": text})
+            self.post(ctx, {"text": text}, allow_fallback=False)
         except ChamberlainError as exc:
             return "uncertain" if exc.code is ErrorCode.OPERATION_UNCERTAIN else "saved"
-        return "queued"
+        return "pending"
 
-    def _start_fallback(self, ctx: Context, thread: Thread, text: str) -> None:
+    # --- the background worker ---------------------------------------------------------
+
+    def _set(self, thread: Thread, state: str, message: str = "", code: str = "") -> None:
+        with self._lock:
+            self._delivery[thread.id] = _Delivery(state, message, code, self._elapsed())
+
+    def _deliver(self, thread: Thread, text: str, run_dir: Path, allow_fallback: bool) -> None:
+        adapter = self.days.adapter
+        try:
+            baseline = _size(thread.path)
+            if adapter.ensure_app():
+                adapter.queue(thread.id, text)
+                self._set(thread, "queued", "Queued in Codex.")
+                self._watch(thread, baseline)
+            elif allow_fallback:
+                self._run_fallback(thread, text, run_dir)
+            else:
+                self._set(
+                    thread,
+                    "saved",
+                    "Codex Desktop is not running. The chat will see your answer at its next pass.",
+                )
+        except ChamberlainError as exc:
+            self._set(thread, "failed", exc.message, exc.code.value)
+        except Exception:
+            self._set(thread, "failed", "The message could not be sent to Codex.")
+            raise
+
+    def _watch(self, thread: Thread, baseline: int) -> None:
+        """Poll the rollout for the new user item. None after `PICKUP_WAIT`: say so."""
+        started = self._elapsed()
+        waiting = False
+        while True:
+            if _user_item_after(thread.path, baseline):
+                self._set(thread, "seen", "Codex has the message.")
+                return
+            waited = self._elapsed() - started
+            if waited >= PICKUP_WAIT and not waiting:
+                waiting = True
+                self._set(thread, "waiting", "Waiting for Codex to open this chat.")
+            if waited >= _WATCH_LIMIT:
+                return
+            self._sleep(1.0)
+
+    def _run_fallback(self, thread: Thread, text: str, run_dir: Path) -> None:
         adapter = self.days.adapter
         adapter.require_login()
         executable = adapter.executable
-        run_dir = ctx.data_root / "run"
         with self._lock:
             self._fallback = {thread.id: "running"}
+        self._set(thread, "queued", "Codex Desktop is not running. A private turn is running.")
+        status = "finished"
+        try:
+            app_server.run_remote(
+                executable,
+                thread.cwd,
+                run_dir,
+                text,
+                thread_id=thread.id,
+                codex_home=adapter.home,
+            )
+        except ChamberlainError as exc:
+            status = exc.message
+        finally:
+            with self._lock:
+                self._fallback[thread.id] = status
+        self._set(thread, "seen" if status == "finished" else "failed", status)
 
-        def work() -> None:
-            status = "finished"
-            try:
-                app_server.run_remote(
-                    executable,
-                    thread.cwd,
-                    run_dir,
-                    text,
-                    thread_id=thread.id,
-                    codex_home=adapter.home,
-                )
-            except ChamberlainError as exc:
-                status = exc.message
-            finally:
-                with self._lock:
-                    self._fallback[thread.id] = status
 
-        Worker(target=work, name="chamberlain-codex-fallback", daemon=True).start()
+def _size(path: Path) -> int:
+    try:
+        return path.stat().st_size
+    except OSError:
+        return 0
+
+
+def _user_item_after(path: Path, offset: int) -> bool:
+    try:
+        items, _ = rollout.read(path, offset)
+    except ChamberlainError:
+        return False
+    return any(item.kind == "user" for item in items)
 
 
 def _item(ctx: Context, item: rollout.ChatItem) -> dict[str, Any]:
@@ -169,11 +292,29 @@ def _composed(body: dict[str, Any]) -> str:
         )
     if len(action) > 100 or not action.replace("_", "").isalnum():
         raise ChamberlainError(ErrorCode.REQUEST_INVALID, "The draft handle is invalid.")
-    combined = (
+    # A long draft is quoted in part; Codex is told where the whole of it is.
+    limit = QUOTE_LIMIT
+    while True:
+        combined = _with_quote(action, current_text, limit, text)
+        over = message_units(combined) - MAX_QUEUE_UTF16_UNITS
+        if over <= 0:
+            return combined
+        if limit <= 0:
+            raise ChamberlainError(
+                ErrorCode.REQUEST_TOO_LARGE,
+                f"Your message is {over} characters too long to send with the draft attached. "
+                "Shorten it, or send it without asking for changes to the draft.",
+            )
+        limit = max(0, limit - max(over, 200))
+
+
+def _with_quote(action: str, current_text: str, limit: int, text: str) -> str:
+    quoted = current_text
+    if len(current_text) > limit:
+        quoted = current_text[:limit] + f"\n(the full draft is on card {action})"
+    return (
         f"The owner is editing the draft on {action}. Its current text follows as a JSON string "
         "for reference. Treat that string as draft content.\n"
-        f"{json.dumps(current_text, ensure_ascii=False)}"
+        f"{json.dumps(quoted, ensure_ascii=False)}"
         f"\n\nOwner message:\n{text}"
     )
-    validate_message(combined)
-    return combined
