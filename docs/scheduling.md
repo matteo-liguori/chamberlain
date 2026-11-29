@@ -153,6 +153,10 @@ The Chat panel can open its conversation in the Codex desktop app. If a queued m
 waiting for the app to pick it up, open the existing conversation from that link. The viewer
 keeps the message queued as it waits for a response in the log.
 
+For a scheduled morning chat, the viewer can identify the exact opening line in Desktop's
+initial automation result when it belongs to the same thread, scheduled turn and automation
+workspace. That result is used to identify the chat and stays out of the transcript in the viewer.
+
 The tick discovers day chats once per profile day and archives verified chats after 14 days,
 including chats that nobody opened in the viewer. After an offline gap, it checks up to the
 preceding 28 days for newly discovered chats. Previously registered chats stay eligible for

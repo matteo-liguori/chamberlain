@@ -92,9 +92,10 @@ class DayChats:
             return False
         opened = thread.started_at.astimezone(zone).date()
         if thread.thread_source == "automation":
-            return thread.has_opening_line(morning_marker(opened)) or thread.has_opening_line(
-                _LEGACY_OPENER
-            )
+            markers = (morning_marker(opened), _LEGACY_OPENER)
+            return rollout.has_automation_opening_line(
+                thread.path, thread.id, self.adapter.home, markers
+            ) or any(thread.has_opening_line(marker) for marker in markers)
         return allow_manual and thread.has_opening_line(manual_marker(opened))
 
     def _thread(self, ident: str) -> Thread | None:
