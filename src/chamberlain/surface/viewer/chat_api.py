@@ -9,6 +9,7 @@ from pathlib import Path
 from threading import Lock
 from threading import Thread as Worker
 from typing import Any, cast
+from zoneinfo import ZoneInfo
 
 from chamberlain.app.context import Context
 from chamberlain.runs import dispatch_status
@@ -22,6 +23,7 @@ from chamberlain.surface.agent.codex import (
     validate_message,
 )
 from chamberlain.surface.agent.days import DayChats
+from chamberlain.surface.agent.dispatch import open_thread
 from chamberlain.surface.viewer.owner_api import link_title
 
 PICKUP_WAIT = 10.0
@@ -81,7 +83,7 @@ class ChatAPI:
         dispatch_problem = dispatch_status.read(ctx) if day == today else None
         with self._lock:
             fallback = self._fallback.get(thread.id) if thread else None
-            delivery = self._delivery.get(thread.id) if thread else None
+            delivery = self._delivery.get(thread.id if thread else _new_key(day))
         if (
             delivery is not None
             and delivery.state in _SETTLED
@@ -118,25 +120,31 @@ class ChatAPI:
             raise ChamberlainError(ErrorCode.REQUEST_INVALID, "Send messages in today's chat.")
         text = _composed(body)
         thread = self.days.resolve(ctx, today, timezone)
-        if thread is None:
+        if thread is None and not ctx.dispatch_passes:
             raise ChamberlainError(
                 ErrorCode.SOURCE_UNAVAILABLE, "Today's Codex chat has not started yet."
             )
+        # With no chat yet (dispatch mode only) the worker creates it. The day and zone are
+        # fixed here, so the worker touches no database.
+        key = thread.id if thread else _new_key(today)
         run_dir = ctx.data_root / "run"
         with self._lock:
-            if self._fallback.get(thread.id) == "running":
+            if thread is not None and self._fallback.get(thread.id) == "running":
                 raise ChamberlainError(
                     ErrorCode.SOURCE_BUSY, "A private Codex turn is still running."
                 )
-            current = self._delivery.get(thread.id)
+            current = self._delivery.get(key)
             if current is not None and current.state == "sending":
                 raise ChamberlainError(
                     ErrorCode.SOURCE_BUSY, "The previous message is still being sent."
                 )
-            self._delivery[thread.id] = _Delivery("sending", at=self._elapsed())
-            self._fallback.pop(thread.id, None)
-        self._spawn(lambda: self._deliver(thread, text, run_dir, allow_fallback))
-        return {"queued": False, "pending": True, "thread": thread.id}
+            self._delivery[key] = _Delivery("sending", at=self._elapsed())
+            if thread is not None:
+                self._fallback.pop(thread.id, None)
+        self._spawn(
+            lambda: self._deliver(thread, key, today, timezone, text, run_dir, allow_fallback)
+        )
+        return {"queued": False, "pending": True, "thread": thread.id if thread else None}
 
     def send_owner_answer(self, ctx: Context, action: str) -> str:
         """Tell today's chat about an answer already recorded in Chamberlain.
@@ -147,7 +155,8 @@ class ChatAPI:
         """
         text = (
             f"The owner answered action {action} in the Chamberlain viewer. "
-            "Open that action in Chamberlain to read the recorded response and continue the work."
+            "Open that action in Chamberlain to read the recorded response and continue the work. "
+            "Use Google Chrome for any browsing."
         )
         try:
             self.post(ctx, {"text": text}, allow_fallback=False)
@@ -157,30 +166,55 @@ class ChatAPI:
 
     # --- the background worker ---------------------------------------------------------
 
-    def _set(self, thread: Thread, state: str, message: str = "", code: str = "") -> None:
+    def _set(self, key: str, state: str, message: str = "", code: str = "") -> None:
         with self._lock:
-            self._delivery[thread.id] = _Delivery(state, message, code, self._elapsed())
+            self._delivery[key] = _Delivery(state, message, code, self._elapsed())
 
-    def _deliver(self, thread: Thread, text: str, run_dir: Path, allow_fallback: bool) -> None:
+    def _deliver(
+        self,
+        thread: Thread | None,
+        key: str,
+        day: date,
+        zone: ZoneInfo,
+        text: str,
+        run_dir: Path,
+        allow_fallback: bool,
+    ) -> None:
         adapter = self.days.adapter
+        created = thread is None
         try:
+            if thread is None:
+                # A new chat is only useful with Desktop to run it; creating one first and
+                # finding no Desktop would leave an idle chat behind.
+                if not adapter.ensure_app():
+                    self._set(
+                        key, "saved", "Codex Desktop is not running. Send it again once it is."
+                    )
+                    return
+                thread = self.days.ensure(day, zone)
+                with self._lock:
+                    self._delivery.pop(key, None)
+                key = thread.id
+                self._set(key, "sending", "Started today's Codex chat.")
             baseline = _size(thread.path)
             if adapter.ensure_app():
                 adapter.queue(thread.id, text)
-                self._set(thread, "queued", "Queued in Codex.")
+                self._set(key, "queued", "Queued in Codex.")
+                if created:
+                    open_thread(self.days, thread.id)  # a cold chat stays idle until opened
                 self._watch(thread, baseline)
             elif allow_fallback:
                 self._run_fallback(thread, text, run_dir)
             else:
                 self._set(
-                    thread,
+                    key,
                     "saved",
                     "Codex Desktop is not running. The chat will see your answer at its next pass.",
                 )
         except ChamberlainError as exc:
-            self._set(thread, "failed", exc.message, exc.code.value)
+            self._set(key, "failed", exc.message, exc.code.value)
         except Exception:
-            self._set(thread, "failed", "The message could not be sent to Codex.")
+            self._set(key, "failed", "The message could not be sent to Codex.")
             raise
 
     def _watch(self, thread: Thread, baseline: int) -> None:
@@ -189,12 +223,12 @@ class ChatAPI:
         waiting = False
         while True:
             if _user_item_after(thread.path, baseline):
-                self._set(thread, "seen", "Codex has the message.")
+                self._set(thread.id, "seen", "Codex has the message.")
                 return
             waited = self._elapsed() - started
             if waited >= PICKUP_WAIT and not waiting:
                 waiting = True
-                self._set(thread, "waiting", "Waiting for Codex to open this chat.")
+                self._set(thread.id, "waiting", "Waiting for Codex to open this chat.")
             if waited >= _WATCH_LIMIT:
                 return
             self._sleep(1.0)
@@ -205,7 +239,7 @@ class ChatAPI:
         executable = adapter.executable
         with self._lock:
             self._fallback = {thread.id: "running"}
-        self._set(thread, "queued", "Codex Desktop is not running. A private turn is running.")
+        self._set(thread.id, "queued", "Codex Desktop is not running. A private turn is running.")
         status = "finished"
         try:
             app_server.run_remote(
@@ -221,7 +255,12 @@ class ChatAPI:
         finally:
             with self._lock:
                 self._fallback[thread.id] = status
-        self._set(thread, "seen" if status == "finished" else "failed", status)
+        self._set(thread.id, "seen" if status == "finished" else "failed", status)
+
+
+def _new_key(day: date) -> str:
+    """Delivery state for a day whose chat is still being created and has no thread ID yet."""
+    return f"new:{day.isoformat()}"
 
 
 def _size(path: Path) -> int:
