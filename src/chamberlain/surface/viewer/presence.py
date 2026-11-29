@@ -28,6 +28,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from chamberlain.dataroot import VIEWER_BROWSER_DIR
 from chamberlain.limits import VIEWER_DISK_CACHE_BYTES
+from chamberlain.memory.disk import trim_viewer_profile
 from chamberlain.ports.clock import SystemClock
 
 STATE_FILE: Final = "viewer.json"
@@ -243,6 +244,7 @@ def window_opener(
     find: Callable[[], list[str] | None] | None = None,
     fallback: Opener | None = None,
     close: Callable[[Path], None] | None = None,
+    trim: Callable[[Path], object] | None = None,
     now: Now = system_seconds,
 ) -> Opener:
     """An opener that shows an address in the viewer's app window, else in the browser. Only
@@ -259,6 +261,9 @@ def window_opener(
                     queue_grant(data_root, grant, now=now)
                 return True
             (close or close_profile_windows)(data_root)  # one viewer window, ever
+            (trim or trim_viewer_profile)(
+                data_root
+            )  # over its cap, shed caches before Chrome starts
             try:
                 (spawn or _spawn_detached)(app_command(launcher, url, data_root))
                 _write_json(data_root / "run" / LAUNCH_FILE, {"at": now()})

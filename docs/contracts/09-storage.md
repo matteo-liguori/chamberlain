@@ -156,3 +156,7 @@ Migration 0280 converts old single-message move and trash intents to one-item ba
   files. Runtime state, logs and backups are excluded. Rehearsal sessions, events, watermarks,
   reports and audit records stay in the copy. An explicit reset checks the copy's marker and
   sibling identity before removing it. A copy expires 24 hours after it starts.
+  A scheduled task backs this up. It runs the installed package with the live tick's
+  interpreter, never a path into a checkout. `rehearsal start` and the live sweeper also
+  remove an expired sibling that carries a valid marker. Artifact blobs with several names
+  are copied as bytes; links and junctions are still refused.

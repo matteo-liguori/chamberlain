@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from chamberlain.connections import rehearsal
-from chamberlain.dataroot import REHEARSAL_MARKER, is_rehearsal, rehearsal_info
+from chamberlain.dataroot import REHEARSAL_MARKER, RehearsalInfo, is_rehearsal, rehearsal_info
 from chamberlain.ports.clock import ManualClock
 from chamberlain.schema.errors import ChamberlainError
 from chamberlain.store.db import DB_NAME, connect
@@ -124,3 +124,53 @@ def test_interrupted_removal_withdraws_access_but_can_retry(live: Path, monkeypa
         rehearsal_info(copy)
     rehearsal.reset(copy)
     assert not copy.exists()
+
+
+def test_an_artifact_blob_with_two_names_is_copied_as_bytes(live: Path) -> None:
+    blob = live / "artifacts" / "ab" / "blob"
+    blob.parent.mkdir(parents=True)
+    blob.write_bytes(b"shared bytes")
+    os.link(blob, blob.with_name("second-name"))
+    copy = rehearsal.start(live)
+    assert (copy / "artifacts" / "ab" / "blob").read_bytes() == b"shared bytes"
+    assert (copy / "artifacts" / "ab" / "second-name").read_bytes() == b"shared bytes"
+    assert os.stat(copy / "artifacts" / "ab" / "blob").st_nlink == 1
+
+
+def test_start_and_the_sweeper_remove_an_expired_copy_but_not_a_live_one(
+    live: Path, tmp_path: Path
+) -> None:
+    clock = ManualClock()
+    copy = rehearsal.start(live, clock=clock)
+    assert not rehearsal.reap_expired(live, clock=clock)
+    assert copy.is_dir()
+    clock.advance(hours=25)
+    assert rehearsal.reap_expired(live, clock=clock)
+    assert not copy.exists()
+    # A sibling without a valid marker is never removed.
+    copy.mkdir()
+    (copy / "keep.txt").write_text("not ours")
+    assert not rehearsal.reap_expired(live, clock=clock)
+    assert (copy / "keep.txt").is_file()
+
+
+def test_start_reaps_an_expired_copy_instead_of_refusing(live: Path) -> None:
+    clock = ManualClock()
+    first = rehearsal.start(live, clock=clock)
+    old = rehearsal_info(first, clock=clock)
+    assert old is not None
+    clock.advance(hours=25)
+    assert rehearsal.start(live, clock=clock) == first
+    again = rehearsal_info(first, clock=clock)
+    assert again is not None
+    assert again.id != old.id
+
+
+def test_the_expiry_task_runs_the_installed_package_not_the_checkout(live: Path) -> None:
+    from chamberlain.connections.rehearsal_expiry import task_xml
+
+    info = RehearsalInfo(live, ManualClock().now(), "a" * 32)
+    xml = task_xml(live.with_name("x-rehearsal"), info, Path("C:/Python/pythonw.exe"))
+    assert "<WorkingDirectory>" not in xml
+    assert str(Path(rehearsal.__file__).resolve().parents[2]) not in xml
+    assert "-m chamberlain.connections.rehearsal" in xml

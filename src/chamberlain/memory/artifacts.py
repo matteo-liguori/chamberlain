@@ -31,7 +31,6 @@ from chamberlain.limits import (
     TOTAL_ARTIFACT_BYTES,
 )
 from chamberlain.memory import repo
-from chamberlain.memory.disk import viewer_browser_bytes
 from chamberlain.ports.clock import Clock
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import transaction
@@ -263,15 +262,22 @@ class ArtifactService:
         )
         added = 0 if already else size
         if self.budgeted_bytes() + added > self.budgets.total_bytes:
-            raise self._over_budget("The store is full.")
+            raise self._over_budget(
+                f"The store is full: stored items use {self.budgeted_bytes()} of "
+                f"{self.budgets.total_bytes} bytes."
+            )
         if kind in (OwnerKind.ACTION, OwnerKind.CARD):
             card = owner if kind is OwnerKind.CARD else repo.card_of_action(self._db, owner)
-            if card and repo.card_live_bytes(self._db, card) + size > self.budgets.per_card_bytes:
-                raise self._over_budget("This card holds as much as it may.")
+            held = repo.card_live_bytes(self._db, card) if card else 0
+            if card and held + size > self.budgets.per_card_bytes:
+                raise self._over_budget(
+                    f"This card holds as much as it may: {held} of {self.budgets.per_card_bytes} "
+                    "bytes."
+                )
 
     def budgeted_bytes(self) -> int:
-        """The shared storage budget covers stored artifacts and the private viewer profile."""
-        return repo.total_stored_bytes(self._db) + viewer_browser_bytes(self._root)
+        """The shared storage budget covers stored artifacts. The viewer profile has its own cap."""
+        return repo.total_stored_bytes(self._db)
 
     def _over_budget(self, message: str) -> ChamberlainError:
         largest = ", ".join(handle for handle, _ in repo.largest_live(self._db, 3))

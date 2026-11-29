@@ -11,7 +11,7 @@ from typing import TextIO
 
 from chamberlain.connections import open_app
 from chamberlain.connections.rehearsal import copy_path, reset, start
-from chamberlain.dataroot import checkout_root, rehearsal_info
+from chamberlain.dataroot import REHEARSAL_SUFFIX, checkout_root, rehearsal_info
 from chamberlain.domain.grants import GrantState
 from chamberlain.domain.intents import MailSend
 from chamberlain.domain.timefmt import ts
@@ -217,7 +217,7 @@ def operate(
     elif action == "run":
         return run(root, out, selection=selection, model=model, effort=effort)
     else:
-        copy = root if root.name.endswith("-rehearsal") else copy_path(root)
+        copy = root if root.name.casefold().endswith(REHEARSAL_SUFFIX) else copy_path(root)
         if action == "summary":
             summary(copy, out)
         else:

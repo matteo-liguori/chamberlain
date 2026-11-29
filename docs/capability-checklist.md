@@ -87,7 +87,7 @@ Regression tests include `tests/memory/test_sweeper.py::test_m3_other_tracks_com
 - [x] Agent card workflows: `tests/memory/test_card_workflows.py` verifies recurring review dates, overdue action context, artifact renewal through review and release on finish, and open and closed card listings.
 - [ ] Imported context, notes/evidence/artifacts, owners/expiry/leases, refs/handles and repoint: `tests/importer/test_context.py`, `tests/memory/test_artifacts.py`, `tests/memory/test_evidence_refs.py`, `tests/memory/test_retrieval.py`.
 - [ ] Single sweeper, orphans/quarantine, budgets, backup/restore and history: `tests/memory/test_sweeper.py`, `tests/integration/test_budgets.py`, `tests/memory/test_history.py`; check explicit backup/restore and single-sweeper proof.
-- [x] Viewer browser profile counts towards the shared storage budget and is reported separately. `tests/memory/test_viewer_storage.py` checks accounting and containment, and `tests/surface/test_viewer_presence.py` checks the launch cap.
+- [x] Viewer browser profile has its own cap, outside the artifact budget, and is reported separately. `tests/memory/test_viewer_storage.py` checks accounting, trimming of regenerable caches only, and containment, and `tests/surface/test_viewer_presence.py` checks the launch cap and the trim before launch. `tests/rehearsal/test_snapshot.py` checks expired-copy removal, the expiry task command and hard-linked blobs.
 - [ ] Calendar labels and review findings: `tests/viewer/test_front_page.py`, `tests/review/test_review.py`; confirm label persistence.
 
 ## C7 — Runs and report
