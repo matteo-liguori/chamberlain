@@ -42,7 +42,7 @@ def ask(rig: Rig, title: str, card_title: str = "Boiler repair") -> str:
         action_fields={"title": title, "for_owner": True},
     )
     assert added["ok"], added
-    return added["data"]["card"]["actions"][0]["handle"]
+    return added["data"]["action"]["handle"]
 
 
 def chat(rig: Rig) -> dict[str, Any]:

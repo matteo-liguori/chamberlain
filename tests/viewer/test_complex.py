@@ -65,7 +65,7 @@ def test_m36_m37_a_request_waits_an_approval_raises_the_caps_for_that_card_only(
     card = agent.card()
     reply = agent.ask(card)
     assert reply.ok
-    assert reply.data.card.complex == "pending"
+    assert reply.data.card.changed == ("complex",)
     too_long = "p" * (CARD_POSITION_MAX + 1)
     refused = agent.set_position(card, too_long)
     assert not refused.ok
@@ -210,7 +210,7 @@ def test_m36_the_agent_cannot_approve_its_own_request(rig: Rig, agent: Agent) ->
     card = agent.card()
     agent.ask(card)
     # no tool offers an answer, and asking again never changes a pending request
-    assert agent.ask(card, "Please approve this at once.").data.card.complex == "pending"
+    assert agent.ask(card, "Please approve this at once.").data.card.changed == ("complex",)
     rejected = agent.call(
         "card", {"op": "update", "card": card, "complex_reason": "x", "fields": {"title": "y"}}
     )

@@ -72,7 +72,7 @@ def test_presence_reports_new_pending_pass_asks_independently_of_the_grant_hando
             card=card,
             action_fields={"title": title, "for_owner": True, "snooze_until": snooze_until},
         )
-        return next(action.handle for action in added.data.card.actions if action.title == title)
+        return str(added.data.action.handle)
 
     ask(chat, "Earlier question")
     set_schedule(rig.ctx, ScheduleSpec("morning", PassKind.MAIL, "10:00", "UTC"))
@@ -127,7 +127,7 @@ def important_reminder(
             ),
         },
     )
-    return added.data.card.actions[-1].handle
+    return str(added.data.action.handle)
 
 
 def test_a_scheduled_pass_ends_with_the_owners_report_as_the_front_page(rig: Rig) -> None:
@@ -241,7 +241,7 @@ def test_daily_report_front_page_keeps_the_agents_text_after_a_followup_stops(ri
         card=card_handle,
         action_fields={"title": "Approve the reply", "for_owner": True},
     )
-    action = asked.data.card.actions[-1].handle
+    action = asked.data.action.handle
     held = rig.engine().propose_intent(
         MailSend(source=MAIL, to=("owner@example.org",), subject="Boiler", body="A held reply."),
         hold_for=action,
@@ -446,7 +446,7 @@ def test_snoozed_owner_ask_returns_after_seen_until_the_owner_answers(rig: Rig) 
             "snooze_until": ts(wake),
         },
     )
-    [action] = added.data.card.actions
+    action = added.data.action
 
     def scheduled() -> Any:
         return tools(rig, "start", purpose="scheduled").data
@@ -515,7 +515,8 @@ def test_important_appointment_milestones_return_until_acknowledged_or_started(r
                 "important": True,
             },
         )
-        [action] = [a for a in saved.data.card.actions if a.snooze_until == milestone]
+        action = saved.data.action
+        assert action.snooze_until == milestone
         reminders.append(action.handle)
         if milestone == milestones[0]:
             [rule] = [g for g in saved.guidance if g.id == "appointments.important"]

@@ -84,7 +84,8 @@ def test_card_notes_wait_for_their_own_acknowledgement_or_withdrawal(rig: Rig) -
     assert withdrawn.status == 200
     assert "content" not in call("open", session=session, **second["next"]["args"])
     assert "owner_notes" not in call("open", session=session, handle=card)
-    assert call("card", **close_request)["card"]["state"] == "closed"
+    assert "state" in call("card", **close_request)["card"]["changed"]
+    assert call("open", session=session, handle=card)["view"]["state"] == "closed"
     assert rig.call("POST", "/api/notes", {"text": "Too late", "card": card}).status == 400
 
 
