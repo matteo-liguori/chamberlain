@@ -170,7 +170,7 @@ def _owner_cards(tool: str, raw: object) -> tuple[str, ...]:
     envelope = (
         _object(result.get("structuredContent") or result.get("structured_content")) or result
     )
-    if envelope.get("ok") is not True or envelope.get("tool", tool) != tool:
+    if envelope.get("ok", True) is not True or envelope.get("tool", tool) != tool:
         return ()
     data = _object(envelope.get("data"))
     if tool == "propose":
@@ -436,7 +436,8 @@ def _is_dispatch_start(payload: dict[str, object], thread: str, token: str, sess
         request.get("purpose") == "scheduled"
         and request.get("scheduled_dispatch") == token
         and result.get("isError") is not True
-        and reply.get("ok") is True
+        and reply.get("ok", True) is True
+        and "error" not in reply
         and _object(reply.get("data")).get("session") == session
     )
 
