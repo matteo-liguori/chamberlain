@@ -26,6 +26,10 @@ _RESPONSE = re.compile(rf"^/api/owner/{_OWNER}/(?P<response>answer|done|decline|
 MAX_DRAFT_REQUEST = MAIL_BODY_MAX * 6 + 1024  # JSON escape per character, plus envelope
 
 
+OWNER_OUTCOMES = {"done": "Done by the owner.", "decline": "The owner is not doing it."}
+"""The outcome line recorded for the two buttons; any other outcome is the owner's typed answer."""
+
+
 def draft_send_path(path: str) -> bool:
     match = _RESPONSE.fullmatch(path)
     return bool(match and match["handle"].startswith("grant_") and match["response"] == "send")
@@ -106,6 +110,17 @@ def link_title(ctx: Context, handle: str) -> str | None:
     if grant is None or (op := held.pending_draft(ctx, grant)) is None:
         return None
     return str(_draft_card(ctx, grant, op)["title"])
+
+
+def recorded_answer(ctx: Context, handle: str) -> tuple[str, str, str] | None:
+    """The (action title, card title, outcome) stored when the owner finished an action."""
+    action = memory_repo.get_action(ctx.db, handle)
+    if action is None or action["state"] != "done" or action["outcome"] is None:
+        return None
+    card = memory_repo.get_card(ctx.db, str(action["card"]))
+    if card is None:
+        return None
+    return str(action["title"]), str(card["title"]), str(action["outcome"])
 
 
 def read(ctx: Context, path: str) -> dict[str, Any] | None:
@@ -203,7 +218,7 @@ def _discard(
 
 
 def _respond(ctx: Context, handle: str, response: str, data: dict[str, Any]) -> dict[str, Any]:
-    outcome = {"done": "Done by the owner.", "decline": "The owner is not doing it."}.get(response)
+    outcome = OWNER_OUTCOMES.get(response)
     if outcome is None:
         answer = data.get("answer")
         if not isinstance(answer, str) or not answer.strip() or len(answer) > OUTCOME_MAX:
