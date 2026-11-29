@@ -301,3 +301,24 @@ def collect(ctx: Context) -> Collected:
         reviews=tuple(review_repo.open_rounds(ctx.db)),
     )
     return Collected(data, frozenset(unreadable), frozenset(unreadable_calendars))
+
+
+def waiting_data(ctx: Context) -> DetectorInput:
+    """The store-only part of the detector input: what the owner or a commitment waits on."""
+    now = stamp(ctx.clock)
+    scan, orphans = _orphan_batch(ctx.db)
+    return DetectorInput(
+        now=ctx.clock.now(),
+        actions=tuple(due_actions(ctx.db, now)),
+        cards=tuple(_cards_needing_review(ctx.db, now)),
+        complex_decisions=tuple(_complex_decisions(ctx.db, stamp_before(ctx, NOTE_OPEN))),
+        grants=tuple(writes_repo.grants_awaiting_human(ctx.db)),
+        operations=tuple(
+            writes_repo.uncertain_operations(ctx.db, stamp_before(ctx, UNSETTLED_AFTER))
+        ),
+        sends=tuple(writes_repo.rechecked_sends(ctx.db)),
+        budgets=tuple(_over_budget(ctx.db)),
+        orphan_batch=scan,
+        orphan_count=orphans,
+        owner_answers=tuple(repo.owner_answers(ctx.db, stamp_before(ctx, NOTE_OPEN))),
+    )

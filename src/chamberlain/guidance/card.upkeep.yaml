@@ -1,11 +1,11 @@
 id: card.upkeep
-version: 2
+version: 3
 title: Keeping a card
 when: {tool: card}
 text: >
-  Cards hold current facts. Replace fields rather than append; keep
-  obligations, deadlines and promises. Closing needs a one-line outcome of
-  what actually happened.
-max_chars: 170
+  Cards hold current facts. Replace fields; keep
+  obligations, deadlines and promises. Review comes in 7 days unless
+  review_at says otherwise. Closing needs a one-line outcome.
+max_chars: 175
 once_per: session
 priority: 45

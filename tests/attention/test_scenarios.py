@@ -152,7 +152,6 @@ def test_a3_acknowledged_overdue_actions_return_in_the_next_scheduled_pass(
     seed.finish_action(finished)
     clock.advance(minutes=2)
     assert full_app.call("next", {"session": first.data.session}).data.work == ()
-    assert full_app.call("start", {**scheduled, "resume": first.data.session}).data.work == ()
     assert full_app.call("start", {"agent": "interactive"}).data.work == ()
 
     next_pass = full_app.call("start", scheduled)
@@ -168,6 +167,35 @@ def test_a3_acknowledged_overdue_actions_return_in_the_next_scheduled_pass(
     assert [(w.kind.value, w.subject) for w in after_check_in.data.work] == [
         ("action.due", snoozed)
     ]
+
+
+def test_a3_everything_still_waiting_returns_at_each_scheduled_pass_resumed_or_not(
+    full_app: App, seed: Any, clock: ManualClock
+) -> None:
+    seed.card(review_at=seed.ts(hours=-1))
+    grant = seed.grant()
+    seed.operation()
+    scheduled = {"agent": "daily", "purpose": "scheduled"}
+    first = full_app.call("start", scheduled)
+    more = full_app.call("next", {"session": first.data.session, "limit": 10})
+    items = [*first.data.work, *more.data.work]
+    kinds = {w.kind.value for w in items}
+    assert kinds == {"card.review_due", "grant.needed", "operation.uncertain"}
+    full_app.call("next", {"session": first.data.session, "handled": [w.event for w in items]})
+    assert full_app.call("next", {"session": first.data.session}).data.work == ()
+    clock.advance(minutes=2)
+
+    resumed = full_app.call("start", {**scheduled, "resume": first.data.session})
+    again = [*resumed.data.work]
+    again += full_app.call("next", {"session": first.data.session, "limit": 10}).data.work
+    assert {w.kind.value for w in again} == kinds
+
+    # Once the grant is confirmed its condition is false, and only that one stops coming back.
+    seed.set_grant_state(grant, "active")
+    third = full_app.call("start", scheduled)
+    rest = [*third.data.work]
+    rest += full_app.call("next", {"session": third.data.session, "limit": 10}).data.work
+    assert {w.kind.value for w in rest} == {"card.review_due", "operation.uncertain"}
 
 
 def test_e4_a19_every_work_item_names_a_valid_call_and_1_related_checks(

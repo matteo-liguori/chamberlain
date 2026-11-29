@@ -19,6 +19,7 @@ from chamberlain.limits import (
     CARD_OPEN_ACTIONS_MAX,
     CARD_OUTCOME_DAYS,
     CARD_RECOGNISE_MAX,
+    CARD_REVIEW_DAYS,
     CARD_RULES_MAX,
     CARD_TITLE_MAX,
     NOTE_MAX,
@@ -186,7 +187,7 @@ class CardService:
                 rules=rules,
                 recognise=recognise,
                 over_cap=over,
-                review_at=ts(now) if over else review_at,
+                review_at=ts(now) if over else review_at or plus(now, days=CARD_REVIEW_DAYS),
                 now=ts(now),
             )
         return self.view(handle)
@@ -222,7 +223,8 @@ class CardService:
                 rules=merged["rules"],
                 recognise=merged["recognise"],
                 over_cap=False,
-                review_at=review_at if set_review else repo.opt(row, "review_at"),
+                review_at=(review_at if set_review else repo.opt(row, "review_at"))
+                or plus(now, days=CARD_REVIEW_DAYS),
                 now=ts(now),
             )
             view = self.view(handle)
