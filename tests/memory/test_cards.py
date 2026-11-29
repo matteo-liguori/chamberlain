@@ -306,3 +306,32 @@ def test_t10_targets_metrics_report_open_cards_artifacts_and_ownerless_storage(
     sweep(ctx, clock.now())
     after = memory_metrics(ctx.db, ctx.clock, ctx.data_root)
     assert (after.artifacts_live, after.artifacts_without_owner) == (0, 0)
+
+
+def test_move_action_keeps_id_dates_and_notes_and_refuses_closed_or_finished(
+    cards: CardService, action: str
+) -> None:
+    row = repo.get_action(cards._db, action)
+    assert row is not None
+    source = str(row["card"])
+    cards.update_action(
+        action, None, title=None, due_at="2026-12-01T09:00:00Z",
+        snooze_until="2026-11-30T09:00:00Z", set_due=True, set_snooze=True,
+    )  # fmt: skip
+    cards.add_note(action, "keep me")
+    target = cards.create(title="Same matter, other card").handle
+
+    moved = cards.move_action(action, target, None)
+
+    assert [a.handle for a in moved.actions] == [action]
+    assert moved.actions[0].due_at is not None
+    assert moved.actions[0].snooze_until is not None
+    assert [n.text for n in moved.actions[0].notes] == ["keep me"]
+    assert cards.view(source).actions == ()
+
+    cards.close(source, None, "Merged")
+    closed = refused(lambda: cards.move_action(action, source, None), ErrorCode.REQUEST_INVALID)
+    assert "closed" in closed.message
+    cards.finish_action(action, None, "Done")
+    other = cards.create(title="Another").handle
+    refused(lambda: cards.move_action(action, other, None), ErrorCode.REQUEST_INVALID)

@@ -195,7 +195,7 @@ Response: `handle`, `released`, `deleted`, `remaining_owners`.
 ### card
 
 Request: `op` (`create` | `update` | `close` | `reopen` | `link` | `unlink` | `add_action` |
-`update_action` | `review_action` | `finish_action`), `card?`, `action?`, `ref?` (message or calendar event handle,
+`update_action` | `review_action` | `finish_action` | `move_action`), `card?`, `action?`, `ref?` (message or calendar event handle,
 required for `link` and `unlink`), `expected_version?`,
 `fields? {title, goal, position, rules, recognise, review_at}`, `action_fields? {title, due_at,
 snooze_until, important, for_owner}`, `outcome?` (240 chars, required for `close` and
@@ -236,6 +236,11 @@ has ended (migration 0290).
 - **T-12b** `review_at` is the next review time for the card. An update preserves it
   when omitted and clears it when explicitly set to `null`. After reviewing an open action,
   call `review_action` with its handle to renew the unexpired artifacts it owns under M-3.
+- **T-12c** `move_action` (`action`, target `card`, optional `expected_version` of the target) moves an
+  open action to another open card, keeping its handle, dates, notes and holds; it returns the
+  target card. Merge is move the open actions then close the old card; split is a new card then
+  move. Refused for a finished action, a closed target, a target at its action or size cap, or an
+  action named by a live grant (a draft held for the owner).
 
 ### propose
 

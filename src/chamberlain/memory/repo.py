@@ -526,6 +526,20 @@ def update_action(
     )
 
 
+def move_action(db: sqlite3.Connection, handle: str, card: str, now: str) -> None:
+    db.execute("UPDATE actions SET card = ?, updated_at = ? WHERE handle = ?", (card, now, handle))
+
+
+def live_grant_for_action(db: sqlite3.Connection, action: str) -> str | None:
+    """A proposed, active or suspended grant (a held draft) that names this action."""
+    row = db.execute(
+        "SELECT handle FROM grants WHERE action = ? "
+        "AND state IN ('proposed', 'active', 'suspended') LIMIT 1",
+        (action,),
+    ).fetchone()
+    return None if row is None else str(row["handle"])
+
+
 def end_action(
     db: sqlite3.Connection, handle: str, state: str, outcome: str, now: str, purge_at: str
 ) -> None:
