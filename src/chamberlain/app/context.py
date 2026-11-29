@@ -11,6 +11,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Protocol, Self
 
+from chamberlain.domain.capabilities import SourceHealth
 from chamberlain.domain.testmark import carries_marker
 from chamberlain.memory.artifacts import ArtifactService, Budgets
 from chamberlain.memory.evidence import EvidenceService
@@ -168,6 +169,9 @@ class Context:
     """The tick's extra steps belong to the context, so two apps never share them (A-6)."""
     sync_budget: SyncBudget | None = None
     """Set per tool call and per operator tick. None: each source keeps its own limit."""
+    health_memo: dict[str, SourceHealth | None] | None = None
+    """Set per tool call and per operator tick: the health each source gave in this call, so a
+    tick and the `start` reply that follows it ask each source once. None: nothing is kept."""
     rehearsal: bool = False
     """The app is working in a private snapshot with simulated provider writes."""
     notify_owner_on_pass: bool = False

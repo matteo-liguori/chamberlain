@@ -7,8 +7,10 @@ A source that raises is logged and becomes a coverage gap, never a failed call.
 import hashlib
 import logging
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from datetime import timedelta
+from functools import partial
 
 from chamberlain.app.context import Context
 from chamberlain.attention import delivery_check, repo
@@ -45,6 +47,10 @@ from chamberlain.writes import repo as writes_repo
 
 log = logging.getLogger("chamberlain.attention")
 
+HEALTH_WORKERS = 8
+"""Sources asked for health at the same time: enough to overlap the round trips, few enough
+not to flood one provider."""
+
 
 @dataclass(frozen=True)
 class Collected:
@@ -55,21 +61,42 @@ class Collected:
     """Calendars that could not be fully read this tick; their conflicts are left as they are."""
 
 
-def source_health(ctx: Context, source: str) -> SourceHealth | None:
-    """Ask the owning port; None when the port raises (A-7). A `stale` mailbox may get the
-    fallback delivery check, which can only turn it `ok`."""
+def _ask_port(ctx: Context, source: str) -> SourceHealth | None:
     try:
-        health = ctx.sources.port(source).health(source)
+        return ctx.sources.port(source).health(source)
     except Exception:
         log_failure(log, "health check failed for %s", source)
         return None
-    return delivery_check.confirm(ctx, source, health)  # only a `stale` mailbox, 3-hourly at most
+
+
+def source_healths(ctx: Context, sources: list[str]) -> dict[str, SourceHealth | None]:
+    """Each source's health (None when its port raises, A-7). The ports are asked at the same
+    time, since each answer is a slow round trip to a different provider, and a source already
+    asked in this call keeps its answer. A `stale` mailbox may get the fallback delivery check,
+    which can only turn it `ok`; that and the store work stay on this thread."""
+    memo = ctx.health_memo
+    result: dict[str, SourceHealth | None] = {} if memo is None else dict(memo)
+    ask = [s for s in dict.fromkeys(sources) if memo is None or s not in memo]
+    if len(ask) > 1:
+        with ThreadPoolExecutor(max_workers=min(len(ask), HEALTH_WORKERS)) as pool:
+            answers = dict(zip(ask, pool.map(partial(_ask_port, ctx), ask), strict=True))
+    else:
+        answers = {s: _ask_port(ctx, s) for s in ask}
+    for source in ask:
+        health = answers[source]
+        found = None if health is None else delivery_check.confirm(ctx, source, health)
+        result[source] = found
+        if memo is not None:
+            memo[source] = found
+    return {s: result[s] for s in sources}
 
 
 def _health(ctx: Context) -> tuple[SourceSnapshot, ...]:
     snapshots: list[SourceSnapshot] = []
-    for source in ctx.sources.daily_source_ids():
-        health = source_health(ctx, source)
+    sources = ctx.sources.daily_source_ids()
+    healths = source_healths(ctx, sources)
+    for source in sources:
+        health = healths[source]
         state = HealthState.UNAVAILABLE if health is None else health.state
         fresh = None if health is None or health.fresh_as_of is None else health.fresh_as_of
         repo.write_health(

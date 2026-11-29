@@ -207,5 +207,7 @@ def run_tick(app: App, *, force: bool = True) -> tuple[bool, int]:
     scheduler can start one (07-attention.md, delivery 3); 0 otherwise.
     """
     app.require_active()
-    ran = attention_tick.tick(replace(app.context, sync_budget=SyncBudget()), force=force)
+    ran = attention_tick.tick(
+        replace(app.context, sync_budget=SyncBudget(), health_memo={}), force=force
+    )
     return ran, attention_tick.wake_status(app.context)
