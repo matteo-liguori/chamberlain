@@ -287,6 +287,22 @@ def _save_codex_edits(edits: list[tuple[Path, str, str]], now: datetime) -> list
     return backups
 
 
+def _preview(shared_path: Path, local_path: Path, workspace: Path) -> list[str]:
+    """What `--apply` does, in plain words. It is the owner's decision, so nothing is implied."""
+    return [
+        "",
+        "With --apply this will, after saving a copy of each file it changes:",
+        f"  1. Remove the global Chamberlain server from {shared_path}.",
+        f"  2. Add it to this folder's settings, {local_path}, so only chats in {workspace} "
+        "have it.",
+        f"  3. Mark {workspace} as trusted in {shared_path}.",
+        '  4. Set default_tools_approval_mode = "approve" for the server, so Codex runs its '
+        "tools without asking each time. Chamberlain's own permissions and approvals guard "
+        "every action.",
+        "Nothing has been changed yet.",
+    ]
+
+
 def setup_codex(
     root: Path,
     *,
@@ -319,11 +335,7 @@ def setup_codex(
         if not edits:
             lines.append("Already set. Both files are current.")
         elif not apply:
-            return [
-                *lines,
-                "Add --apply to back up the files, move the server to the project "
-                "and trust that project.",
-            ]
+            return [*lines, *_preview(shared_path, local_path, workspace)]
         if apply:
             verified = _verify(command, probe)
             if edits:

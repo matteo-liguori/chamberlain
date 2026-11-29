@@ -203,6 +203,8 @@ def read_composed(ctx: Context, run: RunRow) -> dict[str, object] | None:
                 updated_at = update.updated_at
                 updating_run = get_run(ctx.db, update.pass_run) if update.pass_run else None
                 updated_by = updating_run.schedule if updating_run else None
+        if not text:
+            note = "The assistant's written part of this report has expired."
     else:
         title = composed.title
         agent_slots = [

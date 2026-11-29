@@ -410,6 +410,14 @@ class GrantService:
             if self._policy.grant_review is GrantReview.OFF:
                 if (
                     grant.state is GrantState.ACTIVE
+                    and grant.expires_at is not None
+                    and grant.expires_at <= now
+                ):
+                    # Untiming it would revive a grant that has already ended.
+                    self._end(grant, GrantState.EXPIRED, actor="system:tick", reason="expired")
+                    return 1
+                if (
+                    grant.state is GrantState.ACTIVE
                     and grant.confirmed_standing
                     and (grant.review_at is not None or grant.expires_at is not None)
                 ):

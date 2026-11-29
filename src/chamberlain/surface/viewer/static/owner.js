@@ -111,7 +111,8 @@
         drafts.delete(ask.handle);
         if (V.chat) V.chat.clearEditing(editing);
         var message = reply.send ? reply.send.message : reply.message;
-        if (reply.chat === "queued") message = "Response recorded and queued in Chat.";
+        if (reply.chat === "pending") message = "Response recorded. Chat is being told; if Codex Desktop is closed, it reads this at its next pass.";
+        else if (reply.chat === "queued") message = "Response recorded and queued in Chat.";
         else if (reply.chat === "saved") message = "Response recorded for Chamberlain’s next check.";
         else if (reply.chat === "uncertain") message = "Response recorded. Codex did not confirm the queue.";
         finished(message);
@@ -149,6 +150,9 @@
       });
     } else {
       var answer = el("textarea", { "aria-label": "Answer", maxlength: String(outcomeMax) });
+      var kept = drafts.get(ask.handle);
+      if (kept && typeof kept.answer === "string") answer.value = kept.answer;
+      answer.addEventListener("input", function () { drafts.set(ask.handle, { answer: answer.value }); });
       node.appendChild(el("label", {}, "Answer", answer));
       button("Send answer", function () {
         if (answer.value.trim()) submit("answer", { answer: answer.value, version: ask.version });

@@ -7,6 +7,7 @@ from viewer_rig import MAIL, Rig
 from chamberlain.domain.events import EventKind
 from chamberlain.domain.grants import GrantState
 from chamberlain.limits import GRANT_TIDY_DAYS
+from chamberlain.writes import permission_tidy
 
 
 def test_g27_one_tidy_window_and_owner_choices_follow_the_stored_grant(rig: Rig) -> None:
@@ -115,19 +116,29 @@ def test_g27_one_tidy_window_and_owner_choices_follow_the_stored_grant(rig: Rig)
     before = rig.engine().grants.get(never_used)
     assert rig.call("POST", f"/api/permission-tidy/{held}/keep", {}).status == 200
     assert rig.engine().grants.get(never_used) == before
+    assert permission_tidy.kept_recently(rig.ctx, never_used)
+    # Keep means leave it alone: it is not put before the owner again for 60 days.
+    again = rig.app.call(
+        "card",
+        {
+            "session": fresh_session,
+            "op": "add_action",
+            "card": card,
+            "action_fields": {"permission_grant": never_used},
+        },
+    )
+    assert not again.ok
     added = tool(
         "card",
         session=fresh_session,
         op="add_action",
         card=card,
-        action_fields={
-            "permission_grant": never_used,
-        },
+        action_fields={"permission_grant": used},
     )["data"]["card"]["actions"]
-    held = next(a["handle"] for a in added if a.get("permission_grant") == never_used)
+    held = next(a["handle"] for a in added if a.get("permission_grant") == used)
     assert rig.call("POST", f"/api/permission-tidy/{held}/remove", {}).status == 200
-    assert rig.engine().grants.get(never_used).state is GrantState.REVOKED
-    assert rig.engine().grants.get(used).state is GrantState.ACTIVE
+    assert rig.engine().grants.get(used).state is GrantState.REVOKED
+    assert rig.engine().grants.get(never_used).state is GrantState.ACTIVE
     assert rig.call("GET", "/api/permission-tidy").body["permission_tidy"] == []
     assert [
         row["kind"]
@@ -135,7 +146,8 @@ def test_g27_one_tidy_window_and_owner_choices_follow_the_stored_grant(rig: Rig)
             "SELECT kind FROM audit_log WHERE actor = 'human:viewer' AND subject = ? ORDER BY seq",
             never_used,
         )
-    ][-2:] == ["grant.tidy_kept", "grant.revoked"]
+    ][-1:] == ["grant.tidy_kept"]
+    kept_at = rig.clock.now()
 
     tool("next", session=fresh_session, handled=[work[0]["event"]])
     rig.clock.advance(hours=24)
@@ -147,3 +159,8 @@ def test_g27_one_tidy_window_and_owner_choices_follow_the_stored_grant(rig: Rig)
         len([item for item in again["data"]["work"] if item["kind"] == EventKind.GRANT_TIDY_DUE])
         == 1
     )
+    # Sixty days after Keep, the permission may be suggested again.
+    rig.clock.set(kept_at + timedelta(days=59))
+    assert permission_tidy.kept_recently(rig.ctx, never_used)
+    rig.clock.set(kept_at + timedelta(days=61))
+    assert not permission_tidy.kept_recently(rig.ctx, never_used)

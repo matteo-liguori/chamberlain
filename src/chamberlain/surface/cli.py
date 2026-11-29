@@ -373,10 +373,13 @@ def _tick(root: Path, args: argparse.Namespace, out: TextIO) -> int:
 
 def _thunderbird(args: argparse.Namespace, out: TextIO) -> int:
     try:
-        bridge: Path | None = data_root(args.data) / "bridge"
+        base: Path | None = data_root(args.data)
     except ChamberlainError:
-        bridge = None  # no data root yet (setup): closing falls back to the window
-    status, line = control(args.action, SystemDesktop(bridge))
+        base = None  # no data root yet (setup): closing falls back to the window
+    bridge = None if base is None else base / "bridge"
+    status, line = control(
+        args.action, SystemDesktop(bridge), run_dir=None if base is None else base / "run"
+    )
     out.write(line + "\n")
     return status
 
@@ -525,6 +528,7 @@ def _addon(root: Path, args: argparse.Namespace, out: TextIO) -> int:
             home=thunderbird_home(),
             desktop=SystemDesktop(root / "bridge"),
             restart=args.restart,
+            run_dir=root / "run",
         )
     except ChamberlainError as error:
         return _plain_fail(out, error)

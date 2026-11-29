@@ -3,6 +3,7 @@
 import json
 from dataclasses import replace
 
+import pytest
 from runs_rig import MAIL, Rig
 
 from chamberlain.app.wiring import run_tick
@@ -213,3 +214,19 @@ def test_concerns_settle_only_after_the_pass_receives_complete_lines_and_saves(r
     body = remaining["data"]["content"]["text"]
     assert "A complete concern." not in body
     assert second_text in body
+
+
+def test_a_v2_report_whose_text_expired_says_so_like_v1(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    set_schedule(rig.ctx, ScheduleSpec("morning", PassKind.MAIL, "08:00", "UTC"))
+    rig.clock.advance(hours=2)
+    run_tick(rig.app)
+    assert rig.start(purpose="scheduled", scheduled_day="2026-01-05")["ok"]
+    run = repo.recent_runs(rig.ctx.db, 1)[0]
+    assert rig.call("keep", kind="artifact", owner=run.handle, reason="Report", text="Text.")["ok"]
+    monkeypatch.setattr(compose, "read_reports", lambda ctx, handle: [])
+    report = compose.read_composed(rig.ctx, run)
+    assert report is not None
+    assert report["version"] == 2
+    assert report["note"] == "The assistant's written part of this report has expired."

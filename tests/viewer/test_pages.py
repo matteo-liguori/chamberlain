@@ -18,6 +18,7 @@ from chamberlain.runs.models import PassKind
 from chamberlain.runs.reports import store_report
 from chamberlain.runs.schedule import ScheduleSpec, set_schedule
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
+from chamberlain.surface.agent.codex import CODEX_MODEL
 
 OLD = "2025-12-30T08:00:00Z"
 NOW = "2026-01-05T08:00:00Z"
@@ -67,11 +68,11 @@ def add_action(
 def test_startup_labels_only_the_rehearsal_viewer(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    assert get(rig, "/api/startup") == {"rehearsal": False}
+    assert get(rig, "/api/startup") == {"rehearsal": False, "model": CODEX_MODEL}
     assert rig.call("GET", "/api/startup", token="wrong").status == 403
     ctx = replace(rig.app.context, rehearsal=True)
     monkeypatch.setattr(rig.viewer, "_context", lambda: ctx)
-    assert get(rig, "/api/startup") == {"rehearsal": True}
+    assert get(rig, "/api/startup") == {"rehearsal": True, "model": CODEX_MODEL}
 
 
 # --- calendar ---------------------------------------------------------------------------------

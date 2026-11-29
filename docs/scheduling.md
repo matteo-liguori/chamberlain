@@ -187,7 +187,7 @@ every token and Origin check is unchanged.
 
 - It listens on 127.0.0.1 only, on a random port, and takes no option to change that.
 - A new random token is made at every start. It is kept in memory and in `run/viewer.token` under
-  your data root (owner-only where the system allows it), and removed when the viewer stops. The
+  your data root (its `run` folder is limited to your account, by an access list on Windows), and removed when the viewer stops. The
   command never prints it; the browser receives it in the address fragment, which is never sent
   over the connection, and the page removes it from the address bar at once. With `--no-open`,
   paste the contents of that file when the page asks.
