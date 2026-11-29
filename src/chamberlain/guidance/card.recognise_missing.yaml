@@ -1,8 +1,8 @@
 id: card.recognise_missing
-version: 1
+version: 2
 title: Identify an open card
 when: {result: 'data.view.recognise == ""', data.view.state: open}
-text: This card has no recognise hint. Add one.
-max_chars: 80
-once_per: card
+text: Cards without a recognise hint are listed; add one when you next touch them.
+max_chars: 100
+once_per: session
 priority: 48
