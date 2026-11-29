@@ -43,6 +43,8 @@ def copy_path(root: Path) -> Path:
 def start(root: Path, *, clock: Clock | None = None) -> Path:
     """Copy the live root and publish the marker only once the snapshot is ready."""
     root = absolute_path(refuse_inside_checkout(root))
+    if root.name and not root.name.casefold().endswith(REHEARSAL_SUFFIX):
+        reap_expired(root, clock=clock)
     try:
         if (
             not root.name
@@ -74,7 +76,9 @@ def start(root: Path, *, clock: Clock | None = None) -> Path:
                 with closing(sqlite3.connect(target / DB_NAME)) as snapshot:
                     backup_readonly(database, snapshot)
                 for name in (CONFIG_DIR, ARTIFACTS_DIR):
-                    _copy_directory(root / name, target / name, optional=True)
+                    _copy_directory(
+                        root / name, target / name, optional=True, blobs=name == ARTIFACTS_DIR
+                    )
                 pending.rename(target / REHEARSAL_MARKER)
             except BaseException:
                 # Creation owns this empty reservation; the lock keeps reset/start away.
@@ -89,7 +93,25 @@ def start(root: Path, *, clock: Clock | None = None) -> Path:
     return target
 
 
-def _copy_directory(source: Path, target: Path, *, optional: bool = False) -> None:
+def reap_expired(root: Path, *, clock: Clock | None = None) -> bool:
+    """Remove this root's rehearsal sibling when its valid marker says it has expired.
+
+    A sibling without a valid marker is never touched. True when an expired copy was removed."""
+    copy = copy_path(root)
+    try:
+        if not copy.exists() or (info := _marker(copy)) is None:
+            return False
+        if not expire(copy, info.id, clock=clock):
+            return False
+        cancel_expiry(info.id)
+    except (OSError, ChamberlainError):
+        return False
+    return not copy.exists()
+
+
+def _copy_directory(
+    source: Path, target: Path, *, optional: bool = False, blobs: bool = False
+) -> None:
     try:
         check_plain_path(source, directory=True)
     except FileNotFoundError:
@@ -100,10 +122,21 @@ def _copy_directory(source: Path, target: Path, *, optional: bool = False) -> No
     for entry in source.iterdir():
         destination = target / entry.name
         if stat.S_ISDIR(entry.lstat().st_mode):
-            _copy_directory(entry, destination)
+            _copy_directory(entry, destination, blobs=blobs)
+        elif blobs:
+            # Content-addressed and read-only: another name for the same bytes is harmless.
+            _check_blob(entry)
+            shutil.copyfile(entry, destination)
         else:
             check_plain_path(entry, directory=False)
             shutil.copyfile(entry, destination)
+
+
+def _check_blob(path: Path) -> None:
+    """A blob may have several names, but never be a link, junction or special file."""
+    info = path.lstat()
+    if is_link(info) or not stat.S_ISREG(info.st_mode):
+        raise _error(f"A rehearsal needs an ordinary file at {path}.")
 
 
 def reset(copy: Path) -> None:

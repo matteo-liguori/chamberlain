@@ -23,16 +23,19 @@ def _schtasks(*arguments: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(["schtasks.exe", *arguments], capture_output=True, text=True, check=False)
 
 
+def _task_python() -> Path:
+    """The interpreter the live tick uses (`schedule_install.tick_python`): `pythonw` if present."""
+    executable = Path(sys.executable)
+    windowless = executable.with_name("pythonw.exe")
+    return windowless if windowless.is_file() else executable
+
+
 def schedule_expiry(root: Path, info: RehearsalInfo) -> None:
     """Install one local task, with retries for open Windows file handles."""
     if sys.platform != "win32":
         return
-    executable = Path(sys.executable).resolve()
-    windowless = executable.with_name("pythonw.exe")
     definition = root / "rehearsal-task.xml"
-    definition.write_bytes(
-        task_xml(root, info, windowless if windowless.is_file() else executable).encode("utf-16")
-    )
+    definition.write_bytes(task_xml(root, info, _task_python()).encode("utf-16"))
     try:
         result = _schtasks("/Create", "/TN", _task_name(info.id), "/XML", str(definition))
     finally:
@@ -53,11 +56,13 @@ def cancel_expiry(generation: str) -> None:
 
 
 def task_xml(root: Path, info: RehearsalInfo, python: Path) -> str:
-    """A logged-on-user task with missed-run recovery and a bounded retry window."""
+    """A logged-on-user task with missed-run recovery and a bounded retry window.
+
+    It runs the installed package with the interpreter the live tick uses, never a path into the
+    checkout that started it, so a merged or deleted worktree cannot break it."""
     arguments = subprocess.list2cmdline(
         ["-E", "-m", "chamberlain.connections.rehearsal", str(root), info.id]
     )
-    package_root = Path(__file__).resolve().parents[2]
     return f"""<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <Triggers>
@@ -90,7 +95,6 @@ def task_xml(root: Path, info: RehearsalInfo, python: Path) -> str:
     <Exec>
       <Command>{escape(str(python))}</Command>
       <Arguments>{escape(arguments)}</Arguments>
-      <WorkingDirectory>{escape(str(package_root))}</WorkingDirectory>
     </Exec>
   </Actions>
 </Task>

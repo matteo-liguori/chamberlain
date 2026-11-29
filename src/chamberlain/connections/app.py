@@ -4,13 +4,16 @@ The CLI, the tick, the MCP server and the viewer all call `open_app`, so a confi
 installation behaves the same from each of them.
 """
 
+from datetime import datetime
 from pathlib import Path
 
+from chamberlain.app.context import Context
 from chamberlain.app.core import App
 from chamberlain.app.wiring import build_app
 from chamberlain.connections.build import build_runtime
 from chamberlain.connections.load import load_connections
 from chamberlain.connections.model import Connections
+from chamberlain.connections.rehearsal import reap_expired
 from chamberlain.connections.repo import sync_sources
 from chamberlain.connectors.calendar_support.secrets import SecretStore
 from chamberlain.dataroot import checkout_root, rehearsal_info
@@ -30,6 +33,11 @@ from chamberlain.store.schema import (
     set_state,
 )
 from chamberlain.writes import read_state
+
+
+def _reap_rehearsal(ctx: Context, _now: datetime) -> int:
+    """Sweeper rule: remove this root's rehearsal copy once its own marker says it expired."""
+    return int(reap_expired(ctx.data_root, clock=ctx.clock))
 
 
 def _specs(connections: Connections) -> list[ScheduleSpec]:
@@ -99,6 +107,7 @@ def open_app(
         notify_owner_on_pass=connections.viewer.notify_owner_on_pass,
         rehearsal=rehearsal,
         dispatch_passes=connections.tick.dispatch_passes,
+        compactors=(() if rehearsal else (("rehearsal_expired", _reap_rehearsal),)),
     )
     try:
         with transaction(app.context.db) as db:
