@@ -1,21 +1,42 @@
 """The open cards and filing destinations shown with new mail (T-7a)."""
 
+import json
 import logging
+from itertools import groupby
+
+from pydantic import ValidationError
 
 from chamberlain.app.context import Context, Result
+from chamberlain.attention import repo
 from chamberlain.attention.overrides import apply_overrides
 from chamberlain.attention.owner_rules import INLINE_MAX, OUTSIDE_BUDGET
 from chamberlain.attention.rules import load_rules
 from chamberlain.domain.canonical import sha256_text
 from chamberlain.domain.mail import FolderRole
-from chamberlain.limits import GUIDANCE_REPLY_CHARS, MAX_REPLY_CHARS, PAGE_CHARS
+from chamberlain.domain.timefmt import parse, ts
+from chamberlain.limits import GUIDANCE_REPLY_CHARS, MAX_REPLY_CHARS
 from chamberlain.memory.index import open_cards_index
-from chamberlain.memory.retrieval import load_cursor, one_line, store_cursor
+from chamberlain.memory.retrieval import load_cursor, store_cursor
+from chamberlain.runs.dispatch import session_zone
 from chamberlain.schema.base import Model, ToolName
-from chamberlain.schema.envelope import ContentKind, Coverage, CoverageGap, NextStep, ok_reply
+from chamberlain.schema.envelope import (
+    Content,
+    ContentKind,
+    Coverage,
+    CoverageGap,
+    NextStep,
+    ok_reply,
+)
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.schema.safelog import log_failure
-from chamberlain.schema.tools import CardLine, FilingFolder, NextResponse, TriageIndex, TriageRule
+from chamberlain.schema.tools import (
+    FilingFolder,
+    FolderGroup,
+    NextResponse,
+    TriageIndex,
+    TriageRule,
+)
+from chamberlain.store.db import transaction
 
 log = logging.getLogger("chamberlain.attention")
 
@@ -24,13 +45,21 @@ _CURSOR_PLACEHOLDER = "cur0000000000000000"
 TRIAGE_RULE_IDS = frozenset({"mail.unmatched", "owner.mail"})
 _RULE_ORDER = ("mail.unmatched", "owner.mail")
 _RULE_PART_CHARS = 900
+_FOLDER_LINE_MAX = 300
+INDEX_RULE = "triage.index"
+"""Ledger rule id under which a delivered index is remembered, with its digest as the scope."""
 
 
 class TriageSnapshot(Model):
     rules: tuple[TriageRule, ...] = ()
-    cards: tuple[CardLine, ...]
+    cards: tuple[str, ...]
     folders: tuple[FilingFolder, ...]
     gaps: tuple[CoverageGap, ...]
+    digest: str = ""
+    """Identifies the cards and folders, to tell an unchanged list from a changed one."""
+    unchanged_since: str | None = None
+    note: str | None = None
+    """Set when the cards and folders are left out because an earlier session got them."""
     reserve: int = 0
     """Characters left free for the owner's start and report rules, which ride in the guidance."""
 
@@ -97,28 +126,58 @@ def gather(ctx: Context) -> TriageSnapshot:
             if folder.id in used:
                 continue
             used.add(folder.id)
-            line = FilingFolder(
-                source=source,
-                id=folder.id,
-                role=role,
-                content=one_line(
-                    folder.path.strip("/") or folder.name, ContentKind.MAIL_FOLDER, source
-                ),
-            )
-            if len(line.model_dump_json()) > PAGE_CHARS:
+            path = " ".join((folder.path.strip("/") or folder.name).split())
+            line = FilingFolder(source=source, line=f"{folder.id} | {path}")
+            if len(line.line) > _FOLDER_LINE_MAX:
                 if not gaps or gaps[-1].source != source:
                     gaps.append(
                         CoverageGap(source=source, reason="A filing folder ID is too long.")
                     )
                 continue
             folders.append(line)
+    cards = open_cards_index(ctx)
     return TriageSnapshot(
         rules=_rules(ctx),
-        cards=open_cards_index(ctx),
+        cards=cards,
         folders=tuple(folders),
         gaps=tuple(gaps),
+        digest=sha256_text(json.dumps([cards, [f.line for f in folders]]))[:16],
         reserve=_reserve(ctx),
     )
+
+
+def unchanged_since(ctx: Context, session: str, snapshot: TriageSnapshot) -> TriageSnapshot:
+    """Leave out the cards and folders an earlier session got today, unchanged (T-7a).
+
+    The first session to see this list records when. Later sessions of the same local day
+    get a one-line note instead, and the note keeps that first time."""
+    zone = session_zone(ctx, session)
+    today = ctx.clock.now().astimezone(zone).date()
+    seen = [
+        row["delivered_at"]
+        for row in ctx.db.execute(
+            "SELECT delivered_at FROM guidance_deliveries WHERE rule_id = ? AND scope_key = ? "
+            "ORDER BY delivered_at",
+            (INDEX_RULE, snapshot.digest),
+        )
+        if parse(row["delivered_at"]).astimezone(zone).date() == today
+    ]
+    if not seen or not snapshot.digest:
+        return snapshot
+    at = parse(seen[0]).astimezone(zone).strftime("%H:%M")
+    note = (
+        f"open cards and folders unchanged since {at} today; ask with full_index to list them again"
+    )
+    return snapshot.model_copy(
+        update={"cards": (), "folders": (), "unchanged_since": seen[0], "note": note}
+    )
+
+
+def record_index(ctx: Context, session: str, snapshot: TriageSnapshot) -> None:
+    """Remember that this session was given the list (or the note standing for it)."""
+    when = snapshot.unchanged_since or ts(ctx.clock.now())
+    with transaction(ctx.db):
+        repo.record_delivery(ctx.db, session, INDEX_RULE, 1, snapshot.digest, when)
 
 
 def first_page(
@@ -148,7 +207,10 @@ def _fit(
     data: TriageIndex, steps: tuple[NextStep, ...], snapshot: TriageSnapshot, offset: int
 ) -> int | None:
     def size(count: int) -> int:
-        page = _page(data, steps, snapshot, offset, count, _CURSOR_PLACEHOLDER)
+        try:
+            page = _page(data, steps, snapshot, offset, count, _CURSOR_PLACEHOLDER)
+        except ValidationError:
+            return MAX_REPLY_CHARS + 1  # one source's folder lines would exceed a content block
         reply = ok_reply(page.data, coverage=page.coverage, next_steps=page.next)
         return len(reply.model_dump_json(exclude_none=True))
 
@@ -162,6 +224,20 @@ def _fit(
             break
         count = candidate
     return count
+
+
+def _grouped(rows: tuple[FilingFolder, ...]) -> tuple[FolderGroup, ...]:
+    return tuple(
+        FolderGroup(
+            source=source,
+            content=Content(
+                origin=source,
+                kind=ContentKind.MAIL_FOLDER,
+                text="\n".join(r.line for r in group),
+            ),
+        )
+        for source, group in groupby(rows, key=lambda r: r.source)
+    )
 
 
 def _page(
@@ -201,9 +277,10 @@ def _page(
             update={
                 "triage_rules": part(snapshot.rules, 0),
                 "more_rule_parts": max(0, n_rules - end),
-                "open_cards": part(snapshot.cards, n_rules),
+                "open_cards": part(snapshot.cards, n_rules) or None,
                 "more_cards": min(len(snapshot.cards), max(0, folder_offset - end)),
-                "folders": part(snapshot.folders, folder_offset),
+                "folders": _grouped(part(snapshot.folders, folder_offset)) or None,
+                "index_unchanged": snapshot.note if offset == 0 else None,
                 "more_folders": min(len(snapshot.folders), max(0, snapshot.total - end)),
             }
         ),
