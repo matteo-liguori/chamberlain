@@ -91,7 +91,14 @@ def _offer(
             if snapshot is not None and any(
                 e.kind is EventKind.MAIL_NEW_UNMATCHED for e in offered
             ):
-                page = triage.first_page(ctx, data, steps, snapshot)
+                kinds = {e.kind.value for e in offered}
+                page = triage.first_page(
+                    ctx,
+                    data,
+                    steps,
+                    snapshot,
+                    triage.reserve(ctx, "start" if start_reply else "next", kinds),
+                )
                 if page is None:
                     continue
                 result = page
