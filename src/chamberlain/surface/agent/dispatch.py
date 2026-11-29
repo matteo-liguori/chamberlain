@@ -1,6 +1,8 @@
 """Send each eligible pass to an existing app-owned Desktop conversation."""
 
 import logging
+from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Literal
 
 from chamberlain.app.context import Context
@@ -20,6 +22,10 @@ from chamberlain.surface.agent.codex import CodexAdapter, Thread, open_link
 from chamberlain.surface.agent.days import DayChats
 
 log = logging.getLogger(__name__)
+NEEDS_DESKTOP = (
+    "Manual passes require Codex Desktop. Open it and try again. "
+    "The scheduled tick can use the private server for an unpaused due pass."
+)
 NEVER_STARTED = "Codex did not start a queued pass. Open the Codex day chat and check it."
 
 
@@ -69,31 +75,54 @@ def _select(
     return schedule, run
 
 
-def _send(
-    ctx: Context,
-    days: DayChats,
-    run: RunRow,
-    schedule: ScheduleRow,
-    claim: Dispatch,
-    thread: Thread,
-    *,
-    private: bool,
-) -> dict[str, str]:
+@dataclass(frozen=True)
+class Claimed:
+    """A reserved pass, resolved on the serving thread so that delivery touches no database."""
+
+    run: RunRow
+    schedule: ScheduleRow
+    claim: Dispatch
+    thread: Thread
+    private: bool
+
+
+def _prompt(ctx: Context, claimed: Claimed) -> str:
+    run, schedule = claimed.run, claimed.schedule
     late = ctx.clock.now().replace(second=0, microsecond=0) > parse(run.due_at)
-    prompt = pass_prompt(
+    return pass_prompt(
         schedule.name,
         schedule.kind.value,
         schedule.zone,
         day=run.day,
-        dispatch_token=claim.token,
+        dispatch_token=claimed.claim.token,
         late=late,
     )
+
+
+def finish_queue(ctx: Context, token: str, error: ChamberlainError | None) -> None:
+    """Apply a native queue's outcome. Any other error leaves the claim uncertain."""
+    if error is None:
+        with transaction(ctx.db):
+            dispatch_repo.confirm_queue(ctx.db, token)
+    elif error.code in (
+        ErrorCode.SOURCE_UNAVAILABLE,
+        ErrorCode.SOURCE_NOT_CONFIGURED,
+        ErrorCode.SOURCE_SIGN_IN_NEEDED,
+    ):
+        # Both routes use these codes only when prompt delivery could not start.
+        with transaction(ctx.db):
+            dispatch_repo.queue_did_not_start(ctx.db, token)
+
+
+def _send(ctx: Context, days: DayChats, claimed: Claimed) -> dict[str, str]:
+    run, claim = claimed.run, claimed.claim
+    prompt = _prompt(ctx, claimed)
     try:
-        if private:
+        if claimed.private:
             days.adapter.require_login()
             app_server.run_remote(
                 days.adapter.executable,
-                thread.cwd,
+                claimed.thread.cwd,
                 ctx.data_root / "run",
                 prompt,
                 thread_id=claim.thread,
@@ -102,16 +131,9 @@ def _send(
         else:
             days.adapter.queue(claim.thread, prompt)
     except ChamberlainError as error:
-        if error.code in (
-            ErrorCode.SOURCE_UNAVAILABLE,
-            ErrorCode.SOURCE_NOT_CONFIGURED,
-            ErrorCode.SOURCE_SIGN_IN_NEEDED,
-        ):
-            # Both routes use these codes only when prompt delivery could not start.
-            with transaction(ctx.db):
-                dispatch_repo.queue_did_not_start(ctx.db, claim.token)
+        finish_queue(ctx, claim.token, error)
         raise
-    if private:
+    if claimed.private:
         delivered = dispatch_repo.find(ctx.db, claim.token)
         if delivered is None or delivered.state != "started":
             raise ChamberlainError(
@@ -120,8 +142,7 @@ def _send(
                 "Check the Codex day chat before continuing.",
             )
         return {"state": "started", "run": run.handle, "route": "private"}
-    with transaction(ctx.db):
-        dispatch_repo.confirm_queue(ctx.db, claim.token)
+    finish_queue(ctx, claim.token, None)
     _open_thread(days, claim.thread)
     return {"state": "queued", "run": run.handle}
 
@@ -137,18 +158,14 @@ def _open_thread(days: DayChats, thread: str) -> None:
         log.warning("could not open the Codex chat for a queued pass")
 
 
-def dispatch(
+def _claim(
     ctx: Context,
     days: DayChats,
     action: Literal["automatic", "run_now", "retry"],
-    target: str = "",
-    *,
-    allow_private: bool = False,
-) -> dict[str, str] | None:
-    if not policy.enabled(ctx):
-        if action == "automatic":
-            return None
-        raise _blocked("Codex automations manage passes in this profile.")
+    target: str,
+    probe: Callable[[], bool],
+) -> Claimed | None:
+    """Everything that needs the database, in order. `probe` says whether the route is private."""
     with transaction(ctx.db):
         _check_available(ctx)
         selected = _select(ctx, action, target)
@@ -158,14 +175,7 @@ def dispatch(
     day = policy.today(ctx, schedule)
     zone = report_zone(ctx)
     chat_day = ctx.clock.now().astimezone(zone).date()
-    # A failed probe raises. Only a definite negative before any native queue can switch routes.
-    private = not days.adapter.ensure_app()
-    if private and (action != "automatic" or not allow_private):
-        raise ChamberlainError(
-            ErrorCode.SOURCE_UNAVAILABLE,
-            "Manual passes require Codex Desktop. Open it and try again. "
-            "The scheduled tick can use the private server for an unpaused due pass.",
-        )
+    private = probe()
     thread = days.resolve(ctx, chat_day, zone)
     if thread is None:
         raise ChamberlainError(
@@ -185,7 +195,54 @@ def dispatch(
         if run is None:
             run = policy.get_or_create_run_now(ctx, schedule)
         claimed = policy.reserve(ctx, run, thread.id)
-    return _send(ctx, days, run, schedule, claimed, thread, private=private)
+    return Claimed(run, schedule, claimed, thread, private)
+
+
+def dispatch(
+    ctx: Context,
+    days: DayChats,
+    action: Literal["automatic", "run_now", "retry"],
+    target: str = "",
+    *,
+    allow_private: bool = False,
+) -> dict[str, str] | None:
+    if not policy.enabled(ctx):
+        if action == "automatic":
+            return None
+        raise _blocked("Codex automations manage passes in this profile.")
+
+    def probe() -> bool:
+        # A failed probe raises. Only a definite negative before any native queue can switch routes.
+        private = not days.adapter.ensure_app()
+        if private and (action != "automatic" or not allow_private):
+            raise ChamberlainError(ErrorCode.SOURCE_UNAVAILABLE, NEEDS_DESKTOP)
+        return private
+
+    claimed = _claim(ctx, days, action, target, probe)
+    return None if claimed is None else _send(ctx, days, claimed)
+
+
+def claim_manual(
+    ctx: Context, days: DayChats, action: Literal["run_now", "retry"], target: str
+) -> tuple[Claimed, str]:
+    """A manual pass, claimed without touching Codex. Hand the prompt to `deliver` in a worker."""
+    if not policy.enabled(ctx):
+        raise _blocked("Codex automations manage passes in this profile.")
+    claimed = _claim(ctx, days, action, target, lambda: False)
+    assert claimed is not None
+    return claimed, _prompt(ctx, claimed)
+
+
+def deliver(days: DayChats, thread: str, prompt: str) -> ChamberlainError | None:
+    """The Codex half of a manual pass. Touches no database: `finish_queue` applies the result."""
+    try:
+        if not days.adapter.ensure_app():
+            raise ChamberlainError(ErrorCode.SOURCE_UNAVAILABLE, NEEDS_DESKTOP)
+        days.adapter.queue(thread, prompt)
+    except ChamberlainError as error:
+        return error
+    _open_thread(days, thread)
+    return None
 
 
 def _never_started(ctx: Context) -> ChamberlainError | None:

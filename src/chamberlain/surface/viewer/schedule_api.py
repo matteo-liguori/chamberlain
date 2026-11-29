@@ -1,6 +1,11 @@
 """The authenticated viewer's local schedule controls."""
 
-from typing import Any
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from threading import Lock
+from threading import Thread as Worker
+from typing import Any, Literal
 from urllib.parse import urlencode
 
 from chamberlain.app.context import Context
@@ -14,6 +19,84 @@ from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import transaction
 from chamberlain.surface.agent import dispatch, rollout
 from chamberlain.surface.agent.days import DayChats, manual_marker
+
+STARTING = "Starting the pass in Codex..."
+_OUTCOME_SHOWN = timedelta(minutes=10)
+"""A failed start is shown this long, so an old failure is not shown for the whole day."""
+
+Spawn = Callable[[Callable[[], None]], None]
+
+
+def _in_background(work: Callable[[], None]) -> None:
+    Worker(target=work, name="chamberlain-pass-delivery", daemon=True).start()
+
+
+@dataclass
+class _Delivery:
+    token: str
+    finished: bool = False
+    error: ChamberlainError | None = None
+
+
+class ManualPasses:
+    """Run now and Retry. Starting Codex Desktop and queueing take up to a minute, so they run
+    in a background worker while the viewer's single thread serves on. The worker touches no
+    database connection: the claim is reserved first, and the worker's outcome is applied to it
+    on the serving thread by `settle`, at the next read or request."""
+
+    def __init__(self, days: DayChats, *, spawn: Spawn = _in_background) -> None:
+        self.days = days
+        self._spawn = spawn
+        self._lock = Lock()
+        self._deliveries: list[_Delivery] = []
+        self._outcome: tuple[datetime, ChamberlainError] | None = None
+
+    def start(
+        self, ctx: Context, action: Literal["run_now", "retry"], target: str
+    ) -> dict[str, Any]:
+        self.settle(ctx)
+        claimed, prompt = dispatch.claim_manual(ctx, self.days, action, target)
+        delivery = _Delivery(claimed.claim.token)
+        with self._lock:
+            self._deliveries.append(delivery)
+            self._outcome = None
+
+        def work() -> None:
+            error = None
+            try:
+                error = dispatch.deliver(self.days, claimed.thread.id, prompt)
+            except Exception:
+                error = ChamberlainError(ErrorCode.OPERATION_UNCERTAIN, "The pass may be queued.")
+                raise
+            finally:
+                with self._lock:
+                    delivery.error, delivery.finished = error, True
+
+        self._spawn(work)
+        self.settle(ctx)
+        return {"pending": True, "run": claimed.run.handle}
+
+    def starting(self) -> bool:
+        with self._lock:
+            return bool(self._deliveries)
+
+    def outcome(self, ctx: Context) -> dict[str, str] | None:
+        with self._lock:
+            shown = self._outcome
+        if shown is None or ctx.clock.now() - shown[0] > _OUTCOME_SHOWN:
+            return None
+        return {"code": shown[1].code.value, "message": shown[1].message}
+
+    def settle(self, ctx: Context) -> None:
+        """Apply finished deliveries to their claims (serving thread only)."""
+        with self._lock:
+            done = [d for d in self._deliveries if d.finished]
+            self._deliveries = [d for d in self._deliveries if not d.finished]
+        for delivery in done:
+            dispatch.finish_queue(ctx, delivery.token, delivery.error)
+            if delivery.error is not None:
+                with self._lock:
+                    self._outcome = (ctx.clock.now(), delivery.error)
 
 
 def _busy(ctx: Context) -> str | None:
@@ -29,10 +112,15 @@ def _busy(ctx: Context) -> str | None:
     return None
 
 
-def state(ctx: Context, days: DayChats | None = None) -> dict[str, Any]:
+def state(
+    ctx: Context, days: DayChats | None = None, passes: ManualPasses | None = None
+) -> dict[str, Any]:
     if not policy.enabled(ctx):
         return {"enabled": False}
-    busy = _busy(ctx)
+    if passes is not None:
+        passes.settle(ctx)
+    starting = passes is not None and passes.starting()
+    busy = STARTING if starting else _busy(ctx)
     link = None
     native_chat = None
     model = None
@@ -60,6 +148,8 @@ def state(ctx: Context, days: DayChats | None = None) -> dict[str, Any]:
         "native_chat": native_chat,
         "last_model": model,
         "notice": notice,
+        "starting": starting,
+        "outcome": passes.outcome(ctx) if passes is not None else None,
         "problem": problem.model_dump(mode="json") if problem else None,
     }
 
@@ -80,18 +170,18 @@ def retry_state(ctx: Context, run: RunRow, *, busy: bool = False) -> bool:
     )
 
 
-def control(ctx: Context, body: dict[str, Any], days: DayChats) -> dict[str, Any]:
+def control(ctx: Context, body: dict[str, Any], passes: ManualPasses) -> dict[str, Any]:
     if not policy.enabled(ctx):
         raise ChamberlainError(
             ErrorCode.OPERATION_ALREADY_SETTLED, "Codex automations manage passes in this profile."
         )
     action = body.get("action")
     if action == "retry" and isinstance(run := body.get("run"), str):
-        return dispatch.dispatch(ctx, days, "retry", run) or {}
+        return passes.start(ctx, "retry", run)
     name = body.get("schedule")
     if isinstance(name, str):
         if action == "run_now":
-            return dispatch.dispatch(ctx, days, "run_now", name) or {}
+            return passes.start(ctx, "run_now", name)
         if action in ("pause", "resume"):
             paused = action == "pause"
             with transaction(ctx.db):

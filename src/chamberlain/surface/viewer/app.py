@@ -104,6 +104,7 @@ class ViewerApp:
         policy: WritePolicy | None = None,
         now: Callable[[], float] = presence.system_seconds,
         chat: chat_api.ChatAPI | None = None,
+        passes: schedule_api.ManualPasses | None = None,
     ) -> None:
         self._context = context
         self._now = now
@@ -114,6 +115,7 @@ class ViewerApp:
         self._chat = chat or chat_api.ChatAPI(
             DayChats(checkout_root(), CodexAdapter(), opener=open_link)
         )
+        self._passes = passes or schedule_api.ManualPasses(self._chat.days)
         self._policy = policy
         self._confirm = ConfirmationApp(context, token=token, origin=origin, policy=policy)
 
@@ -201,7 +203,7 @@ class ViewerApp:
                 return 200, self._chat.read(ctx, _arg(query, "day"), _arg(query, "after"))
             return 200, self._chat.post(ctx, _json(body))
         if path == "/api/runs" and method == "POST":
-            return 200, schedule_api.control(ctx, _json(body), self._chat.days)
+            return 200, schedule_api.control(ctx, _json(body), self._passes)
         if method == "GET":
             return 200, self._read(ctx, path, query)
         if path.startswith("/api/complex/"):
@@ -244,7 +246,7 @@ class ViewerApp:
 
     def _read(self, ctx: Context, path: str, query: dict[str, list[str]]) -> dict[str, Any]:
         if path == "/api/runs":
-            return views.runs(ctx, self._chat.days)
+            return views.runs(ctx, self._chat.days, self._passes)
         if path.startswith("/api/owner"):
             owner = owner_api.read(ctx, path)
             if owner is not None:

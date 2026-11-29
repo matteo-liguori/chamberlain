@@ -178,10 +178,12 @@ def activity(ctx: Context, zone: str, day: str | None) -> dict[str, Any]:
     }
 
 
-def runs(ctx: Context, days: DayChats | None = None) -> dict[str, Any]:
+def runs(
+    ctx: Context, days: DayChats | None = None, passes: schedule_api.ManualPasses | None = None
+) -> dict[str, Any]:
     schedules = runs_repo.schedules(ctx.db)
     kinds = {s.name: s.kind.value for s in schedules}
-    dispatch = schedule_api.state(ctx, days)
+    dispatch = schedule_api.state(ctx, days, passes)
     busy = bool(dispatch.get("busy"))
     return {
         "dispatch": dispatch,
