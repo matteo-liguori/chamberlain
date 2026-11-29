@@ -5,6 +5,8 @@ from typing import Final
 
 MAX_LATE: Final = timedelta(hours=6)
 """A pass first noticed this long after its time is recorded as missed, not run late."""
+LATE_START: Final = timedelta(minutes=15)
+"""A pass that started this long after its time gets a late-start fact in its report."""
 RUN_KEEP: Final = timedelta(days=35)
 """A run row is deleted this long after its day; reports have their own `expires_at`."""
 REPORT_HOURS: Final = 14 * 24
