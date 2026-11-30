@@ -11,7 +11,7 @@ from chamberlain.runs.schedule import ScheduleSpec, apply_schedules
 
 WEEKDAYS = frozenset({1, 2, 3, 4, 5})
 FIRST = ScheduleSpec("first", PassKind.MAIL, "08:00", "UTC", WEEKDAYS)
-SECOND = ScheduleSpec("second", PassKind.MAIL, "08:30", "UTC", WEEKDAYS)
+SECOND = ScheduleSpec("second", PassKind.MAIL, "11:00", "UTC", WEEKDAYS)
 
 
 def run_states(rig: Rig) -> dict[str, str]:
@@ -22,13 +22,14 @@ def test_a_chat_never_holds_back_a_pass_and_two_passes_never_share_a_session(rig
     apply_schedules(rig.ctx, [FIRST, SECOND])
     rig.clock.advance(hours=1)  # 07:00
     assert rig.start()["ok"]  # a chat is open
-    rig.clock.advance(hours=1, minutes=45)  # 08:45: both passes are due
+    rig.clock.advance(hours=1, minutes=30)  # 08:30: the first is due
     _ran, wake = run_tick(rig.app)
     assert wake == WAKE_EXIT_STATUS  # the chat does not hold the wake signal
-    assert [p["schedule"] for p in due_passes(rig.ctx)] == ["first"]  # one at a time
+    assert [p["schedule"] for p in due_passes(rig.ctx)] == ["first"]
 
     day = repo.recent_runs(rig.ctx.db, 1)[0].day
     one = rig.start(purpose="scheduled", scheduled_day=day)["data"]["session"]
+    rig.clock.advance(hours=2, minutes=30)  # 11:00: the second is due while the first runs
     run_tick(rig.app)
     assert run_states(rig) == {"first": "running", "second": "due"}
     assert due_passes(rig.ctx) == []  # the first is being worked

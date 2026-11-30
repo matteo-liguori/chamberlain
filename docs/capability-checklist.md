@@ -96,9 +96,9 @@ Regression tests include `tests/memory/test_sweeper.py::test_m3_other_tracks_com
 
 Regression tests include `tests/runs/test_runs.py::test_a_scheduled_session_that_ends_without_a_report_leaves_an_incomplete_run`, `tests/runs/test_mail_sync.py::test_a_scheduled_pass_is_synced_ahead_and_finds_fresh_folders`, `tests/runs/test_read_state.py::test_reported_mail_is_marked_read_only_with_the_option_and_the_owners_grant`.
 
-- [ ] Config schedules, pre-sync, missed/incomplete runs and stale-day guard: `tests/runs/test_runs.py`, `tests/runs/test_mail_sync.py`, `tests/runs/test_passes_not_held_back.py`.
+- [ ] Config schedules, pre-sync, missed/incomplete runs and stale-day guard: `tests/runs/test_runs.py`, `tests/runs/test_mail_sync.py`, `tests/runs/test_passes_not_held_back.py`. A waiting pass is folded in quietly when a newer one waits or another started within two hours (`tests/runs/test_dispatch.py`).
 - [ ] Opt-in Desktop dispatch reserves a queue slot, binds one exact session to it, and restricts retry after possible writes: `tests/runs/test_dispatch.py`. It also exercises pass start and expiry by schedule date when the profile date differs. The added wakes are exercised in `tests/surface/test_schedule_install.py`.
-- [ ] Daily report guide, current facts and agent-written markdown. `tests/runs/test_report_facts.py` covers facts captured at open, current-pass writes, and source problems. `tests/importer/test_report_template.py` covers the legacy private layout. `tests/writes/test_outside.py` covers legacy outside-action disclosure.
+- [ ] Daily report guide, current facts and agent-written markdown. `tests/runs/test_report_facts.py` covers facts captured at open, current-pass writes, source problems, no timing line and sync gaps only while unresolved. `tests/importer/test_report_template.py` covers the legacy private layout. `tests/writes/test_outside.py` covers legacy outside-action disclosure.
 - [ ] Mark-read only after kept report: `tests/runs/test_read_state.py`.
 
 ## C8 — Viewer
