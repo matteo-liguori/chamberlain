@@ -107,6 +107,10 @@ class App:
     def _run(
         self, spec: ToolSpec, request: ToolRequest
     ) -> tuple[Reply[Model], Callable[[], None] | None]:
+        if request.session is None and self._hooks is not None:
+            named = self._hooks.resolve_session(self._context, request)
+            if named is not None:
+                request = request.model_copy(update={"session": named})
         if spec.needs_session and request.session is None:
             raise ChamberlainError(ErrorCode.SESSION_REQUIRED, "This tool needs a session.")
         ctx = replace(

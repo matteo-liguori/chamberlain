@@ -265,6 +265,61 @@ harness syncs every folder the scan reads and waits (owner ruling 2026-11-24 nig
   run rows commit together. A changed schedule rule, pause or resume starts a fresh history
   boundary. Historical misses never raise `schedule.pass_due` or receive a session.
 
+### Staged passes
+
+A scheduled pass dispatched by the harness is split into stages so a mid-size model keeps each
+turn in mind. `runs/stages.py` is the one place that says which event kind belongs to which
+stage; kinds are matched by their string value and an unplaced kind falls back to `report`.
+
+| Stage | Event kinds |
+| --- | --- |
+| `cards` | `card.review_due`, `card.rotation_due`, `action.due`, `reminder.due`, `owner.action_answered`, `user.note`, `grant.needed` |
+| `mail` | `mail.new_unmatched`, `send.missing`, `operation.uncertain` |
+| `calendar` | `calendar.conflict`, `calendar.label_needed` |
+| `maintenance` | `storage.over_budget`, `storage.orphans`, `update.available`, `harness.review`, `grant.tidy_due`, `grant.review_due` |
+| `report` | `report.due`, `schedule.pass_due`, `source.stale`, `source.sign_in_needed`, anything else |
+
+- **A-32** *Plan.* When a pass is dispatched the harness counts what is open from the store alone
+  (`runs/staging.py`): live events, handled events that a new pass offers again
+  (`RERAISE_AT_PASS`), and messages waiting for a decision (deferred ones included), counted as
+  messages, not as `mail.new_unmatched` events. The pass's own `schedule.pass_due` and
+  `report.due` are not counted. A total of `SMALL_PASS` (6, `runs/tuning.py`) or fewer is one
+  turn that works the stages with items, then `report`, in order. A larger pass is one queued
+  turn per stage with items, and `report` last; more than `MAIL_BATCH` (15) waiting messages
+  split the mail stage into further turns. The plan is stored with the dispatch
+  (`pass_dispatches.plan`). A session without a plan (a rehearsal) works every stage in one turn.
+- **A-33** *Nothing new.* An automatic pass with nothing open is recorded as `finished`, with no
+  session and no `started_at`, linked to today's daily report, and no turn is queued; the live
+  report is left as it is. It is never chosen for the first pass of a schedule-local day (no
+  daily report owner yet, or a profile that keeps one report per pass), when any source is not
+  `ok`, was not checked within 90 minutes, has no `fresh_as_of` within 3 hours, when a folder
+  failed to sync or mail is held back as too old, when the profile has no source, or when the
+  owner has an unread note, an answer, or an answer since the last pass started. Run now and
+  Run again are never skipped.
+- **A-34** *Stages in `next`.* `next {stage}` offers only that stage's items. On a stage's first
+  call it first offers live items of earlier stages that this session was never shown. When
+  nothing more is offered, an offered item still without a disposition (not `handled`) is
+  listed once more with `stage_complete` false. After that, undecided items stay unseen until
+  the `report` stage offers them (a roll-over), and the stage is complete. `schedule.pass_due`,
+  `report.due` and events that only close with their cause are never asked about. A part of a
+  split mail stage is complete when no more than the following parts' share of messages waits.
+  Once a session has begun a stage, replies to other tools carry no piggyback notices (A-9
+  pull covers every item in its own stage). Progress is kept on the guidance ledger (`stage.begun`, `stage.asked`, `stage.done`,
+  `stage.offer`, `stage.rolled`); the harness never queues a stage again.
+- **A-35** *First turn and later turns.* The first prompt keeps the pass's opening sentences
+  (chat title, dispatch code) and calls `start`, which offers only the first stage's items.
+  Later prompts never call `start`. They name the session `start` returned, and the dispatch
+  code as the fallback: `next` with `scheduled_dispatch` and no `session` resolves the session
+  the code started (`Hooks.resolve_session`).
+- **A-36** *Owner groups.* The owner's own rules (`owner_rules.py`, `where`) arrive when their
+  stage first asks for work: `mail` with the triage index, `calendar` and `report` through the
+  decorator, once per session (`runs/stages.py`, `OWNER_GROUP`). `start` carries the `start`
+  group. No rule text is copied.
+- **A-37** *Settling.* A pass of several queued turns is settled by the desktop's end-of-turn
+  proof only after its session has been quiet for `STAGE_GRACE` (30 minutes); otherwise by the
+  idle end (A-10). A queued turn that never runs raises nothing: the report stage or the next
+  pass picks up what is left.
+
 ## Guidance rules
 
 One YAML file per rule in `src/chamberlain/guidance/`, named `<id>.yaml`:

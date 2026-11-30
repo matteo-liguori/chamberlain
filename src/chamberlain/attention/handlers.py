@@ -11,7 +11,7 @@ from dataclasses import replace
 from typing import Literal
 
 from chamberlain.app.context import Context, DoctorCheckFn, Handler, Hooks, Result
-from chamberlain.attention import inbox, older, repo, sessions, sync, tick, triage
+from chamberlain.attention import inbox, older, repo, sessions, stage_work, sync, tick, triage
 from chamberlain.attention.collect import source_healths
 from chamberlain.attention.hooks import HOOKS as _HOOKS
 from chamberlain.attention.overrides import apply_overrides
@@ -26,10 +26,11 @@ from chamberlain.limits import MAX_REPLY_CHARS, START_WORK_ITEMS, SUMMARY_MAX
 from chamberlain.memory import facts
 from chamberlain.memory.repo import cards_for_ref
 from chamberlain.runs import dispatch as pass_dispatch
+from chamberlain.runs import dispatch_repo, report_repo
 from chamberlain.runs import notes as owner_notes
 from chamberlain.runs import plan as runs_plan
 from chamberlain.runs import repo as runs_repo
-from chamberlain.runs import report_repo
+from chamberlain.runs.stages import Plan
 from chamberlain.schema.base import ToolName
 from chamberlain.schema.envelope import Coverage, ok_reply
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
@@ -79,14 +80,26 @@ def _without_repeated_why(work: tuple[WorkItem, ...]) -> tuple[WorkItem, ...]:
 
 
 def _offer(
-    ctx: Context, response: StartResponse | NextResponse, limit: int, *, full_index: bool = False
+    ctx: Context,
+    response: StartResponse | NextResponse,
+    limit: int,
+    *,
+    full_index: bool = False,
+    stage: stage_work.StageScope | None = None,
 ) -> Result:
-    """Fit the work and triage index before marking the offered events delivered (A-9)."""
+    """Fit the work and triage index before marking the offered events delivered (A-9).
+
+    In a stage (`stage`) only that turn's items are offered and counted, and what is offered is
+    remembered under the stage so that a later call can ask about what was left undecided."""
     session = ctx.session
     assert session is not None
     tick.refresh_action_work(ctx)
-    events = repo.candidates(ctx.db, session, limit)
-    total = repo.count_candidates(ctx.db, session)
+    if stage is None:
+        events = repo.candidates(ctx.db, session, limit)
+        total = repo.count_candidates(ctx.db, session)
+    else:
+        everything = stage_work.offerable(ctx, session, stage)
+        events, total = everything[:limit], len(everything)
     start_reply = isinstance(response, StartResponse)
     more_field = "more_work" if start_reply else "remaining"
     snapshot = (
@@ -124,6 +137,10 @@ def _offer(
                     continue
                 result = Result(data, next=steps)
             inbox.deliver(ctx.db, ctx.clock, session, offered)
+            if stage is not None:
+                repo.record_stage_offers(
+                    ctx.db, session, stage.number, [e.handle for e in offered], stamp(ctx.clock)
+                )
             if snapshot is not None and any(
                 e.kind is EventKind.MAIL_NEW_UNMATCHED for e in offered
             ):
@@ -227,9 +244,28 @@ def start(ctx: Context, request: StartRequest) -> Result:
         if live is None
         else _newest(runs_repo.report_handles(ctx.db, live.handle)),
     )
+    here = replace(ctx, session=row.handle)
     return _offer(
-        replace(ctx, session=row.handle), response, START_WORK_ITEMS, full_index=request.full_index
+        here,
+        response,
+        START_WORK_ITEMS,
+        full_index=request.full_index,
+        stage=_first_stage(here, request),
     )
+
+
+def _first_stage(ctx: Context, request: StartRequest) -> stage_work.StageScope | None:
+    """A pass dispatched with a plan begins with its first stage, so `start` offers only that."""
+    assert ctx.session is not None
+    attempt = (
+        None
+        if request.scheduled_dispatch is None
+        else dispatch_repo.find(ctx.db, request.scheduled_dispatch)
+    )
+    if attempt is None or not attempt.plan:
+        return None
+    plan = Plan.loads(attempt.plan)
+    return stage_work.begin(ctx, ctx.session, plan, plan.entries[0])
 
 
 def _newest(handles: list[str]) -> str | None:
@@ -285,6 +321,15 @@ def next_work(ctx: Context, request: NextRequest) -> Result:
                     )
             if request.mail_decisions:
                 tick.refresh_mail_work(ctx)
+    if page is None and request.stage is not None:
+        return stage_work.next_staged(
+            ctx,
+            session,
+            request.stage,
+            request.limit,
+            lambda c, response, limit, scope: _offer(c, response, limit, stage=scope),
+            named_by_code=request.scheduled_dispatch is not None,
+        )
     return (
         page
         if page is not None

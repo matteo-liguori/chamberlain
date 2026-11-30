@@ -16,6 +16,8 @@ class Dispatch:
     previous_session: str | None
     previous_started_at: str | None
     previous_finished_at: str | None
+    plan: str | None = None
+    """The staged plan as JSON (`runs/stages.py`), or None for a one-prompt pass."""
 
 
 def find(db: sqlite3.Connection, token: str) -> Dispatch | None:
@@ -34,7 +36,7 @@ def reserve(db: sqlite3.Connection, attempt: Dispatch) -> None:
     db.execute(
         "INSERT INTO pass_dispatches "
         "(token, run, thread, state, reserved_at, previous_session, previous_started_at, "
-        "previous_finished_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        "previous_finished_at, plan) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             attempt.token,
             attempt.run,
@@ -44,6 +46,7 @@ def reserve(db: sqlite3.Connection, attempt: Dispatch) -> None:
             attempt.previous_session,
             attempt.previous_started_at,
             attempt.previous_finished_at,
+            attempt.plan,
         ),
     )
 
@@ -98,3 +101,18 @@ def started_attempt(db: sqlite3.Connection, run: str, session: str) -> Dispatch 
         (run, session),
     ).fetchall()
     return Dispatch(*rows[0]) if len(rows) == 1 else None
+
+
+def started_for_session(db: sqlite3.Connection, session: str) -> Dispatch | None:
+    """The dispatch that started this session, with the plan its later stages follow."""
+    row = db.execute(
+        "SELECT * FROM pass_dispatches WHERE session = ? AND state = 'started' LIMIT 1", (session,)
+    ).fetchone()
+    return None if row is None else Dispatch(*row)
+
+
+def started_by_token(db: sqlite3.Connection, token: str) -> Dispatch | None:
+    row = db.execute(
+        "SELECT * FROM pass_dispatches WHERE token = ? AND state = 'started'", (token,)
+    ).fetchone()
+    return None if row is None else Dispatch(*row)

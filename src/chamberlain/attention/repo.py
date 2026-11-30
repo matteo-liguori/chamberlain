@@ -138,6 +138,69 @@ def record_delivery(
     )
 
 
+# --- staged passes: progress rides on the guidance ledger (docs/contracts/07-attention.md) ----
+
+STAGE_OFFER = "stage.offer"
+"""Scope: an event handle offered under a stage; the version is the stage's number in the plan."""
+STAGE_ROLLED = "stage.rolled"
+"""Scope: an event handle left undecided after a re-ask, now waiting for the report stage."""
+STAGE_BEGUN = "stage.begun"
+STAGE_ASKED = "stage.asked"
+STAGE_DONE = "stage.done"
+"""Scope: a plan entry's key (`runs/stages.py`)."""
+
+
+def stage_scopes(db: sqlite3.Connection, session: str, rule_id: str) -> set[str]:
+    rows = db.execute(
+        "SELECT scope_key FROM guidance_deliveries WHERE session = ? AND rule_id = ?",
+        (session, rule_id),
+    )
+    return {r["scope_key"] for r in rows}
+
+
+def mark_stage(
+    db: sqlite3.Connection, session: str, rule_id: str, scope: str, now: str, version: int = 1
+) -> bool:
+    """Record a stage mark; False when it was already there."""
+    return bool(
+        db.execute(
+            "INSERT OR IGNORE INTO guidance_deliveries "
+            "(session, rule_id, version, scope_key, delivered_at) VALUES (?, ?, ?, ?, ?)",
+            (session, rule_id, version, scope, now),
+        ).rowcount
+    )
+
+
+def record_stage_offers(
+    db: sqlite3.Connection, session: str, number: int, handles: list[str], now: str
+) -> None:
+    for handle in handles:
+        record_delivery(db, session, STAGE_OFFER, number, handle, now)
+
+
+def stage_undecided(db: sqlite3.Connection, session: str, number: int) -> list[EventRow]:
+    """Events offered under this stage that the agent has not marked handled."""
+    rows = db.execute(
+        f"SELECT {_EVENT_COLUMNS} FROM events WHERE state IN ('new', 'delivered') "
+        "AND handle IN (SELECT scope_key FROM guidance_deliveries "
+        "WHERE session = ? AND rule_id = ? AND version = ?) "
+        "ORDER BY priority DESC, detected_at, dedupe_key",
+        (session, STAGE_OFFER, number),
+    )
+    return [_event(r) for r in rows]
+
+
+def roll_stage_offers(db: sqlite3.Connection, session: str, handles: list[str], now: str) -> None:
+    """Hand undecided events on: they become unseen again, but only the report stage takes them."""
+    for handle in handles:
+        db.execute(
+            "DELETE FROM guidance_deliveries WHERE session = ? AND rule_id = ? AND scope_key = ?",
+            (session, STAGE_OFFER, handle),
+        )
+        record_delivery(db, session, STAGE_ROLLED, 1, handle, now)
+        db.execute("UPDATE events SET delivered_to = NULL WHERE handle = ?", (handle,))
+
+
 # --- events -----------------------------------------------------------------
 
 
@@ -317,6 +380,35 @@ def write_health(
             "checked_at = excluded.checked_at, fresh_as_of = excluded.fresh_as_of",
             (state.value, checked_at, fresh_as_of, source),
         ).rowcount
+    )
+
+
+@dataclass(frozen=True)
+class Health:
+    state: HealthState
+    checked_at: str
+    fresh_as_of: str | None
+
+
+def health_rows(db: sqlite3.Connection) -> dict[str, Health]:
+    rows = db.execute("SELECT source_id, state, checked_at, fresh_as_of FROM source_health")
+    return {
+        r["source_id"]: Health(HealthState(r["state"]), r["checked_at"], r["fresh_as_of"])
+        for r in rows
+    }
+
+
+def untriaged_mail(db: sqlite3.Connection) -> int:
+    """Messages waiting for a decision, deferred ones included: a new pass offers those again."""
+    return int(db.execute("SELECT COUNT(*) FROM mail_seen WHERE triaged = 0").fetchone()[0])
+
+
+def pending_mail(db: sqlite3.Connection) -> int:
+    """Messages waiting for a decision and not deferred to the next pass."""
+    return int(
+        db.execute("SELECT COUNT(*) FROM mail_seen WHERE triaged = 0 AND deferred = 0").fetchone()[
+            0
+        ]
     )
 
 
