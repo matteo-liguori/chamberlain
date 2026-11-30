@@ -273,20 +273,24 @@ def test_m35_the_import_report_names_the_count_and_1_related_checks(
             r["handle"]: r["title"]
             for r in app.context.db.execute("SELECT handle, title FROM cards")
         }
+        # the rotation takes the card checked longest ago, so make it the Solicitor card's turn
+        app.context.db.execute(
+            "UPDATE cards SET checked_at = '2000-01-01T00:00:00Z' WHERE title = 'Solicitor matter'"
+        )
         events = {by_title[e.subject or ""]: e for e in card_review_due(collect(app.context).data)}
         assert events["Solicitor matter"].attrs.reason == "context"
         assert "old system" in events["Solicitor matter"].summary
         assert events["Oversized card"].attrs.reason == "over_cap"  # trimming comes first
-        review = next(r for r in load_rules() if r.id == "card.review")
-        assert review.trigger is not None
-        assert ("reason", ("review",)) in review.trigger.filters
-        # once the agent has forgotten the notes, the ordinary review comes back
+        rotation = next(r for r in load_rules() if r.id == "card.rotation")
+        assert rotation.trigger is not None
+        assert rotation.trigger.value == "card.rotation_due"
+        # once the agent has forgotten the notes, the card is an ordinary rotation card
         session = _start(app)
         card = next(h for h, t in by_title.items() if t == "Solicitor matter")
         item = repo_item(app, card)
         assert app.call("forget", {"handle": item, "session": session}).ok
-        after = {by_title[e.subject or ""]: e for e in card_review_due(collect(app.context).data)}
-        assert after["Solicitor matter"].attrs.reason == "review"
+        after = {by_title[e.subject or ""] for e in card_review_due(collect(app.context).data)}
+        assert "Solicitor matter" not in after
     finally:
         app.close()
 

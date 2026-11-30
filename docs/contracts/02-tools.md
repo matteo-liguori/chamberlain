@@ -211,11 +211,10 @@ Response: `handle`, `released`, `deleted`, `remaining_owners`.
 ### card
 
 Request: `op` (`create` | `update` | `close` | `reopen` | `link` | `unlink` | `add_action` |
-`update_action` | `review_action` | `finish_action` | `move_action`), `card?`, `action?`, `ref?` (message or calendar event handle,
+`update_action` | `review_action` | `finish_action` | `move_action` | `check`), `card?`, `action?`, `ref?` (message or calendar event handle,
 required for `link` and `unlink`), `expected_version?`,
 `fields? {title, goal, position, rules, recognise, review_at}`, `action_fields? {title, due_at,
-snooze_until, important, for_owner}`, `outcome?` (240 chars, required for `close` and
-`finish_action`), `complex_reason?` (240 chars; only with `op: update` and no
+snooze_until, important, for_owner}`, `outcome?` (240 chars, required for `close`, `finish_action` and `check`), `complex_reason?` (240 chars; only with `op: update` and no
 `fields`: asks the owner for a larger limit, M-36). `CardView` also carries
 `context?` (the handle of notes carried over from the old harness, M-35) and
 `complex?` (`pending`, `approved` or `declined`); neither counts against the
@@ -223,7 +222,7 @@ card's size.
 Response: a compact acknowledgement, not the card: `card {handle, version, changed?, over_cap?}`
 and, for the action ops, `action {handle, state, due_at?, snooze_until?}`. `changed` names the
 fields that now differ (`title`, `goal`, `position`, `rules`, `recognise`, `review_at`, `state`,
-`outcome`, plus `actions`, `links` or `complex` for those ops); `create` returns only the handle
+`outcome`, plus `checked` for `check`, and `actions`, `links` or `complex` for those ops); `create` returns only the handle
 and version. `over_cap` appears only when true. `add_action` returns the new action;
 `move_action` returns the target card and the moved action. Read the whole card (`CardView`,
 its open actions and `version`) with `open ... part:summary`.
@@ -255,8 +254,11 @@ has ended (migration 0290).
   change leaves the card version intact. Both change the card record only and need no grant.
   Opening the card lists the links. Closing the card clears them.
 
-- **T-12b** `review_at` is the next review time for the card. An update preserves it
-  when omitted and clears it when explicitly set to `null`. After reviewing an open action,
+- **T-12b** `review_at` is no longer used: cards come up in the upkeep rotation (06, M-44 to
+  M-48), and an update neither sets nor schedules from it. `check` records a rotation decision to
+  keep a card as it is: `outcome` is the one-line reason, the card's content and version stay,
+  its `checked_at` moves to now and the reason goes to the audit log (`card.checked`). `open` of a
+  card with a rotation decision waiting also returns `upkeep`. After reviewing an open action,
   call `review_action` with its handle to renew the unexpired artifacts it owns under M-3.
 - **T-12c** `move_action` (`action`, target `card`, optional `expected_version` of the target) moves an
   open action to another open card, keeping its handle, dates, notes and holds; it returns the

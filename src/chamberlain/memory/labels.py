@@ -7,17 +7,31 @@ calendar itself is never changed). A label belongs to the event as a person sees
 start, end, all day), so the same event on two calendars shares it.
 """
 
-from datetime import UTC, timedelta
+import logging
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 
 from chamberlain.app.context import Context, Result
-from chamberlain.domain.calendar import EventFields
+from chamberlain.attention import repo as attention_repo
+from chamberlain.attention.models import LabelNeed
+from chamberlain.attention.tuning import (
+    LABEL_MAX,
+    LABEL_PAGE_LIMIT,
+    LABEL_PAGES,
+    LABEL_WINDOW_DAYS,
+)
+from chamberlain.domain.calendar import CalendarQuery, EventFields, Response
 from chamberlain.domain.canonical import sha256_text
 from chamberlain.domain.handles import HandleKind, handle_kind
 from chamberlain.domain.timefmt import ts
 from chamberlain.memory import refs, repo
+from chamberlain.ports.page import pages
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
+from chamberlain.schema.safelog import log_failure
 from chamberlain.schema.tools import KeepKind, KeepRequest, KeepResponse
 from chamberlain.store.db import transaction
+
+log = logging.getLogger("chamberlain.memory")
 
 CATEGORIES: tuple[str, ...] = (
     "work",
@@ -85,6 +99,9 @@ def keep_label(ctx: Context, request: KeepRequest) -> Result:
             last_day=last_day(event.fields),
             now=ts(ctx.clock.now()),
         )
+        attention_repo.expire_label_events(
+            ctx.db, event_identity(event.fields), ts(ctx.clock.now())
+        )
     stored = f"{category}|{title}"
     return Result(
         KeepResponse(
@@ -101,3 +118,74 @@ def trim(ctx: Context) -> int:
     edge = (ctx.clock.now() - timedelta(days=RETENTION_DAYS)).date().isoformat()
     with transaction(ctx.db):
         return repo.delete_event_labels_before(ctx.db, edge)
+
+
+@dataclass(frozen=True)
+class UnlabelledRead:
+    events: tuple[LabelNeed, ...]
+    """The earliest `LABEL_MAX` of them."""
+    total: int
+    """How many there are in all, counted once each however many calendars hold them."""
+    complete: bool
+    """False when a calendar could not be read in full, so there may be more."""
+
+
+def _read_window(ctx: Context, source: str, now: datetime) -> list[tuple[str, EventFields]] | None:
+    """`(locator, fields)` of the source's live events in the window, or None if not fully read."""
+    port = ctx.sources.calendar_port(source)
+    query = CalendarQuery(
+        start=now,
+        end=now + timedelta(days=LABEL_WINDOW_DAYS),
+        limit=LABEL_PAGE_LIMIT,
+        include_cancelled=False,
+    )
+    found: list[tuple[str, EventFields]] = []
+    for page in pages(lambda cursor: port.events(source, query, cursor), limit=LABEL_PAGES):
+        for event in page.items:
+            if event.my_response is Response.DECLINED or ctx.sources.is_hidden_event_title(
+                event.fields.title
+            ):
+                continue
+            found.append((event.locator, event.fields))
+        if page.gaps:
+            return None
+        if page.cursor is None:
+            return found if page.complete else None
+    return None
+
+
+def unlabelled_events(ctx: Context) -> UnlabelledRead:
+    """Events starting within `LABEL_WINDOW_DAYS` that carry no category, one per real event.
+
+    Reads each calendar the owner commits to (not those kept for information), a bounded number
+    of pages. The same event on two calendars has one identity and counts once. Nothing is
+    written to a provider; only the event's handle is recorded so the agent can name it."""
+    now = ctx.clock.now()
+    labelled = {str(r["identity"]) for r in repo.event_labels_since(ctx.db, now.date().isoformat())}
+    wanted: dict[str, tuple[str, str, EventFields]] = {}
+    complete = True
+    for source in ctx.sources.daily_calendars():
+        if source in ctx.sources.information_only:
+            continue
+        try:
+            read = _read_window(ctx, source, now)
+        except Exception:
+            log_failure(log, "calendar read for labels failed for %s", source)
+            read = None
+        if read is None:
+            complete = False
+            continue
+        for locator, fields in read:
+            identity = event_identity(fields)
+            if identity not in labelled and identity not in wanted:
+                wanted[identity] = (source, locator, fields)
+    ordered = sorted(wanted.items(), key=lambda item: (item[1][2].start, item[0]))
+    events = tuple(
+        LabelNeed(
+            refs.remember(ctx.db, ctx.clock, HandleKind.CALENDAR_EVENT, source, locator),
+            identity,
+            fields.start,
+        )
+        for identity, (source, locator, fields) in ordered[:LABEL_MAX]
+    )
+    return UnlabelledRead(events, len(ordered), complete)
