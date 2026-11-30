@@ -63,11 +63,15 @@
   // A request that never answers would otherwise leave buttons disabled and polling stopped
   // for good. After the timeout it fails like any network error, without a status.
 
-  function api(method, path, body) {
+  // `raw` ({ type, timeout }) sends `body` as it is with that content type, for a recording.
+  function api(method, path, body, raw) {
     var abort = new AbortController();
-    var timer = setTimeout(function () { abort.abort(); }, API_TIMEOUT_MS);
+    var timer = setTimeout(function () { abort.abort(); }, raw && raw.timeout || API_TIMEOUT_MS);
     var options = { method: method, headers: { "X-Chamberlain-Token": token }, signal: abort.signal };
-    if (method === "POST") {
+    if (method === "POST" && raw) {
+      options.headers["Content-Type"] = raw.type;
+      options.body = body;
+    } else if (method === "POST") {
       options.headers["Content-Type"] = "application/json";
       options.body = JSON.stringify(body || {});
     }

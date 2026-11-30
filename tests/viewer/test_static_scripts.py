@@ -20,6 +20,7 @@ def test_viewer_scripts_parse_and_acknowledgement_requires_a_continuous_hold() -
         "calendar.js",
         "report.js",
         "chat.js",
+        "dictation.js",
         "owner.js",
         "appointments.js",
         "complex.js",

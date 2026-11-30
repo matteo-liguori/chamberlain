@@ -14,8 +14,8 @@ import socketserver
 import webbrowser
 from collections.abc import Callable
 from pathlib import Path
-from threading import Timer
-from typing import TextIO
+from threading import Thread, Timer
+from typing import Any, TextIO
 from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 
 from chamberlain.app.context import Context
@@ -27,6 +27,7 @@ from chamberlain.ports.clock import Clock, SystemClock
 from chamberlain.surface.agent.runtime import show_desktop
 from chamberlain.surface.viewer import presence
 from chamberlain.surface.viewer.app import ViewerApp
+from chamberlain.surface.viewer.dictation_api import TRANSCRIBE_PATH, DictationAPI, local_engine
 from chamberlain.writes.confirm import create_token
 from chamberlain.writes.models import WritePolicy
 
@@ -39,6 +40,8 @@ Opener = Callable[[str], object]
 
 
 class _Server(WSGIServer):
+    on_idle: Callable[[], None] | None = None
+
     """Binds without the reverse-DNS lookup `HTTPServer.server_bind` does (slow on Windows)."""
 
     def server_bind(self) -> None:
@@ -47,6 +50,43 @@ class _Server(WSGIServer):
         self.server_name = str(host)
         self.server_port = int(port)
         self.setup_environ()
+
+    def service_actions(self) -> None:
+        """Runs on the serving thread between requests: write what other threads queued."""
+        if self.on_idle is not None:
+            self.on_idle()
+
+    def process_request(self, request: Any, client_address: Any) -> None:
+        """Serve a recording on its own thread; everything else, in turn, on the serving one.
+
+        The store belongs to the serving thread, so only the transcribe request, which never
+        touches it, moves off it: a minute of transcription then cannot stall the page or the
+        chat polling. If the request line cannot be read in time, serve it in turn as before.
+        """
+        if _is_transcribe(request):
+            Thread(target=self._serve_apart, args=(request, client_address), daemon=True).start()
+        else:
+            super().process_request(request, client_address)
+
+    def _serve_apart(self, request: Any, client_address: Any) -> None:
+        try:
+            self.finish_request(request, client_address)
+        except Exception:
+            self.handle_error(request, client_address)
+        finally:
+            self.shutdown_request(request)
+
+
+def _is_transcribe(request: Any) -> bool:
+    try:
+        request.settimeout(REQUEST_TIMEOUT_SECONDS)
+        head = request.recv(len(_TRANSCRIBE_LINE), socket.MSG_PEEK)
+    except OSError:
+        return False
+    return bytes(head) == _TRANSCRIBE_LINE
+
+
+_TRANSCRIBE_LINE = f"POST {TRANSCRIBE_PATH} ".encode("ascii")
 
 
 class _Handler(WSGIRequestHandler):
@@ -99,14 +139,16 @@ class Viewer:
 
         try:
             info = rehearsal_info(self._data_root, clock=app.context.clock)
-            self._server.set_app(
-                ViewerApp(
-                    current_context,
-                    token=self._token,
-                    origin=self.origin,
-                    policy=self._policy,
-                )
+            viewer_app = ViewerApp(
+                current_context,
+                token=self._token,
+                origin=self.origin,
+                policy=self._policy,
+                dictation=DictationAPI(local_engine(self._data_root)),
             )
+            self._server.set_app(viewer_app)
+            if isinstance(self._server, _Server):
+                self._server.on_idle = viewer_app.write_refusals
             if info is not None:
                 seconds = (info.expires_at - app.context.clock.now()).total_seconds()
                 expiry = Timer(max(0.0, seconds), self.shutdown)
