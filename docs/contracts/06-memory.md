@@ -226,7 +226,8 @@ def sweep(ctx, now) -> SweepReport
   `quarantine/`, `run/`, `bridge/` (R9: the native-host launcher, manifest,
   add-on package and runtime token; the sweeper never scans it), `import/`
   (the importer's `report.json`, which the owner reads) and `secrets/` (the
-  file-store fallback for secrets); the sweeper never scans these either. Anything else
+  file-store fallback for secrets) and `models/` (downloaded local models, such as the
+  dictation speech model); the sweeper never scans these either. Anything else
   under the data root, and any file in
   `artifacts/` with no live row, is an orphan.
 - **M-26** The sweeper moves orphans to `quarantine/<date>/`, records them

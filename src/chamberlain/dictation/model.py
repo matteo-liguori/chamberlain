@@ -19,6 +19,8 @@ from typing import BinaryIO
 from urllib.request import urlopen
 from uuid import uuid4
 
+from chamberlain.dataroot import MODELS_DIR
+
 MODEL_ID = "parakeet-tdt-0.6b-v3-int8"
 MODEL_NAME = "NVIDIA Parakeet TDT 0.6B v3"
 REPOSITORY = "istupakov/parakeet-tdt-0.6b-v3-onnx"
@@ -65,7 +67,7 @@ def open_url(url: str) -> AbstractContextManager[BinaryIO]:
 
 
 def model_dir(data_root: Path) -> Path:
-    return data_root / "models" / "dictation" / MODEL_ID
+    return data_root / MODELS_DIR / "dictation" / MODEL_ID
 
 
 def file_url(name: str) -> str:

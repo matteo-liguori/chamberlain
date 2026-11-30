@@ -23,6 +23,8 @@ REHEARSAL_MARKER = "rehearsal.json"
 PENDING_REHEARSAL_MARKER = "rehearsal.pending.json"
 REHEARSAL_LIFETIME = timedelta(hours=24)
 VIEWER_BROWSER_DIR = Path("run", "viewer-browser")
+MODELS_DIR = "models"
+"""Downloaded local models (the dictation speech model); kept by the storage sweeper."""
 
 
 @dataclass(frozen=True)
