@@ -13,6 +13,7 @@
 .callout-red .callout-kind { color: var(--red-ink); }
 .callout-orange .callout-kind { color: var(--orange-ink); }
 .report-status { margin: 0.4rem 0; font-size: 0.9rem; }
+.upkeep-line { margin: 0.4rem 0; }
 
 /* the important-appointment dialog and its hold button */
 dialog.acknowledgement-due { border-top: 0.35rem solid var(--red); }

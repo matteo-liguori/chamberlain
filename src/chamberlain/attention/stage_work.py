@@ -9,6 +9,7 @@ through `handled`). A stage that is asked to finish with offered items undecided
 after that they roll into the report stage. Nothing here queues a turn.
 """
 
+import logging
 from collections.abc import Callable
 
 from chamberlain.app.context import Context, Result
@@ -17,13 +18,16 @@ from chamberlain.attention.models import EventRow
 from chamberlain.attention.work import work_item
 from chamberlain.domain.events import NOT_AGENT_HANDLEABLE
 from chamberlain.limits import NEXT_WORK_ITEMS_MAX
-from chamberlain.runs import dispatch_repo
+from chamberlain.runs import digest, dispatch_repo
 from chamberlain.runs import stages as st
 from chamberlain.runs.tuning import MAIL_BATCH
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
+from chamberlain.schema.safelog import log_failure
 from chamberlain.schema.tools import NextResponse
 from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
+
+log = logging.getLogger("chamberlain.attention")
 
 NOTE_MAX = 400
 _NOT_TRACKED = st.BOOKKEEPING | {kind.value for kind in NOT_AGENT_HANDLEABLE}
@@ -128,6 +132,7 @@ def next_staged(
     entry, was_done = _entry(ctx, session, plan, stage)
     scope = begin(ctx, session, plan, entry)
     shown = session if named_by_code else None
+    lead = _digest(ctx, session, entry)
     if was_done:
         return Result(
             NextResponse(
@@ -139,7 +144,10 @@ def next_staged(
         )
     if offerable(ctx, session, scope):
         return offer(
-            ctx, NextResponse(session=shown, stage=entry.stage, stage_complete=False), limit, scope
+            ctx,
+            NextResponse(session=shown, stage=entry.stage, stage_complete=False, digest=lead),
+            limit,
+            scope,
         )
     undecided = _undecided(ctx, session, scope)
     short = _shortfall(ctx, entry)
@@ -148,7 +156,9 @@ def next_staged(
     with transaction(ctx.db):
         if undecided or short:
             if repo.mark_stage(ctx.db, session, repo.STAGE_ASKED, entry.key, now):
-                return Result(_ask(session if named_by_code else None, entry, undecided, short))
+                return Result(
+                    _ask(session if named_by_code else None, entry, undecided, short, lead)
+                )
             if undecided and entry.stage != st.REPORT:
                 repo.roll_stage_offers(ctx.db, session, [e.handle for e in undecided], now)
                 note = (
@@ -163,12 +173,27 @@ def next_staged(
             stage=entry.stage,
             stage_complete=True,
             stage_note=(note + st.completion_note(entry, plan))[:NOTE_MAX],
+            digest=lead,
         )
     )
 
 
+def _digest(ctx: Context, session: str, entry: st.Entry) -> str | None:
+    """What the pass did, once, on the report stage's first call (A-42). Never fails the call."""
+    if entry.stage != st.REPORT:
+        return None
+    try:
+        with transaction(ctx.db):
+            if not repo.mark_stage(ctx.db, session, repo.STAGE_DIGEST, entry.key, stamp(ctx.clock)):
+                return None
+        return digest.build(ctx, session)
+    except Exception:
+        log_failure(log, "building the pass digest failed")
+        return None
+
+
 def _ask(
-    session: str | None, entry: st.Entry, undecided: list[EventRow], short: int
+    session: str | None, entry: st.Entry, undecided: list[EventRow], short: int, lead: str | None
 ) -> NextResponse:
     """The one re-ask: the items with no disposition, listed again."""
     parts: list[str] = []
@@ -190,4 +215,5 @@ def _ask(
         stage=entry.stage,
         stage_complete=False,
         stage_note=(" ".join(parts) + " Call next with this stage again when done.")[:NOTE_MAX],
+        digest=lead,
     )

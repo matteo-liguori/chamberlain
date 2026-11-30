@@ -148,6 +148,8 @@ STAGE_ROLLED = "stage.rolled"
 STAGE_BEGUN = "stage.begun"
 STAGE_ASKED = "stage.asked"
 STAGE_DONE = "stage.done"
+STAGE_DIGEST = "stage.digest"
+"""Scope `report`: the digest of what the pass did is given once, on the stage's first call."""
 """Scope: a plan entry's key (`runs/stages.py`)."""
 
 
@@ -189,6 +191,20 @@ def stage_undecided(db: sqlite3.Connection, session: str, number: int) -> list[E
         (session, STAGE_OFFER, number),
     )
     return [_event(r) for r in rows]
+
+
+def session_left_open(db: sqlite3.Connection, session: str) -> list[tuple[EventRow, bool]]:
+    """Events this session was shown (or that rolled over from a stage) and has not handled,
+    with whether each rolled over. The digest at the report stage lists them (A-42)."""
+    rows = db.execute(
+        f"SELECT {_EVENT_COLUMNS}, handle IN (SELECT scope_key FROM guidance_deliveries "
+        "WHERE session = ?1 AND rule_id = ?2) AS rolled FROM events WHERE state IN "
+        "('new', 'delivered') AND (delivered_to = ?1 OR handle IN (SELECT scope_key FROM "
+        "guidance_deliveries WHERE session = ?1 AND rule_id = ?2)) "
+        "ORDER BY priority DESC, detected_at, dedupe_key",
+        (session, STAGE_ROLLED),
+    )
+    return [(_event(r[:-1]), bool(r["rolled"])) for r in rows]
 
 
 def roll_stage_offers(db: sqlite3.Connection, session: str, handles: list[str], now: str) -> None:

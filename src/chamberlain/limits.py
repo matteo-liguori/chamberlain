@@ -32,6 +32,8 @@ SESSION_IDLE_HOURS: Final = 4
 # --- Envelope (03-envelope-errors.md) ---------------------------------------
 MAX_REPLY_CHARS: Final = 6_000
 PAGE_CHARS: Final = 4_000
+DIGEST_MAX_CHARS: Final = 1_800
+"""The pass digest `next` gives when the report stage begins (07-attention.md A-42)."""
 SUMMARY_MAX: Final = 160
 WHY_MAX: Final = 120
 FIX_MAX: Final = 240

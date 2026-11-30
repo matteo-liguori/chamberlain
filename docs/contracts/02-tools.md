@@ -60,7 +60,9 @@ Response: `session`, `now`, `sources[] {id, kind, state, capabilities[]?}`, `cap
 lines of what the harness just did by itself, for the report: the owner's mail clean-up,
 docs/cleanup.md; empty when nothing happened), `waiting_for_you[]?` (at most 5 open actions
 waiting for the owner, oldest first: `{action, card, title, since}`; absent when none),
-`waiting_more` (how many more wait; the report lists every one), `facts?` (one stored-text content line, at most
+`waiting_more` (how many more wait; the report lists every one), `restart_needed?` (one line,
+only when Chamberlain was updated after this tool server started: tell the owner Codex needs
+restarting, 07 A-40), `facts?` (one stored-text content line, at most
 400 characters: how many lasting facts are on file and about whom, most recently updated first,
 cut with an ellipsis; absent when there are none, T-10d), `live_report?` (not for a
 scheduled start: the run whose report is live, which the agent may rewrite with `keep`) and
@@ -96,7 +98,8 @@ questions the owner said yes to, A-23; they are also marked handled),
 `limit` (1 to 10,
 default 5), `cursor?`, `stage?` and `scheduled_dispatch?` (only in a staged scheduled pass, A-36).
 Response: `work[]`, `remaining`, and with a stage `stage`, `stage_complete`, `stage_note`
-(and `session` when the request named `scheduled_dispatch` instead of `session`).
+(and `session` when the request named `scheduled_dispatch` instead of `session`). The first
+call of the `report` stage also carries `digest`, what the session did from the store (07 A-42).
 With `stage`, `work` and `remaining` cover only that stage, plus on the stage's first call
 anything left over from earlier stages, first. The reply says in `stage_note` whether to continue,
 end the turn (the next stage is already queued) or keep the report. `scheduled_dispatch` is the

@@ -10,6 +10,7 @@ import logging
 from dataclasses import replace
 from typing import Literal
 
+from chamberlain import codeprint
 from chamberlain.app.context import Context, DoctorCheckFn, Handler, Hooks, Result
 from chamberlain.attention import inbox, older, repo, sessions, stage_work, sync, tick, triage
 from chamberlain.attention.collect import source_healths
@@ -241,6 +242,7 @@ def start(ctx: Context, request: StartRequest) -> Result:
         or None,
         waiting_more=max(0, len(asks) - OWNER_ASKS_MAX),
         facts=facts.start_line(ctx.db),
+        restart_needed=codeprint.restart_note(),
         live_report=None if live is None else live.handle,
         live_report_text=None
         if live is None

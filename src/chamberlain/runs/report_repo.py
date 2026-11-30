@@ -310,3 +310,102 @@ def local_events_between(
 
 def delete_local_events_before(db: sqlite3.Connection, day: str) -> int:
     return db.execute("DELETE FROM local_events WHERE end_day < ?", (day,)).rowcount
+
+
+# --- what one session did, for the digest at the start of the report stage (A-42) ----------------
+
+
+@dataclass(frozen=True)
+class CardTouch:
+    handle: str
+    title: str
+    change: str
+    """`created`, `closed` or `updated`."""
+    outcome: str
+
+
+def session_mail_decisions(db: sqlite3.Connection, session: str) -> dict[str, int]:
+    """Messages this session decided, by disposition."""
+    rows = db.execute(
+        "SELECT disposition, count(*) AS n FROM mail_seen WHERE decided_session = ? "
+        "AND disposition IN ('linked', 'handled', 'dismissed') GROUP BY disposition",
+        (session,),
+    )
+    return {r["disposition"]: int(r["n"]) for r in rows}
+
+
+def session_linked_cards(
+    db: sqlite3.Connection, session: str, limit: int
+) -> list[tuple[str, str, int]]:
+    """The cards this session linked most messages to: handle, title, messages."""
+    rows = db.execute(
+        "SELECT c.handle, c.title, count(*) AS n FROM mail_seen m "
+        "JOIN card_links l ON l.ref = m.handle JOIN cards c ON c.handle = l.card "
+        "WHERE m.decided_session = ? AND m.disposition = 'linked' "
+        "GROUP BY c.handle ORDER BY n DESC, c.handle LIMIT ?",
+        (session, limit),
+    )
+    return [(r["handle"], r["title"], int(r["n"])) for r in rows]
+
+
+def session_undecided_mail(db: sqlite3.Connection, session: str) -> int:
+    """Messages shown to this session that still wait for a decision."""
+    return int(
+        db.execute(
+            "SELECT count(*) FROM mail_seen WHERE delivered_session = ? AND triaged = 0 "
+            "AND sent = 0",
+            (session,),
+        ).fetchone()[0]
+    )
+
+
+def cards_touched_since(db: sqlite3.Connection, since: str) -> list[CardTouch]:
+    """Cards created, closed or changed since the session began, oldest handle first."""
+    rows = db.execute(
+        "SELECT handle, title, state, created_at, closed_at, COALESCE(outcome, '') AS outcome "
+        "FROM cards WHERE created_at >= ?1 OR closed_at >= ?1 OR updated_at >= ?1 "
+        "ORDER BY updated_at, handle",
+        (since,),
+    )
+    found: list[CardTouch] = []
+    for r in rows:
+        if r["created_at"] >= since:
+            change = "created"
+        elif r["state"] == "closed" and (r["closed_at"] or "") >= since:
+            change = "closed"
+        else:
+            change = "updated"
+        found.append(CardTouch(r["handle"], r["title"], change, r["outcome"]))
+    return found
+
+
+def session_cards_kept(db: sqlite3.Connection, actor: str) -> list[tuple[str, str, str]]:
+    """Cards the actor checked and kept in the rotation: handle, title, the reason it gave."""
+    rows = db.execute(
+        "SELECT a.subject, COALESCE(c.title, '') AS title, a.summary FROM audit_log a "
+        "LEFT JOIN cards c ON c.handle = a.subject "
+        "WHERE a.kind = 'card.checked' AND a.actor = ? ORDER BY a.seq",
+        (actor,),
+    )
+    return [(r["subject"], r["title"], r["summary"].partition(": ")[2]) for r in rows]
+
+
+def labels_set_since(db: sqlite3.Connection, since: str) -> dict[str, int]:
+    """Calendar categories given since the session began, by category (never titles)."""
+    rows = db.execute(
+        "SELECT category, count(*) AS n FROM event_labels WHERE labelled_at >= ? "
+        "GROUP BY category ORDER BY n DESC, category",
+        (since,),
+    )
+    return {r["category"]: int(r["n"]) for r in rows}
+
+
+def held_sends_since(db: sqlite3.Connection, since: str) -> int:
+    """Replies written since then that wait for the owner's confirmation."""
+    return int(
+        db.execute(
+            "SELECT count(*) FROM operations WHERE kind = 'mail.send' AND state = 'proposed' "
+            "AND created_at >= ?",
+            (since,),
+        ).fetchone()[0]
+    )

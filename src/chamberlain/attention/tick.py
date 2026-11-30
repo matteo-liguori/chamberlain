@@ -6,6 +6,7 @@ Contract: docs/contracts/07-attention.md (A-6, A-7). A tick never raises.
 import logging
 from collections.abc import Iterable
 
+from chamberlain import codeprint
 from chamberlain.app.context import Context, TickStep
 from chamberlain.attention import grant_tidy, inbox, repo, sessions, sync, vanished
 from chamberlain.attention.collect import collect, due_actions, waiting_data
@@ -202,7 +203,8 @@ def tick(ctx: Context, *, force: bool = False) -> bool:
         )
         with transaction(ctx.db):
             set_state(ctx.db, ctx.clock, _tick_key(ctx), stamp(ctx.clock))
-        _run_steps(ctx, ctx.tick_steps.extra)
+        if not codeprint.out_of_date():  # old code must not run maintenance by new rules (A-40)
+            _run_steps(ctx, ctx.tick_steps.extra)
         _run_steps(ctx, (vanished.clear_gone, refresh_mail_work, grant_tidy.raise_when_due))
         return True
     except Exception:

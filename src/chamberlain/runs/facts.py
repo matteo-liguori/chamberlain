@@ -15,7 +15,7 @@ from chamberlain.memory import repo as memory_repo
 from chamberlain.review import findings as review_findings
 from chamberlain.runs import appointments
 from chamberlain.runs import report_repo as repo
-from chamberlain.runs.models import RunRow
+from chamberlain.runs.models import RunRow, RunState
 from chamberlain.runs.repo import schedules
 from chamberlain.store.migrate import stamp
 from chamberlain.writes.rehearsal import list_intents
@@ -267,6 +267,23 @@ def _simulated_changes(facts: Facts) -> list[str]:
             + ", ".join(f"{n} {name}" for name, n in filing.items())
         )
     return lines
+
+
+def change_lines(ctx: Context, since: str, zone: ZoneInfo) -> list[str]:
+    """What the pass changed outside (sends, drafts, calendar, filing), one line each, from the
+    operation ledger since `since`: the same reading the report facts use."""
+    run = RunRow(
+        handle="",
+        schedule="",
+        day="",
+        state=RunState.RUNNING,
+        due_at=since,
+        started_at=since,
+        finished_at=None,
+        session=None,
+    )
+    facts = Facts(ctx, run, zone)
+    return [line for line in _changes(facts) if "delivery check" not in line]
 
 
 @dataclass(frozen=True)

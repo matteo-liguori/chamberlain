@@ -178,6 +178,13 @@ scheduled from it and the migration cleared the old dates).
 - **M-48** `memory.upkeep.upkeep(ctx)` returns `Upkeep(open_cards, stale_cards (unchecked 7+
   days), oldest_check_age, unlabelled_events, labels_complete)`. The event count reads the
   calendars (bounded pages), so it is for the report and viewer, not for every tick.
+- **M-49** The upkeep line, e.g. `Upkeep: 26 open cards · 4 not checked in 7+ days · all events
+  this week have a category` (or `3 events this week without a category`, or `events this week
+  not read in full, so not counted`), is worked out by `memory.upkeep.record_line` when the
+  report outline is opened ("Facts at report time"), which is the only time the calendars are
+  read for it. The line and its time are cached in `system_state` (`memory.upkeep_line`) and the
+  viewer's `/api/report` returns that cache as `upkeep {line, at}`; the front page shows it
+  under the pass status and reads no calendar. Absent until a report has been prepared.
 
 ### Larger limits for a complex card
 

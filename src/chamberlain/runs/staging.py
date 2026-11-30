@@ -4,6 +4,10 @@ Contract: docs/contracts/07-attention.md (Staged passes). The tick has already s
 and run the detectors, so this reads only stored rows: open events, mail waiting for a decision,
 and what the last source checks said. It asks no provider.
 
+Upkeep (card rotation, calendar labels) is raised only when a scheduled pass starts. It is added
+to the plan of a pass that runs anyway (`plan_for`) but never counts as work, so it never wakes an
+agent.
+
 A pass is skipped with nothing to do (`nothing_new`) only when every check below is clean. Anything
 unclear counts as work: the pass runs.
 """
@@ -15,6 +19,7 @@ from chamberlain.attention import repo as attention_repo
 from chamberlain.attention.tuning import RERAISE_AT_PASS
 from chamberlain.domain.capabilities import HealthState
 from chamberlain.domain.timefmt import parse
+from chamberlain.memory import rotation
 from chamberlain.runs import repo
 from chamberlain.runs import stages as st
 from chamberlain.runs.models import RunRow, RunState
@@ -38,7 +43,8 @@ def open_items(ctx: Context) -> tuple[dict[StageName, Counter[str]], int]:
     """The items a pass would be offered, by stage and kind, and the messages waiting.
 
     Live events count; so do handled events of the kinds a new scheduled pass offers again while
-    their condition holds (`RERAISE_AT_PASS`). New mail counts as messages, not as the
+    their condition holds (`RERAISE_AT_PASS`). Upkeep events (`stages.UPKEEP`) never count: see
+    `plan_for`. New mail counts as messages, not as the
     `mail.new_unmatched` events that stand for them. The pass's own events are left out.
     """
     reraised = {k.value for k in RERAISE_AT_PASS}
@@ -50,7 +56,7 @@ def open_items(ctx: Context) -> tuple[dict[StageName, Counter[str]], int]:
             events.append(event)
     for event in events:
         kind = event.kind.value
-        if kind in st.BOOKKEEPING or kind == "mail.new_unmatched":
+        if kind in st.BOOKKEEPING or kind in st.UPKEEP or kind == "mail.new_unmatched":
             continue
         counts[st.stage_of(kind)][kind] += 1
     mail = attention_repo.untriaged_mail(ctx.db)
@@ -111,7 +117,15 @@ def nothing_new(ctx: Context) -> bool:
 def plan_for(ctx: Context, *, inline: bool = False) -> st.Plan:
     """The turns of this pass, from what is open now."""
     counts, mail = open_items(ctx)
-    return st.build_plan(counts, mail, small=SMALL_PASS, batch=MAIL_BATCH, inline=inline)
+    cards = rotation.pass_size(ctx.db)
+    return st.build_plan(
+        counts,
+        mail,
+        small=SMALL_PASS,
+        batch=MAIL_BATCH,
+        inline=inline,
+        upkeep=Counter({"card.rotation_due": cards}) if cards else None,
+    )
 
 
 def record_nothing_new(ctx: Context, run: RunRow) -> None:
