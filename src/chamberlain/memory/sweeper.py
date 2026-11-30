@@ -17,7 +17,7 @@ from pathlib import Path
 from pydantic import Field
 
 from chamberlain.app.context import Context
-from chamberlain.dataroot import PENDING_REHEARSAL_MARKER, REHEARSAL_MARKER
+from chamberlain.dataroot import MODELS_DIR, PENDING_REHEARSAL_MARKER, REHEARSAL_MARKER
 from chamberlain.domain.canonical import sha256_text
 from chamberlain.domain.timefmt import minus, plus, ts
 from chamberlain.limits import (
@@ -69,11 +69,23 @@ DATA_ROOT_LAYOUT = frozenset(
         "import",
         "secrets",
         "exports",
+        MODELS_DIR,
     }
 )
 """The fixed layout of the data root (M-25, board ruling R9). Anything else is an orphan."""
 NEVER_SCANNED = frozenset(
-    {"config", "backups", "logs", "quarantine", RUN_DIR, "bridge", "import", "secrets", "exports"}
+    {
+        "config",
+        "backups",
+        "logs",
+        "quarantine",
+        RUN_DIR,
+        "bridge",
+        "import",
+        "secrets",
+        "exports",
+        MODELS_DIR,
+    }
 )
 
 

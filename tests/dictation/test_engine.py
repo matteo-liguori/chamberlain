@@ -14,6 +14,7 @@ from chamberlain.dictation import MAX_WAV_BYTES, SAMPLE_RATE
 from chamberlain.dictation.engine import LocalDictation
 from chamberlain.dictation.model import ModelFile, model_dir
 from chamberlain.dictation.wav import WINDOW_SECONDS, split_at_pauses
+from chamberlain.memory.sweeper import DATA_ROOT_LAYOUT, NEVER_SCANNED
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
 GOOD = b"model bytes"
@@ -144,3 +145,11 @@ def test_v5_long_audio_is_cut_in_a_pause_never_through_speech() -> None:
     assert len(parts) == 2
     assert len(parts[0]) <= WINDOW_SECONDS * SAMPLE_RATE * 2
     assert quiet_from <= len(parts[0]) <= quiet_from + SAMPLE_RATE // 10 * 2
+
+
+def test_the_model_folder_is_part_of_the_data_root_layout(tmp_path: Path) -> None:
+    # A folder outside the fixed layout is quarantined by the storage sweep (M-25), which
+    # silently removes a downloaded model and makes the owner download it again.
+    top = model_dir(tmp_path).relative_to(tmp_path).parts[0]
+    assert top in DATA_ROOT_LAYOUT
+    assert top in NEVER_SCANNED
