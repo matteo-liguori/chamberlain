@@ -57,6 +57,7 @@ HARNESS_OR_USER_TEXT = frozenset(
         "capabilities",
         "field",
         "housekeeping",
+        "stage_note",
         "open_cards",
         "index_unchanged",
     }

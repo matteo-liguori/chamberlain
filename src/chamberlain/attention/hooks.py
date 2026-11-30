@@ -13,8 +13,9 @@ from chamberlain.app.context import Context
 from chamberlain.attention import inbox, repo, sessions, tick
 from chamberlain.attention.models import EventRow
 from chamberlain.attention.overrides import apply_overrides
-from chamberlain.attention.rules import load_rules
-from chamberlain.attention.selection import Chosen, Situation, select
+from chamberlain.attention.owner_rules import INLINE_MAX
+from chamberlain.attention.rules import Rule, load_rules
+from chamberlain.attention.selection import Chosen, Selected, Situation, select
 from chamberlain.attention.triage import TRIAGE_RULE_IDS, parts_of
 from chamberlain.attention.work import next_step, notice
 from chamberlain.limits import (
@@ -24,13 +25,15 @@ from chamberlain.limits import (
     NOTICES_MAX,
     RULE_MAX_CHARS,
 )
+from chamberlain.runs import dispatch_repo
 from chamberlain.runs.dispatch import guard_start, session_zone
+from chamberlain.runs.stages import OWNER_GROUP
 from chamberlain.schema.base import Model, ToolName
 from chamberlain.schema.envelope import GuidanceItem, NextStep, Notice, Reply
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.schema.registry import ToolSpec
 from chamberlain.schema.safelog import log_failure
-from chamberlain.schema.tools import StartRequest, ToolRequest
+from chamberlain.schema.tools import NextRequest, StartRequest, ToolRequest
 from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
 
@@ -105,6 +108,14 @@ class AttentionHooks:
                 ErrorCode.OPERATION_ALREADY_SETTLED, "This scheduled session ended. Stop this pass."
             )
 
+    def resolve_session(self, ctx: Context, request: ToolRequest) -> str | None:
+        """A later stage of a scheduled pass may name the pass's dispatch code instead of the
+        session; the session that code started is found here, before any other check."""
+        if isinstance(request, NextRequest) and request.scheduled_dispatch is not None:
+            attempt = dispatch_repo.started_by_token(ctx.db, request.scheduled_dispatch)
+            return None if attempt is None else attempt.session
+        return None
+
     def tick(self, ctx: Context) -> None:
         tick.tick(ctx)
 
@@ -156,9 +167,10 @@ class AttentionHooks:
         )
         ledger = repo.delivered_versions(db, session) if active and session is not None else {}
         picked = select(rules, situation, ledger)
+        beginning = self._stage_group(request, rules, ledger, picked)
         draft = _Draft(
-            full=list(picked.full),
-            pointers=list(picked.pointers),
+            full=[*picked.full, *beginning.full],
+            pointers=[*picked.pointers, *beginning.pointers],
             notices=[(e, notice(e)) for e in notice_events],
             next=reply.next,
         )
@@ -168,6 +180,30 @@ class AttentionHooks:
         if active and session is not None:
             self._record(ctx, session, result, draft)
         return result
+
+    @staticmethod
+    def _stage_group(
+        request: ToolRequest,
+        rules: tuple[Rule, ...],
+        ledger: dict[tuple[str, str], int],
+        picked: Selected,
+    ) -> Selected:
+        """The owner's own group for a stage arrives when the stage first asks for work, even when
+        no event or search of the usual kind has brought it yet. Nothing is copied: it is the same
+        rule, recorded in the same ledger, so it comes once per session."""
+        stage = request.stage if isinstance(request, NextRequest) else None
+        group = OWNER_GROUP.get(stage) if stage is not None else None
+        rule = next((r for r in rules if group and r.id == f"owner.{group}"), None)
+        if (
+            rule is None
+            or ledger.get((rule.id, "session")) == rule.version
+            or any(c.rule.id == rule.id for c in (*picked.full, *picked.pointers))
+        ):
+            return Selected((), ())
+        chosen = Chosen(rule, ("session",))
+        if len(rule.text) <= INLINE_MAX:
+            return Selected((chosen,), ())
+        return Selected((), (chosen,))
 
     @staticmethod
     def _work_events(ctx: Context, reply: Reply[Model]) -> list[EventRow]:

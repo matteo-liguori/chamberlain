@@ -63,6 +63,9 @@ from chamberlain.schema.errors import ErrorCode
 OWNER_ASKS_MAX = 5
 """Asks a start lists, oldest first; the report lists every one."""
 
+StageName = Literal["cards", "mail", "calendar", "maintenance", "report"]
+"""The stages of a scheduled pass, in order (`runs/stages.py` says which events belong to which)."""
+
 
 class ToolRequest(Model):
     """Base of every request (T-3)."""
@@ -189,6 +192,21 @@ class MailDecision(Model):
 
 
 class NextRequest(ToolRequest):
+    stage: StageName | None = Field(
+        default=None,
+        description=(
+            "Only in a scheduled pass that names stages: work this stage's items. "
+            "It tells you when the stage is complete."
+        ),
+    )
+    scheduled_dispatch: str | None = Field(
+        default=None,
+        pattern=r"^[0-9a-f]{32}$",
+        description=(
+            "Only for a later stage: the dispatch code from the pass prompt, used instead of "
+            "session when you no longer have it. Chamberlain finds the session itself."
+        ),
+    )
     handled: tuple[EventHandle, ...] = ()
     mail_decisions: tuple[MailDecision, ...] = Field(
         default=(),
@@ -214,6 +232,13 @@ class NextRequest(ToolRequest):
 class NextResponse(TriageIndex):
     work: tuple[WorkItem, ...] = Field(default=(), max_length=NEXT_WORK_ITEMS_MAX)
     remaining: int = Field(default=0, ge=0)
+    session: SessionHandle | None = None
+    """Only when the request named a dispatch code instead of a session."""
+    stage: StageName | None = None
+    stage_complete: bool | None = None
+    """With a stage: true when it has nothing more to offer and nothing left undecided."""
+    stage_note: str | None = Field(default=None, max_length=400)
+    """With a stage: what to do next (continue, end the turn, or keep the report)."""
 
 
 class GuideRequest(ToolRequest):

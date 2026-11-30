@@ -94,7 +94,14 @@ Request: `handled[]` (event handles the agent has dealt with), `older_mail[]` (o
 questions the owner said yes to, A-23; they are also marked handled),
 `mail_decisions[] {message, disposition, card?}` (one decision per message, up to 25),
 `limit` (1 to 10,
-default 5), `cursor?`. Response: `work[]`, `remaining`.
+default 5), `cursor?`, `stage?` and `scheduled_dispatch?` (only in a staged scheduled pass, A-34).
+Response: `work[]`, `remaining`, and with a stage `stage`, `stage_complete`, `stage_note`
+(and `session` when the request named `scheduled_dispatch` instead of `session`).
+With `stage`, `work` and `remaining` cover only that stage, plus on the stage's first call
+anything left over from earlier stages, first. The reply says in `stage_note` whether to continue,
+end the turn (the next stage is already queued) or keep the report. `scheduled_dispatch` is the
+dispatch code from the pass prompt: used instead of `session`, it names the session that code
+started. A request that gives both uses `session`.
 When `next` first offers mail triage it carries the index fields from T-7a. Passing the
 index cursor resumes its session-bound snapshot without pulling more work.
 A disposition is `linked`, `handled` or `dismissed`. Use `card link` first for a linked

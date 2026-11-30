@@ -28,6 +28,18 @@ SYNC_PRESYNC_MINUTES: Final = 5
 PRESYNC_MAX_MINUTES: Final = 120
 VIEWER_ACTOR: Final = "human:viewer"
 """The audit actor of every change the person makes in the viewer."""
+SMALL_PASS: Final = 6
+"""A pass with this many open items or fewer is one turn that works every stage in order; a bigger
+pass is one queued turn per stage that has work (`runs/stages.py`)."""
+MAIL_BATCH: Final = 15
+"""New messages one queued mail turn is asked to decide; more mail is split into further turns."""
+STAGE_GRACE: Final = timedelta(minutes=30)
+"""A pass of several queued turns is settled by the desktop only after its session has been quiet
+this long: the turn that started it ends long before the later ones do."""
+SOURCE_CHECKED_MAX: Final = timedelta(minutes=90)
+SOURCE_FRESH_MAX: Final = timedelta(hours=3)
+"""A pass is skipped as having nothing new only when every source was checked and vouched for
+this recently; a source that is older than either, or has never said, is not trusted."""
 
 
 def earliest_retained_run_day(now: datetime) -> date:

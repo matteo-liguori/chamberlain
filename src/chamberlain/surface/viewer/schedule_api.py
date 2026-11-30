@@ -55,7 +55,7 @@ class ManualPasses:
         self, ctx: Context, action: Literal["run_now", "retry"], target: str
     ) -> dict[str, Any]:
         self.settle(ctx)
-        claimed, prompt = dispatch.claim_manual(ctx, self.days, action, target)
+        claimed, prompts = dispatch.claim_manual(ctx, self.days, action, target)
         delivery = _Delivery(claimed.claim.token)
         with self._lock:
             self._deliveries.append(delivery)
@@ -64,7 +64,7 @@ class ManualPasses:
         def work() -> None:
             error = None
             try:
-                error = dispatch.deliver(self.days, claimed.thread.id, prompt)
+                error = dispatch.deliver(self.days, claimed.thread.id, prompts)
             except Exception:
                 error = ChamberlainError(ErrorCode.OPERATION_UNCERTAIN, "The pass may be queued.")
                 raise
