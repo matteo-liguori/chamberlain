@@ -15,10 +15,11 @@ from chamberlain.domain.intents import MailSend
 from chamberlain.domain.timefmt import ts
 from chamberlain.memory import repo as memory_repo
 from chamberlain.ports.clock import SystemClock
-from chamberlain.runs import plan, rehearsal
+from chamberlain.runs import plan, rehearsal, stages, staging
 from chamberlain.runs.models import RunState
 from chamberlain.runs.reports import read_reports
-from chamberlain.runs.schedule import REHEARSAL_AGENT, pass_prompt
+from chamberlain.runs.schedule import REHEARSAL_AGENT, pass_opening
+from chamberlain.runs.tuning import MAIL_BATCH
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.surface.agent.codex import CODEX_MODEL, codex_exe
 from chamberlain.writes import held
@@ -110,8 +111,11 @@ def run(root: Path, out: TextIO, *, selection: str | None, model: str, effort: s
     try:
         with closing(open_app(copy)) as app:
             selected, prepared = rehearsal.prepare(app.context, selection)
+            # One `codex exec` is one turn, so a rehearsal works its stages in that single turn.
+            staged = staging.plan_for(app.context, inline=True)
+        opening = pass_opening(selected.name, selected.kind.value, selected.zone, day=prepared.day)
         prompt = (
-            pass_prompt(selected.name, selected.kind.value, selected.zone, day=prepared.day)
+            stages.first_prompt(opening, staged, MAIL_BATCH)
             + f" Set the start agent to {REHEARSAL_AGENT} and omit resume on the first start. "
             "Use only the connected Chamberlain tools. Process the real cached mail and "
             "calendar context normally in this copy. Follow normal approval behavior and leave "

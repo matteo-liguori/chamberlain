@@ -9,11 +9,12 @@ from chamberlain.app.context import Context
 from chamberlain.attention.repo import scheduled_pass_in_progress
 from chamberlain.dataroot import checkout_root
 from chamberlain.runs import dispatch as policy
-from chamberlain.runs import dispatch_repo, dispatch_status, repo
+from chamberlain.runs import dispatch_repo, dispatch_status, repo, stages, staging
 from chamberlain.runs.dispatch_repo import Dispatch
 from chamberlain.runs.models import RunRow, RunState, ScheduleRow
 from chamberlain.runs.plan import report_zone
-from chamberlain.runs.schedule import pass_prompt
+from chamberlain.runs.schedule import pass_opening
+from chamberlain.runs.tuning import MAIL_BATCH
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import transaction
 from chamberlain.surface.agent import app_server
@@ -83,17 +84,24 @@ class Claimed:
     claim: Dispatch
     thread: Thread
     private: bool
+    plan: stages.Plan
 
 
-def _prompt(ctx: Context, claimed: Claimed) -> str:
-    run, schedule = claimed.run, claimed.schedule
-    return pass_prompt(
-        schedule.name,
-        schedule.kind.value,
-        schedule.zone,
-        day=run.day,
-        dispatch_token=claimed.claim.token,
+@dataclass(frozen=True)
+class Quiet:
+    """A pass that found nothing to do, recorded as finished without any turn."""
+
+    run: RunRow
+
+
+def _prompts(claimed: Claimed) -> list[str]:
+    """Every prompt of the pass, in the order they are queued: the first starts the pass and the
+    others (a large pass) carry the later stages."""
+    run, schedule, token = claimed.run, claimed.schedule, claimed.claim.token
+    opening = pass_opening(
+        schedule.name, schedule.kind.value, schedule.zone, day=run.day, dispatch_token=token
     )
+    return stages.prompts(opening, claimed.plan, token, MAIL_BATCH)
 
 
 def finish_queue(ctx: Context, token: str, error: ChamberlainError | None) -> None:
@@ -111,37 +119,69 @@ def finish_queue(ctx: Context, token: str, error: ChamberlainError | None) -> No
             dispatch_repo.queue_did_not_start(ctx.db, token)
 
 
+def queue_all(adapter: CodexAdapter, thread: str, prompts: list[str]) -> ChamberlainError | None:
+    """Queue every prompt of a pass in order; Codex runs them one after another once the chat is
+    opened. Only a failure of the first leaves the pass unqueued. A later one is logged and the
+    pass goes on without it: the first prompt already carries the start code, and what the missing
+    stage would have done is picked up by the report stage or the next pass."""
+    for index, prompt in enumerate(prompts):
+        try:
+            adapter.queue(thread, prompt)
+        except ChamberlainError as error:
+            if index == 0:
+                return error
+            log.warning("a later stage of a queued pass could not be queued")
+            break
+    return None
+
+
 def _send(ctx: Context, days: DayChats, claimed: Claimed) -> dict[str, str]:
     run, claim = claimed.run, claimed.claim
-    prompt = _prompt(ctx, claimed)
+    prompts = _prompts(claimed)
     try:
         if claimed.private:
             days.adapter.require_login()
-            app_server.run_remote(
-                days.adapter.executable,
-                claimed.thread.cwd,
-                ctx.data_root / "run",
-                prompt,
-                thread_id=claim.thread,
-                codex_home=days.adapter.home,
-            )
-        else:
-            days.adapter.queue(claim.thread, prompt)
+            _run_private(ctx, days, claimed, prompts)
+        elif (error := queue_all(days.adapter, claim.thread, prompts)) is not None:
+            raise error
     except ChamberlainError as error:
         finish_queue(ctx, claim.token, error)
         raise
     if claimed.private:
-        delivered = dispatch_repo.find(ctx.db, claim.token)
-        if delivered is None or delivered.state != "started":
-            raise ChamberlainError(
-                ErrorCode.OPERATION_UNCERTAIN,
-                "The private Codex turn ended without starting the scheduled pass. "
-                "Check the Codex day chat before continuing.",
-            )
         return {"state": "started", "run": run.handle, "route": "private"}
     finish_queue(ctx, claim.token, None)
     open_thread(days, claim.thread)
     return {"state": "queued", "run": run.handle}
+
+
+def _run_private(ctx: Context, days: DayChats, claimed: Claimed, prompts: list[str]) -> None:
+    """One private turn per stage, in order. The first must start the pass; a later turn that
+    fails is logged and the next one still runs, so the report stage is attempted."""
+    claim = claimed.claim
+
+    def turn(prompt: str) -> None:
+        app_server.run_remote(
+            days.adapter.executable,
+            claimed.thread.cwd,
+            ctx.data_root / "run",
+            prompt,
+            thread_id=claim.thread,
+            codex_home=days.adapter.home,
+        )
+
+    turn(prompts[0])
+    delivered = dispatch_repo.find(ctx.db, claim.token)
+    if delivered is None or delivered.state != "started":
+        raise ChamberlainError(
+            ErrorCode.OPERATION_UNCERTAIN,
+            "The private Codex turn ended without starting the scheduled pass. "
+            "Check the Codex day chat before continuing.",
+        )
+    for prompt in prompts[1:]:
+        try:
+            turn(prompt)
+        except ChamberlainError:
+            log.warning("a later stage of a private pass did not finish")
 
 
 def open_thread(days: DayChats, thread: str) -> None:
@@ -161,13 +201,24 @@ def _claim(
     action: Literal["automatic", "run_now", "retry"],
     target: str,
     probe: Callable[[], bool],
-) -> Claimed | None:
+) -> Claimed | Quiet | None:
     """Everything that needs the database, in order. `probe` says whether the route is private.
     Today's chat is started when there is none, for the tick and manual passes alike. A failed
-    creation raises before `policy.reserve`, so no claim is left behind."""
+    creation raises before `policy.reserve`, so no claim is left behind.
+
+    A scheduled pass with nothing to do is settled here, before Codex is asked for anything: the
+    owner's own Run now and Run again always run. The pass's stages are decided at the claim."""
     with transaction(ctx.db):
         _check_available(ctx)
         selected = _select(ctx, action, target)
+        if (
+            selected is not None
+            and action == "automatic"
+            and selected[1] is not None
+            and staging.nothing_new(ctx)
+        ):
+            staging.record_nothing_new(ctx, selected[1])
+            return Quiet(selected[1])
     if selected is None:
         return None
     schedule, _ = selected
@@ -199,8 +250,9 @@ def _claim(
         _, run = selected
         if run is None:
             run = policy.get_or_create_run_now(ctx, schedule)
-        claimed = policy.reserve(ctx, run, thread.id)
-    return Claimed(run, schedule, claimed, thread, private)
+        plan = staging.plan_for(ctx)
+        claimed = policy.reserve(ctx, run, thread.id, plan.dumps())
+    return Claimed(run, schedule, claimed, thread, private, plan)
 
 
 def dispatch(
@@ -224,27 +276,33 @@ def dispatch(
         return private
 
     claimed = _claim(ctx, days, action, target, probe)
-    return None if claimed is None else _send(ctx, days, claimed)
+    if claimed is None:
+        return None
+    if isinstance(claimed, Quiet):
+        return {"state": "quiet", "run": claimed.run.handle}
+    return _send(ctx, days, claimed)
 
 
 def claim_manual(
     ctx: Context, days: DayChats, action: Literal["run_now", "retry"], target: str
-) -> tuple[Claimed, str]:
-    """A manual pass, claimed without touching Codex. Hand the prompt to `deliver` in a worker."""
+) -> tuple[Claimed, list[str]]:
+    """A manual pass, claimed without touching Codex. Hand the prompts to `deliver` in a worker."""
     if not policy.enabled(ctx):
         raise _blocked("Codex automations manage passes in this profile.")
     claimed = _claim(ctx, days, action, target, lambda: False)
-    assert claimed is not None
-    return claimed, _prompt(ctx, claimed)
+    assert isinstance(claimed, Claimed)
+    return claimed, _prompts(claimed)
 
 
-def deliver(days: DayChats, thread: str, prompt: str) -> ChamberlainError | None:
-    """The Codex half of a manual pass. Touches no database: `finish_queue` applies the result."""
+def deliver(days: DayChats, thread: str, prompts: list[str]) -> ChamberlainError | None:
+    """The Codex half of a manual pass: every prompt queued in order, then the chat opened once.
+    Touches no database: `finish_queue` applies the result."""
     try:
         if not days.adapter.ensure_app():
             raise ChamberlainError(ErrorCode.SOURCE_UNAVAILABLE, NEEDS_DESKTOP)
-        days.adapter.queue(thread, prompt)
     except ChamberlainError as error:
+        return error
+    if (error := queue_all(days.adapter, thread, prompts)) is not None:
         return error
     open_thread(days, thread)
     return None

@@ -112,7 +112,7 @@ def apply_schedules(ctx: Context, specs: Sequence[ScheduleSpec]) -> list[Schedul
     return repo.schedules(ctx.db)
 
 
-def pass_prompt(
+def pass_opening(
     name: str,
     kind: str,
     zone: str,
@@ -120,6 +120,8 @@ def pass_prompt(
     day: str | None = None,
     dispatch_token: str | None = None,
 ) -> str:
+    """The chat-title sentence, the name of the pass and the `start` instruction: the head of the
+    first prompt of every pass, staged or not."""
     local_day = f"today's date in {zone} (YYYY-MM-DD)" if day is None else f"{day} ({zone})"
     start = f'Call `start` with purpose "scheduled" and scheduled_day set to {local_day}. '
     if dispatch_token is not None:
@@ -134,8 +136,21 @@ def pass_prompt(
         title = f'"Mail check {date}/{month}/{year}"'
     return (
         f"First, use `set_thread_title` to title this chat {title}, unless it already has that "
-        f"title. Do the scheduled {name} pass ({kind}) with the chamberlain tools. "
-        + start
+        f"title. Do the scheduled {name} pass ({kind}) with the chamberlain tools. " + start
+    )
+
+
+def pass_prompt(
+    name: str,
+    kind: str,
+    zone: str,
+    *,
+    day: str | None = None,
+    dispatch_token: str | None = None,
+) -> str:
+    """The one prompt of a pass that is not staged (an agent-app automation, `schedule prompts`)."""
+    return (
+        pass_opening(name, kind, zone, day=day, dispatch_token=dispatch_token)
         + "Then follow `next` until the pass is done, and keep the report under the run "
         "when `report.due` arrives. Use Google Chrome for any browsing. Stop when done."
     )

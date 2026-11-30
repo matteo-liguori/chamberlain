@@ -172,7 +172,7 @@ def validate_start(ctx: Context, token: str, day: str | None) -> tuple[RunRow, D
     return run, attempt
 
 
-def reserve(ctx: Context, run: RunRow, thread: str) -> Dispatch:
+def reserve(ctx: Context, run: RunRow, thread: str, plan: str | None = None) -> Dispatch:
     """Persist before contacting Codex. A process crash leaves an uncertain delivery."""
     attempt = Dispatch(
         uuid4().hex,
@@ -184,6 +184,7 @@ def reserve(ctx: Context, run: RunRow, thread: str) -> Dispatch:
         run.session,
         run.started_at,
         run.finished_at,
+        plan,
     )
     dispatch_repo.reserve(ctx.db, attempt)
     return attempt

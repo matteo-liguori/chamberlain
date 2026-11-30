@@ -209,6 +209,11 @@ class Hooks(Protocol):
         """Raise `ChamberlainError` to stop any tool before its handler (R10)."""
         ...
 
+    def resolve_session(self, ctx: Context, request: ToolRequest) -> str | None:
+        """The session a request names without giving its handle (a later stage of a scheduled
+        pass, by its dispatch code), or None."""
+        ...
+
     def tick(self, ctx: Context) -> None:
         """Run before every handler. Must not raise (A-7)."""
         ...
