@@ -59,6 +59,8 @@ class LocalDays(DayChats):
     def __init__(self, checkout: Path, adapter: LocalCodex) -> None:
         super().__init__(checkout, adapter)
         self.found = True
+        self.create_fails = False
+        self.created = 0
         self.lookups: list[tuple[date, ZoneInfo]] = []
 
     def resolve(self, ctx: Context, day: date, zone: ZoneInfo) -> Thread | None:
@@ -74,6 +76,15 @@ class LocalDays(DayChats):
             "vscode",
             "Codex Desktop",
             None,
+        )
+
+    def ensure(self, day: date, zone: ZoneInfo) -> Thread:
+        if self.create_fails:
+            raise ChamberlainError(ErrorCode.SOURCE_UNAVAILABLE, "Codex could not start the chat.")
+        self.created += 1
+        self.found = True
+        return Thread(
+            "new", self.checkout or Path(), Path(), datetime(2026, 1, 5, tzinfo=UTC), "", "", None
         )
 
 
@@ -223,6 +234,7 @@ def test_reservation_blocks_a_second_delivery_and_exactly_one_start(tmp_path: Pa
         assert before is not None
         assert before.state is RunState.DUE
         days.found = False
+        days.create_fails = True
         result = dispatch.tick(ctx, days)
         assert result is not None
         assert result["state"] == ErrorCode.SOURCE_UNAVAILABLE.value
@@ -231,7 +243,7 @@ def test_reservation_blocks_a_second_delivery_and_exactly_one_start(tmp_path: Pa
         assert schedule_api.state(ctx)["problem"]["code"] == ErrorCode.SOURCE_UNAVAILABLE.value
         chat = ChatAPI(DayChats(None, codex)).read(ctx, None, None)
         assert chat["dispatch_problem"]["message"] == result["message"]
-        days.found = True
+        days.create_fails = False  # the tick now creates the missing day chat itself
 
         def simulate_timeout() -> None:
             result = dispatch.tick(ctx, days)
@@ -247,6 +259,7 @@ def test_reservation_blocks_a_second_delivery_and_exactly_one_start(tmp_path: Pa
             "state": ErrorCode.OPERATION_UNCERTAIN.value,
             "message": "A pass may already be queued. Check the Codex day chat before continuing.",
         }
+        assert days.created == 1
         assert len(codex.sent) == 1
         assert "ran late" in codex.sent[0]
         assert app.call("start", codex.start_request()).ok
