@@ -128,8 +128,14 @@ def pass_prompt(
             f'Call `start` with purpose "scheduled", scheduled_day "{day}" and '
             f'scheduled_dispatch "{dispatch_token}". If start fails, stop this pass. '
         )
+    if day is None:
+        title = f'"Mail check DD/MM/YYYY" using today\'s date in {zone}'
+    else:
+        year, month, date = day.split("-")
+        title = f'"Mail check {date}/{month}/{year}"'
     return (
-        f"Do the scheduled {name} pass ({kind}) with the chamberlain tools. "
+        f"First, use `set_thread_title` to title this chat {title}, unless it already has that "
+        f"title. Do the scheduled {name} pass ({kind}) with the chamberlain tools. "
         + start
         + ("It began after its scheduled time. Say it ran late in the report. " if late else "")
         + "Then follow `next` until the pass is done, and keep the report under the run "
