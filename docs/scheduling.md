@@ -50,20 +50,20 @@ This page is for the person setting up Chamberlain on their own computer. The co
 
 ### Local scheduled dispatch
 
-Codex automations are the default. For an isolated local test, pause the Chamberlain automations in
-Codex first and set `tick.dispatch_passes: true` in the test profile. Preview `schedule install`
-before registering its wakes at the actual pass times as well as the existing pre-sync times.
-A pass can start up to six hours after its planned time, on the same date in the schedule's
-zone. That zone also governs when a scheduled session becomes stale. The chat and daily
-report use the profile's zone. An eligible late dispatch asks the agent to say so in the
-report. The quiet tick and its normal wake exit status are unchanged.
+Set `tick.dispatch_passes: true` and pause the Chamberlain automations in Codex, and the
+operating-system tick runs the whole schedule. Preview `schedule install` before registering its
+wakes at the actual pass times as well as the existing pre-sync times. A pass can start up to six
+hours after its planned time, on the same date in the schedule's zone. That zone also governs
+when a scheduled session becomes stale. The chat and daily report use the profile's zone. An
+eligible late dispatch asks the agent to say so in the report. The quiet tick and its normal wake
+exit status are unchanged.
 
-Each day needs an existing Desktop chat in the Chamberlain project. **Schedule** can open a new
-Desktop chat with the opening line prefilled. Send that line once to identify the chat. The
-documented Desktop link prefills the composer and the CLI can queue to an existing session, so
-starting the day's chat still requires the owner. Set the chat to GPT 6.2 Sol, Medium in Codex.
-The viewer can find the submitted opening line before a pass runs. Queued prompts inherit the
-chat's model. [Desktop commands](https://learn.chatgpt.com/docs/app/commands#chats)
+When the day has no Chamberlain chat yet, the tick creates it through the Codex CLI with Codex's
+default model (set that in Codex settings), queues each due pass into it and opens it. A scheduled
+start without a dispatch token is refused, so an automation left running cannot run a second
+pass. If the chat cannot be created, nothing is reserved and the viewer shows the problem. The
+viewer can find the chat's opening line before a pass runs. Queued prompts inherit the chat's
+model. [Desktop commands](https://learn.chatgpt.com/docs/app/commands#chats)
 
 If the operating-system tick confirms Desktop could not start, it can resume the verified
 day chat for one bounded turn through Chamberlain's private Codex server. This uses GPT 6.2 Sol,

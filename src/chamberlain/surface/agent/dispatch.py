@@ -164,12 +164,10 @@ def _claim(
     action: Literal["automatic", "run_now", "retry"],
     target: str,
     probe: Callable[[], bool],
-    *,
-    create_chat: bool = False,
 ) -> Claimed | None:
     """Everything that needs the database, in order. `probe` says whether the route is private.
-    `create_chat` starts today's chat when there is none (manual passes; the tick still reports
-    a missing chat)."""
+    Today's chat is started when there is none, for the tick and manual passes alike. A failed
+    creation raises before `policy.reserve`, so no claim is left behind."""
     with transaction(ctx.db):
         _check_available(ctx)
         selected = _select(ctx, action, target)
@@ -181,10 +179,10 @@ def _claim(
     chat_day = ctx.clock.now().astimezone(zone).date()
     private = probe()
     thread = days.resolve(ctx, chat_day, zone)
-    if thread is None and create_chat:
-        # Dispatch mode only (`_check_available`). Creation runs here, on the caller's thread:
-        # the claim needs the chat's ID, and this happens once a day, on an owner's Run now or
-        # Retry click, which may wait for the chat to start.
+    if thread is None:
+        # Dispatch mode only (`policy.enabled`). Creation runs here, on the caller's thread:
+        # the claim needs the chat's ID, and this happens once a day, on the first scheduled
+        # pass or an owner's Run now or Retry click, which may wait for the chat to start.
         days.ensure(chat_day, zone)
         thread = days.resolve(ctx, chat_day, zone)
     if thread is None:
@@ -238,7 +236,7 @@ def claim_manual(
     """A manual pass, claimed without touching Codex. Hand the prompt to `deliver` in a worker."""
     if not policy.enabled(ctx):
         raise _blocked("Codex automations manage passes in this profile.")
-    claimed = _claim(ctx, days, action, target, lambda: False, create_chat=True)
+    claimed = _claim(ctx, days, action, target, lambda: False)
     assert claimed is not None
     return claimed, _prompt(ctx, claimed)
 
