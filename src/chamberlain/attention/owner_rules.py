@@ -19,17 +19,22 @@ from chamberlain.attention.rules import Rule
 log = logging.getLogger("chamberlain.attention")
 
 OWNER_FILE = Path("config") / "owner-instructions.yaml"
-WHERE_WHEN: dict[str, dict[str, str]] = {
+WHERE_WHEN: dict[str, dict[str, str | list[str]]] = {
     "start": {"tool": "start"},
     "mail": {"event": "mail.new_unmatched"},
     "report": {"event": "report.due"},
     "calendar": {"tool": "find", "scope": "calendar"},
+    "send": {
+        "tool": "propose",
+        "intent.kind": ["mail.send", "mail.draft_save", "mail.draft_update"],
+    },
 }
 WHERE_TITLE = {
     "start": "Your own rules",
     "mail": "Your own rules for mail",
     "report": "Your own rules for the report",
     "calendar": "Your own rules for the calendar",
+    "send": "Your own rules for sending",
 }
 PRIORITY = 66
 INLINE_MAX = 3_000
@@ -40,6 +45,7 @@ OUTSIDE_BUDGET = frozenset(f"owner.{where}" for where in WHERE_WHEN if where != 
 _BY_NAME = (
     ("report", "report"),
     ("calendar", "calendar"),
+    ("send", "send"),
     ("filing", "mail"),
     ("mail", "mail"),
     ("triage", "mail"),

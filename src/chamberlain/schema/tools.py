@@ -24,6 +24,8 @@ from chamberlain.limits import (
     COMPLEX_POSITION_MAX,
     COMPLEX_REASON_MAX,
     EVIDENCE_MAX,
+    FACT_FIELD_MAX,
+    FACT_SUBJECT_MAX,
     FIND_LIMIT_MAX,
     FIX_MAX,
     NEXT_WORK_ITEMS_MAX,
@@ -166,6 +168,8 @@ class StartResponse(TriageIndex):
     """Not in a scheduled pass: the run whose report the owner reads now and you may rewrite."""
     live_report_text: ArtifactHandle | None = None
     """With `live_report`: the stored text of that report now; open it before rewriting it."""
+    facts: ContentLine | None = None
+    """How many lasting facts are on file and about whom (find, scope facts, reads them)."""
 
 
 MailDecisionKind = Literal["linked", "handled", "dismissed"]
@@ -239,6 +243,7 @@ class FindScope(StrEnum):
     STORED = "stored"
     GRANTS = "grants"
     OPERATIONS = "operations"
+    FACTS = "facts"
 
 
 class FindRequest(ToolRequest):
@@ -545,12 +550,16 @@ class KeepKind(StrEnum):
     ARTIFACT = "artifact"
     LABEL = "label"
     """The owner is a calendar event; the text is its category and, after a bar, a short title."""
+    FACT = "fact"
+    """A lasting fact: `subject` and `field` name it, the text is its value; no owner."""
 
 
 class KeepRequest(ToolRequest):
     kind: KeepKind
-    owner: Handle
-    reason: str = Field(min_length=1, max_length=REASON_MAX)
+    owner: Handle | None = Field(default=None, description="Not for a fact.")
+    reason: str | None = Field(default=None, min_length=1, max_length=REASON_MAX)
+    subject: str | None = Field(default=None, max_length=FACT_SUBJECT_MAX)
+    field: str | None = Field(default=None, max_length=FACT_FIELD_MAX)
     text: str | None = Field(default=None, max_length=PAGE_CHARS)
     from_handle: Handle | None = None
     attachment: str | None = Field(default=None, pattern=r"^[A-Za-z0-9._-]{1,64}$")
@@ -561,6 +570,16 @@ class KeepRequest(ToolRequest):
 
     @model_validator(mode="after")
     def _one_source(self) -> Self:
+        if self.kind is KeepKind.FACT:
+            if self.text is None or not self.subject or not self.field:
+                raise ValueError("a fact needs subject, field and text (its value)")
+            if self.from_handle is not None or self.import_path is not None:
+                raise ValueError("a fact is given as text")
+            return self
+        if self.owner is None or self.reason is None:
+            raise ValueError("owner and reason are needed")
+        if self.subject is not None or self.field is not None:
+            raise ValueError("subject and field are for a fact")
         given = [v for v in (self.text, self.from_handle, self.import_path) if v is not None]
         if len(given) != 1:
             raise ValueError("give exactly one of text, from_handle or import_path")
@@ -578,9 +597,12 @@ class KeepRequest(ToolRequest):
 class KeepResponse(Model):
     handle: Handle
     kind: KeepKind
-    size: int = Field(ge=0)
-    sha256: Sha256
+    size: int | None = Field(default=None, ge=0)
+    sha256: Sha256 | None = None
+    """Both are left out for a fact."""
     expires_at: Timestamp | None = None
+    change: Literal["added", "replaced"] | None = None
+    """A fact only: whether the subject and field were new."""
 
 
 class ForgetRequest(ToolRequest):

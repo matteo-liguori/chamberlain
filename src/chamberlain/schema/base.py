@@ -23,6 +23,7 @@ HANDLE_PREFIXES: tuple[str, ...] = (
     "msg",
     "cev",
     "con",
+    "fct",
 )
 _TOKEN = r"_[a-z0-9]{8,32}$"
 

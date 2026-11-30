@@ -12,10 +12,10 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from functools import cache
 from importlib import resources
-from typing import Any, Literal, Self, cast
+from typing import Any, Literal, Self, cast, get_args
 
 import yaml
-from pydantic import Field, TypeAdapter, ValidationError, model_validator
+from pydantic import BaseModel, Field, TypeAdapter, ValidationError, model_validator
 from pydantic.fields import FieldInfo
 
 from chamberlain.attention.models import EventAttrs
@@ -113,8 +113,22 @@ def parse_when(when: dict[str, Any]) -> Trigger | None:
     return Trigger(cast(TriggerKind, key), str(when[key]), filters)
 
 
-def _request_fields(tool: str) -> set[str]:
-    return set(BY_NAME[tool].request.model_fields)
+def _models_in(annotation: object) -> list[type[BaseModel]]:
+    """The models a field's type can hold, looking through unions, Annotated and Optional."""
+    if isinstance(annotation, type) and issubclass(annotation, BaseModel):
+        return [annotation]
+    return [m for arg in get_args(annotation) for m in _models_in(arg)]
+
+
+def _resolve(fields: dict[str, FieldInfo], name: str) -> list[FieldInfo]:
+    """Every field a filter name can mean; a dotted name reads into nested request models.
+    Empty when no such field exists, so the trigger could never match (A-13)."""
+    first, *rest = name.split(".")
+    found = [fields[first]] if first in fields else []
+    for part in rest:
+        nested = [m.model_fields for f in found for m in _models_in(f.annotation)]
+        found = [n[part] for n in nested if part in n]
+    return found
 
 
 def _accepts(field: FieldInfo, value: str) -> bool:
@@ -143,8 +157,11 @@ def check_trigger(rule: Rule) -> list[str]:
     elif trigger.kind == "tool" and trigger.value in BY_NAME:
         fields = dict(BY_NAME[trigger.value].request.model_fields)
     for name, values in trigger.filters:
-        if name in fields:
-            problems += [f"{name} cannot be {v}" for v in values if not _accepts(fields[name], v)]
+        found = _resolve(fields, name)
+        if found:
+            problems += [
+                f"{name} cannot be {v}" for v in values if not any(_accepts(f, v) for f in found)
+            ]
     if trigger.kind == "event":
         if trigger.value not in {k.value for k in EventKind}:
             problems.append(f"unknown event kind {trigger.value}")
@@ -153,8 +170,9 @@ def check_trigger(rule: Rule) -> list[str]:
         if trigger.value not in {t.value for t in ToolName}:
             problems.append(f"unknown tool {trigger.value}")
         else:
+            request = dict(BY_NAME[trigger.value].request.model_fields)
             problems += [
-                f"unknown request field {n}" for n in names - _request_fields(trigger.value)
+                f"unknown request field {n}" for n in sorted(names) if not _resolve(request, n)
             ]
     else:
         if trigger.kind == "result":

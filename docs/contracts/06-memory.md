@@ -51,6 +51,7 @@ Every table and every file under the data root belongs to exactly one class.
 | Report metadata and legacy harness sections (`run_reports`) | with its run, 35 days after the run's day | Deleted with the run row (cascade) |
 | Latest report update, with time and author (`report_updates`) | with its owner run, 35 days after the run's day | Deleted with the run row (cascade) |
 | Review concern offered in a daily outline (`report_review_offers`) | until the same pass and session first saves its report | Unused offers are deleted with the session, run or finding (cascade) |
+| Lasting fact (`facts`) | until forgotten or replaced; at most 300 | Kept. A fact never closes and the sweeper deletes nothing (M-43) |
 | Local event (`local_events`) | 365 days after it ends | Deleted (`local_events_trimmed`) |
 | Event label (`event_labels`) | 365 days after the event ends | Deleted (`event_labels_trimmed`) |
 | Improvisation pattern (`improv_patterns`) | 365 days after last seen; at most 500 kept | Oldest-seen dropped (`review_pruned`, M-40) |
@@ -66,6 +67,12 @@ Every table and every file under the data root belongs to exactly one class.
 | Logs | 14 days, 20 MB | Rotated |
 | Quarantined orphan | 14 days | Deleted |
 | Metrics history (`memory.metrics_history`) | one snapshot a week, 30 kept | Oldest dropped |
+
+- **M-43** A lasting fact is one row of `facts`: `handle` (`fct_`), `subject` (80), `field` (60),
+  `value` (400), `updated_at` and `updated_by` (the session that kept it, or `owner` from the
+  command line). Subject and field are unique ignoring case. It is a Record: the agent looks it up
+  with `find` when needed, and `start` says only how many there are and about whom. Nothing is
+  sent to the agent unasked.
 
 - **M-3** Each line above is implemented once, in the sweeper's rule table.
   No other module deletes rows or files for lifetime reasons.

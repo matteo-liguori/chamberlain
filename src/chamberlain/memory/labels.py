@@ -65,14 +65,16 @@ def parse_label(text: str) -> tuple[str, str]:
 def keep_label(ctx: Context, request: KeepRequest) -> Result:
     """Give one calendar event a category. A repeat replaces the earlier label."""
     assert request.text is not None
-    if handle_kind(request.owner) is not HandleKind.CALENDAR_EVENT:
+    assert request.owner is not None
+    owner = request.owner
+    if handle_kind(owner) is not HandleKind.CALENDAR_EVENT:
         raise ChamberlainError(
             ErrorCode.REQUEST_WRONG_KIND,
             "A label goes on a calendar event. Find the event, then name its handle.",
             field="owner",
         )
     category, title = parse_label(request.text)
-    source, locator = refs.locate(ctx.db, request.owner)
+    source, locator = refs.locate(ctx.db, owner)
     event = ctx.sources.calendar_port(source).read(source, locator)
     with transaction(ctx.db):
         repo.upsert_event_label(
@@ -86,7 +88,7 @@ def keep_label(ctx: Context, request: KeepRequest) -> Result:
     stored = f"{category}|{title}"
     return Result(
         KeepResponse(
-            handle=request.owner,
+            handle=owner,
             kind=KeepKind.LABEL,
             size=len(stored.encode()),
             sha256=sha256_text(stored),

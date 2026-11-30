@@ -122,11 +122,13 @@ def report_keep(inner: Handler) -> Handler:
     def keep(ctx: Context, request: KeepRequest) -> Result:
         is_report = (
             request.kind is KeepKind.ARTIFACT
+            and request.owner is not None
             and handle_kind(request.owner) is HandleKind.RUN
             and request.filename != REPORT_OUTLINE_FILENAME
         )
         if not is_report:
             return inner(ctx, request)
+        assert request.owner is not None
         with transaction(ctx.db):
             row = repo.get_run(ctx.db, request.owner)
             if row is None:

@@ -76,6 +76,7 @@ TABLES: dict[str, tuple[DataClass, Track]] = {
     "report_review_offers": (_D.EPHEMERAL, _T.RUNS),
     "local_events": (_D.RECORDS, _T.RUNS),
     "event_labels": (_D.RECORDS, _T.MEMORY),
+    "facts": (_D.RECORDS, _T.MEMORY),
     "improv_patterns": (_D.RECORDS, _T.REVIEW),
     "improv_files": (_D.EPHEMERAL, _T.REVIEW),
     "review_rounds": (_D.RECORDS, _T.REVIEW),

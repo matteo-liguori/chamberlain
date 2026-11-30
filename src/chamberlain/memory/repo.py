@@ -2,7 +2,7 @@
 
 Contract: docs/contracts/09-storage.md. Tables written here: cards, actions,
 card_links, notes, evidence, evidence_refs, artifacts, artifact_owners, refs,
-leases, cursors, quarantine. Tables of other tracks are only read (S-3).
+leases, cursors, quarantine, facts. Tables of other tracks are only read (S-3).
 Callers wrap writes in `store.db.transaction`; timestamps arrive as D-7 strings.
 """
 
@@ -1176,3 +1176,74 @@ def action_lines(
         ActionLine(r[0], r[1], r[2], r[3], r[4], r[5], bool(r[6]), str(r[7]), bool(r[8]))
         for r in rows
     ]
+
+
+# --- lasting facts (migration 0440) ------------------------------------------------------------
+
+
+def fact_by_key(db: sqlite3.Connection, subject: str, field: str) -> Row | None:
+    """The fact for this subject and field, whatever the case of either (the table's own key)."""
+    return _one(
+        db,
+        "SELECT * FROM facts WHERE subject = ? COLLATE NOCASE AND field = ? COLLATE NOCASE",
+        (subject, field),
+    )
+
+
+def fact_by_handle(db: sqlite3.Connection, handle: str) -> Row | None:
+    return _one(db, "SELECT * FROM facts WHERE handle = ?", (handle,))
+
+
+def count_facts(db: sqlite3.Connection) -> int:
+    return int(db.execute("SELECT COUNT(*) FROM facts").fetchone()[0])
+
+
+def insert_fact(
+    db: sqlite3.Connection,
+    *,
+    handle: str,
+    subject: str,
+    field: str,
+    value: str,
+    now: str,
+    by: str,
+) -> None:
+    db.execute(
+        "INSERT INTO facts (handle, subject, field, value, updated_at, updated_by) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
+        (handle, subject, field, value, now, by),
+    )
+
+
+def update_fact(
+    db: sqlite3.Connection,
+    *,
+    handle: str,
+    subject: str,
+    field: str,
+    value: str,
+    now: str,
+    by: str,
+) -> None:
+    db.execute(
+        "UPDATE facts SET subject = ?, field = ?, value = ?, updated_at = ?, updated_by = ? "
+        "WHERE handle = ?",
+        (subject, field, value, now, by, handle),
+    )
+
+
+def delete_fact(db: sqlite3.Connection, handle: str) -> int:
+    return _exec(db, "DELETE FROM facts WHERE handle = ?", (handle,))
+
+
+def all_facts(db: sqlite3.Connection) -> list[Row]:
+    """Every fact, grouped by subject and field (the cap keeps this small)."""
+    return _all(
+        db, "SELECT * FROM facts ORDER BY subject COLLATE NOCASE, field COLLATE NOCASE, handle"
+    )
+
+
+def fact_subjects(db: sqlite3.Connection) -> list[tuple[str, str]]:
+    """Each fact's handle and subject, newest update first (repeats are the caller's)."""
+    rows = _all(db, "SELECT handle, subject FROM facts ORDER BY updated_at DESC, subject, field")
+    return [(str(row["handle"]), str(row["subject"])) for row in rows]

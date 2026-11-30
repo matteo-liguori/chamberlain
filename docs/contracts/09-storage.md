@@ -70,6 +70,7 @@ Binding for every track that touches SQLite. Code:
 | `report_updates` | Records | runs | Latest text handle, time and author for each daily report owner (M-39) |
 | `report_review_offers` | Ephemeral | runs | Complete review concern lines delivered to a scheduled report attempt (M-40) |
 | `local_events` | Records | runs | Events the owner adds in the viewer; no calendar holds them (M-39) |
+| `facts` | Records | memory | Lasting facts: subject, field and value, one row each, kept until forgotten or replaced (M-43) |
 | `event_labels` | Records | memory | The category and short title the agent gave a calendar event (T-10b, M-39) |
 | `improv_patterns` | Records | review | Tools the agent used outside Chamberlain, a short command summary, count and times (M-40) |
 | `improv_files` | Ephemeral | review | How far each agent transcript file has been read (a hash of its path, a byte position) |

@@ -5,7 +5,7 @@ deterministic: the same situation and ledger give the same rules in the same ord
 """
 
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 from chamberlain.attention.models import EventRow
 from chamberlain.attention.owner_rules import INLINE_MAX, OUTSIDE_BUDGET
@@ -46,11 +46,21 @@ class Selected:
     pointers: tuple[Chosen, ...]
 
 
+def _lookup(values: dict[str, Any], name: str) -> Any:
+    """A field of the request or event attributes; a dotted name reads into a nested field."""
+    actual: Any = values
+    for part in name.split("."):
+        if not isinstance(actual, dict):
+            return None
+        actual = cast(dict[str, Any], actual).get(part)
+    return actual
+
+
 def _filters_match(
     filters: tuple[tuple[str, tuple[str, ...]], ...], values: dict[str, Any]
 ) -> bool:
     for name, wanted in filters:
-        actual = values.get(name)
+        actual = _lookup(values, name)
         if actual is None or str(getattr(actual, "value", actual)) not in wanted:
             return False
     return True

@@ -18,6 +18,7 @@ from chamberlain.memory.artifacts import Kept, read_import, refuse_data_root
 from chamberlain.memory.cards import CardService
 from chamberlain.memory.checks import storage_checks
 from chamberlain.memory.complex_cards import ComplexCards
+from chamberlain.memory.facts import forget_fact, keep_fact
 from chamberlain.memory.find import find
 from chamberlain.memory.labels import keep_label
 from chamberlain.memory.reading import open_handle
@@ -46,35 +47,36 @@ from chamberlain.writes import permission_tidy
 
 
 def keep(ctx: Context, request: KeepRequest) -> Result:
-    """Store a note, evidence, a label or an artifact under an owner (T-10, M-4)."""
+    """Store a fact, note, evidence, a label or an artifact under an owner (T-10, M-4)."""
+    if request.kind is KeepKind.FACT:
+        return keep_fact(ctx, request.subject, request.field, request.text)
+    owner = _need(request.owner)  # the request model asks for it from every other kind
     if request.kind is KeepKind.LABEL:
         return keep_label(ctx, request)
     if request.kind is KeepKind.NOTE:
-        if handle_kind(request.owner) is HandleKind.EVENT:
+        if handle_kind(owner) is HandleKind.EVENT:
             return keep_finding(ctx, request)
         assert request.text is not None
-        handle = CardService(ctx.db, ctx.clock).add_note(request.owner, request.text)
+        handle = CardService(ctx.db, ctx.clock).add_note(owner, request.text)
         return _text_response(handle, KeepKind.NOTE, request.text)
     if request.kind is KeepKind.EVIDENCE and request.from_handle is not None:
         return _instruction_evidence(ctx, request)
     if request.kind is KeepKind.EVIDENCE:
         assert request.text is not None
-        handle = ctx.services.evidence.add(
-            text=request.text, owner=request.owner, session=ctx.session
-        )
+        handle = ctx.services.evidence.add(text=request.text, owner=owner, session=ctx.session)
         return _text_response(handle, KeepKind.EVIDENCE, request.text)
     if request.filename == REPORT_OUTLINE_FILENAME:
         raise ChamberlainError(
             ErrorCode.REQUEST_INVALID, "That file name is the harness's own.", field="filename"
         )
     store = ctx.services.artifacts
-    store.require_owner(request.owner)
+    store.require_owner(owner)
     data, kind, filename, media_type = _artifact_source(ctx, request)
     kept: Kept = store.keep_bytes(
         data=data,
         kind=kind,
-        owner=request.owner,
-        reason=request.reason,
+        owner=owner,
+        reason=_need(request.reason),
         filename=request.filename or filename,
         media_type=request.media_type or media_type,
         expires_in_hours=request.expires_in_hours,
@@ -137,7 +139,7 @@ def _instruction_evidence(ctx: Context, request: KeepRequest) -> Result:
     text = f"Authenticated email instruction from {instruction.sender} ({instruction.who})."
     evidence = ctx.services.evidence.add(
         text=text,
-        owner=request.owner,
+        owner=_need(request.owner),
         session=ctx.session,
         ref=instruction_ref(instruction, handle),
     )
@@ -217,6 +219,8 @@ def forget(ctx: Context, request: ForgetRequest) -> Result:
         return Result(
             ForgetResponse(handle=handle, released=True, deleted=gone, remaining_owners=remaining)
         )
+    if kind is HandleKind.FACT:
+        return forget_fact(ctx, handle)
     if kind is HandleKind.NOTE:
         if not CardService(ctx.db, ctx.clock).forget_note(handle):
             raise ChamberlainError(ErrorCode.REQUEST_UNKNOWN_HANDLE, "No such note.")

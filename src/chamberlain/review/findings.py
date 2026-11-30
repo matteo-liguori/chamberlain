@@ -51,7 +51,9 @@ def keep_finding(ctx: Context, request: KeepRequest) -> Result:
             "characters.",
             field="text",
         )
-    round_id = _round_of(ctx, request.owner)
+    assert request.owner is not None
+    owner = request.owner
+    round_id = _round_of(ctx, owner)
     with transaction(ctx.db):
         if repo.count_findings(ctx.db, round_id) >= FINDINGS_PER_ROUND:
             raise ChamberlainError(
@@ -63,7 +65,7 @@ def keep_finding(ctx: Context, request: KeepRequest) -> Result:
     stored = f"{word}|{sentence}"
     return Result(
         KeepResponse(
-            handle=request.owner,
+            handle=owner,
             kind=KeepKind.NOTE,
             size=len(stored.encode()),
             sha256=sha256_text(stored),
