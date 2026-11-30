@@ -161,3 +161,23 @@ test("the mounted report follows live pass and report changes without disturbing
   assert.equal(page.requests.length, 0);
   assert.equal(page.timers.size, 0);
 });
+
+test("the front page shows the upkeep line and the update note only while they are set", async () => {
+  const page = setup();
+  const base = { today, day: today, report_days: [today], timezone: "UTC", permission_tidy: [], passes: [], runs: [] };
+  const line = "Upkeep: 26 open cards · 4 not checked in 7+ days · all events this week have a category";
+  const note = "Chamberlain was updated since this tool server started.";
+  await Promise.resolve();
+  await page.reply("/api/report", { ...base, upkeep: { line, at: started }, restart_needed: note });
+  const upkeep = page.front.reports.find(node => node.attrs.class === "upkeep-line muted");
+  const restart = page.front.reports.find(node => node.attrs.class === "warn" && node.tag === "p");
+  assert.equal(upkeep.textContent, line);
+  assert.equal(upkeep.hidden, false);
+  assert.equal(restart.textContent, note);
+  assert.equal(restart.hidden, false);
+
+  page.tick();
+  await page.reply("/api/report", { ...base, upkeep: null, restart_needed: null });
+  assert.equal(upkeep.hidden, true);
+  assert.equal(restart.hidden, true);
+});

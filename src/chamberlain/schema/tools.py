@@ -23,6 +23,7 @@ from chamberlain.limits import (
     CARD_TITLE_MAX,
     COMPLEX_POSITION_MAX,
     COMPLEX_REASON_MAX,
+    DIGEST_MAX_CHARS,
     EVIDENCE_MAX,
     FACT_FIELD_MAX,
     FACT_SUBJECT_MAX,
@@ -173,6 +174,9 @@ class StartResponse(TriageIndex):
     """With `live_report`: the stored text of that report now; open it before rewriting it."""
     facts: ContentLine | None = None
     """How many lasting facts are on file and about whom (find, scope facts, reads them)."""
+    restart_needed: str | None = Field(default=None, max_length=300)
+    """Only when Chamberlain was updated after this tool server started: tell the owner that
+    Codex needs restarting (07-attention.md A-40)."""
 
 
 MailDecisionKind = Literal["linked", "handled", "dismissed"]
@@ -239,6 +243,9 @@ class NextResponse(TriageIndex):
     """With a stage: true when it has nothing more to offer and nothing left undecided."""
     stage_note: str | None = Field(default=None, max_length=400)
     """With a stage: what to do next (continue, end the turn, or keep the report)."""
+    digest: str | None = Field(default=None, max_length=DIGEST_MAX_CHARS)
+    """Only on the first call of the report stage: what this pass did, from the store, so the
+    report does not rest on your memory of a long chat (07-attention.md A-42)."""
 
 
 class GuideRequest(ToolRequest):

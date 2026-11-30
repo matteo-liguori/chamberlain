@@ -66,6 +66,12 @@ def discover(directory: Path | None = None) -> list[Migration]:
     return [found[version] for version in sorted(found)]
 
 
+def latest_bundled_version() -> int:
+    """The highest migration number shipped with this code, from the file names alone."""
+    names = (entry.name for entry in resources.files("chamberlain.store.migrations").iterdir())
+    return max((int(m[1]) for n in names if (m := _FILE_NAME.match(n))), default=0)
+
+
 def split_statements(sql: str) -> list[str]:
     """Split a script into statements so they can run inside one transaction."""
     statements: list[str] = []

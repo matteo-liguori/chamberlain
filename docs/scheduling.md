@@ -90,6 +90,12 @@ entirely when there is nothing new. The contract is `docs/contracts/07-attention
 A-39); the stage vocabulary, goals and prompt pieces are in `src/chamberlain/runs/stages.py`, the
 sizing in `src/chamberlain/runs/staging.py`, the numbers in `src/chamberlain/runs/tuning.py`.
 
+The plan also counts upkeep from the store. When a scheduled pass runs, the rotation it will be
+given (a few open cards checked longest ago) puts the `cards` stage in, and the `calendar` stage
+is always there so events needing a colour category are worked in it (those are found only when
+the pass starts). Upkeep is never "new": it does not stop a pass going quiet, and it does not
+count towards the small-pass limit, so it never turns a short pass into several turns.
+
 The stages, in order: `cards` (reviews and rotation, due actions, reminders, owner answers and
 notes, permissions needing a decision), `mail` (new mail, sent mail to check, uncertain
 operations), `calendar` (conflicts, events needing a colour category), `maintenance` (storage,
@@ -118,6 +124,11 @@ tick already ran:
   dispatch code from the prompt as `scheduled_dispatch` instead of `session`, and Chamberlain finds
   the session that code started.
 
+When the report stage begins, the reply to its first `next` carries a short digest of what the
+pass did, read from the store (mail decided, replies held or sent, card changes and cards checked
+and kept with their reasons, categories set, items left undecided with their handles, and what
+waits for the owner), so the report does not depend on the agent remembering a long chat.
+
 `next` with a `stage` offers only that stage's items. When the stage has nothing more, `next`
 says it is complete and whether to end the turn (the next stage is already queued), go on, or keep
 the report. An offered item still without a disposition is listed once more; after that it moves
@@ -130,6 +141,20 @@ stages. A rehearsal is one `codex exec` turn, so it works the stages in that tur
 several queued turns is settled as ended by the desktop only after its session has been quiet for
 30 minutes; a turn that never runs otherwise holds the next pass back until the session idles out
 (4 hours).
+
+### Out-of-date tool servers
+
+Codex's tool servers and the viewer keep running the code they started with. Each remembers the
+checkout's Git HEAD at start (or, outside a Git checkout, the version and highest migration) and
+the tick compares it with what is on disk. After an update the old process skips the tick's
+maintenance (storage sweep, write maintenance, update check, review) so it cannot apply old rules
+to a store the new code has changed, and logs once. `start` replies then carry a line telling the
+agent that Codex needs restarting, and the viewer's front page shows the same line. Restart
+Codex (and the viewer) after updating.
+
+The viewer's front page also shows an upkeep line (open cards, how many were not checked for 7
+or more days, and whether this week's events all have a category), worked out when a report is
+prepared and kept, so the page never reads calendars to draw it.
 
 ## Opening the viewer
 

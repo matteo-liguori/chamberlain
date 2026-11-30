@@ -9,10 +9,11 @@ from pydantic import Field
 
 from chamberlain.app.context import Context
 from chamberlain.domain.artifacts import REPORT_OUTLINE_FILENAME, ArtifactKind
+from chamberlain.memory import upkeep
 from chamberlain.review import findings as review_findings
 from chamberlain.runs import report_repo as repo
 from chamberlain.runs import sections
-from chamberlain.runs.facts import Facts, report_facts, zone_of
+from chamberlain.runs.facts import Facts, ReportFact, report_facts, zone_of
 from chamberlain.runs.models import RunRow
 from chamberlain.runs.repo import get_run, outline_handle, report_handles, report_update
 from chamberlain.runs.repo import live_run as live_report_run
@@ -299,6 +300,9 @@ def outline_body(ctx: Context, owner: str, handle: str, text: str) -> Outline:
     if prior:
         text += f"\nOpen {prior[-1]} for the existing report before updating it.\n"
     current = report_facts(ctx, run)
+    line = upkeep.record_line(ctx)  # reads the calendars, so only here; the viewer shows the cache
+    if line:
+        current = [*current, ReportFact(line)]
     if not current:
         return Outline(text)
     parts = [text + "\nFacts at report time\n"]

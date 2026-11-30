@@ -13,9 +13,11 @@ behind the viewer's token and Origin checks). Routes:
 import re
 from typing import Any
 
+from chamberlain import codeprint
 from chamberlain.app.context import Context
 from chamberlain.domain.grants import GrantState
 from chamberlain.domain.timefmt import ts
+from chamberlain.memory import upkeep
 from chamberlain.runs import appointments, compose, local_events, report_repo
 from chamberlain.runs import repo as runs_repo
 from chamberlain.runs.models import RunRow, RunState
@@ -164,6 +166,8 @@ def front(ctx: Context, chosen: str | None, zone: str) -> dict[str, Any]:
         "needs_you": _needs_you(ctx),
         "appointments_due": due_appointments(ctx),
         "permission_tidy": permission_tidy.pending(ctx),
+        "upkeep": upkeep.cached_line(ctx),
+        "restart_needed": codeprint.restart_note(),
         "now": ts(now),
     }
 

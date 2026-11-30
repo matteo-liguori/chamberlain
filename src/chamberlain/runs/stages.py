@@ -45,6 +45,12 @@ STAGE_OF: Final[dict[str, StageName]] = {
 
 BOOKKEEPING: Final = frozenset({"schedule.pass_due", "report.due"})
 """The pass's own events: never counted as work and never asked about as undecided."""
+UPKEEP: Final = frozenset({"card.rotation_due", "calendar.label_needed"})
+"""Upkeep work: raised only when a scheduled pass starts, never worth waking an agent for. The plan
+counts the rotation from the store (`runs/staging.py`) and the calendar stage always runs, so these
+events are never counted as open work and leftovers never keep a pass from going quiet."""
+CALENDAR_CHECK: Final = "events this week to check for a category"
+
 OWNER_GROUP: Final[dict[StageName, str]] = {
     "mail": "mail",
     "calendar": "calendar",
@@ -112,6 +118,11 @@ def stage_of(kind: str) -> StageName:
 
 def stage_index(stage: str) -> int:
     return [*STAGES].index(stage)  # type: ignore[arg-type]
+
+
+def kind_name(kind: str) -> str:
+    """The plain name of one item of an event kind."""
+    return _LABELS.get(kind, ("item", "items"))[0]
 
 
 def found_text(counts: Counter[str]) -> str:
@@ -185,16 +196,26 @@ def build_plan(
     small: int,
     batch: int,
     inline: bool,
+    upkeep: Counter[str] | None = None,
 ) -> Plan:
     """One entry per stage with work and the report last. `counts` has the open items by kind per
-    stage, with new mail counted as messages. A total of `small` or fewer is a single turn."""
+    stage, with new mail counted as messages. A total of `small` or fewer is a single turn.
+
+    `upkeep` is the rotation the pass will be given (kind -> number of cards). It brings the cards
+    stage in and the calendar stage always runs (labels are found only at `start`), but neither
+    counts towards `small`: only real work makes a pass several turns."""
     sizes = {stage: sum(counts[stage].values()) for stage in STAGES}
     inline = inline or sum(sizes.values()) <= small
+    extra = {stage: Counter[str]() for stage in STAGES}
+    extra["cards"].update(upkeep or {})
     entries: list[Entry] = []
     for stage in STAGES:
-        if stage != REPORT and not sizes[stage]:
+        if stage not in (REPORT, "calendar") and not sizes[stage] and not extra[stage]:
             continue
-        found = found_text(counts[stage]) or "nothing else; write the report"
+        found = found_text(counts[stage] + extra[stage])
+        if stage == "calendar":
+            found = f"{found}, and {CALENDAR_CHECK}" if found else CALENDAR_CHECK
+        found = found or "nothing else; write the report"
         if stage == "mail" and not inline and mail_messages > batch:
             parts = -(-mail_messages // batch)
             entries += [

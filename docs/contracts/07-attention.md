@@ -304,11 +304,19 @@ stage; kinds are matched by their string value and an unplaced kind falls back t
   (`runs/staging.py`): live events, handled events that a new pass offers again
   (`RERAISE_AT_PASS`), and messages waiting for a decision (deferred ones included), counted as
   messages, not as `mail.new_unmatched` events. The pass's own `schedule.pass_due` and
-  `report.due` are not counted. A total of `SMALL_PASS` (6, `runs/tuning.py`) or fewer is one
+  `report.due` are not counted, nor are upkeep events (`stages.UPKEEP`: `card.rotation_due`,
+  `calendar.label_needed`), which only exist once a pass has started (A-32). A total of
+  `SMALL_PASS` (6, `runs/tuning.py`) or fewer is one
   turn that works the stages with items, then `report`, in order. A larger pass is one queued
   turn per stage with items, and `report` last; more than `MAIL_BATCH` (15) waiting messages
   split the mail stage into further turns. The plan is stored with the dispatch
   (`pass_dispatches.plan`). A session without a plan (a rehearsal) works every stage in one turn.
+  *Upkeep in the plan.* A pass that runs anyway also counts the rotation it will be given from the
+  store alone (`memory/rotation.pass_size`, the same sizing `start` uses) into the cards stage,
+  and always includes the calendar stage, because label events are found only at `start` and
+  reading calendars in the pre-check is too costly. Neither counts towards `SMALL_PASS`: only real
+  work makes a pass several turns. Upkeep never counts in "nothing new" (A-35), so it alone never
+  wakes an agent.
 - **A-35** *Nothing new.* An automatic pass with nothing open is recorded as `finished`, with no
   session and no `started_at`, linked to today's daily report, and no turn is queued; the live
   report is left as it is. It is never chosen for the first pass of a schedule-local day (no
@@ -340,6 +348,30 @@ stage; kinds are matched by their string value and an unplaced kind falls back t
   proof only after its session has been quiet for `STAGE_GRACE` (30 minutes); otherwise by the
   idle end (A-10). A queued turn that never runs raises nothing: the report stage or the next
   pass picks up what is left.
+
+### Out-of-date code, and the digest
+
+- **A-40** *Code guard.* A long-running process (Codex's MCP tool server, the viewer) records a
+  code fingerprint when it starts (`codeprint.py`, the one place the logic lives): the Git HEAD
+  of the checkout, read from the `.git` files (a plain checkout, a linked work tree, a detached
+  HEAD or `packed-refs`), or, when the code is not a Git checkout, the package version with the
+  highest bundled migration number. Every tick compares it with the code on disk. When they
+  differ the tick runs its read-only work and its `always` steps (crash recovery, planning runs)
+  but skips `TickSteps.extra`: the storage sweep, write maintenance, update check and review. It
+  logs once. A fingerprint that cannot be read just now (mid-update) is no change.
+- **A-41** *Telling the agent and the owner.* While the fingerprint differs, `start` replies carry
+  `restart_needed`, one plain line saying Chamberlain was updated since the tool server started
+  and Codex needs restarting; the agent tells the owner. The viewer's `/api/report` carries the
+  same line and the front page shows it.
+- **A-42** *Digest.* On the first `next {stage: "report"}` of a session (a queued report turn, or
+  an inline pass reaching the report stage) the reply carries `digest`, built from the store for
+  that session (`runs/digest.py`), once: mail decided by disposition and the cards most linked;
+  sends made, drafts saved or held (the report facts' change lines); cards created, updated and
+  closed, and cards checked and kept with the reasons given; calendar categories set (counts, no
+  titles); items offered and left undecided, with handles and whether rolled over; and the actions
+  waiting for the owner. At most `DIGEST_MAX_CHARS` (1800), every line bounded, general wording.
+  A card changed only by linking mail shows as updated; the store records no merge, so a merge
+  shows as a close with its outcome.
 
 ## Guidance rules
 

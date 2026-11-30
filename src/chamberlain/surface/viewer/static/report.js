@@ -151,6 +151,10 @@
     var cards = el("section", { class: "needs-you", "aria-labelledby": "needs-you-title" },
       el("h2", { id: "needs-you-title", text: "Needs you" }), needs, permissions, empty);
     var dates = el("select", { id: "reports", "aria-label": "Select report date" });
+    var restart = el("p", { class: "warn" });
+    restart.hidden = true;
+    var upkeep = el("p", { class: "upkeep-line muted" });
+    upkeep.hidden = true;
     var status = el("div", {});
     var current = el("div", {});
     var history = el("div", {});
@@ -159,7 +163,7 @@
     var noReport = V.empty("No report is available for this day.");
     noReport.hidden = true;
     var feedback = el("div", {});
-    var body = el("div", { "aria-live": "polite" }, status, current, earlier, noReport, feedback);
+    var body = el("div", { "aria-live": "polite" }, restart, status, upkeep, current, earlier, noReport, feedback);
     var reports = el("section", { class: "report-panel", "aria-labelledby": "reports-title" },
       el("div", { class: "calendar-heading" }, el("h2", { id: "reports-title", text: "Report" }), dates), body);
     var day = initialDay || ""; // An empty selection follows today's report.
@@ -252,6 +256,10 @@
         shownPermissions = key;
         showEmpty();
       }
+      restart.textContent = data.restart_needed || "";
+      restart.hidden = !data.restart_needed;
+      upkeep.textContent = data.upkeep ? data.upkeep.line : "";
+      upkeep.hidden = !data.upkeep;
       if (day === data.today) day = "";
       drawDates(data);
       if (!day) {

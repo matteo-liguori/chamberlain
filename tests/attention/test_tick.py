@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+from chamberlain import codeprint
 from chamberlain.app.context import Context, TickSteps
 from chamberlain.app.core import App
 from chamberlain.attention import repo, tick
@@ -283,3 +284,25 @@ def test_a6_delivery_wakes_only_when_no_session_is_active(ctx: Context, seed: An
     assert tick.wake_status(ctx) == tick.WAKE_EXIT_STATUS
     app.call("start", {})
     assert tick.wake_status(ctx) == 0
+
+
+def test_a_process_running_old_code_skips_maintenance_and_tells_the_agent_to_restart(
+    ctx: Context, clock: ManualClock, app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    swept: list[str] = []
+    ctx = replace(ctx, tick_steps=TickSteps(extra=(lambda c: swept.append("sweep"),)))
+    monkeypatch.setattr(codeprint, "STARTED", "git:before")
+    monkeypatch.setattr(codeprint, "read", lambda: "git:before")
+    tick.tick(ctx)
+    assert swept == ["sweep"]
+
+    clock.advance(minutes=5)
+    monkeypatch.setattr(codeprint, "read", lambda: "git:after")  # Chamberlain was updated
+    assert tick.tick(ctx) is True  # read-only work still runs
+    assert swept == ["sweep"]
+    note = app.call("start", {"agent": "chat"}).data.restart_needed
+    assert note is not None
+    assert "Codex needs restarting" in note
+
+    monkeypatch.setattr(codeprint, "read", lambda: None)  # HEAD unreadable mid-update: no verdict
+    assert not codeprint.out_of_date()

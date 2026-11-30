@@ -11,14 +11,17 @@ Two scenarios over the real wired app and the fake world:
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import pytest
 from viewer_rig import CALENDAR, MAIL, Rig
 
+from chamberlain import codeprint
 from chamberlain.app.wiring import run_tick
 from chamberlain.attention.repo import end_session
 from chamberlain.domain.calendar import EventFields
 from chamberlain.domain.capabilities import HealthState
 from chamberlain.domain.intents import MailSend
 from chamberlain.domain.timefmt import ts
+from chamberlain.memory import labels, upkeep
 from chamberlain.runs import repo as runs_repo
 from chamberlain.runs.models import PassKind
 from chamberlain.runs.schedule import ScheduleSpec, set_schedule
@@ -583,3 +586,27 @@ def test_important_appointment_milestones_return_until_acknowledged_or_started(r
     data = tools(rig, "start", purpose="scheduled").data
     assert any(w.subject == due and w.kind.value == "action.due" for w in data.work)
     post(rig, f"/api/appointments/{reminders[3]}/acknowledge", status=400)
+
+
+def test_the_front_page_shows_the_cached_upkeep_line_and_an_update_note_without_reading_calendars(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert get(rig, "/api/report")["upkeep"] is None
+    assert get(rig, "/api/report")["restart_needed"] is None
+    seen = []
+    monkeypatch.setattr(
+        labels,
+        "unlabelled_events",
+        lambda ctx: seen.append(1) or labels.UnlabelledRead((), 0, True),
+    )
+    line = upkeep.record_line(rig.ctx)  # report time: the only place the calendars are read
+    assert line is not None
+    assert line.startswith("Upkeep: 0 open cards")
+    seen.clear()
+
+    shown = get(rig, "/api/report")
+    assert shown["upkeep"]["line"] == line
+    assert seen == []  # drawing the page reads no calendar
+    monkeypatch.setattr(codeprint, "STARTED", "git:old")
+    monkeypatch.setattr(codeprint, "read", lambda: "git:new")
+    assert "Codex needs restarting" in get(rig, "/api/report")["restart_needed"]

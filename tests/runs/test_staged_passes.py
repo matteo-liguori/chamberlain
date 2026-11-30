@@ -18,7 +18,7 @@ from chamberlain.attention.tuning import PRIORITY
 from chamberlain.connectors.fake import FakeProvider
 from chamberlain.domain.capabilities import HealthState
 from chamberlain.domain.events import EventKind
-from chamberlain.domain.handles import HandleKind, new_handle
+from chamberlain.domain.handles import HandleKind, new_handle, ref_handle
 from chamberlain.ports.clock import ManualClock
 from chamberlain.runs import dispatch_repo, repo
 from chamberlain.runs.models import PassKind, RunRow, RunState
@@ -119,6 +119,16 @@ class World:
             )
             attention_repo.insert_event(self.ctx.db, handle, draft, stamp(self.clock))
             handles.append(handle)
+        return handles
+
+    def open_cards(self, count: int) -> list[str]:
+        now = stamp(self.clock)
+        handles = [new_handle(HandleKind.CARD) for _ in range(count)]
+        for number, handle in enumerate(handles):
+            self.ctx.db.execute(
+                "INSERT INTO cards (handle, title, created_at, updated_at) VALUES (?, ?, ?, ?)",
+                (handle, f"Card {number}", now, now),
+            )
         return handles
 
     def start(self, first_prompt: int) -> dict[str, Any]:
@@ -296,3 +306,85 @@ def test_a_later_stage_item_is_not_shown_early_as_a_notice_and_still_reaches_its
 
 def _events(data: dict[str, Any]) -> list[str]:
     return [w["event"] for w in data["work"]]
+
+
+def test_card_rotation_and_leftover_labels_never_wake_an_agent_for_a_quiet_pass(
+    world: World,
+) -> None:
+    world.finish_first_pass()
+    world.at(14)
+    world.open_cards(30)  # a rotation is due ...
+    world.seed("calendar.label_needed", 1)  # ... and a label item was left over
+    sent = len(world.codex.sent)
+
+    assert (world.dispatch() or {}).get("state") == "quiet"
+    assert len(world.codex.sent) == sent
+
+
+def test_upkeep_joins_a_pass_that_runs_without_making_it_several_turns(world: World) -> None:
+    world.finish_first_pass()
+    world.at(14)
+    world.open_cards(30)
+    world.seed("reminder.due", 1)
+    sent = len(world.codex.sent)
+
+    assert (world.dispatch() or {}).get("state") == "queued"
+
+    [prompt] = world.codex.sent[sent:]  # the rotation does not make this a large pass
+    assert "Stage 1 of 3: cards. Found: 4 cards to look over, 1 reminder due." in prompt
+    assert "Stage 2 of 3: calendar. Found: events this week to check for a category" in prompt
+
+
+def test_the_digest_comes_once_at_the_report_stage_from_what_the_session_wrote(
+    large: World,
+) -> None:
+    started = large.start(0)["data"]
+    session = started["session"]
+    db = large.ctx.db
+    now = stamp(large.clock)
+    for number, disposition in enumerate(("linked", "handled", "dismissed")):
+        db.execute(
+            "INSERT INTO mail_seen (source_id, locator, handle, received_at, first_seen_at, "
+            "message_key, triaged, disposition, decided_session) "
+            "VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)",
+            (
+                MAIL,
+                f"loc{number}",
+                ref_handle(HandleKind.MESSAGE, MAIL, f"loc{number}"),
+                now,
+                now,
+                f"k{number}",
+                disposition,
+                session,
+            ),
+        )
+    made = large.app.call("card", {"op": "create", "session": session, "fields": {"title": "New"}})
+    assert made.ok, made.error
+    [kept] = large.open_cards(1)
+    db.execute(
+        "UPDATE cards SET created_at = '2025-12-01T00:00:00Z', updated_at = created_at "
+        "WHERE handle = ?",
+        (kept,),
+    )
+    assert large.app.call(
+        "card", {"op": "check", "card": kept, "outcome": "Still live.", "session": session}
+    ).ok
+    db.execute(
+        "INSERT INTO event_labels (identity, category, last_day, labelled_at) "
+        "VALUES (?, 'work', ?, ?)",
+        ("a" * 64, DAY, now),
+    )
+
+    first = large.next(session=session, stage="report")
+    digest = first["digest"]
+    assert len(digest) <= 1_800
+    for expected in (
+        "Mail: 3 decided",
+        "Cards created: 1",
+        "checked and kept as they were: 1",
+        "Still live.",
+        "Calendar categories set: 1 (work 1)",
+        "Left undecided: 5",
+    ):
+        assert expected in digest
+    assert "digest" not in large.next(session=session, stage="report")

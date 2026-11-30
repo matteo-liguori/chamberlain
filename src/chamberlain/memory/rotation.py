@@ -55,6 +55,11 @@ def open_count(db: sqlite3.Connection) -> int:
     return int(db.execute("SELECT count(*) FROM cards WHERE state = 'open'").fetchone()[0])
 
 
+def pass_size(db: sqlite3.Connection) -> int:
+    """How many cards the next scheduled pass is given (store only; the plan counts the same)."""
+    return rotation_size(open_count(db), passes_in_cycle(db))
+
+
 def _select(
     db: sqlite3.Connection, now: datetime, where: str, params: tuple[object, ...], limit: int
 ) -> list[RotationCard]:
@@ -84,8 +89,7 @@ def _select(
 
 def rotation_cards(db: sqlite3.Connection, now: datetime) -> list[RotationCard]:
     """The open cards checked longest ago, as many as one pass takes. Closed cards never count."""
-    size = rotation_size(open_count(db), passes_in_cycle(db))
-    return _select(db, now, "", (), size)
+    return _select(db, now, "", (), pass_size(db))
 
 
 def cards_of(db: sqlite3.Connection, now: datetime, handles: list[str]) -> list[RotationCard]:
