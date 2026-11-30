@@ -72,8 +72,10 @@
     input.value = draft;
     var send = el("button", { class: "act primary", type: "submit", text: "Send message" });
     var notice = el("p", { class: "muted", role: "status" });
+    // Dictated text goes in where the cursor is, as typing would. Nothing here sends it.
+    var voice = V.dictation.control({ insert: insertDictated });
     var form = el("form", { class: "chat-compose" }, contextLine, input,
-      el("div", { class: "chat-send-row" }, notice, send));
+      el("div", { class: "chat-send-row" }, notice, voice.root, send), voice.line);
     var node = el(sidebar ? "aside" : "section", {
       class: "chat-panel " + (sidebar ? "chat-sidebar" : "chat-page"), "aria-label": "Chat",
     }, el("header", { class: "chat-heading" }, heading, el("div", { class: "chat-heading-actions" },
@@ -276,11 +278,28 @@
       poll();
     });
 
-    input.addEventListener("input", function () {
+    function typed() {
       draft = input.value;
       draftVersion++;
       updateComposer();
-    });
+    }
+
+    function insertDictated(text) {
+      if (!input.isConnected) { // the owner has moved to another page: the words join the draft
+        draft = V.dictation.splice(draft, draft.length, draft.length, text).value;
+        draftVersion++;
+        return;
+      }
+      var end = typeof input.selectionEnd === "number" ? input.selectionEnd : input.value.length;
+      var start = typeof input.selectionStart === "number" ? input.selectionStart : end;
+      var placed = V.dictation.splice(input.value, start, end, text);
+      input.value = placed.value;
+      input.setSelectionRange(placed.caret, placed.caret);
+      typed();
+      input.focus();
+    }
+
+    input.addEventListener("input", typed);
 
     // Ctrl+Enter (Cmd+Enter on a Mac) sends, like the button; plain Enter keeps a new line.
     input.addEventListener("keydown", function (event) {
