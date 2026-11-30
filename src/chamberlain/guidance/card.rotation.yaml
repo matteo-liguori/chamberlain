@@ -1,0 +1,11 @@
+id: card.rotation
+version: 1
+title: A card is next in the rotation
+when: {event: card.rotation_due}
+text: >
+  Keep a card only for a concrete current reason; being incomplete is not one.
+  Close it when nothing is left to track, merge it into a card it duplicates,
+  trim what is stale, or keep it and say why in one line.
+max_chars: 250
+once_per: card
+priority: 50

@@ -20,7 +20,6 @@ from chamberlain.limits import (
     CARD_OPEN_ACTIONS_MAX,
     CARD_OUTCOME_DAYS,
     CARD_RECOGNISE_MAX,
-    CARD_REVIEW_DAYS,
     CARD_RULES_MAX,
     CARD_TITLE_MAX,
     NOTE_MAX,
@@ -188,7 +187,7 @@ class CardService:
                 rules=rules,
                 recognise=recognise,
                 over_cap=over,
-                review_at=ts(now) if over else review_at or plus(now, days=CARD_REVIEW_DAYS),
+                review_at=ts(now) if over else review_at,
                 now=ts(now),
             )
         return self.view(handle)
@@ -224,8 +223,7 @@ class CardService:
                 rules=merged["rules"],
                 recognise=merged["recognise"],
                 over_cap=False,
-                review_at=(review_at if set_review else repo.opt(row, "review_at"))
-                or plus(now, days=CARD_REVIEW_DAYS),
+                review_at=review_at if set_review else repo.opt(row, "review_at"),
                 now=ts(now),
             )
             view = self.view(handle)
@@ -258,7 +256,7 @@ class CardService:
                 now,
                 event_id=str(row["locator"]) if kind == "calendar_event" else None,
             ):
-                repo.bump_card(self._db, handle, now)
+                repo.bump_card_links(self._db, handle, now)
             return self.view(handle)
 
     def unlink(self, handle: str, expected_version: int | None, ref: str) -> CardView:
@@ -267,7 +265,7 @@ class CardService:
         with transaction(self._db):
             self._open_card(handle, expected_version)
             if repo.unlink_card(self._db, handle, ref):
-                repo.bump_card(self._db, handle, now)
+                repo.bump_card_links(self._db, handle, now)
             return self.view(handle)
 
     def close(self, handle: str, expected_version: int | None, outcome: str) -> CardView:
@@ -298,6 +296,13 @@ class CardService:
             repo.delete_unreferenced_evidence(self._db)
             repo.delete(self._db, "card_links", "card", handle)
             repo.close_card(self._db, handle, outcome, ts(now), plus(now, days=CARD_OUTCOME_DAYS))
+        return self.view(handle)
+
+    def check(self, handle: str, expected_version: int | None) -> CardView:
+        """Record a rotation decision to keep the card as it is: it counts as checked now."""
+        with transaction(self._db):
+            self._open_card(handle, expected_version)
+            repo.mark_card_checked(self._db, handle, ts(self._clock.now()))
         return self.view(handle)
 
     def reopen(self, handle: str, expected_version: int | None) -> CardView:

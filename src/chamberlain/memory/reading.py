@@ -17,7 +17,7 @@ from chamberlain.domain.mail import FolderRole, Message
 from chamberlain.domain.recurrence import describe
 from chamberlain.domain.timefmt import parse, ts
 from chamberlain.limits import ATTACHMENT_TEXT_MAX_BYTES, CARD_LINK_LABEL_MAX
-from chamberlain.memory import attachment_text, refs, repo
+from chamberlain.memory import attachment_text, refs, repo, rotation
 from chamberlain.memory.cards import CardService
 from chamberlain.memory.retrieval import one_line
 from chamberlain.ports.mail import MailPort
@@ -120,6 +120,9 @@ def _card(ctx: Context, request: OpenRequest) -> OpenResponse:
         view=card,
         linked_items=links if total else None,
         range=Range(offset=request.offset, length=len(links), total=total) if total else None,
+        upkeep=rotation.card_upkeep(ctx.db, card.handle)
+        if attention_repo.rotation_pending(ctx.db, card.handle)
+        else None,
         owner_notes=tuple(
             CardOwnerNote(
                 id=note.id, preview=one_line(note.text, ContentKind.STORED_TEXT, card.handle)

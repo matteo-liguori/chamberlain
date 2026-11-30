@@ -11,10 +11,11 @@ from chamberlain.attention import grant_tidy, inbox, repo, sessions, sync, vanis
 from chamberlain.attention.collect import collect, due_actions, waiting_data
 from chamberlain.attention.detectors import DETECTORS
 from chamberlain.attention.models import DetectorInput, EventDraft
-from chamberlain.attention.tuning import PASS_NEEDS_TICK, RERAISE_AT_PASS
+from chamberlain.attention.tuning import PASS_NEEDS_TICK, PASS_ONLY, RERAISE_AT_PASS
 from chamberlain.domain.events import EventKind
 from chamberlain.domain.timefmt import parse, ts
 from chamberlain.limits import TICK_MIN_INTERVAL_SECONDS
+from chamberlain.memory import labels, rotation
 from chamberlain.runs import repo as runs_repo
 from chamberlain.schema.safelog import log_failure
 from chamberlain.store.db import transaction
@@ -79,12 +80,57 @@ def refresh_pass_work(ctx: Context) -> None:
     refresh_waiting_work(ctx)
 
 
+def refresh_upkeep_work(ctx: Context, *, resumed: bool = False) -> None:
+    """At the start of a scheduled pass, offer it the cards to check and the events to label.
+
+    The cards are the open ones checked longest ago (store only). The events are the unlabelled
+    ones in the next week, read from the calendars (bounded, never written). A calendar that
+    could not be read in full leaves the label events as they are. A resumed pass is offered
+    again the cards it was given and has not decided, not a further set. A failure here never
+    fails the start."""
+    now = ctx.clock.now()
+    try:
+        cards = tuple(
+            rotation.cards_of(ctx.db, now, repo.rotation_offered(ctx.db))
+            if resumed
+            else rotation.rotation_cards(ctx.db, now)
+        )
+        kind = EventKind.CARD_ROTATION_DUE
+        inbox.reconcile(
+            ctx.db,
+            ctx.clock,
+            DETECTORS[kind](DetectorInput(now=now, rotation=cards)),
+            evaluated=frozenset({kind}),
+            new_pass=True,
+        )
+    except Exception:
+        log_failure(log, "offering the upkeep rotation failed")
+    try:
+        found = labels.unlabelled_events(ctx)
+        kind = EventKind.CALENDAR_LABEL_NEEDED
+        inbox.reconcile(
+            ctx.db,
+            ctx.clock,
+            DETECTORS[kind](DetectorInput(now=now, unlabelled=found.events)),
+            evaluated=frozenset({kind}),
+            hold=frozenset() if found.complete else frozenset({kind}),
+            new_pass=True,
+        )
+    except Exception:
+        log_failure(log, "offering events to label failed")
+
+
 def refresh_waiting_work(ctx: Context) -> None:
     """At a new scheduled pass, offer again what still waits on the owner (A-3).
 
     Kinds the store can judge are reconciled now. Kinds that need provider data are forgotten
     as handled, so the next tick raises them again if they are still true."""
-    stored = RERAISE_AT_PASS - PASS_NEEDS_TICK - {EventKind.ACTION_DUE, EventKind.REMINDER_DUE}
+    stored = (
+        RERAISE_AT_PASS
+        - PASS_NEEDS_TICK
+        - PASS_ONLY
+        - {EventKind.ACTION_DUE, EventKind.REMINDER_DUE}
+    )
     with transaction(ctx.db):
         for event in repo.handled_by_key(ctx.db).values():
             if event.kind in PASS_NEEDS_TICK:
@@ -135,8 +181,8 @@ def tick(ctx: Context, *, force: bool = False) -> bool:
         drafts: list[EventDraft] = []
         evaluated: set[EventKind] = set()
         for kind, detector in DETECTORS.items():
-            if kind is EventKind.GRANT_TIDY_DUE:
-                continue  # separately reconciled with its durable cadence after grant maintenance
+            if kind in PASS_ONLY:
+                continue  # raised on their own cadence, never expired by a tick's silence
             try:
                 found = list(detector(collected.data))
             except Exception:

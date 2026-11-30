@@ -33,9 +33,10 @@ from chamberlain.attention.watermark import scan
 from chamberlain.domain.calendar import CalendarEvent, CalendarQuery, Response
 from chamberlain.domain.capabilities import HealthState, SourceHealth
 from chamberlain.domain.grants import GrantReview
-from chamberlain.domain.timefmt import ts
+from chamberlain.domain.timefmt import parse, ts
 from chamberlain.limits import TOTAL_ARTIFACT_BYTES, UNCERTAIN_SEND_RECHECK_HOURS
 from chamberlain.memory import repo as memory_repo
+from chamberlain.memory import rotation
 from chamberlain.memory.repo import ActionLine, CardRow
 from chamberlain.ports.page import pages
 from chamberlain.review import repo as review_repo
@@ -223,17 +224,26 @@ def due_actions(db: sqlite3.Connection, now: str) -> list[ActionLine]:
 
 
 def _cards_needing_review(db: sqlite3.Connection, now: str) -> list[CardRow]:
-    return memory_repo.card_rows(
+    """Cards over their size cap, and cards of the current rotation that still hold notes from
+    the old system (those are folded in before the card is judged)."""
+    rows = memory_repo.card_rows(
         db.execute(
-            "SELECT c.handle, c.title, c.review_at, c.over_cap, EXISTS ("
-            "SELECT 1 FROM imported_context i JOIN artifacts a ON a.handle = i.artifact "
-            "JOIN artifact_owners o ON o.artifact = a.handle AND o.owner_kind = 'card' "
-            "AND o.owner = c.handle WHERE i.card = c.handle AND a.state = 'live' "
-            "AND a.expires_at > ?) AS has_context FROM cards c WHERE c.state = 'open' "
-            "AND (c.over_cap = 1 OR (c.review_at IS NOT NULL AND c.review_at <= ?))",
-            (now, now),
+            "SELECT c.handle, c.title, c.review_at, c.over_cap, 0 AS has_context "
+            "FROM cards c WHERE c.state = 'open' AND c.over_cap = 1"
         )
     )
+    context = {c.handle for c in rotation.rotation_cards(db, parse(now)) if c.has_context}
+    if not context:
+        return rows
+    marks = ",".join("?" * len(context))
+    rows += memory_repo.card_rows(
+        db.execute(
+            "SELECT c.handle, c.title, c.review_at, c.over_cap, 1 AS has_context FROM cards c "
+            f"WHERE c.state = 'open' AND c.over_cap = 0 AND c.handle IN ({marks})",
+            sorted(context),
+        )
+    )
+    return rows
 
 
 def _complex_decisions(db: sqlite3.Connection, since: str) -> list[ComplexDecision]:

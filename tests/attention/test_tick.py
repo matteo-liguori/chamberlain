@@ -84,16 +84,17 @@ def test_a5_a2_a4_a1_g8_every_detector_is_pure_and_raises_exactly_its_and_1_rela
     assert len(list(DETECTORS[EventKind.REMINDER_DUE](data))) == 1
     assert list(DETECTORS[EventKind.ACTION_DUE](data)) == []
 
-    # g8_review_due_and_over_cap_cards
+    # g8_review_due_for_over_cap_and_old_system_notes
     data = DetectorInput(
         now=clock.now(),
         cards=(
-            CardRow("card_0000000000000001", "t", "2026-01-01T00:00:00Z", False),
+            CardRow("card_0000000000000001", "t", None, False, has_context=True),
             CardRow("card_0000000000000002", "t", None, True),
+            CardRow("card_0000000000000003", "t", "2026-01-01T00:00:00Z", False),
         ),
     )
     reasons = sorted(d.attrs.reason or "" for d in DETECTORS[EventKind.CARD_REVIEW_DUE](data))
-    assert reasons == ["over_cap", "review"]
+    assert reasons == ["context", "over_cap"]  # a review date no longer raises anything
 
     # m26_orphans_are_one_event_per_scan
     data = DetectorInput(now=clock.now(), orphan_batch="2026-01-05T08:00:00Z", orphan_count=3)

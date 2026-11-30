@@ -22,6 +22,8 @@ PRIORITY: Final[dict[EventKind, int]] = {
     EventKind.GRANT_REVIEW_DUE: 60,
     EventKind.GRANT_TIDY_DUE: 6,
     EventKind.CARD_REVIEW_DUE: 50,
+    EventKind.CARD_ROTATION_DUE: 38,
+    EventKind.CALENDAR_LABEL_NEEDED: 35,
     EventKind.MAIL_NEW_UNMATCHED: 40,
     EventKind.STORAGE_ORPHANS: 30,
     EventKind.CALENDAR_CONFLICT: 60,
@@ -43,6 +45,8 @@ RERAISE_AT_PASS: Final = frozenset(
         EventKind.ACTION_DUE,
         EventKind.REMINDER_DUE,
         EventKind.CARD_REVIEW_DUE,
+        EventKind.CARD_ROTATION_DUE,
+        EventKind.CALENDAR_LABEL_NEEDED,
         EventKind.OPERATION_UNCERTAIN,
         EventKind.SEND_MISSING,
         EventKind.GRANT_NEEDED,
@@ -58,6 +62,11 @@ RERAISE_AT_PASS: Final = frozenset(
 scheduled pass offers the event again while its condition holds (A-3). Kinds in
 `PASS_NEEDS_TICK` need provider data, so they are forgotten at the pass and the next tick
 raises them again if still true."""
+PASS_ONLY: Final = frozenset(
+    {EventKind.GRANT_TIDY_DUE, EventKind.CARD_ROTATION_DUE, EventKind.CALENDAR_LABEL_NEEDED}
+)
+"""Kinds a tick never evaluates: each has its own cadence (the tidy list) or is raised only when a
+scheduled pass starts (the rotation and the labels), so a tick must not expire them."""
 PASS_NEEDS_TICK: Final = frozenset(
     {EventKind.SOURCE_SIGN_IN_NEEDED, EventKind.SOURCE_STALE, EventKind.CALENDAR_CONFLICT}
 )
@@ -114,3 +123,17 @@ CONFLICT_MAX: Final = 10
 """At most this many overlaps are reported at once, the earliest first."""
 SESSIONS_KEEP_ENDED: Final = timedelta(hours=24)
 GUIDE_PAGE: Final = 25
+ROTATION_DAYS: Final = 4
+"""Upkeep rotation: the scheduled passes in this many days together check every open card once.
+Each pass is offered the cards checked longest ago, `ceil(open cards / passes in the cycle)` of
+them (docs/contracts/06-memory.md)."""
+STALE_CHECK_DAYS: Final = 7
+"""An open card unchecked this long counts as stale in the upkeep numbers."""
+LABEL_WINDOW_DAYS: Final = 7
+"""Calendar events starting within this many days that have no category are offered for one."""
+LABEL_MAX: Final = 40
+"""At most this many unlabelled events are offered at once, the earliest first."""
+LABEL_PAGES: Final = 3
+LABEL_PAGE_LIMIT: Final = 100
+"""Bounds one calendar's read for labels; more events than this in the window and the rest wait
+for a later pass (the calendar then counts as not fully read, so nothing is expired)."""
