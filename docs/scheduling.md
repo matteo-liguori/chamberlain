@@ -86,8 +86,8 @@ starts or its window closes. A queued prompt can start only the run named by its
 With dispatch on, a pass is not one long prompt. A heavy pass loses things on a mid-size model
 ("I remember being told, I just didn't get to it"), so the harness splits it into a few short
 turns in the same day chat, sized from what it can check in the store, and skips the agent
-entirely when there is nothing new. The contract is `docs/contracts/07-attention.md` (A-32 to
-A-37); the stage vocabulary, goals and prompt pieces are in `src/chamberlain/runs/stages.py`, the
+entirely when there is nothing new. The contract is `docs/contracts/07-attention.md` (A-34 to
+A-39); the stage vocabulary, goals and prompt pieces are in `src/chamberlain/runs/stages.py`, the
 sizing in `src/chamberlain/runs/staging.py`, the numbers in `src/chamberlain/runs/tuning.py`.
 
 The stages, in order: `cards` (reviews and rotation, due actions, reminders, owner answers and

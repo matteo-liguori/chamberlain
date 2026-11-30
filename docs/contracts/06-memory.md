@@ -46,7 +46,7 @@ Every table and every file under the data root belongs to exactly one class.
 | Seen mail | at least 30 days since the decision (or first seen for older rows) and outside the scan overlap | Deleted if triaged. Pending rows are kept. |
 | Schedule | until the person removes it | Kept (a record) |
 | Run | 35 days after its day | Deleted by the sweeper's records step (`runs_trimmed`); its report artifacts follow their own `expires_at` (30 days by default) |
-| Local pass dispatch (`pass_dispatches`) | with its run | Deleted with the run row (cascade). Retains queue outcome, the previous session when a failed run is retried, and the staged plan of the pass (07-attention.md A-32). |
+| Local pass dispatch (`pass_dispatches`) | with its run | Deleted with the run row (cascade). Retains queue outcome, the previous session when a failed run is retried, and the staged plan of the pass (07-attention.md A-34). |
 | Report outline | 72 hours, kept under a running pass | The writing guide, with facts added when the agent opens its body (M-39) |
 | Report metadata and legacy harness sections (`run_reports`) | with its run, 35 days after the run's day | Deleted with the run row (cascade) |
 | Latest report update, with time and author (`report_updates`) | with its owner run, 35 days after the run's day | Deleted with the run row (cascade) |

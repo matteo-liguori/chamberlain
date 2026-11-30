@@ -94,7 +94,7 @@ Request: `handled[]` (event handles the agent has dealt with), `older_mail[]` (o
 questions the owner said yes to, A-23; they are also marked handled),
 `mail_decisions[] {message, disposition, card?}` (one decision per message, up to 25),
 `limit` (1 to 10,
-default 5), `cursor?`, `stage?` and `scheduled_dispatch?` (only in a staged scheduled pass, A-34).
+default 5), `cursor?`, `stage?` and `scheduled_dispatch?` (only in a staged scheduled pass, A-36).
 Response: `work[]`, `remaining`, and with a stage `stage`, `stage_complete`, `stage_note`
 (and `session` when the request named `scheduled_dispatch` instead of `session`).
 With `stage`, `work` and `remaining` cover only that stage, plus on the stage's first call
