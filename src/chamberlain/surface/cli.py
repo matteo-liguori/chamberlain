@@ -16,6 +16,8 @@ Contract: docs/contracts/02-tools.md (T-14, T-16). No business logic here.
                                         backfill recognition hints from archived v1 cases
     chamberlain facts list [QUERY]|set SUBJECT FIELD VALUE|remove HANDLE
                                         the lasting facts the agent looks up (no tick, no sync)
+    chamberlain dictation status|download|transcribe WAV
+                                        local speech-to-text for the viewer's voice input
     chamberlain recipients seed [--months N]
                                         learn known recipients from each Sent folder (read-only)
     chamberlain cleanup plan|grant|run   move old mail to Trash by the cleanup rules
@@ -70,6 +72,7 @@ from chamberlain.connectors.thunderbird.update import (
     update_addon,
 )
 from chamberlain.dataroot import refuse_inside_checkout, rehearsal_info
+from chamberlain.dictation.engine import LocalDictation
 from chamberlain.export.thread import export_thread, parse_ids
 from chamberlain.importer.run import run_import
 from chamberlain.importer.seed_recognise import seed_recognise
@@ -209,6 +212,12 @@ def _parser() -> argparse.ArgumentParser:
     fact_set.add_argument("field")
     fact_set.add_argument("value")
     fact_actions.add_parser("remove", help="forget a fact").add_argument("handle")
+    dictation = commands.add_parser("dictation", help="local speech-to-text for voice input")
+    dictation_actions = dictation.add_subparsers(dest="action", required=True)
+    dictation_actions.add_parser("status", help="runtime, model and device")
+    dictation_actions.add_parser("download", help="fetch the speech model (about 640 MB, once)")
+    transcribe = dictation_actions.add_parser("transcribe", help="text for a 16 kHz mono WAV")
+    transcribe.add_argument("wav", type=Path)
     recipients = commands.add_parser(
         "recipients", help="known recipients: seed them from each mail source's Sent folder"
     )
@@ -551,6 +560,38 @@ def _addon(root: Path, args: argparse.Namespace, out: TextIO) -> int:
 
 
 @_rooted(plain=True)
+def _dictation(root: Path, args: argparse.Namespace, out: TextIO) -> int:
+    """The local speech engine, for checking it by hand (docs/contracts/13-dictation.md)."""
+    engine = LocalDictation(root)
+    if args.action == "download":
+        engine.start_download()
+        while engine.status().model == "downloading":
+            engine.wait_for_download(2.0)
+            progress = engine.status().progress
+            if progress is not None:
+                out.write(f"downloading {progress:.0%}\n")
+    elif args.action == "transcribe":
+        try:
+            result = engine.transcribe(args.wav.read_bytes())
+        except OSError:
+            out.write("That file cannot be read.\n")
+            return EXIT_FAILED
+        except ChamberlainError as error:
+            return _plain_fail(out, error)
+        out.write(f"{result.text}\n[{result.device}, {result.seconds:.2f}s]\n")
+        return EXIT_OK
+    status = engine.status()
+    runtime = "installed" if status.runtime else "missing"
+    out.write(
+        f"{status.name} from {status.source}: {status.model}, runtime {runtime}, "
+        f"{status.size_bytes / 1e6:.0f} MB\n"
+    )
+    if status.message:
+        out.write(status.message + "\n")
+    return EXIT_OK if status.model == "ready" or args.action == "status" else EXIT_FAILED
+
+
+@_rooted(plain=True)
 def _facts(root: Path, args: argparse.Namespace, out: TextIO) -> int:
     """The facts store, written directly: no tick, so no mail sync (docs/contracts/06-memory.md)."""
     clock = SystemClock()
@@ -710,6 +751,7 @@ _COMMANDS = {
     "cards": _cards,
     "recipients": _recipients,
     "facts": _facts,
+    "dictation": _dictation,
     "addon": _addon,
     "export": _export,
     "cleanup": _cleanup,

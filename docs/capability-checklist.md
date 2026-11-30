@@ -138,7 +138,7 @@ Regression tests include `tests/livetest/test_run.py::test_the_whole_suite_runs_
 
 Regression tests include `tests/schema/test_registry.py::test_t2_there_are_exactly_twelve_tools`, `tests/surface/test_mcp_stdio.py::test_the_server_over_a_real_stdio_process_on_a_minimal_profile`, `tests/livetest/test_cli.py::test_it_is_off_until_switched_on_and_a_dry_run_changes_nothing`, `tests/viewer/test_server.py::test_tick_prints_the_passes_a_wake_adapter_should_start`.
 
-- [ ] Twelve tools plus `tools`, `schema`, `prompt`, `config validate|show`, `cleanup`, `export`, `addon update [--restart]`, `import`, `recipients seed`, `facts list|set|remove`, `live-test`, `tick`, `viewer`, Thunderbird/Google/CalDAV setup and `dev check|fix`: `tests/surface/test_surfaces.py`, `tests/livetest/test_cli.py`, `tests/thunderbird/test_setup.py`, `tests/thunderbird/test_update.py`, `tests/calendars/test_google_setup.py`, `tests/calendars/test_caldav_setup.py`; audit each command. `demo init` and `guard` are explicitly dropped.
+- [ ] Twelve tools plus `tools`, `schema`, `prompt`, `config validate|show`, `cleanup`, `export`, `addon update [--restart]`, `import`, `recipients seed`, `facts list|set|remove`, `dictation status|download|transcribe`, `live-test`, `tick`, `viewer`, Thunderbird/Google/CalDAV setup and `dev check|fix`: `tests/surface/test_surfaces.py`, `tests/livetest/test_cli.py`, `tests/thunderbird/test_setup.py`, `tests/thunderbird/test_update.py`, `tests/calendars/test_google_setup.py`, `tests/calendars/test_caldav_setup.py`; audit each command. `demo init` and `guard` are explicitly dropped.
 - [ ] Scheduled private fallback with one-use start, verified Desktop chat, and no second delivery after an uncertain native queue: `tests/runs/test_dispatch_fallback.py`. Live private-server delivery remains a release check.
 - [ ] Codex setup migrates compatible global MCP tables without rewriting unrelated settings or comments. Dry run is the default, and apply preserves the original bytes in backups: `tests/connections/test_agent_setup.py`.
 
@@ -179,6 +179,8 @@ Regression tests include `tests/importer/test_import.py::test_s14_a_second_impor
 ## Additional inventory
 
 - [ ] MCP stdio: `tests/surface/test_mcp_stdio.py`. Update check: `tests/runs/test_notes_updates.py`. Data-root guard: `tests/test_dataroot.py`. Demo-specific tests must be replaced where they are the sole proof of retained behavior.
+
+- [ ] Local dictation (`docs/contracts/13-dictation.md`): the pinned Parakeet download refuses a checksum mismatch and leaves no file, audio that is not 16 kHz mono 16-bit WAV is refused, and a GPU that cannot start falls back to the CPU and is reported as such: `tests/dictation/test_engine.py`. Real transcription on DirectML and CPU is a manual check (`chamberlain[dictation]`, `chamberlain dictation transcribe`); CI never downloads the model.
 
 ## Stage 4 verification
 
