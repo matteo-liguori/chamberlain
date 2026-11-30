@@ -110,6 +110,8 @@ class UrllibTransport:
 
     def __init__(self) -> None:
         self._opener = urllib.request.build_opener(_NoRedirect)
+        # A system proxy (macOS reads one) cannot reach this machine's own loopback.
+        self._loopback = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect)
 
     def send(
         self,
@@ -121,8 +123,9 @@ class UrllibTransport:
         timeout: float,
     ) -> HttpReply:
         request = urllib.request.Request(url, data=body, method=method, headers=dict(headers))
+        opener = self._loopback if urlsplit(url).hostname in LOOPBACK_HOSTS else self._opener
         try:
-            with self._opener.open(request, timeout=timeout) as response:
+            with opener.open(request, timeout=timeout) as response:
                 return _reply(response.status, response.headers.items(), response.read())
         except urllib.error.HTTPError as error:
             with error:

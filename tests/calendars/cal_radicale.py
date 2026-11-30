@@ -13,6 +13,9 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+# macOS reads system proxy settings for urllib; a loopback request must never go through one.
+_DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
 USER = "alice"
 PASSWORD = "radicale-test-password"
 _MKCALENDAR = (
@@ -37,6 +40,8 @@ class RadicaleServer:
         users = folder / "users"
         users.write_text(f"{USER}:{PASSWORD}\n", encoding="utf-8")
         self._counter = 0
+        self._log_path = folder / "radicale.log"
+        self._log = self._log_path.open("wb")
         self._process = subprocess.Popen(
             [
                 sys.executable,
@@ -55,10 +60,14 @@ class RadicaleServer:
                 "--logging-level",
                 "warning",
             ],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
+            stdout=self._log,
+            stderr=subprocess.STDOUT,
         )
-        self._wait()
+        try:
+            self._wait()
+        except BaseException:
+            self.stop()
+            raise
 
     def request(self, method: str, path: str, body: bytes | None = None) -> int:
         token = base64.b64encode(f"{USER}:{PASSWORD}".encode()).decode()
@@ -69,7 +78,7 @@ class RadicaleServer:
             headers={"Authorization": f"Basic {token}", "Content-Type": "application/xml"},
         )
         try:
-            with urllib.request.urlopen(request, timeout=5) as reply:
+            with _DIRECT.open(request, timeout=5) as reply:
                 return int(reply.status)
         except urllib.error.HTTPError as error:
             error.close()
@@ -77,13 +86,23 @@ class RadicaleServer:
 
     def _wait(self) -> None:
         deadline = time.monotonic() + 30
+        last: OSError | None = None
         while time.monotonic() < deadline:
+            code = self._process.poll()
+            if code is not None:
+                raise RuntimeError(f"Radicale exited with code {code}: {self._log_tail()}")
             try:
                 self.request("PROPFIND", "/")
                 return
-            except OSError:
+            except OSError as error:
+                last = error
                 time.sleep(0.2)
-        raise RuntimeError("Radicale did not start")
+        raise RuntimeError(f"Radicale did not start ({last!r}): {self._log_tail()}")
+
+    def _log_tail(self) -> str:
+        self._log.flush()
+        text = self._log_path.read_text(encoding="utf-8", errors="replace")
+        return text[-2000:] or "(no output)"
 
     def new_calendar(self) -> str:
         """Create an empty calendar collection and return its URL."""
@@ -103,3 +122,4 @@ class RadicaleServer:
         except subprocess.TimeoutExpired:
             self._process.kill()
             self._process.wait()
+        self._log.close()
