@@ -14,6 +14,7 @@ from chamberlain.app.core import App
 from chamberlain.app.wiring import build_app, run_tick
 from chamberlain.attention import repo as attention_repo
 from chamberlain.attention.models import EventDraft
+from chamberlain.attention.tuning import PRIORITY
 from chamberlain.connectors.fake import FakeProvider
 from chamberlain.domain.capabilities import HealthState
 from chamberlain.domain.events import EventKind
@@ -111,7 +112,10 @@ class World:
         for _ in range(count):
             handle = new_handle(HandleKind.EVENT)
             draft = EventDraft(
-                EventKind(kind), new_handle(HandleKind.CARD), "Something to see to.", 50
+                EventKind(kind),
+                new_handle(HandleKind.CARD),
+                "Something to see to.",
+                PRIORITY[EventKind(kind)],
             )
             attention_repo.insert_event(self.ctx.db, handle, draft, stamp(self.clock))
             handles.append(handle)
@@ -275,6 +279,19 @@ def test_items_left_undecided_are_asked_about_once_then_roll_into_the_report_sta
     assert "report stage" in rolled["stage_note"]
     assert left_over not in _events(large.next(session=session, stage="calendar"))
     assert left_over in _events(large.next(session=session, stage="report"))
+
+
+def test_a_later_stage_item_is_not_shown_early_as_a_notice_and_still_reaches_its_stage(
+    large: World,
+) -> None:
+    session = large.start(0)["data"]["session"]
+    large.seed("operation.uncertain", 1)
+
+    other_call = large.app.call("find", {"session": session, "scope": "cards"})
+
+    assert other_call.notices == ()
+    calendar = large.next(session=session, stage="calendar")
+    assert "operation.uncertain" in {w["kind"] for w in calendar["work"]}
 
 
 def _events(data: dict[str, Any]) -> list[str]:

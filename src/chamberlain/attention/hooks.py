@@ -142,7 +142,14 @@ class AttentionHooks:
         request_dict = request.model_dump(mode="json", exclude_none=True)
         concerned = repo.events_by_subject(db, _named_subjects(request_dict))
         notice_events: list[EventRow] = []
-        if active and session is not None and spec.name not in PULL_TOOLS:
+        # Inside a staged pass the pull already covers everything, in its own stage. A notice
+        # would show an item out of turn and count it as delivered, so its stage never offered it.
+        staged = (
+            active
+            and session is not None
+            and bool(repo.stage_scopes(db, session, repo.STAGE_BEGUN))
+        )
+        if active and session is not None and not staged and spec.name not in PULL_TOOLS:
             shown = {e.handle for e in work_events}
             notice_events = [
                 e
