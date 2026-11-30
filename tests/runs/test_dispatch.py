@@ -88,6 +88,58 @@ class LocalDays(DayChats):
         )
 
 
+def _afternoon_and_evening(tmp_path: Path, first_starts: tuple[int, int] | None):
+    """A dispatching app with 14:00 and 19:00 passes; the 14:00 one starts at `first_starts` or
+    is left waiting (None, the tick sleeping until 20:30)."""
+    clock = ManualClock(datetime(2026, 1, 5, 6, 0, tzinfo=UTC))
+    codex = LocalCodex()
+    days = LocalDays(tmp_path, codex)
+    app = build_app(tmp_path, clock=clock, dispatch_passes=True)
+    ctx = app.context
+    set_schedule(ctx, ScheduleSpec("afternoon", PassKind.MAIL, "14:00", "UTC"))
+    set_schedule(ctx, ScheduleSpec("evening", PassKind.MAIL, "19:00", "UTC"))
+    if first_starts is None:
+        clock.advance(hours=14, minutes=30)  # 20:30: both passes are waiting
+    else:
+        clock.advance(hours=first_starts[0] - 6, minutes=first_starts[1])
+        run_tick(app)
+        dispatch.tick(ctx, days)
+        run = repo.run_for_day(ctx.db, "afternoon", DAY)
+        assert run is not None
+        assert app.call("start", codex.start_request()).ok
+        run = repo.run_for_day(ctx.db, "afternoon", DAY)
+        assert run is not None
+        assert run.session is not None
+        done = {"kind": "artifact", "owner": run.handle, "reason": "r", "text": "Done."}
+        assert app.call("keep", {**done, "session": run.session}).ok
+        clock.advance(hours=19 - first_starts[0], minutes=-first_starts[1])  # 19:00
+    run_tick(app)
+    dispatch.tick(ctx, days)
+    return app, codex
+
+
+@pytest.mark.parametrize(("started", "evening_sent"), [((18, 50), False), ((16, 0), True)])
+def test_a_pass_is_folded_in_when_another_started_within_two_hours_of_it(
+    tmp_path: Path, started: tuple[int, int], evening_sent: bool
+) -> None:
+    app, codex = _afternoon_and_evening(tmp_path, started)
+    with closing(app):
+        evening = repo.run_for_day(app.context.db, "evening", DAY)
+        assert evening is not None
+        assert len(codex.sent) == (2 if evening_sent else 1)
+        assert (evening.state is not RunState.MISSED) == evening_sent
+
+
+def test_of_two_waiting_passes_only_the_newest_is_dispatched(tmp_path: Path) -> None:
+    app, codex = _afternoon_and_evening(tmp_path, None)
+    with closing(app):
+        assert len(codex.sent) == 1
+        assert "evening pass" in codex.sent[0]
+        older = repo.run_for_day(app.context.db, "afternoon", DAY)
+        assert older is not None
+        assert older.state is RunState.MISSED
+
+
 @pytest.mark.parametrize("outcome", ["retryable", "write_recorded", "report_kept"])
 def test_native_end_only_settles_its_own_started_dispatch(tmp_path: Path, outcome: str) -> None:
     clock = ManualClock(datetime(2026, 1, 5, 8, 58, tzinfo=UTC))
@@ -261,7 +313,6 @@ def test_reservation_blocks_a_second_delivery_and_exactly_one_start(tmp_path: Pa
         }
         assert days.created == 1
         assert len(codex.sent) == 1
-        assert "ran late" in codex.sent[0]
         assert app.call("start", codex.start_request()).ok
         assert not app.call("start", codex.start_request()).ok
         after = repo.get_run(ctx.db, before.handle)

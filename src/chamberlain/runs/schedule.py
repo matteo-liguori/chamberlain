@@ -119,7 +119,6 @@ def pass_prompt(
     *,
     day: str | None = None,
     dispatch_token: str | None = None,
-    late: bool = False,
 ) -> str:
     local_day = f"today's date in {zone} (YYYY-MM-DD)" if day is None else f"{day} ({zone})"
     start = f'Call `start` with purpose "scheduled" and scheduled_day set to {local_day}. '
@@ -137,7 +136,6 @@ def pass_prompt(
         f"First, use `set_thread_title` to title this chat {title}, unless it already has that "
         f"title. Do the scheduled {name} pass ({kind}) with the chamberlain tools. "
         + start
-        + ("It began after its scheduled time. Say it ran late in the report. " if late else "")
         + "Then follow `next` until the pass is done, and keep the report under the run "
         "when `report.due` arrives. Use Google Chrome for any browsing. Stop when done."
     )

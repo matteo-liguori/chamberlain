@@ -209,7 +209,8 @@ harness syncs every folder the scan reads and waits (owner ruling 2026-11-24 nig
   many folders did not sync and their roles. Folder names are remote text (E-8), so the names go
   to `doctor sources` (`sources.sync`, counts) and to the pass report, which says "Partially
   verified" and lists them. The failed folders are asked again on the next scan, tick or agent
-  start; the event ends when they sync. A folder that has not failed before is asked again inside
+  start; the event ends when they sync, and the report facts name only folders still failing
+  when it is written. A folder that has not failed before is asked again inside
   the same run until the limit; a folder that failed on an earlier run is asked once per run, so
   one stuck folder costs one short wait per tick, not the whole limit. Roots, containers and saved
   searches hold no mail and count as in sync.

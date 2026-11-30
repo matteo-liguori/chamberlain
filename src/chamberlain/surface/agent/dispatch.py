@@ -8,7 +8,6 @@ from typing import Literal
 from chamberlain.app.context import Context
 from chamberlain.attention.repo import scheduled_pass_in_progress
 from chamberlain.dataroot import checkout_root
-from chamberlain.domain.timefmt import parse
 from chamberlain.runs import dispatch as policy
 from chamberlain.runs import dispatch_repo, dispatch_status, repo
 from chamberlain.runs.dispatch_repo import Dispatch
@@ -88,14 +87,12 @@ class Claimed:
 
 def _prompt(ctx: Context, claimed: Claimed) -> str:
     run, schedule = claimed.run, claimed.schedule
-    late = ctx.clock.now().replace(second=0, microsecond=0) > parse(run.due_at)
     return pass_prompt(
         schedule.name,
         schedule.kind.value,
         schedule.zone,
         day=run.day,
         dispatch_token=claimed.claim.token,
-        late=late,
     )
 
 

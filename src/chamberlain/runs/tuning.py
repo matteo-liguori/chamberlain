@@ -4,9 +4,14 @@ from datetime import date, datetime, timedelta
 from typing import Final
 
 MAX_LATE: Final = timedelta(hours=6)
-"""A pass first noticed this long after its time is recorded as missed, not run late."""
-LATE_START: Final = timedelta(minutes=15)
-"""A pass that started this long after its time gets a late-start fact in its report."""
+"""A pass first noticed this long after its time is recorded as missed, not run late. This is
+the outer limit for a pass that waits."""
+MIN_PASS_GAP: Final = timedelta(hours=2)
+"""A waiting pass is folded in (marked `missed`, never dispatched, never reported) when another
+pass of the same schedule-local day started less than this before its due time or before now.
+Each pass picks up the mail where the last stopped, so the earlier pass covered it. Of several
+passes waiting on one day only the newest is dispatched. An overdue pass otherwise runs as soon
+as it can. The first pass of a day is never folded into the previous day's. One place for this."""
 RUN_KEEP: Final = timedelta(days=35)
 """A run row is deleted this long after its day; reports have their own `expires_at`."""
 REPORT_HOURS: Final = 14 * 24

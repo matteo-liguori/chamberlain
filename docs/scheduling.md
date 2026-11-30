@@ -20,9 +20,13 @@ This page is for the person setting up Chamberlain on their own computer. The co
    limit cuts off is reported as not synced and tried at the next tick. When the agent starts, any folder last synced more than
    `mail_sync.fresh_minutes` (default 10) ago is synced again first.
 2. When a pass reaches its time on one of its weekdays, the tick records one run for that
-   local day and attention raises a `schedule.pass_due` event. A pass first noticed more than
-   six hours late is recorded as `missed`; a pass that is still waiting for its session six
-   hours after its time is marked `missed` too. After an offline gap, the next tick records
+   local day and attention raises a `schedule.pass_due` event. Passes never start exactly on the
+   minute, and that is not reported: run times are in the `runs` table and each pass reads mail
+   from where the last stopped. An overdue pass runs as soon as it can. It is recorded as
+   `missed`, quietly and never dispatched, when it first waits more than six hours, when a newer
+   pass of the same schedule-local day is also waiting (only the newest runs), or when another
+   pass of that day started less than `MIN_PASS_GAP` (2 hours, `runs/tuning.py`) before its time
+   or before now. The first pass of a day is never folded into the previous day's. After an offline gap, the next tick records
    earlier schedule-local days as `missed` within the 35-day run history, starting after the
    last observation of the same eligible schedule. A chat with the agent never holds a pass
    back. Only another scheduled pass at work does.
@@ -32,12 +36,12 @@ This page is for the person setting up Chamberlain on their own computer. The co
    oldest), and none while another pass is being worked, so two passes never share a session.
 4. The agent starts with `purpose: scheduled` and `scheduled_day: <day>`. A scheduled start for
    a day that is not today, or a scheduled session from an earlier day, is stopped by every
-   tool with `session.stale` (R10). A late wake therefore never works a stale day.
+   tool with `session.stale` (R10). A wake on a later day therefore never works a stale day.
 5. The last work item of the pass is `report.due`. It points to the outline with the owner's
    writing guide and facts from the pass. The agent keeps the complete report with `keep`
    (kind `artifact`, `owner` the run handle named in the outline). Each pass finishes when its
    own session keeps an update. A started pass that ends without an update is `incomplete`.
-   A pass that never starts is `missed` once it is too late to run.
+   A pass that never starts is `missed` once it is too late to run or has been folded in (2).
 6. The first pass to start on a date owns the daily report for the profile's time zone. Later
    passes and chats replace its text under that owner's handle. The report records who kept the
    latest text and when. Text expires after 30 days by default, with run records retained for
@@ -54,8 +58,9 @@ Set `tick.dispatch_passes: true` and pause the Chamberlain automations in Codex,
 operating-system tick runs the whole schedule. Preview `schedule install` before registering its
 wakes at the actual pass times as well as the existing pre-sync times. A pass can start up to six
 hours after its planned time, on the same date in the schedule's zone. That zone also governs
-when a scheduled session becomes stale. The chat and daily report use the profile's zone. An
-eligible late dispatch asks the agent to say so in the report. The quiet tick and its normal wake
+when a scheduled session becomes stale. The chat and daily report use the profile's zone. Neither
+the prompt nor the report facts mention a late start or a skipped pass, and a folded pass raises
+no notification. The quiet tick and its normal wake
 exit status are unchanged.
 
 When the day has no Chamberlain chat yet, the tick creates it through the Codex CLI with Codex's

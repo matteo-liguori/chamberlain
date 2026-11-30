@@ -7,6 +7,7 @@ import pytest
 from runs_rig import MAIL, Rig
 
 from chamberlain.app.wiring import run_tick
+from chamberlain.attention.repo import SyncFolder, save_sync_folder
 from chamberlain.review import findings
 from chamberlain.review import repo as review_repo
 from chamberlain.runs import compose, repo
@@ -232,16 +233,7 @@ def test_a_v2_report_whose_text_expired_says_so_like_v1(
     assert report["note"] == "The assistant's written part of this report has expired."
 
 
-def test_facts_name_a_late_start_and_earlier_missed_passes_only(rig: Rig) -> None:
-    def run(handle: str, name: str, state: RunState, due: str, started: str | None) -> RunRow:
-        return RunRow(handle, name, "2026-01-05", state, due, started, None, None)
-
-    on_time = run("r1", "morning", RunState.RUNNING, "2026-01-05T08:00:00Z", "2026-01-05T08:10:00Z")
-    assert [f.text for f in report_facts(rig.ctx, on_time)] == []
-    late = run("r2", "afternoon", RunState.RUNNING, "2026-01-05T14:00:00Z", "2026-01-05T14:30:00Z")
-    assert [f.text for f in report_facts(rig.ctx, late)] == [
-        "This pass started late — due 14:00, started 14:30."
-    ]
+def test_a_pass_started_late_or_after_a_missed_one_has_no_timing_line(rig: Rig) -> None:
     set_schedule(rig.ctx, ScheduleSpec("noon", PassKind.MAIL, "12:00", "UTC"))
     repo.insert_run(
         rig.ctx.db,
@@ -252,8 +244,42 @@ def test_facts_name_a_late_start_and_earlier_missed_passes_only(rig: Rig) -> Non
         due_at="2026-01-05T12:00:00Z",
         finished_at="2026-01-05T13:00:00Z",
     )
-    assert [f.text for f in report_facts(rig.ctx, on_time)] == []
-    assert [f.text for f in report_facts(rig.ctx, late)] == [
-        "This pass started late — due 14:00, started 14:30.",
-        "Missed pass today — noon, due 12:00.",
-    ]
+    late = RunRow(
+        "r2", "afternoon", "2026-01-05", RunState.RUNNING,
+        "2026-01-05T14:00:00Z", "2026-01-05T14:31:00Z", None, None,
+    )  # fmt: skip
+    assert [f.text for f in report_facts(rig.ctx, late)] == []
+
+
+def test_a_cleared_sync_gap_is_not_in_the_facts_but_an_unresolved_one_is(rig: Rig) -> None:
+    now = stamp(rig.clock)
+    run = RunRow("run_today", "morning", "2026-01-05", RunState.RUNNING, now, now, None, None)
+    rig.ctx.db.execute(
+        "INSERT INTO sources (id, kind, connector, label, created_at, updated_at) "
+        "VALUES (?, 'mail', 'fake', 'Work mail', ?, ?)",
+        (MAIL, now, now),
+    )
+    rig.ctx.db.execute("INSERT INTO source_health VALUES (?, 'ok', ?, ?)", (MAIL, now, now))
+    rig.ctx.db.execute(
+        "INSERT INTO mail_watermarks (source_id, covered_through, watching_since) VALUES (?, ?, ?)",
+        (MAIL, now, now),
+    )
+
+    def folder(name: str, failure: str) -> None:
+        save_sync_folder(
+            rig.ctx.db,
+            MAIL,
+            SyncFolder(name.lower(), name, "other", now, now, failure, now if failure else None),
+        )
+
+    folder("Archive", "failed")
+    folder("Receipts", "failed")
+    text = " ".join(f.text for f in report_facts(rig.ctx, run))
+    assert "Archive" in text
+    assert "Receipts" in text
+    folder("Receipts", "")  # synced on a retry during the pass
+    text = " ".join(f.text for f in report_facts(rig.ctx, run))
+    assert "Archive" in text
+    assert "Receipts" not in text
+    folder("Archive", "")
+    assert not [f for f in report_facts(rig.ctx, run) if "sync" in f.text]

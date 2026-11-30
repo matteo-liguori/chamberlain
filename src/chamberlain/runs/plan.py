@@ -7,7 +7,8 @@ writes `events`.
 
 A run is `due` from its time, `running` once a scheduled session has started, then
 `finished` (the pass kept its report), `incomplete` (it ended without one) or `missed`
-(its day ended first, or the tick first noticed it too late). Daily reports stay live until
+(its day ended first, it was noticed too late, or a newer or just-started pass of its day made
+it unnecessary: `MIN_PASS_GAP`). Daily reports stay live until
 the next day's first pass starts. Legacy layout reports freeze at the next pass. The wake adapter
 starts the scheduled session with `scheduled_day` set to the run's `day`; a session from another
 local day is stopped by the guard in attention (R10), so a late wake never works a stale
@@ -15,6 +16,7 @@ day.
 """
 
 import logging
+import sqlite3
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -31,7 +33,7 @@ from chamberlain.runs.read_state import finish_report_reads
 from chamberlain.runs.reports import store_report
 from chamberlain.runs.schedule import REHEARSAL_AGENT, REHEARSAL_SCHEDULE, due_instant
 from chamberlain.runs.template import load_template
-from chamberlain.runs.tuning import MAX_LATE, earliest_retained_run_day
+from chamberlain.runs.tuning import MAX_LATE, MIN_PASS_GAP, earliest_retained_run_day
 from chamberlain.schema.safelog import log_failure
 from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
@@ -181,14 +183,28 @@ def _link_report(ctx: Context, run: RunRow, started_at: str) -> None:
         )
 
 
-def _miss_late(ctx: Context, now: datetime) -> None:
-    """A pass still waiting for its session more than `MAX_LATE` after its time is missed.
+def _folded(db: sqlite3.Connection, run: RunRow, now: datetime) -> bool:
+    """Another pass of this day started less than `MIN_PASS_GAP` before this one's time or now."""
+    edge = ts(min(parse(run.due_at), now) - MIN_PASS_GAP)
+    return any(started > edge for started in repo.started_times(db, run.day, run.handle))
 
-    The wake signal now starts due passes promptly (a chat no longer holds it back), so a
-    pass that was not started within six hours is not run late, as docs/scheduling.md says.
+
+def _miss_late(ctx: Context, now: datetime) -> None:
+    """Waiting passes that would add nothing are marked `missed`, quietly.
+
+    A pass is missed when it waited more than `MAX_LATE`, when a newer pass of its day is also
+    waiting, or when another pass of its day started within `MIN_PASS_GAP` (see tuning.py).
+    A run with a queued prompt is left alone, so a manual "Run now" is never cancelled under the
+    owner. Nothing here tells the owner or the agent: run times are in the runs table.
     """
-    for run in repo.runs_in_states(ctx.db, (RunState.DUE.value,)):
-        if now - parse(run.due_at) > MAX_LATE:
+    pending = dispatch_repo.pending(ctx.db)
+    waiting = repo.runs_in_states(ctx.db, (RunState.DUE.value,))
+    newest = {run.day: run.handle for run in waiting}  # ordered by due time: the last one wins
+    for run in waiting:
+        if pending is not None and pending.run == run.handle:
+            continue
+        skip = not ctx.rehearsal and (newest[run.day] != run.handle or _folded(ctx.db, run, now))
+        if skip or now - parse(run.due_at) > MAX_LATE:
             repo.set_run_state(
                 ctx.db, run.handle, RunState.MISSED.value, finished_at=stamp(ctx.clock)
             )
