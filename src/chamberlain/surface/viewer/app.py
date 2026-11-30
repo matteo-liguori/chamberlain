@@ -12,6 +12,8 @@ Contract: docs/contracts/05-grants.md (G-14, G-17 to G-19). Routes:
 - `/api/report`, `/api/local-events...`, `/api/appointments/...`: the report front page and the
   owner's own calendar actions (`report_api.py`).
 - `GET /api/chat`, `POST /api/chat`: read and send in the day's scheduled Codex chat.
+- `GET /api/dictation`, `POST /api/dictation/download`, `POST /api/dictation/transcribe`: voice
+  input on this computer (`dictation_api.py`). The transcribe body is `audio/wav`, not JSON.
 - `GET /api/runs`, `POST /api/runs`: show schedules and operate the opt-in dispatcher.
 - `POST /api/presence`: the page's 15-second heartbeat (`presence.py`). The reply may carry a
   `grant` handle the page should open and recent passes with pending owner requests.
@@ -22,7 +24,9 @@ Origin and a JSON body. A failure is a 403 (or 405 or 415) and, for the API, an 
 """
 
 import json
+import queue
 import re
+import threading
 from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Any
@@ -40,6 +44,7 @@ from chamberlain.surface.agent.days import DayChats
 from chamberlain.surface.viewer import (
     chat_api,
     complex_api,
+    dictation_api,
     owner_api,
     pages,
     presence,
@@ -60,6 +65,7 @@ STATIC_FILES: dict[str, tuple[str, str]] = {
     "/index.html": ("index.html", "text/html; charset=utf-8"),
     "/static/page.js": ("page.js", "text/javascript; charset=utf-8"),
     "/static/chat.js": ("chat.js", "text/javascript; charset=utf-8"),
+    "/static/dictation.js": ("dictation.js", "text/javascript; charset=utf-8"),
     "/static/page.css": ("page.css", "text/css; charset=utf-8"),
     "/static/calendar.js": ("calendar.js", "text/javascript; charset=utf-8"),
     "/static/calendar.css": ("calendar.css", "text/css; charset=utf-8"),
@@ -105,6 +111,7 @@ class ViewerApp:
         now: Callable[[], float] = presence.system_seconds,
         chat: chat_api.ChatAPI | None = None,
         passes: schedule_api.ManualPasses | None = None,
+        dictation: dictation_api.DictationAPI | None = None,
     ) -> None:
         self._context = context
         self._now = now
@@ -116,6 +123,9 @@ class ViewerApp:
             DayChats(checkout_root(), CodexAdapter(), opener=open_link)
         )
         self._passes = passes or schedule_api.ManualPasses(self._chat.days)
+        self._dictation = dictation or dictation_api.DictationAPI(None)
+        self._home = threading.get_ident()
+        self._refused: queue.SimpleQueue[tuple[str, str]] = queue.SimpleQueue()
         self._policy = policy
         self._confirm = ConfirmationApp(context, token=token, origin=origin, policy=policy)
 
@@ -127,13 +137,18 @@ class ViewerApp:
         path = str(environ.get("PATH_INFO", "/"))
         refusal = check_basics(environ, self._host)
         if refusal is None and path.startswith("/api/"):
-            refusal = check_api(environ, self._token, self._origin)
+            if path == dictation_api.TRANSCRIBE_PATH:
+                refusal = check_api(environ, self._token, self._origin, dictation_api.WAV_TYPES)
+            else:
+                refusal = check_api(environ, self._token, self._origin)
         if refusal is not None:
             if path.startswith("/api/"):
                 self._audit_refusal(environ, path, refusal)
             return self._reply(start_response, refusal.status, _error("forbidden", "Refused."))
         if path in STATIC_FILES:
             return self._static(environ, start_response, path)
+        if path.startswith("/api/dictation"):
+            return self._voice(environ, start_response, path)
         if path == "/api/grants" or path.startswith("/api/grants/"):
             try:
                 return self._confirm(environ, _with_headers(start_response))
@@ -151,13 +166,28 @@ class ViewerApp:
         """One audit row per refused API request. The token is never recorded (G-18)."""
         shown = path if _SAFE_PATH.match(path) else "(path)"
         method = str(environ.get("REQUEST_METHOD", ""))[:8]
+        summary = f"{refusal.status} {method} {shown}: {refusal.why}."
+        if threading.get_ident() != self._home:
+            # The store belongs to the serving thread; a transcription runs elsewhere, so the
+            # row waits for `write_refusals`, which the server calls from the serving thread.
+            self._refused.put((summary, sha256_text(path)))
+            return
+        self._write_refusal(summary, sha256_text(path))
+
+    def write_refusals(self) -> None:
+        """Audit the refusals made off the serving thread. Call it from the serving thread."""
+        while not self._refused.empty():
+            summary, digest = self._refused.get_nowait()
+            self._write_refusal(summary, digest)
+
+    def _write_refusal(self, summary: str, digest: str) -> None:
         try:
             self._context().services.audit.append(
                 actor=REJECT_ACTOR,
                 kind="confirm.rejected",
                 subject=None,
-                summary=f"{refusal.status} {method} {shown}: {refusal.why}.",
-                payload_sha256=sha256_text(path),
+                summary=summary,
+                payload_sha256=digest,
             )
         except Exception:  # an audit failure must not turn a refusal into an error page
             return
@@ -174,6 +204,25 @@ class ViewerApp:
             [("Content-Type", content_type), ("Content-Length", str(len(body))), *SECURITY_HEADERS],
         )
         return [body]
+
+    def _voice(
+        self, environ: Mapping[str, Any], start_response: StartResponse, path: str
+    ) -> Iterable[bytes]:
+        """Voice input. Never touches the store, so `transcribe` can run off the server thread."""
+        method = str(environ.get("REQUEST_METHOD"))
+        try:
+            if path == "/api/dictation" and method == "GET":
+                return self._reply(start_response, 200, self._dictation.status())
+            if path == "/api/dictation/download" and method == "POST":
+                return self._reply(start_response, 200, self._dictation.download())
+            if path == dictation_api.TRANSCRIBE_PATH and method == "POST":
+                length = dictation_api.body_length(environ)
+                wav = environ["wsgi.input"].read(length)
+                return self._reply(start_response, 200, self._dictation.transcribe(wav))
+            status, data = 404, _error("not_found", "No such endpoint.")
+        except ChamberlainError as error:
+            status, data = _status(error), _error(error.code.value, error.message)
+        return self._reply(start_response, status, data)
 
     def _api(
         self, environ: Mapping[str, Any], start_response: StartResponse, path: str

@@ -364,7 +364,24 @@ input[type="text"], input[type="password"] {
   outline: 3px solid var(--focus);
   outline-offset: -3px;
 }
-.chat-send-row p { overflow-wrap: anywhere; }
+.chat-send-row p { overflow-wrap: anywhere; margin-right: auto; }
+.chat-voice { display: flex; align-items: center; gap: 0.5rem; flex: 0 0 auto; }
+.chat-send-row .chat-mic { display: inline-flex; align-items: center; gap: 0.4rem; }
+.voice-dot { width: 0.6rem; height: 0.6rem; border-radius: 50%; border: 2px solid currentColor; }
+.chat-mic.recording { border-color: var(--red); color: var(--red); font-weight: 600; }
+.chat-mic.recording .voice-dot { background: var(--red); border-color: var(--red); animation: voice-pulse 1.2s ease-in-out infinite; }
+.voice-time { font-variant-numeric: tabular-nums; }
+.voice-change { background: none; border: 0; padding: 0.2rem; color: var(--muted); font: inherit; font-size: 0.85rem; text-decoration: underline; cursor: pointer; }
+.voice-change:disabled { opacity: 0.55; cursor: default; }
+.voice-change:focus-visible, .chat-mic:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.chat-voice-line { margin-top: 0.4rem; font-size: 0.88rem; overflow-wrap: anywhere; }
+.chat-voice-line:empty { display: none; }
+.voice-status { display: inline; }
+.voice-interim { font-style: italic; margin-left: 0.4rem; }
+.voice-dialog section { margin: 1rem 0; padding-top: 0.8rem; border-top: 1px solid var(--line); }
+.voice-dialog progress { width: 100%; }
+@keyframes voice-pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .chat-mic.recording .voice-dot { animation: none; } }
 .chat-send-row button { flex: 0 0 auto; }
 .chat-send-row button:disabled { opacity: 0.55; cursor: default; }
 

@@ -183,6 +183,23 @@ The writes module provides this endpoint; the viewer serves it.
   permission tidy card resolves with `POST /api/permission-tidy/{action}/remove`
   or `POST /api/permission-tidy/{action}/keep`, behind the same viewer checks.
 
+## Voice input (viewer chat box)
+
+- **G-23** The chat box can take dictation. `GET /api/dictation` returns the speech engine's
+  status (`runtime`, `model`, `progress`, `size_bytes`, `name`, `source`, `device`, `message`,
+  plus `available`; `available: false` with a message when voice input on this computer is not
+  installed). `POST /api/dictation/download` (JSON body) starts the one-time model download and
+  returns the status; the owner's click on "Download" is the consent. `POST
+  /api/dictation/transcribe` takes a 16 kHz mono 16-bit WAV as `audio/wav` (the only POST that is
+  not JSON) and returns `{text, device, seconds}`; a body declared larger than
+  `chamberlain.dictation.MAX_WAV_BYTES` is refused with 413 before any of it is read, a body that
+  is not a WAV with 415 or 400. All three keep the G-17 checks. Transcription runs on its own
+  thread, so reports and chat polling keep answering; it never touches the store. Dictated text
+  only fills the message box: it is never sent without the owner's own Send or Ctrl+Enter. The
+  page can alternatively use the browser's online speech recognition (audio then goes to the
+  browser's vendor, which the choice dialog says); the choice is kept in the browser's
+  `localStorage`. No audio is stored by the viewer.
+
 ## Audit log
 
 - **G-20** `audit_log` is append-only. Each row: `seq`, `at`, `actor`

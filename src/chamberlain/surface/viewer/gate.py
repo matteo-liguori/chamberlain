@@ -61,8 +61,13 @@ def check_basics(environ: Mapping[str, object], host: str) -> Refusal | None:
     return None
 
 
-def check_api(environ: Mapping[str, object], token: str, origin: str) -> Refusal | None:
-    """Checks the data routes add: the token, then Origin and JSON for a POST."""
+def check_api(
+    environ: Mapping[str, object],
+    token: str,
+    origin: str,
+    body_types: frozenset[str] = frozenset({"application/json"}),
+) -> Refusal | None:
+    """Checks the data routes add: the token, then Origin and a known body type for a POST."""
     supplied = header(environ, TOKEN_HEADER)
     if not supplied:
         return Refusal(403, "token missing")
@@ -72,6 +77,6 @@ def check_api(environ: Mapping[str, object], token: str, origin: str) -> Refusal
         if header(environ, "Origin") != origin:
             return Refusal(403, "origin mismatch")
         content_type = str(environ.get("CONTENT_TYPE") or "")
-        if content_type.partition(";")[0].strip().lower() != "application/json":
-            return Refusal(415, "not json")
+        if content_type.partition(";")[0].strip().lower() not in body_types:
+            return Refusal(415, "not json" if "application/json" in body_types else "wrong type")
     return None
