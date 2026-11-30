@@ -54,7 +54,7 @@ def _show_windows_toast(title: str, body: str) -> None:
         input=json.dumps({"title": title, "body": body}).encode("utf-8"),
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
-        creationflags=subprocess.CREATE_NO_WINDOW,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         timeout=10,
         check=True,
     )

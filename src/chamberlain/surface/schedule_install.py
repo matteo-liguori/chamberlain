@@ -253,14 +253,15 @@ def _windows_user() -> str:
 
 
 def default_target(root: Path) -> Target:
+    system: str = sys.platform  # widened so pyright checks both branches on every platform
     return Target(
-        system=sys.platform,
+        system=system,
         python=tick_python(),
         root=root,
         work_dir=root / "run",
         plist_path=Path.home() / "Library" / "LaunchAgents" / f"{LAUNCHD_LABEL}.plist",
         uid=int(getattr(os, "getuid", lambda: 0)()),
-        user=_windows_user() if sys.platform == "win32" else "",
+        user=_windows_user() if system == "win32" else "",
     )
 
 

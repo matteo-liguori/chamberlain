@@ -76,6 +76,7 @@ def _package_version(path: Path) -> tuple[int, ...]:
 
 
 def _codex_package(windows_apps: Path | None = None) -> Path | None:
+    packages: list[Path]
     if windows_apps is None:
         if sys.platform != "win32":
             return None
