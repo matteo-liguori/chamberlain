@@ -17,6 +17,7 @@ disagree, the contracts win and the discrepancy should be fixed alongside its re
 | `09-storage.md` | SQLite schema, table ownership, migrations |
 | `10-targets.md` | Numeric success targets |
 | `12-bridge-v2.md` | Thunderbird bridge protocol |
+| `13-dictation.md` | Local speech-to-text for viewer voice input |
 
 ## Reading rules
 

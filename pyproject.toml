@@ -27,6 +27,12 @@ dev = [
   "types-PyYAML",
 ]
 
+dictation = [
+  "onnx-asr>=0.12",
+  "onnxruntime-directml>=1.24; sys_platform == 'win32'",
+  "onnxruntime>=1.24; sys_platform != 'win32'",
+]
+
 [project.scripts]
 chamberlain = "chamberlain.surface.cli:main"
 
