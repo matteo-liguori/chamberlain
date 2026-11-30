@@ -303,7 +303,8 @@ stage; kinds are matched by their string value and an unplaced kind falls back t
   the `report` stage offers them (a roll-over), and the stage is complete. `schedule.pass_due`,
   `report.due` and events that only close with their cause are never asked about. A part of a
   split mail stage is complete when no more than the following parts' share of messages waits.
-  Progress is kept on the guidance ledger (`stage.begun`, `stage.asked`, `stage.done`,
+  Once a session has begun a stage, replies to other tools carry no piggyback notices (A-9
+  pull covers every item in its own stage). Progress is kept on the guidance ledger (`stage.begun`, `stage.asked`, `stage.done`,
   `stage.offer`, `stage.rolled`); the harness never queues a stage again.
 - **A-35** *First turn and later turns.* The first prompt keeps the pass's opening sentences
   (chat title, dispatch code) and calls `start`, which offers only the first stage's items.
