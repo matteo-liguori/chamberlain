@@ -7,6 +7,7 @@ from pydantic import JsonValue
 
 from chamberlain.attention.models import EventRow
 from chamberlain.domain.events import EventKind
+from chamberlain.memory.labels import CATEGORIES
 from chamberlain.schema.base import ToolName
 from chamberlain.schema.envelope import NextStep, Notice
 from chamberlain.schema.tools import WorkItem
@@ -112,6 +113,19 @@ def next_step(event: EventRow) -> NextStep:
             why="Check whether the appointment changed. The owner acknowledges it in the viewer."
             if event.attrs.reason == "appointment"
             else "Read the card, then act or schedule another check-in.",
+        )
+    if kind is EventKind.CARD_ROTATION_DUE and event.attrs.card is not None:
+        return NextStep(
+            tool=ToolName.OPEN,
+            args={"handle": event.attrs.card, "part": "summary"},
+            why="Read it, then keep it (card op check, with why), update or trim it, merge it, "
+            "or close it.",
+        )
+    if kind is EventKind.CALENDAR_LABEL_NEEDED and subject is not None:
+        return NextStep(
+            tool=ToolName.OPEN,
+            args={"handle": subject, "part": "summary"},
+            why="Label it with keep kind label: " + ", ".join(CATEGORIES) + ".",
         )
     if kind is EventKind.OWNER_ACTION_ANSWERED and subject is not None:
         return NextStep(

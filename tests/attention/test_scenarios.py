@@ -138,7 +138,7 @@ def test_a3_acknowledged_overdue_actions_return_in_the_next_scheduled_pass(
     scheduled = {"agent": "daily", "purpose": "scheduled"}
     first = full_app.call("start", scheduled)
     assert first.ok
-    assert {w.subject for w in first.data.work} == {still_open, snoozed, finished}
+    assert {w.subject for w in first.data.work} == {still_open, snoozed, finished, card}
     handled = full_app.call(
         "next",
         {"session": first.data.session, "handled": [w.event for w in first.data.work]},
@@ -157,7 +157,10 @@ def test_a3_acknowledged_overdue_actions_return_in_the_next_scheduled_pass(
     next_pass = full_app.call("start", scheduled)
     assert next_pass.ok
     assert next_pass.data.session != first.data.session
-    assert [(w.kind.value, w.subject) for w in next_pass.data.work] == [("action.due", still_open)]
+    assert [(w.kind.value, w.subject) for w in next_pass.data.work] == [
+        ("action.due", still_open),
+        ("card.rotation_due", card),  # still the card checked longest ago, so offered again
+    ]
     assert next_pass.data.work[0].event not in {w.event for w in first.data.work}
 
     seed.finish_action(still_open)
@@ -165,14 +168,15 @@ def test_a3_acknowledged_overdue_actions_return_in_the_next_scheduled_pass(
     after_check_in = full_app.call("start", scheduled)
     assert after_check_in.ok
     assert [(w.kind.value, w.subject) for w in after_check_in.data.work] == [
-        ("action.due", snoozed)
+        ("action.due", snoozed),
+        ("card.rotation_due", card),
     ]
 
 
 def test_a3_everything_still_waiting_returns_at_each_scheduled_pass_resumed_or_not(
     full_app: App, seed: Any, clock: ManualClock
 ) -> None:
-    seed.card(review_at=seed.ts(hours=-1))
+    seed.card()
     grant = seed.grant()
     seed.operation()
     scheduled = {"agent": "daily", "purpose": "scheduled"}
@@ -180,7 +184,7 @@ def test_a3_everything_still_waiting_returns_at_each_scheduled_pass_resumed_or_n
     more = full_app.call("next", {"session": first.data.session, "limit": 10})
     items = [*first.data.work, *more.data.work]
     kinds = {w.kind.value for w in items}
-    assert kinds == {"card.review_due", "grant.needed", "operation.uncertain"}
+    assert kinds == {"card.rotation_due", "grant.needed", "operation.uncertain"}
     full_app.call("next", {"session": first.data.session, "handled": [w.event for w in items]})
     assert full_app.call("next", {"session": first.data.session}).data.work == ()
     clock.advance(minutes=2)
@@ -195,7 +199,7 @@ def test_a3_everything_still_waiting_returns_at_each_scheduled_pass_resumed_or_n
     third = full_app.call("start", scheduled)
     rest = [*third.data.work]
     rest += full_app.call("next", {"session": third.data.session, "limit": 10}).data.work
-    assert {w.kind.value for w in rest} == {"card.review_due", "operation.uncertain"}
+    assert {w.kind.value for w in rest} == {"card.rotation_due", "operation.uncertain"}
 
 
 def test_e4_a19_every_work_item_names_a_valid_call_and_1_related_checks(

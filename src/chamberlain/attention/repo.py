@@ -6,6 +6,7 @@ Only `sessions`, `events`, `guidance_deliveries`, `source_health`, `mail_waterma
 """
 
 import sqlite3
+from collections.abc import Iterable
 from dataclasses import astuple, dataclass
 
 from chamberlain.attention.models import (
@@ -296,6 +297,50 @@ def expire_event(db: sqlite3.Connection, handle: str, now: str) -> None:
     )
 
 
+def expire_rotation_events(db: sqlite3.Connection, cards: Iterable[str], now: str) -> None:
+    """A card that was checked or written no longer waits for its rotation decision."""
+    for card in cards:
+        db.execute(
+            "UPDATE events SET state = 'expired', closed_at = ? WHERE kind = 'card.rotation_due' "
+            "AND subject = ? AND state IN ('new', 'delivered')",
+            (now, card),
+        )
+        # one the agent had marked handled is gone too, or a resumed pass would offer it again
+        db.execute(
+            "DELETE FROM events WHERE kind = 'card.rotation_due' AND subject = ? "
+            "AND state = 'handled'",
+            (card,),
+        )
+
+
+def rotation_offered(db: sqlite3.Connection) -> list[str]:
+    """Cards whose rotation decision has been offered and not yet made (handled or not)."""
+    rows = db.execute(
+        "SELECT DISTINCT subject FROM events WHERE kind = 'card.rotation_due' "
+        "AND state IN ('new', 'delivered', 'handled') AND subject IS NOT NULL ORDER BY subject"
+    )
+    return [str(r["subject"]) for r in rows]
+
+
+def rotation_pending(db: sqlite3.Connection, card: str) -> bool:
+    """The card has a rotation decision waiting (an event the agent has been offered)."""
+    row = db.execute(
+        "SELECT 1 FROM events WHERE kind = 'card.rotation_due' AND subject = ? "
+        "AND state IN ('new', 'delivered')",
+        (card,),
+    ).fetchone()
+    return row is not None
+
+
+def expire_label_events(db: sqlite3.Connection, identity: str, now: str) -> None:
+    """An event that has its category no longer needs one (its key ends in its identity)."""
+    db.execute(
+        "UPDATE events SET state = 'expired', closed_at = ? WHERE kind = 'calendar.label_needed' "
+        "AND dedupe_key LIKE ? AND state IN ('new', 'delivered')",
+        (now, f"%:{identity}"),
+    )
+
+
 def delete_event(db: sqlite3.Connection, handle: str) -> None:
     db.execute("DELETE FROM events WHERE handle = ?", (handle,))
 
@@ -347,7 +392,12 @@ def has_delivered_mail(db: sqlite3.Connection, session: str) -> bool:
 
 
 def count_undelivered(db: sqlite3.Connection) -> int:
-    row = db.execute("SELECT COUNT(*) AS n FROM events WHERE state = 'new'").fetchone()
+    """Events no session has been shown. Upkeep work (rotation, labels) is raised only for a pass
+    that is starting, so leftovers of a finished pass never wake another one."""
+    row = db.execute(
+        "SELECT COUNT(*) AS n FROM events WHERE state = 'new' "
+        "AND kind NOT IN ('card.rotation_due', 'calendar.label_needed')"
+    ).fetchone()
     return int(row["n"])
 
 

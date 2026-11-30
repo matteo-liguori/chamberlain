@@ -222,6 +222,8 @@ def start(ctx: Context, request: StartRequest) -> Result:
             runs_plan.plan_runs(ctx)
         except Exception:
             log_failure(log, "attaching the scheduled pass at start failed")
+    if row.purpose == "scheduled":
+        tick.refresh_upkeep_work(ctx, resumed=row.handle == request.resume)
     housekeeping = _on_start(ctx, request.agent or "")
     asks = report_repo.waiting_for_owner(ctx.db, stamp(ctx.clock))
     live = None if request.purpose == "scheduled" else runs_repo.live_run(ctx.db)

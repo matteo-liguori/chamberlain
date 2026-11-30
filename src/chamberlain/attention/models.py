@@ -13,6 +13,7 @@ from chamberlain.domain.grants import Requirement
 from chamberlain.domain.intents import IntentKind
 from chamberlain.limits import SUMMARY_MAX
 from chamberlain.memory.repo import ActionLine, CardRow
+from chamberlain.memory.rotation import RotationCard
 from chamberlain.review.repo import RoundRow
 from chamberlain.runs.models import NoteRow
 from chamberlain.runs.repo import DueRun
@@ -187,6 +188,15 @@ class CalendarSlot:
 
 
 @dataclass(frozen=True)
+class LabelNeed:
+    """A calendar event in the label window with no category: its handle, identity and start."""
+
+    handle: str
+    identity: str
+    start: datetime
+
+
+@dataclass(frozen=True)
 class ComplexDecision:
     """The owner's recent answer to a request for a larger card limit."""
 
@@ -219,6 +229,10 @@ class DetectorInput:
     actions: tuple[ActionLine, ...] = ()
     cards: tuple[CardRow, ...] = ()
     open_cards: tuple[CardRow, ...] = ()
+    rotation: tuple[RotationCard, ...] = ()
+    """The open cards a scheduled pass is offered for its upkeep check (pass start only)."""
+    unlabelled: tuple[LabelNeed, ...] = ()
+    """Events in the label window without a category (pass start only)."""
     complex_decisions: tuple[ComplexDecision, ...] = ()
     linked_ids: frozenset[str] = frozenset()
     """Handles and Message-IDs already linked to a card."""

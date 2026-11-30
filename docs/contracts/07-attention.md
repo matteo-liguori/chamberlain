@@ -17,10 +17,10 @@ An event row: `handle`, `kind`, `subject` (a handle or source ID),
 Kinds (closed enumeration `EventKind`):
 
 `mail.new_unmatched`, `action.due`, `reminder.due`,
-`card.review_due`, `grant.needed`, `grant.review_due`, `grant.tidy_due`,
+`card.review_due`, `card.rotation_due`, `grant.needed`, `grant.review_due`, `grant.tidy_due`,
 `operation.uncertain`, `send.missing`, `source.stale`, `source.sign_in_needed`,
-`calendar.conflict`, `user.note`, `owner.action_answered`, `storage.over_budget`, `storage.orphans`,
-`update.available`, `schedule.pass_due`, `report.due`, `harness.review`.
+`calendar.conflict`, `calendar.label_needed`, `user.note`, `owner.action_answered`,
+`storage.over_budget`, `storage.orphans`, `update.available`, `schedule.pass_due`, `report.due`, `harness.review`.
 
 States: `new -> delivered -> handled`, and `new | delivered -> expired`.
 
@@ -51,7 +51,8 @@ States: `new -> delivered -> handled`, and `new | delivered -> expired`.
   until the condition has been false once, its kind's re-raise interval
   passes (`grant.review_due`: 7 days), or a new scheduled pass starts. `handled` only means
   the agent saw it. At each scheduled `start`, resumed or not, these kinds are offered again
-  while their condition holds: `action.due`, `reminder.due`, `card.review_due` (not the notes
+  while their condition holds: `action.due`, `reminder.due`, `card.rotation_due`,
+  `calendar.label_needed`, `card.review_due` (not the notes
   that tell the agent how the owner answered a card-limit request), `operation.uncertain`,
   `send.missing`, `grant.needed`, `owner.action_answered`, `storage.over_budget`,
   `storage.orphans`, `source.sign_in_needed`, `source.stale` and `calendar.conflict` (the
@@ -66,8 +67,9 @@ States: `new -> delivered -> handled`, and `new | delivered -> expired`.
   When waiting on someone, keep the deadline, set a dated snooze for the check-in,
   and leave a short action note saying who must act and why. The alert identifies the
   action and opens its parent card with its title, goal, current position and open actions.
-  A dated `card.review_due` event uses the review date as its discriminator, so scheduling
-  a new review makes it eligible even if the previous one was acknowledged.
+  `card.review_due` is raised for a card over its size cap (`over_cap`), for a card of the
+  current rotation that still holds old-system notes (`context`), and for the owner's answer to
+  a larger-limit request. Review dates raise nothing (M-44).
   For a mail batch, acknowledgement defers only the pending rows offered with it until the
   next new scheduled pass (A-21).
 - **A-4** `source.sign_in_needed` cannot be marked handled by the agent; it closes only when the
@@ -185,6 +187,25 @@ Detector = Callable[[DetectorInput], Iterable[EventDraft]]
   `calendar.conflict` rides with it. A calendar that is not healthy, or not read to the end,
   leaves existing conflict events as they are (silence proves nothing). The agent may mark it
   handled; it does not come back while the pair still overlaps.
+
+### Upkeep work (card rotation and calendar labels)
+
+- **A-32** `card.rotation_due` is raised once per card in the pass's rotation (06, M-45) and
+  `calendar.label_needed` once per upcoming event without a category, both only when a scheduled
+  pass starts (`tick.refresh_upkeep_work`, called by `start`), never on an ordinary tick or for an
+  interactive session; ticks never evaluate or expire them. A resumed pass is offered again the
+  cards it was given and has not decided, not a further set. An event closes when its card is
+  written or checked, or when its calendar event gets a label; an undecided one is offered again
+  at the next pass. Priorities 38 and 35, below mail. The rotation line names the card and counts
+  only; a card with old-system notes is raised as `card.review_due` (`context`) instead.
+- **A-33** `calendar.label_needed`: the pass reads each commitments calendar for the next
+  `LABEL_WINDOW_DAYS` = 7 days (up to 3 pages of 100; no provider writes; information-only
+  calendars, declined, cancelled and test-marked events are left out) and offers the earliest 40
+  events whose identity (`memory/labels.event_identity`: title, times, all-day) has no
+  `event_labels` row. The same event on two calendars is one item. The subject is the event handle
+  and the line gives its time, never its title (E-8). The next call opens the event; the agent
+  labels it with `keep` kind `label` (category from the seven words, optional short title; rule
+  `calendar.label`). A calendar not read in full leaves existing label events as they are.
 
 ### Folder sync (before any read of a mail source)
 

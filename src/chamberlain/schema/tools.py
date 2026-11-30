@@ -551,6 +551,17 @@ class CardLink(Model):
     Missing when the source could not be read just now."""
 
 
+class CardUpkeep(Model):
+    """What a rotation decision needs besides the card: how fresh it is and what came since."""
+
+    checked_at: Timestamp
+    """When the card was last checked: written to, or kept by a rotation decision."""
+    changed_at: Timestamp
+    """When its content, actions or links last changed."""
+    mail_since_check: int = Field(ge=0)
+    """Messages linked to the card since `checked_at`."""
+
+
 class CardOwnerNote(Model):
     id: int
     preview: ContentLine
@@ -565,6 +576,8 @@ class OpenResponse(Model):
     attachments: tuple[AttachmentInfo, ...] = ()
     lease: Lease | None = None
     linked_items: tuple[CardLink, ...] | None = None
+    upkeep: CardUpkeep | None = None
+    """For a card with a rotation decision waiting: how fresh it is and what came since."""
     owner_notes: tuple[CardOwnerNote, ...] | None = None
     owner_notes_total: int | None = None
 
@@ -656,6 +669,8 @@ class CardOp(StrEnum):
     FINISH_ACTION = "finish_action"
     MOVE_ACTION = "move_action"
     """Move an open action to another open card (card), keeping its handle, dates and notes."""
+    CHECK = "check"
+    """Rotation decision to keep a card as it is: card, and the one-line reason in outcome."""
 
 
 class CardFields(Model):
@@ -676,7 +691,7 @@ class CardFields(Model):
     )
     review_at: Timestamp | None = Field(
         default=None,
-        description="Next card review. Omit to keep the current date, or send null to clear it.",
+        description="Not used: cards are checked in rotation, not on a date.",
     )
 
 
@@ -714,13 +729,14 @@ _NEEDS_CARD = frozenset(
         CardOp.UNLINK,
         CardOp.ADD_ACTION,
         CardOp.MOVE_ACTION,
+        CardOp.CHECK,
     }
 )
 _NEEDS_REF = frozenset({CardOp.LINK, CardOp.UNLINK})
 _NEEDS_ACTION = frozenset(
     {CardOp.UPDATE_ACTION, CardOp.REVIEW_ACTION, CardOp.FINISH_ACTION, CardOp.MOVE_ACTION}
 )
-_NEEDS_OUTCOME = frozenset({CardOp.CLOSE, CardOp.FINISH_ACTION})
+_NEEDS_OUTCOME = frozenset({CardOp.CLOSE, CardOp.FINISH_ACTION, CardOp.CHECK})
 
 
 class CardRequest(ToolRequest):
@@ -733,7 +749,15 @@ class CardRequest(ToolRequest):
     expected_version: int | None = Field(default=None, ge=1)
     fields: CardFields | None = None
     action_fields: ActionFields | None = None
-    outcome: str | None = Field(default=None, min_length=1, max_length=OUTCOME_MAX)
+    outcome: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=OUTCOME_MAX,
+        description=(
+            "close and finish_action: the outcome line. check: why the card stays as it is, "
+            "in one line."
+        ),
+    )
     complex_reason: str | None = Field(
         default=None,
         min_length=1,
@@ -792,6 +816,7 @@ CardChange = Literal[
     "actions",
     "links",
     "complex",
+    "checked",
 ]
 
 

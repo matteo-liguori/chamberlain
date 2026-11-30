@@ -104,6 +104,20 @@ def calendar_conflict(data: DetectorInput) -> Iterable[EventDraft]:
         )
 
 
+def calendar_label_needed(data: DetectorInput) -> Iterable[EventDraft]:
+    """One event for each upcoming calendar event without a category (found at pass start).
+
+    The line names the handle and time, never the title: that is remote text (E-8)."""
+    for need in data.unlabelled:
+        yield draft(
+            EventKind.CALENDAR_LABEL_NEEDED,
+            need.handle,
+            f"Event {need.handle} on {need.start:%Y-%m-%d %H:%M} UTC has no category.",
+            EventAttrs(since=ts(need.start)),
+            discriminator=need.identity,
+        )
+
+
 def user_note(data: DetectorInput) -> Iterable[EventDraft]:
     """Show general notes inline and point to the full text for card notes."""
     for note in data.notes:

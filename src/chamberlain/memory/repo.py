@@ -220,8 +220,8 @@ def insert_card(
 ) -> None:
     db.execute(
         "INSERT INTO cards (handle, title, goal, position, rules, recognise, over_cap, review_at, "
-        "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (handle, title, goal, position, rules, recognise, int(over_cap), review_at, now, now),
+        "created_at, updated_at, checked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (handle, title, goal, position, rules, recognise, int(over_cap), review_at, now, now, now),
     )
 
 
@@ -241,14 +241,41 @@ def update_card(
     db.execute(
         "UPDATE cards SET title = ?, goal = ?, position = ?, rules = ?, "
         "recognise = COALESCE(?, recognise), over_cap = ?, review_at = ?, "
-        "version = version + 1, updated_at = ? WHERE handle = ?",
-        (title, goal, position, rules, recognise, int(over_cap), review_at, now, handle),
+        "version = version + 1, updated_at = ?, checked_at = ? WHERE handle = ?",
+        (title, goal, position, rules, recognise, int(over_cap), review_at, now, now, handle),
     )
 
 
+# The reset rule (docs/contracts/06-memory.md, upkeep rotation): a card's `checked_at` moves to now
+# when the card is written (create, update, an action added, changed, finished or moved, reopen,
+# close) and when the agent records a keep decision. Opening a card and linking or unlinking mail
+# only bump the version: they are not a review. This is the one place that rule lives.
+
+
 def bump_card(db: sqlite3.Connection, handle: str, now: str) -> None:
+    """A write to the card's content or actions: version, update time and check time move."""
+    db.execute(
+        "UPDATE cards SET version = version + 1, updated_at = ?, checked_at = ? WHERE handle = ?",
+        (now, now, handle),
+    )
+
+
+def bump_card_links(db: sqlite3.Connection, handle: str, now: str) -> None:
+    """A link or unlink: the card changed but nobody has looked at it, so it stays unchecked."""
     db.execute(
         "UPDATE cards SET version = version + 1, updated_at = ? WHERE handle = ?", (now, handle)
+    )
+
+
+def mark_card_checked(db: sqlite3.Connection, handle: str, now: str) -> bool:
+    """Record that an open card was looked at and kept as it is. Version and content stay."""
+    return (
+        _exec(
+            db,
+            "UPDATE cards SET checked_at = ? WHERE handle = ? AND state = 'open'",
+            (now, handle),
+        )
+        > 0
     )
 
 
@@ -271,16 +298,16 @@ def close_card(db: sqlite3.Connection, handle: str, outcome: str, now: str, purg
     db.execute(
         "UPDATE cards SET state = 'closed', goal = '', position = '', rules = '', over_cap = 0, "
         "recognise = '', review_at = NULL, outcome = ?, closed_at = ?, purge_at = ?, "
-        "version = version + 1, updated_at = ? WHERE handle = ?",
-        (outcome, now, purge_at, now, handle),
+        "version = version + 1, updated_at = ?, checked_at = ? WHERE handle = ?",
+        (outcome, now, purge_at, now, now, handle),
     )
 
 
 def reopen_card(db: sqlite3.Connection, handle: str, now: str) -> None:
     db.execute(
         "UPDATE cards SET state = 'open', outcome = NULL, closed_at = NULL, purge_at = NULL, "
-        "version = version + 1, updated_at = ? WHERE handle = ?",
-        (now, handle),
+        "version = version + 1, updated_at = ?, checked_at = ? WHERE handle = ?",
+        (now, now, handle),
     )
 
 
@@ -409,7 +436,7 @@ def card_links_page(
     rows = _all(
         db,
         "SELECT r.handle, r.kind FROM card_links l JOIN refs r ON r.handle = l.ref "
-        "WHERE l.card = ? ORDER BY l.created_at, l.ref LIMIT ? OFFSET ?",
+        "WHERE l.card = ? ORDER BY l.created_at DESC, l.ref LIMIT ? OFFSET ?",
         (card, limit, offset),
     )
     return rows, total
