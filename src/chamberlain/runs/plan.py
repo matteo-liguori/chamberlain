@@ -32,8 +32,9 @@ from chamberlain.runs.models import RunRow, RunState, ScheduleRow
 from chamberlain.runs.read_state import finish_report_reads
 from chamberlain.runs.reports import store_report
 from chamberlain.runs.schedule import REHEARSAL_AGENT, REHEARSAL_SCHEDULE, due_instant
+from chamberlain.runs.stages import Plan
 from chamberlain.runs.template import load_template
-from chamberlain.runs.tuning import MAX_LATE, MIN_PASS_GAP, earliest_retained_run_day
+from chamberlain.runs.tuning import MAX_LATE, MIN_PASS_GAP, STAGE_GRACE, earliest_retained_run_day
 from chamberlain.schema.safelog import log_failure
 from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
@@ -221,8 +222,20 @@ def _ended_by_desktop(ctx: Context) -> dict[str, Dispatch]:
             continue
         attempt = dispatch_repo.started_attempt(ctx.db, run.handle, run.session)
         if attempt is not None and probe(attempt.thread, attempt.token, run.session):
+            if _stages_may_follow(ctx, attempt, run.session):
+                continue
             ended[run.handle] = attempt
     return ended
+
+
+def _stages_may_follow(ctx: Context, attempt: Dispatch, session: str) -> bool:
+    """A pass of several queued turns is not over when the turn that started it ends: the others
+    run after it, in the same session. Such a pass is settled by the desktop only once its session
+    has been quiet for `STAGE_GRACE`, and otherwise by the ordinary idle end."""
+    if not attempt.plan or Plan.loads(attempt.plan).queued_turns < 2:
+        return False
+    quiet_edge = ts(ctx.clock.now() - STAGE_GRACE)
+    return not repo.session_has_ended(ctx.db, session, quiet_edge)
 
 
 def _settle_running(

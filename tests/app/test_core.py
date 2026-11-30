@@ -129,6 +129,9 @@ class _Hooks:
     def guard(self, ctx: Context, spec: ToolSpec, request: ToolRequest) -> None:
         return None
 
+    def resolve_session(self, ctx: Context, request: ToolRequest) -> str | None:
+        return None
+
     def tick(self, ctx: Context) -> None:
         self.ticks += 1
         if self.fail_tick:

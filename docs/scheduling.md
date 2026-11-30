@@ -81,6 +81,56 @@ pass within its window, with no report update, no later pass started, and no rec
 that may need reconciliation. A pending or uncertain delivery blocks further delivery until it
 starts or its window closes. A queued prompt can start only the run named by its one-use token.
 
+### Staged passes
+
+With dispatch on, a pass is not one long prompt. A heavy pass loses things on a mid-size model
+("I remember being told, I just didn't get to it"), so the harness splits it into a few short
+turns in the same day chat, sized from what it can check in the store, and skips the agent
+entirely when there is nothing new. The contract is `docs/contracts/07-attention.md` (A-32 to
+A-37); the stage vocabulary, goals and prompt pieces are in `src/chamberlain/runs/stages.py`, the
+sizing in `src/chamberlain/runs/staging.py`, the numbers in `src/chamberlain/runs/tuning.py`.
+
+The stages, in order: `cards` (reviews and rotation, due actions, reminders, owner answers and
+notes, permissions needing a decision), `mail` (new mail, sent mail to check, uncertain
+operations), `calendar` (conflicts, events needing a colour category), `maintenance` (storage,
+update notices, harness review, permission tidy and review) and `report` (the report, source
+problems and anything left over). Cards come first so the cards are fresh in mind when the mail
+is sorted.
+
+When the tick dispatches a pass it counts what is open, from the store, using the mail sync the
+tick already ran:
+
+- **Nothing new.** Nothing is queued and Codex is not asked for anything. The run is recorded as
+  `finished` with no session and no start time (the viewer lists it as a normal finished pass),
+  and the live report is left as it is. This is never chosen for the first pass of a day (it
+  freezes yesterday's report and owns today's), when any source is not fine, unchecked for 90
+  minutes or without a freshness time, when a folder failed to sync, when the profile has no
+  source, when the owner has answered or noted something, or for the owner's own Run now and Run
+  again.
+- **Small pass** (6 items or fewer, `SMALL_PASS`). One prompt that names the stages with items,
+  then the report, in order. The agent calls `next` with each stage's name and goes on when `next`
+  says the stage is complete.
+- **Large pass.** One queued prompt per stage with items, `report` last. A mail stage of more than
+  15 waiting messages (`MAIL_BATCH`) is split into further prompts. All prompts are queued at
+  dispatch with `codex queue`, then the chat is opened once; Codex runs them one after another,
+  each as its own turn. Only the first prompt calls `start`. A later prompt says "do not call
+  `start` again" and names the session `start` returned; if the agent has lost it, it gives the
+  dispatch code from the prompt as `scheduled_dispatch` instead of `session`, and Chamberlain finds
+  the session that code started.
+
+`next` with a `stage` offers only that stage's items. When the stage has nothing more, `next`
+says it is complete and whether to end the turn (the next stage is already queued), go on, or keep
+the report. An offered item still without a disposition is listed once more; after that it moves
+to the report stage. Nothing is ever queued again from the harness. If a later turn never runs,
+the report stage or the next pass picks up what is left, and the owner is told nothing. The owner's
+own rules for a stage arrive when the stage first asks for work.
+
+The private server route sends one turn per stage in order. Run now and Run again queue the same
+stages. A rehearsal is one `codex exec` turn, so it works the stages in that turn. A pass of
+several queued turns is settled as ended by the desktop only after its session has been quiet for
+30 minutes; a turn that never runs otherwise holds the next pass back until the session idles out
+(4 hours).
+
 ## Opening the viewer
 
 `chamberlain viewer` opens the viewer in your browser, already signed in (the token travels in

@@ -210,6 +210,12 @@ def started_times(db: sqlite3.Connection, day: str, excluding: str) -> list[str]
     return [r[0] for r in rows]
 
 
+def latest_start(db: sqlite3.Connection) -> str | None:
+    """When a pass last started a session, or None if none has."""
+    row = db.execute("SELECT MAX(started_at) FROM runs").fetchone()
+    return None if row[0] is None else str(row[0])
+
+
 def recent_runs(db: sqlite3.Connection, limit: int) -> list[RunRow]:
     rows = db.execute(
         f"SELECT {_RUN_COLUMNS} FROM runs ORDER BY due_at DESC, handle LIMIT ?", (limit,)
