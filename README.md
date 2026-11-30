@@ -95,6 +95,7 @@ v1 folder is only read, never changed, and it stays the fallback until you switc
 - The guidance rules, as one page for your review: [docs/guidance-review.md](docs/guidance-review.md)
 - Capability preservation and proof: [docs/capability-checklist.md](docs/capability-checklist.md)
 - Working with an agent: [docs/agents.md](docs/agents.md)
+- Third-party notices (the optional voice-input model is CC-BY-4.0): [NOTICE.md](NOTICE.md)
 
 ## Getting started
 
