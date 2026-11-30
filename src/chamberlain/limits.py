@@ -66,6 +66,15 @@ EVIDENCE_PER_OPEN_CARD_TARGET: Final = 15
 OUTCOME_MAX: Final = 240
 MAIL_BODY_MAX: Final = 200_000
 REASON_MAX: Final = 120
+FACT_SUBJECT_MAX: Final = 80
+FACT_FIELD_MAX: Final = 60
+FACT_VALUE_MAX: Final = 400
+FACTS_MAX: Final = 300
+"""Lasting facts on file (M-43). A new one past this is refused until the agent forgets another."""
+FACT_LINE_MAX: Final = FACT_SUBJECT_MAX + FACT_FIELD_MAX + FACT_VALUE_MAX + 5
+"""One `find` line of a fact, `subject | field: value`, never cut short (T-8 cuts others at 200)."""
+FACT_SUBJECTS_LINE_MAX: Final = 400
+"""The `start` line naming how many facts are on file and about whom."""
 
 ATTACHMENT_TEXT_MAX_BYTES: Final = 10 * 1024 * 1024
 """The largest attachment `open` will read for text; bigger ones can be leased as a file."""

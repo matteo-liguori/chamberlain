@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field, JsonValue, SerializeAsAny, model_validato
 
 from chamberlain.domain.events import EventKind
 from chamberlain.limits import (
-    HIT_LINE_MAX,
+    FACT_LINE_MAX,
     NEXT_STEPS_MAX,
     NOTICES_MAX,
     PAGE_CHARS,
@@ -46,9 +46,10 @@ class Content(Model):
 
 
 class ContentLine(Content):
-    """A one-line `Content`, as used in lists (T-8)."""
+    """A one-line `Content`, as used in lists (T-8). Lists cut at HIT_LINE_MAX; a fact line is
+    the one that may run longer."""
 
-    text: str = Field(max_length=HIT_LINE_MAX, pattern=r"^[^\r\n]*$")
+    text: str = Field(max_length=FACT_LINE_MAX, pattern=r"^[^\r\n]*$")
 
 
 class CoverageGap(Model):

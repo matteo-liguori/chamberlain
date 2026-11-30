@@ -85,6 +85,13 @@ def open_handle(ctx: Context, request: OpenRequest) -> Result:
             return Result(_calendar_event(ctx, request))
         case HandleKind.CONTACT:
             return Result(_contact(ctx, request))
+        case HandleKind.FACT:
+            raise ChamberlainError(
+                ErrorCode.REQUEST_WRONG_KIND,
+                "A fact is read in the find listing.",
+                fix="Search with find, scope facts.",
+                field="handle",
+            )
         case HandleKind.NOTE | HandleKind.SESSION | HandleKind.RUN:
             raise ChamberlainError(
                 ErrorCode.REQUEST_WRONG_KIND,

@@ -39,9 +39,9 @@ Owner identifies the module responsible for each handler.
 | `start` | Open or resume a session; return sources and the first work items. | attention |
 | `next` | Return the next work items; mark events handled. | attention |
 | `guide` | Return a guidance rule by ID, or the index of rule IDs. | attention |
-| `find` | Search cards, mail, calendar, contacts or stored items; handles and one-line hits only. | memory |
+| `find` | Search cards, mail, calendar, contacts, stored items or lasting facts; handles and one-line hits only. | memory |
 | `open` | Read one handle: a bounded page, a record view, or a leased file path. | memory |
-| `keep` | Store a note, evidence or artifact under an owner. | memory |
+| `keep` | Store a note, evidence or artifact under an owner, or a lasting fact. | memory |
 | `forget` | Release an artifact or note early; revoke a grant; cancel a proposal. | memory (routes grant and operation handles to writes) |
 | `card` | Create, update or close a card and its actions. | memory |
 | `propose` | Describe a write; learn which grant it needs; attach approval. | writes |
@@ -60,7 +60,9 @@ Response: `session`, `now`, `sources[] {id, kind, state, capabilities[]?}`, `cap
 lines of what the harness just did by itself, for the report: the owner's mail clean-up,
 docs/cleanup.md; empty when nothing happened), `waiting_for_you[]?` (at most 5 open actions
 waiting for the owner, oldest first: `{action, card, title, since}`; absent when none),
-`waiting_more` (how many more wait; the report lists every one), `live_report?` (not for a
+`waiting_more` (how many more wait; the report lists every one), `facts?` (one stored-text content line, at most
+400 characters: how many lasting facts are on file and about whom, most recently updated first,
+cut with an ellipsis; absent when there are none, T-10d), `live_report?` (not for a
 scheduled start: the run whose report is live, which the agent may rewrite with `keep`) and
 `live_report_text?` (the stored item holding that report's current text).
 
@@ -108,7 +110,7 @@ text?}`.
 ### find
 
 Request: `scope` (`cards` | `mail` | `calendar` | `contacts` | `stored` |
-`grants` | `operations`), `query?` (200 chars), `within?` (a card, artifact
+`grants` | `operations` | `facts`), `query?` (200 chars), `within?` (a card, artifact
 or message handle to search inside), `source?`, `since?`, `until?`,
 `unread?`, `folder?` (mail: a folder role such as `inbox`), `pending_only?`,
 `state?` (card listings:
@@ -120,7 +122,7 @@ time bounds and Sent filter, following the cursors in the reply. Ordinary mail s
 include history. A known mail hit shows pending, an individual decision, or legacy handled.
 
 - **T-8** `find` never returns a body. A hit's `content.text` is one line of
-  at most 200 characters. Searching inside a handle (`within`) returns
+  at most 200 characters (a fact's line, T-10d, is the one exception). Searching inside a handle (`within`) returns
   matching lines with `offset` for a later `open`.
 - **T-9** `find` and `open` MUST NOT change remote read state (P-3).
 
@@ -156,11 +158,12 @@ The `range` counts linked items. Use `offset` and `length` to continue through t
 
 ### keep
 
-Request: `kind` (`note` | `evidence` | `artifact`), `owner` (handle),
-`reason` (120 chars), then exactly one of `text`, `from_handle` (cache a
+Request: `kind` (`note` | `evidence` | `artifact` | `label` | `fact`), `owner` (handle),
+`reason` (120 chars; neither is given for a fact), then exactly one of `text`, `from_handle` (cache a
 message body or attachment; with `attachment` naming which) or
 `import_path`; optional `filename`, `media_type`, `expires_in_hours`.
-Response: `handle`, `kind`, `size`, `sha256`, `expires_at?`.
+Response: `handle`, `kind`, `size`, `sha256`, `expires_at?` (a fact returns `handle`, `kind` and
+`change` only).
 
 - **T-10a** `kind: evidence` with `from_handle` (a message) is the only way an
   email becomes an instruction (docs/permissions.md). The harness reads the
@@ -190,9 +193,20 @@ Response: `handle`, `kind`, `size`, `sha256`, `expires_at?`.
 Request: `handle`, `owner?` (release only this owner's hold).
 Response: `handle`, `released`, `deleted`, `remaining_owners`.
 
+- **T-10d** `kind: fact` stores one lasting personal fact: `subject` (80 characters; a person,
+  `mail:shared`, `calendar:...`), `field` (60; `email`, `pronouns`, `use for`) and `text`, the value
+  (400). No owner and no reason. The same subject and field, ignoring case, replace the value, so
+  there is one row for each (reply `{handle, kind: fact, change: added | replaced}`). At 300
+  facts a new one is refused with `request.too_large` and a fix to forget an old fact; replacing
+  still works. `find` with `scope: facts` lists them without `open`: `query` matches subject, field
+  or value ignoring case (none lists all), paged by the usual cursor, one hit per fact whose
+  `content.text` is `subject | field: value` (the one list line that is not cut at 200
+  characters). `forget` on an `fct_` handle deletes it. The owner's command line does the same
+  (`chamberlain facts list|set|remove`) without running a tick.
+
 - **T-11** `forget` on a `grant_` handle revokes it (a status change, G-2).
   `forget` on an `op_` handle cancels it only in state `proposed` or
-  `authorised`. It can never settle or erase a dispatched operation.
+  `authorised`. `forget` on an `fct_` handle deletes the fact (T-10d). It can never settle or erase a dispatched operation.
 
 ### card
 

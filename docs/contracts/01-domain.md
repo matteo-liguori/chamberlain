@@ -45,6 +45,7 @@ characters of `[a-z0-9]`. Prefixes:
 | `msg` | Mail message ref | app (refs table) |
 | `cev` | Calendar event ref | app (refs table) |
 | `con` | Contact ref | app (refs table) |
+| `fct` | Lasting fact | memory |
 
 - **D-3** Handles are opaque to the agent. They MUST NOT encode file paths,
   connector locators, mailbox names or content.

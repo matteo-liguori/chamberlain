@@ -358,14 +358,18 @@ never lose a true condition).
 ### Owner instructions (track f-import)
 
 - **A-28** The owner's own rules live in the private file `<data root>/config/owner-instructions.yaml`
-  (a mapping `topics`, each with `text` and an optional `where`: `start`, `mail`, `report` or
-  `calendar`; a topic with no `where` is placed by its name, else `start`). They are the owner's
+  (a mapping `topics`, each with `text` and an optional `where`: `start`, `mail`, `report`,
+  `calendar` or `send`; a topic with no `where` is placed by its name, else `start`; a name containing
+  `send` goes to `send`). They are the owner's
   words, not untrusted text, so the A-11 and A-14 content checks do not apply to them. Topics with
   the same `where` form ONE rule (`owner.<where>`), priority 66, delivered once per session at that
-  trigger (`start`; a mail batch to triage; `report.due`; a calendar `find`). The mail group
+  trigger (`start`; a mail batch to triage; `report.due`; a calendar `find`; a `propose` whose `intent.kind` is `mail.send`,
+  `mail.draft_save` or `mail.draft_update`, and no other write: the `send` group). A guidance filter
+  names a top-level request field or, with a dot, a field of a nested one (`intent.kind`); an
+  unknown nested name is a trigger problem like any other (A-13). The mail group
   arrives with the triage index (A-30). Each other group arrives whole, once per session,
   outside the guidance budget, in numbered parts of at most `RULE_MAX_CHARS` when it is longer
-  (`owner.start`, `owner.report` and `owner.calendar`; the triage index leaves room for them).
+  (`owner.start`, `owner.report`, `owner.calendar` and `owner.send`; the triage index leaves room for them).
   A group over 3,000 characters arrives as a pointer (`guide owner.<where>` returns the whole
   text). A file that cannot be read is skipped and shows in `doctor --check guidance`.
 

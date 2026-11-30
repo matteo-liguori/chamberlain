@@ -14,6 +14,8 @@ Contract: docs/contracts/02-tools.md (T-14, T-16). No business logic here.
     chamberlain import <old data root>  one-shot, read-only import of the old harness
     chamberlain cards seed-recognise --from-v1 DB [--apply]
                                         backfill recognition hints from archived v1 cases
+    chamberlain facts list [QUERY]|set SUBJECT FIELD VALUE|remove HANDLE
+                                        the lasting facts the agent looks up (no tick, no sync)
     chamberlain recipients seed [--months N]
                                         learn known recipients from each Sent folder (read-only)
     chamberlain cleanup plan|grant|run   move old mail to Trash by the cleanup rules
@@ -73,6 +75,7 @@ from chamberlain.importer.run import run_import
 from chamberlain.importer.seed_recognise import seed_recognise
 from chamberlain.livetest.commands import main as live_test_main
 from chamberlain.livetest.runner import DEFAULT_WORKERS, RunOptions
+from chamberlain.memory import facts
 from chamberlain.ports.clock import SystemClock
 from chamberlain.runs.notifications import notify_owner_passes
 from chamberlain.runs.plan import due_passes
@@ -81,6 +84,7 @@ from chamberlain.schema.envelope import Reply, error_reply
 from chamberlain.schema.errors import ChamberlainError, ErrorCategory, ErrorCode
 from chamberlain.schema.registry import BY_NAME, STANDING_PROMPT, TOOLS, get_tool
 from chamberlain.schema.tools import DoctorCheck
+from chamberlain.store.migrate import open_store
 from chamberlain.surface import rehearsal
 from chamberlain.surface.agent import dispatch
 from chamberlain.surface.agent.runtime import archive_expired
@@ -195,6 +199,16 @@ def _parser() -> argparse.ArgumentParser:
     seed = card_actions.add_parser("seed-recognise", help="backfill hints from archived v1 cases")
     seed.add_argument("--from-v1", required=True, type=Path, help="archived v1 monitor.db")
     seed.add_argument("--apply", action="store_true", help="back up and write (default: preview)")
+    fact_cmd = commands.add_parser("facts", help="the lasting facts the agent looks up")
+    fact_actions = fact_cmd.add_subparsers(dest="action", required=True)
+    fact_actions.add_parser("list", help="every fact, or those matching QUERY").add_argument(
+        "query", nargs="?"
+    )
+    fact_set = fact_actions.add_parser("set", help="add a fact or replace its value")
+    fact_set.add_argument("subject")
+    fact_set.add_argument("field")
+    fact_set.add_argument("value")
+    fact_actions.add_parser("remove", help="forget a fact").add_argument("handle")
     recipients = commands.add_parser(
         "recipients", help="known recipients: seed them from each mail source's Sent folder"
     )
@@ -536,6 +550,38 @@ def _addon(root: Path, args: argparse.Namespace, out: TextIO) -> int:
     return EXIT_OK
 
 
+@_rooted(plain=True)
+def _facts(root: Path, args: argparse.Namespace, out: TextIO) -> int:
+    """The facts store, written directly: no tick, so no mail sync (docs/contracts/06-memory.md)."""
+    clock = SystemClock()
+    try:
+        db = open_store(root, clock)
+    except ChamberlainError as error:
+        return _plain_fail(out, error)
+    try:
+        if args.action == "list":
+            for row in facts.search(db, args.query):
+                out.write(f"{row['handle']} | {facts.line(row)}\n")
+        elif args.action == "set":
+            handle, replaced = facts.put(
+                db,
+                clock,
+                subject=args.subject,
+                field=args.field,
+                value=args.value,
+                by=facts.OWNER,
+            )
+            out.write(f"{handle} {'replaced' if replaced else 'added'}\n")
+        else:
+            facts.remove(db, args.handle)
+            out.write(f"{args.handle} removed\n")
+    except ChamberlainError as error:
+        return _plain_fail(out, error)
+    finally:
+        db.close()
+    return EXIT_OK
+
+
 @_rooted()
 def _recipients(root: Path, args: argparse.Namespace, out: TextIO) -> int:
     """Read each mail source's Sent folder and record its recipients as known (G-15)."""
@@ -663,6 +709,7 @@ _COMMANDS = {
     "import": _import,
     "cards": _cards,
     "recipients": _recipients,
+    "facts": _facts,
     "addon": _addon,
     "export": _export,
     "cleanup": _cleanup,

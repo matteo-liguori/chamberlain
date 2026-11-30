@@ -23,6 +23,7 @@ from chamberlain.domain.capabilities import HealthState
 from chamberlain.domain.events import EventKind
 from chamberlain.domain.timefmt import parse
 from chamberlain.limits import MAX_REPLY_CHARS, START_WORK_ITEMS, SUMMARY_MAX
+from chamberlain.memory import facts
 from chamberlain.memory.repo import cards_for_ref
 from chamberlain.runs import dispatch as pass_dispatch
 from chamberlain.runs import notes as owner_notes
@@ -220,6 +221,7 @@ def start(ctx: Context, request: StartRequest) -> Result:
         )
         or None,
         waiting_more=max(0, len(asks) - OWNER_ASKS_MAX),
+        facts=facts.start_line(ctx.db),
         live_report=None if live is None else live.handle,
         live_report_text=None
         if live is None

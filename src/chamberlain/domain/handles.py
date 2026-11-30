@@ -24,6 +24,7 @@ class HandleKind(StrEnum):
     MESSAGE = "msg"
     CALENDAR_EVENT = "cev"
     CONTACT = "con"
+    FACT = "fct"
 
 
 REF_KINDS = frozenset({HandleKind.MESSAGE, HandleKind.CALENDAR_EVENT, HandleKind.CONTACT})

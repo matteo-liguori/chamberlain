@@ -76,9 +76,14 @@ def test_a13_a11_a14_at_least_ninety_percent_of_rules_have_a_trigger_and_3_relat
         {"error": "no.such_code"},
         {"result": "coverage.complete"},
         {"event": "operation.uncertain", "tool": "start"},
+        {"tool": "propose", "intent.colour": "red"},
+        {"tool": "propose", "intent.kind": "mail.fax"},
+        {"tool": "start", "purpose.kind": "scheduled"},
     ):
         rule = Rule.model_validate({**base, "when": when})
         assert check_trigger(rule), when
+    nested = Rule.model_validate({**base, "when": {"tool": "propose", "intent.kind": "mail.send"}})
+    assert check_trigger(nested) == []
 
     # a11_a14_no_rule_has_syntax_field_names_or_forbidden_words
     problems = [f"{r.id}: {p}" for r in RULES for p in content_problems(r.text)]

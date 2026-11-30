@@ -141,14 +141,14 @@ A private file next to `connections.yaml` (never in Git):
 version: 1
 topics:
   filing:                # any name you like
-    where: mail          # start (default), mail (when new mail is shown), report or calendar
+    where: mail          # start (default), mail (when new mail is shown), report, calendar or send
     text: |
       File receipts under Finance. Never file mail from my solicitor.
 ```
 
 Topics with the same `where` reach the agent as one block, once per session, at the moment it is
 useful (the start of a session, a batch of mail to triage, writing the report, looking at the
-calendar). It is your own wording, passed on as it is. A block longer than 600 characters is not
+calendar, proposing an email to send or save as a draft). It is your own wording, passed on as it is. A block longer than 600 characters is not
 put in the reply: the agent gets a short pointer and reads the whole text when it needs it.
 `chamberlain import` fills this file from your old private instructions, standing facts and
 keyword watches (see [cutover](cutover.md)). Changes apply at the next tool call.

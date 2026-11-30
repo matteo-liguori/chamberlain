@@ -61,7 +61,8 @@ TOOLS: tuple[ToolSpec, ...] = (
     ),
     ToolSpec(
         _N.FIND,
-        "Search cards, mail, calendar, contacts or stored items. Returns handles, one line each.",
+        "Search cards, mail, calendar, contacts, stored items or lasting facts (look there before "
+        "asking the owner). Handles, one line each.",
         t.FindRequest,
         t.FindResponse,
     ),
@@ -73,7 +74,8 @@ TOOLS: tuple[ToolSpec, ...] = (
     ),
     ToolSpec(
         _N.KEEP,
-        "Store a note, a piece of evidence or an artifact under an owner.",
+        "Store a note, a piece of evidence or an artifact under an owner, or a lasting fact the "
+        "owner states or corrects.",
         t.KeepRequest,
         t.KeepResponse,
     ),

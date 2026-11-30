@@ -21,6 +21,7 @@ from chamberlain.domain.timefmt import parse, ts
 from chamberlain.limits import FIND_MAIL_DAYS, SUMMARY_MAX
 from chamberlain.memory import refs, repo
 from chamberlain.memory.cards import CardService
+from chamberlain.memory.facts import find_facts
 from chamberlain.memory.retrieval import (
     SNAPSHOT_MAX,
     Snapshot,
@@ -82,6 +83,8 @@ def _gather(ctx: Context, request: FindRequest) -> Snapshot:
             return _calendar(ctx, request)
         case FindScope.CONTACTS:
             return _contacts(ctx, request)
+        case FindScope.FACTS:
+            return find_facts(ctx, request)
 
 
 def _in_window(request: FindRequest, when: str) -> bool:
