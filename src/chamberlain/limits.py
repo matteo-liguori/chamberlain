@@ -55,8 +55,6 @@ IMPORTED_CONTEXT_DAYS: Final = 60
 CARD_OPEN_ACTIONS_MAX: Final = 7
 CARD_MILESTONE_ACTIONS_MAX: Final = 20
 """Open important (appointment milestone) actions on one card, counted apart from the 7."""
-CARD_REVIEW_DAYS: Final = 7
-"""A card with no review date gets one this many days ahead, on create and on update."""
 ACTION_TITLE_MAX: Final = 160
 NOTE_MAX: Final = 1_000
 CARD_OWNER_NOTE_MAX: Final = 2_000

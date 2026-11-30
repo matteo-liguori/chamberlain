@@ -213,11 +213,11 @@ For each rule: approve it, edit the wording, or strike it. Write notes directly 
 
 > Two of the owner's events overlap. Open both: is one a copy, or can both be attended? Tell the owner in your report. Change nothing unless asked.
 
-## card.review: A card is due for review
+## card.rotation: A card is next in the rotation
 
-- Trigger: `{'event': 'card.review_due', 'reason': 'review'}`; shown card; priority 50; cap 250 chars
+- Trigger: `{'event': 'card.rotation_due'}`; shown card; priority 50; cap 250 chars
 
-> A card is due for review. Judge from its date, context and risk of error whether it still earns its place. Close it unless there is a concrete current reason to track it; being incomplete is not a reason. Record why in one line.
+> Keep a card only for a concrete current reason; being incomplete is not one. Close it when nothing is left to track, merge it into a card it duplicates, trim what is stale, or keep it and say why in one line.
 
 ## mail.read_state: Reading mail
 

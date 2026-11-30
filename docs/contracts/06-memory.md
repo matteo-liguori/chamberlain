@@ -152,6 +152,33 @@ An artifact row: `handle`, `kind` (`mail_body`, `attachment`, `download`,
 - **M-16** Card updates carry `expected_version`; a stale one fails with
   `card.version_conflict`.
 
+### Upkeep rotation
+
+Cards are kept fresh by a rotation, not by review dates. `cards.checked_at` is the card's clock
+(migration 0450, seeded from `updated_at`; `review_at` stays in the schema but nothing is
+scheduled from it and the migration cleared the old dates).
+
+- **M-44** `checked_at` moves to now when the card is written (create, update, close, reopen, an
+  action added, changed, finished or moved) and when the agent records a decision to keep it
+  (`card` op `check`, below). Opening a card, reading it and linking or unlinking mail do not
+  reset it (`repo.bump_card` and `repo.bump_card_links` are the one place this is decided). A
+  harness-written recognition hint does not either.
+- **M-45** Each scheduled pass is offered the open cards with the oldest `checked_at`
+  (`card.rotation_due`, 07): `ceil(open cards / passes in the cycle)` of them, where the cycle
+  is `ROTATION_DAYS` = 4 days and the passes are the enabled, unpaused schedules' runs on their
+  weekdays (at least 1; three daily passes make 12, so 26 open cards give 3 a pass). Closed cards
+  are never offered. Constants: `attention/tuning.py`.
+- **M-46** The agent decides for each: keep (`card` op `check`, `outcome` carries the one-line
+  reason; no version change; one `card.checked` audit row naming the card), update or trim
+  (`update`), merge (`move_action` then `close`) or close (`close`). Any of these resets the clock
+  and closes the event.
+- **M-47** `open` on a card with a rotation decision waiting adds `upkeep {checked_at,
+  changed_at, mail_since_check}`; the work item says the same in a line (days since the check,
+  mail linked since, open actions).
+- **M-48** `memory.upkeep.upkeep(ctx)` returns `Upkeep(open_cards, stale_cards (unchecked 7+
+  days), oldest_check_age, unlabelled_events, labels_complete)`. The event count reads the
+  calendars (bounded pages), so it is for the report and viewer, not for every tick.
+
 ### Larger limits for a complex card
 
 The normal caps above stay. For a genuinely demanding card the agent may ask, and

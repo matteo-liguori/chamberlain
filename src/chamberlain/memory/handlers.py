@@ -7,6 +7,7 @@ import sqlite3
 from datetime import datetime
 
 from chamberlain.app.context import Context, DoctorCheckFn, Handler, Result
+from chamberlain.attention import repo as attention_repo
 from chamberlain.domain.actors import agent_actor
 from chamberlain.domain.artifacts import REPORT_OUTLINE_FILENAME, ArtifactKind
 from chamberlain.domain.canonical import sha256_bytes
@@ -40,6 +41,8 @@ from chamberlain.schema.tools import (
     KeepRequest,
     KeepResponse,
 )
+from chamberlain.store.db import transaction
+from chamberlain.store.migrate import stamp
 from chamberlain.store.schema import AUTHORISED_SENDERS_KEY, get_state
 from chamberlain.writes import permission_tidy
 
@@ -285,6 +288,8 @@ def _reply(
             changed.append("links")
         if request.op is CardOp.REOPEN and "state" not in changed:
             changed.append("state")
+        if request.op is CardOp.CHECK:
+            changed.append("checked")
         if (
             request.op
             in (CardOp.ADD_ACTION, CardOp.UPDATE_ACTION, CardOp.FINISH_ACTION, CardOp.MOVE_ACTION)
@@ -337,6 +342,12 @@ def card(ctx: Context, request: CardRequest) -> Result:
     set_review = card_fields is not None and "review_at" in card_fields.model_fields_set
     action_fields = request.action_fields
     before = _before(ctx, service, request)
+    moved_row = repo.get_action(ctx.db, request.action or "") if request.action else None
+    moved_from = (
+        str(moved_row["card"])
+        if moved_row is not None and request.op is CardOp.MOVE_ACTION
+        else None
+    )
     known = None if before is None else {a.handle for a in before.actions}
     if request.complex_reason is not None:
         card_handle = _need(request.card)
@@ -428,7 +439,29 @@ def card(ctx: Context, request: CardRequest) -> Result:
             view = service.review_action(
                 _need(request.action), request.expected_version, ctx.services.artifacts
             )
+        case CardOp.CHECK:
+            reason = _need(request.outcome)
+            view = service.check(_need(request.card), request.expected_version)
+            ctx.services.audit.append(
+                actor=agent_actor(ctx.session),
+                kind="card.checked",
+                subject=view.handle,
+                summary=f"Checked in rotation and kept: {reason}"[:240],
+            )
+    _close_rotation(ctx, request, view, moved_from)
     return _reply(ctx, service, before, view, request, known=known)
+
+
+def _close_rotation(
+    ctx: Context, request: CardRequest, view: CardView, moved_from: str | None
+) -> None:
+    """A card that was written or checked no longer waits for its rotation decision. Linking
+    or unlinking mail is not a check, so those leave it."""
+    if request.op in (CardOp.LINK, CardOp.UNLINK, CardOp.REVIEW_ACTION):
+        return
+    cards = [view.handle] if moved_from is None else [view.handle, moved_from]
+    with transaction(ctx.db):
+        attention_repo.expire_rotation_events(ctx.db, cards, stamp(ctx.clock))
 
 
 HANDLERS: dict[ToolName, Handler] = {

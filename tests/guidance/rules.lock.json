@@ -39,9 +39,9 @@
   "hash": "eb585bab27ba5d105b4aac96de83b00a5ea6fd2c3c8b5fe65f1d1a26df18163a",
   "version": 2
  },
- "card.review": {
-  "hash": "8db060dbd1cfba19c41916028a180f82fb1cd6c8e33c44915a2fb006668fd8a1",
-  "version": 2
+ "card.rotation": {
+  "hash": "b3529822952f553f45b885bc8f3d371c8468dd8ba95259b11c2d373f46813559",
+  "version": 1
  },
  "card.upkeep": {
   "hash": "1035bd1e1937bf6bb3dfb35440df5d9a6fd5b7f55e656a2082c7d7d3cc15d73e",

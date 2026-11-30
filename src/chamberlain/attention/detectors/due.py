@@ -1,4 +1,4 @@
-"""Due work: actions, snoozed actions coming back, cards due for review.
+"""Due work: actions, snoozed actions coming back, cards due for upkeep.
 
 Contract: docs/contracts/07-attention.md. Summaries name handles only (E-8).
 """
@@ -76,19 +76,33 @@ def card_review_due(data: DetectorInput) -> Iterable[EventDraft]:
                 bump=5,
             )
             continue
-        review = _at(card.review_at)
-        if review is not None and review <= data.now:
+        if card.has_context:
             # A card holding notes from the old system is not judged for closing: the agent
             # first folds the notes into it (rule card.context, shown when it opens the card).
             yield draft(
                 EventKind.CARD_REVIEW_DUE,
                 card.handle,
-                f"Card {card.handle} is due for review and still holds notes from the old system."
-                if card.has_context
-                else f"Card {card.handle} is due for review.",
-                EventAttrs(card=card.handle, reason="context" if card.has_context else "review"),
-                discriminator=card.review_at,
+                f"Card {card.handle} is next in the upkeep rotation and still holds notes "
+                "from the old system.",
+                EventAttrs(card=card.handle, reason="context"),
             )
+
+
+def card_rotation_due(data: DetectorInput) -> Iterable[EventDraft]:
+    """One event for each card in the pass's rotation: the open cards checked longest ago.
+
+    A card still holding old-system notes is raised as `card.review_due` (context) instead."""
+    for card in data.rotation:
+        if card.has_context:
+            continue
+        days = max(0, (data.now - datetime.fromisoformat(card.checked_at)).days)
+        yield draft(
+            EventKind.CARD_ROTATION_DUE,
+            card.handle,
+            f"Card {card.handle}: last checked {days} days ago, {card.mail_since} mail linked "
+            f"since, {card.open_actions} open actions.",
+            EventAttrs(card=card.handle),
+        )
 
 
 def _complex_decided(data: DetectorInput) -> Iterable[EventDraft]:
