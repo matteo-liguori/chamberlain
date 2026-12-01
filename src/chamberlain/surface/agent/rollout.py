@@ -165,6 +165,11 @@ def _display_text(text: str) -> str:
     return display if len(display) <= _MAX_TEXT else display[:_MAX_TEXT] + "…"
 
 
+def display_text(text: str) -> str:
+    """Text safe to show as text: no control or bidirectional characters, bounded."""
+    return _display_text(text)
+
+
 def _owner_cards(tool: str, raw: object) -> tuple[str, ...]:
     result = _decode(raw.encode()) if isinstance(raw, str) else _object(raw)
     envelope = (

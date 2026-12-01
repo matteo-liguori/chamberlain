@@ -19,10 +19,12 @@ from chamberlain.ports.clock import ManualClock
 from chamberlain.runs import repo
 from chamberlain.runs.schedule import pass_opening
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
-from chamberlain.surface.agent import claude, dispatch, transcript
+from chamberlain.store.db import transaction
+from chamberlain.surface.agent import claude, claude_days, dispatch, transcript
 from chamberlain.surface.agent.claude import ClaudeRunner
 from chamberlain.surface.agent.codex import CodexAdapter
 from chamberlain.surface.agent.days import DayChats
+from chamberlain.surface.viewer.chat_api import ChatAPI
 
 DAY = "2026-01-05"
 
@@ -259,3 +261,79 @@ def test_a_pass_is_over_when_the_last_thing_in_its_session_is_an_ended_answer(
     assert not transcript.dispatch_turn_ended(session, "other", "s")
     rows({"type": "user", "message": {"role": "user", "content": "Stage 2"}})
     assert not transcript.dispatch_turn_ended(session, "tok", "s")
+
+
+def test_the_chat_shows_what_was_said_not_tool_results_or_thinking(tmp_path: Path) -> None:
+    # A tool's result is a `user` record in a Claude transcript; showing it as the owner's own
+    # message would put words in their mouth.
+    rows: list[dict[str, Any]] = [
+        {"type": "user", "message": {"role": "user", "content": "Hello there"}},
+        {
+            "type": "assistant",
+            "message": {"content": [{"type": "thinking", "thinking": "hidden"}]},
+        },
+        {
+            "type": "assistant",
+            "message": {
+                "content": [
+                    {"type": "tool_use", "name": "mcp__chamberlain__start", "input": {}},
+                    {"type": "text", "text": "Started."},
+                ],
+                "stop_reason": "end_turn",
+            },
+        },
+        {
+            "type": "user",
+            "message": {"content": [{"type": "tool_result", "content": "secret mail"}]},
+        },
+        {"type": "user", "message": {"content": "<system-reminder>x</system-reminder>"}},
+    ]
+    path = tmp_path / "s.jsonl"
+    body = "".join(json.dumps(r) + chr(10) for r in rows)
+    path.write_bytes((body + '{"type": "us').encode())
+    items, offset = transcript.read(path)
+    assert [(i.kind, i.text) for i in items] == [
+        ("user", "Hello there"),
+        ("tool", "Used start"),
+        ("assistant", "Started."),
+        ("completion", "Turn completed"),
+    ]
+    assert offset == len(body.encode())
+
+
+def test_a_chat_message_is_a_resumed_turn_in_the_days_session_and_waits_for_a_pass(
+    tmp_path: Path,
+) -> None:
+    # Two turns in one Claude session at once would interleave; a message sent while a pass
+    # holds the session must be refused, not run.
+    root = tmp_path / "data"
+    profile = root / "config" / "connections.yaml"
+    profile.parent.mkdir(parents=True)
+    profile.write_text("version: 1\ntimezone: UTC\ntick: {agent: claude}\n", encoding="utf-8")
+    clock = ManualClock(datetime(2026, 1, 5, 10, 0, tzinfo=UTC))
+    runner = _Claude(root, clock, starts=False)
+    api = ChatAPI(
+        DayChats(None, CodexAdapter(executable=tmp_path / "codex.exe"), claude=runner),
+        spawn=lambda work: work(),
+    )
+    with closing(open_app(root, clock=clock)) as app:
+        ctx = app.context
+        with pytest.raises(ChamberlainError) as none_yet:
+            api.post(ctx, {"text": "hello"})
+        assert none_yet.value.code is ErrorCode.SOURCE_UNAVAILABLE
+        with transaction(ctx.db):
+            session = claude_days.session_for(ctx, clock.now().date())
+        runner.turns.append((session, True, None, "earlier"))  # the session exists
+        reply = api.post(ctx, {"text": "hello"})
+        assert reply["thread"] == session
+        assert runner.turns[-1] == (session, False, None, "hello")
+        assert api.read(ctx, None, None)["delivery"]["state"] == "seen"
+        with transaction(ctx.db):
+            ctx.db.execute(
+                "INSERT INTO sessions (handle, purpose, started_at, last_seen_at, ended_at) "
+                "VALUES ('ses_pass', 'scheduled', '2026-01-05T09:00:00Z', "
+                "'2026-01-05T09:30:00Z', NULL)"
+            )
+        with pytest.raises(ChamberlainError) as busy:
+            api.post(ctx, {"text": "again"})
+        assert busy.value.code is ErrorCode.SOURCE_BUSY

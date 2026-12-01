@@ -407,6 +407,12 @@ stage; kinds are matched by their string value and an unplaced kind falls back t
 - **A-47** *Settling.* The desktop's end-of-turn proof (A-39) for Claude is the session's
   transcript: the pass's `start` call with its dispatch code, and an assistant message that ended
   its turn as the last record. A later stage's prompt after it makes it false again.
+- **A-48** *The viewer's chat.* With Claude the chat reads the day's transcript
+  (`<config>/projects/*/<session>.jsonl`, found by session ID): the owner's words, Claude's text and
+  the names of the tools it used, never tool results (also written as `user` records) or thinking.
+  A message from the chat box is one `--resume` turn with A-45's arguments, run in a background
+  worker, and is refused while a pass is queued or running or another message is being worked on:
+  two turns must not share a session. The page's Codex links are hidden.
 
 ## Guidance rules
 
