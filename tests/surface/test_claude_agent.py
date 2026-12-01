@@ -337,3 +337,35 @@ def test_a_chat_message_is_a_resumed_turn_in_the_days_session_and_waits_for_a_pa
         with pytest.raises(ChamberlainError) as busy:
             api.post(ctx, {"text": "again"})
         assert busy.value.code is ErrorCode.SOURCE_BUSY
+
+
+def test_switching_agents_releases_a_pass_queued_to_the_old_chat(tmp_path: Path) -> None:
+    """Otherwise the old agent's queued claim blocks every new pass: on 2026-12-01 a morning
+    pass queued to an out-of-quota Codex chat stopped Claude from taking it."""
+    from chamberlain.runs import dispatch as policy
+    from chamberlain.runs import dispatch_repo
+
+    root = tmp_path / "data"
+    profile = root / "config" / "connections.yaml"
+    profile.parent.mkdir(parents=True)
+    profile.write_text(
+        "version: 1\ntimezone: UTC\ntick: {dispatch_passes: true}\n"
+        "schedules: [{name: morning, kind: mail, at: '09:00'}]\n",
+        encoding="utf-8",
+    )
+    clock = ManualClock(datetime(2026, 1, 5, 8, 58, tzinfo=UTC))
+    with closing(open_app(root, clock=clock)) as app:
+        run_tick(app)
+        clock.advance(minutes=4)
+        run_tick(app)
+        run = repo.run_for_day(app.context.db, "morning", DAY)
+        assert run is not None
+        with transaction(app.context.db):
+            claim = policy.reserve(app.context, run, str(uuid4()))
+            dispatch_repo.confirm_queue(app.context.db, claim.token)
+        assert policy.active_dispatch(app.context) is not None
+        with transaction(app.context.db):
+            assert policy.release_for_switch(app.context) == run.handle
+        assert policy.active_dispatch(app.context) is None
+        with pytest.raises(ChamberlainError):
+            policy.validate_start(app.context, claim.token, DAY)

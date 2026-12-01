@@ -80,6 +80,7 @@ from chamberlain.livetest.commands import main as live_test_main
 from chamberlain.livetest.runner import DEFAULT_WORKERS, RunOptions
 from chamberlain.memory import facts
 from chamberlain.ports.clock import SystemClock
+from chamberlain.runs import dispatch as dispatch_policy
 from chamberlain.runs.notifications import notify_owner_passes
 from chamberlain.runs.plan import due_passes
 from chamberlain.schema.base import Model, ToolName
@@ -87,6 +88,7 @@ from chamberlain.schema.envelope import Reply, error_reply
 from chamberlain.schema.errors import ChamberlainError, ErrorCategory, ErrorCode
 from chamberlain.schema.registry import BY_NAME, STANDING_PROMPT, TOOLS, get_tool
 from chamberlain.schema.tools import DoctorCheck
+from chamberlain.store.db import transaction
 from chamberlain.store.migrate import open_store
 from chamberlain.surface import rehearsal
 from chamberlain.surface.agent import dispatch
@@ -478,6 +480,14 @@ def _agent(root: Path, args: argparse.Namespace, out: TextIO) -> int:
     """`chamberlain agent [codex|claude]`: the setting takes effect at the next tick; a running
     viewer keeps the old one until it is restarted."""
     changed = args.name is not None and set_agent(root, args.name) is not None
+    released = None
+    if changed:
+        app = open_app(root)
+        try:
+            with transaction(app.context.db):
+                released = dispatch_policy.release_for_switch(app.context)
+        finally:
+            app.close()
     tick = load_connections(root).tick
     _print(
         out,
@@ -486,6 +496,7 @@ def _agent(root: Path, args: argparse.Namespace, out: TextIO) -> int:
             "model": CLAUDE_MODEL if tick.agent == "claude" else CODEX_MODEL,
             "dispatches": tick.dispatches,
             "changed": changed,
+            "released": released,
         },
     )
     return EXIT_OK

@@ -413,6 +413,10 @@ stage; kinds are matched by their string value and an unplaced kind falls back t
   A message from the chat box is one `--resume` turn with A-45's arguments, run in a background
   worker, and is refused while a pass is queued or running or another message is being worked on:
   two turns must not share a session. The page's Codex links are hidden.
+- **A-49** *Switching.* Changing `tick.agent` expires a pass still queued or uncertain in the old
+  agent's chat (`release_for_switch`): the new agent cannot run it, it would block every later
+  claim, and a late `start` with its code in the old chat is refused. The next tick claims the
+  pass afresh for the new agent.
 
 ## Guidance rules
 

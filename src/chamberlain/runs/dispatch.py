@@ -146,6 +146,17 @@ def active_dispatch(ctx: Context) -> Dispatch | None:
     return None
 
 
+def release_for_switch(ctx: Context) -> str | None:
+    """A pass queued to one agent's chat is never run by the other. Switching agents expires it,
+    so the next tick can send the pass to the new agent and a late start in the old chat is
+    refused (A-49). Returns the run that was released."""
+    attempt = dispatch_repo.pending(ctx.db)
+    if attempt is None:
+        return None
+    dispatch_repo.expire(ctx.db, attempt.token)
+    return attempt.run
+
+
 def valid_start(ctx: Context, run: RunRow, attempt: Dispatch) -> bool:
     schedule = schedule_named(ctx, run.schedule)
     if attempt.state not in ("uncertain", "queued") or not current_window(ctx, schedule, run):
