@@ -4,8 +4,8 @@ import logging
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
-from typing import Literal
 
+from chamberlain.agents import DEFAULT_AGENT, AgentId
 from chamberlain.app.context import (
     Context,
     Handler,
@@ -157,7 +157,7 @@ def build_app(
     notify_owner_on_pass: bool = False,
     rehearsal: RehearsalInfo | None = None,
     dispatch_passes: bool = False,
-    agent: Literal["codex", "claude"] = "codex",
+    agent: AgentId = DEFAULT_AGENT,
     compactors: Sequence[tuple[str, Compactor]] = (),
 ) -> App:
     """Open the store under `data_root` and assemble the app (S-18).

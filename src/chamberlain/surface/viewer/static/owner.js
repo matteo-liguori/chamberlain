@@ -111,10 +111,10 @@
         drafts.delete(ask.handle);
         if (V.chat) V.chat.clearEditing(editing);
         var message = reply.send ? reply.send.message : reply.message;
-        if (reply.chat === "pending") message = "Response recorded. Chat is being told; if Codex Desktop is closed, it reads this at its next pass.";
+        if (reply.chat === "pending") message = "Response recorded. Chat is being told; if " + V.agentName + " is closed, it reads this at its next pass.";
         else if (reply.chat === "queued") message = "Response recorded and queued in Chat.";
         else if (reply.chat === "saved") message = "Response recorded for Chamberlain’s next check.";
-        else if (reply.chat === "uncertain") message = "Response recorded. Codex did not confirm the queue.";
+        else if (reply.chat === "uncertain") message = "Response recorded. " + V.agentName + " did not confirm the queue.";
         finished(message);
       }, function (error) {
         status.textContent = error.message;

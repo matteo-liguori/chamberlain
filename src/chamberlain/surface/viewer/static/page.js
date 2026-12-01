@@ -410,7 +410,7 @@
       if (dispatch.enabled) {
         var claudeRuns = dispatch.agent === "claude";
         box.appendChild(el("p", { class: "muted", text: dispatch.busy || (claudeRuns ?
-          "Chamberlain runs passes with Claude (" + (window.ChamberlainViewer.model || "Sonnet") + "). Change the agent with `chamberlain agent codex`, then restart the viewer." :
+          "Chamberlain runs passes with " + window.ChamberlainViewer.agentName + " (" + (window.ChamberlainViewer.model || "Sonnet") + "). Change the agent with `chamberlain agent codex`, then restart the viewer." :
           "Chamberlain queues passes in the Codex day chat using that chat’s model.") }));
         if (dispatch.problem) {
           var signIn = dispatch.problem.code === "source.sign_in_needed" ?
@@ -626,6 +626,7 @@
     api("GET", "/api/startup").then(function (data) {
       window.ChamberlainViewer.rehearsal = data.rehearsal;
       window.ChamberlainViewer.model = data.model || "";
+      window.ChamberlainViewer.agentName = data.agent_name || "The agent";
       if (data.rehearsal) {
         document.body.prepend(el("div", { class: "rehearsal-banner", text: "Rehearsal" }));
         document.title = "Rehearsal | " + baseTitle;

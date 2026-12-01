@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs
 
+from chamberlain.agents import agent_name
 from chamberlain.app.context import Context
 from chamberlain.dataroot import checkout_root
 from chamberlain.domain.canonical import sha256_text
@@ -364,11 +365,8 @@ def _arg(query: _Query, name: str, default: str | None = None) -> str | None:
 
 def _agent_model(ctx: Context) -> dict[str, str]:
     """The agent that runs the passes and its model: the page names them to the owner."""
-    return (
-        {"agent": "claude", "model": CLAUDE_MODEL}
-        if ctx.agent == "claude"
-        else {"agent": "codex", "model": CODEX_MODEL}
-    )
+    model = CLAUDE_MODEL if ctx.agent == "claude" else CODEX_MODEL
+    return {"agent": ctx.agent, "agent_name": agent_name(ctx.agent), "model": model}
 
 
 _READS: dict[str, Callable[[Context, str, _Query], dict[str, Any]]] = {

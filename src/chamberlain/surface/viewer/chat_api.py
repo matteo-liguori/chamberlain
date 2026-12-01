@@ -369,7 +369,7 @@ def _offset(raw: str | None) -> int:
 def _composed(body: dict[str, Any]) -> str:
     text: object = body.get("text")
     if not isinstance(text, str):
-        raise ChamberlainError(ErrorCode.REQUEST_INVALID, "Enter a Codex message.")
+        raise ChamberlainError(ErrorCode.REQUEST_INVALID, "Enter a message.")
     validate_message(text)
     editing: object = body.get("editing")
     if editing is None:

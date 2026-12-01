@@ -10,6 +10,7 @@ from typing import Annotated, Literal, Self
 
 from pydantic import Field, model_validator
 
+from chamberlain.agents import DEFAULT_AGENT, AgentId
 from chamberlain.cleanup.rules import CleanupConfig
 from chamberlain.connectors.caldav.config import CalDavBinding
 from chamberlain.connectors.google_calendar.config import GoogleBinding
@@ -154,7 +155,7 @@ class TickConfig(Model):
     every_minutes: int = Field(default=60, ge=1, le=1440)
     dispatch_passes: bool = False
     """Opt into local Desktop dispatch after pausing the Codex Chamberlain automations."""
-    agent: Literal["codex", "claude"] = "codex"
+    agent: AgentId = DEFAULT_AGENT
     """Which agent runs the passes (`chamberlain agent`). `claude` always dispatches from the tick:
     Claude has no automations of its own to hand the passes to."""
 

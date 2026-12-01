@@ -609,4 +609,8 @@ def test_the_front_page_shows_the_cached_upkeep_line_and_an_update_note_without_
     assert seen == []  # drawing the page reads no calendar
     monkeypatch.setattr(codeprint, "STARTED", "git:old")
     monkeypatch.setattr(codeprint, "read", lambda: "git:new")
-    assert "Codex needs restarting" in get(rig, "/api/report")["restart_needed"]
+    note = get(rig, "/api/report")["restart_needed"]
+    assert "viewer" in note
+    assert "Codex" not in note
+    assert "Claude" not in note
+    assert "tool server" not in note

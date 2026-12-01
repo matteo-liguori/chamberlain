@@ -361,8 +361,10 @@ stage; kinds are matched by their string value and an unplaced kind falls back t
   logs once. A fingerprint that cannot be read just now (mid-update) is no change.
 - **A-41** *Telling the agent and the owner.* While the fingerprint differs, `start` replies carry
   `restart_needed`, one plain line saying Chamberlain was updated since the tool server started
-  and Codex needs restarting; the agent tells the owner. The viewer's `/api/report` carries the
-  same line and the front page shows it.
+  and that the app of the configured agent (`tick.agent`, named from `agents.py`: Codex or Claude)
+  needs restarting; the agent tells the owner. The viewer's `/api/report` carries its own line, as
+  the stale process there is the viewer: it says the viewer was started before the update and must
+  be closed and started again. Both lines are written in `codeprint.py`.
 - **A-42** *Digest.* On the first `next {stage: "report"}` of a session (a queued report turn, or
   an inline pass reaching the report stage) the reply carries `digest`, built from the store for
   that session (`runs/digest.py`), once: mail decided by disposition and the cards most linked;

@@ -8,6 +8,7 @@ from threading import Thread as Worker
 from typing import Any, Literal
 from urllib.parse import urlencode
 
+from chamberlain.agents import agent_name
 from chamberlain.app.context import Context
 from chamberlain.attention.repo import scheduled_pass_in_progress
 from chamberlain.runs import dispatch as policy
@@ -110,8 +111,9 @@ def _busy(ctx: Context) -> str | None:
         run = repo.get_run(ctx.db, attempt.run)
         if run is not None and policy.valid_start(ctx, run, attempt):
             if attempt.state == "uncertain":
-                return "A pass may already be queued. Check the Codex day chat."
-            return "A scheduled pass is queued in Codex."
+                name = agent_name(ctx.agent)
+                return f"A pass may already be queued. Check the {name} day chat."
+            return f"A scheduled pass is queued in {agent_name(ctx.agent)}."
     if scheduled_pass_in_progress(ctx.db):
         return "A scheduled pass is running."
     return None
