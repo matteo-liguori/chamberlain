@@ -408,7 +408,10 @@
       box.appendChild(el("h2", { text: "Schedule" }));
       var dispatch = data.dispatch || {};
       if (dispatch.enabled) {
-        box.appendChild(el("p", { class: "muted", text: dispatch.busy || "Chamberlain queues passes in the Codex day chat using that chat’s model." }));
+        var claudeRuns = dispatch.agent === "claude";
+        box.appendChild(el("p", { class: "muted", text: dispatch.busy || (claudeRuns ?
+          "Chamberlain runs passes with Claude (" + (window.ChamberlainViewer.model || "Sonnet") + "). Change the agent with `chamberlain agent codex`, then restart the viewer." :
+          "Chamberlain queues passes in the Codex day chat using that chat’s model.") }));
         if (dispatch.problem) {
           var signIn = dispatch.problem.code === "source.sign_in_needed" ?
             el("a", { href: "codex://settings", text: "Open Codex to sign in" }) : "";

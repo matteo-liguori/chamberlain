@@ -62,7 +62,7 @@ from chamberlain.connections import (
     to_document,
 )
 from chamberlain.connections.desktop import ensure_thunderbird
-from chamberlain.connections.load import add_test_calendar
+from chamberlain.connections.load import add_test_calendar, set_agent
 from chamberlain.connections.setup import provider_setup
 from chamberlain.connectors.caldav.setup import verify as icloud_verify
 from chamberlain.connectors.thunderbird.update import (
@@ -90,6 +90,8 @@ from chamberlain.schema.tools import DoctorCheck
 from chamberlain.store.migrate import open_store
 from chamberlain.surface import rehearsal
 from chamberlain.surface.agent import dispatch
+from chamberlain.surface.agent.claude import CLAUDE_MODEL
+from chamberlain.surface.agent.codex import CODEX_MODEL
 from chamberlain.surface.agent.runtime import archive_expired
 from chamberlain.surface.config_updates import config_migrate, report_guide, updates
 from chamberlain.surface.migration import migration_command, migration_parser
@@ -146,6 +148,8 @@ def _parser() -> argparse.ArgumentParser:
         choices=["select", "status", "agent", "thunderbird", "google", "icloud"],
     )
     setup.add_argument("options", nargs=argparse.REMAINDER, help="provider setup options")
+    agent = commands.add_parser("agent", help="show or choose the agent that runs the passes")
+    agent.add_argument("name", nargs="?", choices=["codex", "claude"])
     config = commands.add_parser("config", help="check or manage the connection profile")
     config_actions = config.add_subparsers(dest="action", required=True)
     config_actions.add_parser("validate", help="check the connection profile")
@@ -470,6 +474,24 @@ def _config(root: Path, args: argparse.Namespace, out: TextIO) -> int:
 
 
 @_rooted()
+def _agent(root: Path, args: argparse.Namespace, out: TextIO) -> int:
+    """`chamberlain agent [codex|claude]`: the setting takes effect at the next tick; a running
+    viewer keeps the old one until it is restarted."""
+    changed = args.name is not None and set_agent(root, args.name) is not None
+    tick = load_connections(root).tick
+    _print(
+        out,
+        {
+            "agent": tick.agent,
+            "model": CLAUDE_MODEL if tick.agent == "claude" else CODEX_MODEL,
+            "dispatches": tick.dispatches,
+            "changed": changed,
+        },
+    )
+    return EXIT_OK
+
+
+@_rooted()
 def _import(root: Path, args: argparse.Namespace, out: TextIO) -> int:
     _print(out, run_import(Path(args.old_root), root, caldav_check=icloud_verify).summary())
     return EXIT_OK
@@ -744,6 +766,7 @@ _COMMANDS = {
     "setup": _setup,
     "tick": _tick,
     "thunderbird": _thunderbird,
+    "agent": _agent,
     "schedule": _schedule,
     "rehearsal": _rehearsal,
     "config": _config,
@@ -789,6 +812,7 @@ def main(argv: Sequence[str] | None = None, out: TextIO | None = None) -> int:
             if args.command != "rehearsal" and rehearsal_info(Path(data)) is not None:
                 blocked = {
                     "addon",
+                    "agent",
                     "config",
                     "import",
                     "live-test",

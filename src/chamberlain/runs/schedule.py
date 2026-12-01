@@ -112,6 +112,13 @@ def apply_schedules(ctx: Context, specs: Sequence[ScheduleSpec]) -> list[Schedul
     return repo.schedules(ctx.db)
 
 
+def chat_title(day: str) -> str:
+    """The day chat's title for a local day (YYYY-MM-DD): one format for the prompt that asks
+    Codex to set it and for the name the harness gives a Claude session."""
+    year, month, date = day.split("-")
+    return f"Mail check {date}/{month}/{year}"
+
+
 def pass_opening(
     name: str,
     kind: str,
@@ -119,9 +126,11 @@ def pass_opening(
     *,
     day: str | None = None,
     dispatch_token: str | None = None,
+    agent: str = "codex",
 ) -> str:
     """The chat-title sentence, the name of the pass and the `start` instruction: the head of the
-    first prompt of every pass, staged or not."""
+    first prompt of every pass, staged or not. Only Codex is asked to title its chat (it has a
+    tool for it); the harness names a Claude session itself."""
     local_day = f"today's date in {zone} (YYYY-MM-DD)" if day is None else f"{day} ({zone})"
     start = f'Call `start` with purpose "scheduled" and scheduled_day set to {local_day}. '
     if dispatch_token is not None:
@@ -132,12 +141,14 @@ def pass_opening(
     if day is None:
         title = f'"Mail check DD/MM/YYYY" using today\'s date in {zone}'
     else:
-        year, month, date = day.split("-")
-        title = f'"Mail check {date}/{month}/{year}"'
-    return (
-        f"First, use `set_thread_title` to title this chat {title}, unless it already has that "
-        f"title. Do the scheduled {name} pass ({kind}) with the chamberlain tools. " + start
+        title = f'"{chat_title(day)}"'
+    first = (
+        ""
+        if agent == "claude"
+        else f"First, use `set_thread_title` to title this chat {title}, unless it already has "
+        "that title. "
     )
+    return f"{first}Do the scheduled {name} pass ({kind}) with the chamberlain tools. " + start
 
 
 def pass_prompt(

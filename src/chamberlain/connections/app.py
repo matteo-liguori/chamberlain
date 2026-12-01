@@ -106,7 +106,8 @@ def open_app(
         open_viewer=connections.viewer.open_on_start,
         notify_owner_on_pass=connections.viewer.notify_owner_on_pass,
         rehearsal=rehearsal,
-        dispatch_passes=connections.tick.dispatch_passes,
+        dispatch_passes=connections.tick.dispatches,
+        agent=connections.tick.agent,
         compactors=(() if rehearsal else (("rehearsal_expired", _reap_rehearsal),)),
     )
     try:

@@ -4,6 +4,7 @@ import logging
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
+from typing import Literal
 
 from chamberlain.app.context import (
     Context,
@@ -36,6 +37,7 @@ from chamberlain.runs.updates import TagLister
 from chamberlain.schema.base import ToolName
 from chamberlain.schema.safelog import log_failure
 from chamberlain.store.migrate import open_store
+from chamberlain.surface.agent import transcript
 from chamberlain.surface.agent.codex import CodexAdapter
 from chamberlain.surface.viewer import presence as viewer_presence
 from chamberlain.writes import maintenance as write_maintenance
@@ -155,6 +157,7 @@ def build_app(
     notify_owner_on_pass: bool = False,
     rehearsal: RehearsalInfo | None = None,
     dispatch_passes: bool = False,
+    agent: Literal["codex", "claude"] = "codex",
     compactors: Sequence[tuple[str, Compactor]] = (),
 ) -> App:
     """Open the store under `data_root` and assemble the app (S-18).
@@ -193,8 +196,15 @@ def build_app(
         rehearsal=rehearsal is not None,
         notify_owner_on_pass=notify_owner_on_pass,
         dispatch_passes=dispatch_passes and rehearsal is None,
+        agent=agent,
         dispatch_turn_ended=(
-            CodexAdapter().dispatch_turn_ended if dispatch_passes and rehearsal is None else None
+            (
+                transcript.dispatch_turn_ended
+                if agent == "claude"
+                else CodexAdapter().dispatch_turn_ended
+            )
+            if dispatch_passes and rehearsal is None
+            else None
         ),
     )
     return App(context, app_handlers(), attention_handlers.HOOKS, rehearsal=rehearsal)

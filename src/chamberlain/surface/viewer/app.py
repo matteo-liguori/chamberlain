@@ -39,6 +39,7 @@ from chamberlain.livetest.viewer import recent_runs
 from chamberlain.runs.notes import add_note, withdraw_note
 from chamberlain.runs.notifications import pending_owner_passes
 from chamberlain.schema.errors import ChamberlainError, ErrorCategory, ErrorCode
+from chamberlain.surface.agent.claude import CLAUDE_MODEL
 from chamberlain.surface.agent.codex import CODEX_MODEL, CodexAdapter, open_link
 from chamberlain.surface.agent.days import DayChats
 from chamberlain.surface.viewer import (
@@ -361,8 +362,17 @@ def _arg(query: _Query, name: str, default: str | None = None) -> str | None:
     return (query.get(name) or [default])[0]
 
 
+def _agent_model(ctx: Context) -> dict[str, str]:
+    """The agent that runs the passes and its model: the page names them to the owner."""
+    return (
+        {"agent": "claude", "model": CLAUDE_MODEL}
+        if ctx.agent == "claude"
+        else {"agent": "codex", "model": CODEX_MODEL}
+    )
+
+
 _READS: dict[str, Callable[[Context, str, _Query], dict[str, Any]]] = {
-    "/api/startup": lambda c, z, q: {"rehearsal": c.rehearsal, "model": CODEX_MODEL},
+    "/api/startup": lambda c, z, q: {"rehearsal": c.rehearsal, **_agent_model(c)},
     "/api/overview": lambda c, z, q: views.overview(c),
     "/api/work": lambda c, z, q: views.work(c),
     "/api/uncertain": lambda c, z, q: views.uncertain(c),

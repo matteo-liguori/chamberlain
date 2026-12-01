@@ -217,7 +217,13 @@ def launch(
         out.write(f"Viewer: {viewer.url}\n")
     show = opener or (webbrowser.open if rehearsal else presence.window_opener(data_root))
     opened = open_browser and bool(show(viewer.url_with_token))
-    if opened and rehearsal is None and opener is None and app_factory is None:
+    if (
+        opened
+        and rehearsal is None
+        and opener is None
+        and app_factory is None
+        and load_connections(data_root).tick.agent == "codex"
+    ):
         show_desktop()
     if out is not None:
         if print_url:

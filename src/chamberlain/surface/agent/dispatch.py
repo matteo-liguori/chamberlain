@@ -3,6 +3,7 @@
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Literal
 
 from chamberlain.app.context import Context
@@ -13,11 +14,12 @@ from chamberlain.runs import dispatch_repo, dispatch_status, repo, stages, stagi
 from chamberlain.runs.dispatch_repo import Dispatch
 from chamberlain.runs.models import RunRow, RunState, ScheduleRow
 from chamberlain.runs.plan import report_zone
-from chamberlain.runs.schedule import pass_opening
+from chamberlain.runs.schedule import chat_title, pass_opening
 from chamberlain.runs.tuning import MAIL_BATCH
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
-from chamberlain.store.db import transaction
-from chamberlain.surface.agent import app_server
+from chamberlain.store.db import DB_NAME, connect, transaction
+from chamberlain.surface.agent import app_server, claude_days
+from chamberlain.surface.agent.claude import ClaudeRunner
 from chamberlain.surface.agent.codex import CodexAdapter, Thread, open_link
 from chamberlain.surface.agent.days import DayChats
 
@@ -33,14 +35,18 @@ def _blocked(message: str) -> ChamberlainError:
     return ChamberlainError(ErrorCode.OPERATION_ALREADY_SETTLED, message)
 
 
+def _day_chat(ctx: Context) -> str:
+    return "Claude day chat" if ctx.agent == "claude" else "Codex day chat"
+
+
 def _check_available(ctx: Context) -> None:
     if pending := policy.active_dispatch(ctx):
         if pending.state == "uncertain":
             raise ChamberlainError(
                 ErrorCode.OPERATION_UNCERTAIN,
-                "A pass may already be queued. Check the Codex day chat before continuing.",
+                f"A pass may already be queued. Check the {_day_chat(ctx)} before continuing.",
             )
-        raise _blocked("A pass is already queued in the Codex day chat.")
+        raise _blocked(f"A pass is already queued in the {_day_chat(ctx)}.")
     if scheduled_pass_in_progress(ctx.db):
         raise _blocked("A scheduled pass is already running.")
 
@@ -85,6 +91,7 @@ class Claimed:
     thread: Thread
     private: bool
     plan: stages.Plan
+    agent: Literal["codex", "claude"] = "codex"
 
 
 @dataclass(frozen=True)
@@ -99,7 +106,12 @@ def _prompts(claimed: Claimed) -> list[str]:
     others (a large pass) carry the later stages."""
     run, schedule, token = claimed.run, claimed.schedule, claimed.claim.token
     opening = pass_opening(
-        schedule.name, schedule.kind.value, schedule.zone, day=run.day, dispatch_token=token
+        schedule.name,
+        schedule.kind.value,
+        schedule.zone,
+        day=run.day,
+        dispatch_token=token,
+        agent=claimed.agent,
     )
     return stages.prompts(opening, claimed.plan, token, MAIL_BATCH)
 
@@ -139,7 +151,10 @@ def _send(ctx: Context, days: DayChats, claimed: Claimed) -> dict[str, str]:
     run, claim = claimed.run, claimed.claim
     prompts = _prompts(claimed)
     try:
-        if claimed.private:
+        if claimed.agent == "claude":
+            days.claude.require_login()
+            _run_claude(days.claude, ctx.data_root, claimed, prompts)
+        elif claimed.private:
             days.adapter.require_login()
             _run_private(ctx, days, claimed, prompts)
         elif (error := queue_all(days.adapter, claim.thread, prompts)) is not None:
@@ -147,6 +162,8 @@ def _send(ctx: Context, days: DayChats, claimed: Claimed) -> dict[str, str]:
     except ChamberlainError as error:
         finish_queue(ctx, claim.token, error)
         raise
+    if claimed.agent == "claude":
+        return {"state": "started", "run": run.handle, "route": "claude"}
     if claimed.private:
         return {"state": "started", "run": run.handle, "route": "private"}
     finish_queue(ctx, claim.token, None)
@@ -169,19 +186,56 @@ def _run_private(ctx: Context, days: DayChats, claimed: Claimed, prompts: list[s
             codex_home=days.adapter.home,
         )
 
+    def started() -> bool:
+        delivered = dispatch_repo.find(ctx.db, claim.token)
+        return delivered is not None and delivered.state == "started"
+
+    _stages(prompts, turn, started, "Codex")
+
+
+def _stages(
+    prompts: list[str], turn: Callable[[str], None], started: Callable[[], bool], agent: str
+) -> None:
     turn(prompts[0])
-    delivered = dispatch_repo.find(ctx.db, claim.token)
-    if delivered is None or delivered.state != "started":
+    if not started():
         raise ChamberlainError(
             ErrorCode.OPERATION_UNCERTAIN,
-            "The private Codex turn ended without starting the scheduled pass. "
-            "Check the Codex day chat before continuing.",
+            f"The private {agent} turn ended without starting the scheduled pass. "
+            f"Check the {agent} day chat before continuing.",
         )
     for prompt in prompts[1:]:
         try:
             turn(prompt)
         except ChamberlainError:
             log.warning("a later stage of a private pass did not finish")
+
+
+def _pass_started(data_root: Path, token: str) -> bool:
+    """Whether this pass's claim is `started`, read on a connection of its own: a manual pass
+    runs in a worker, which must not use the serving thread's connection."""
+    db = connect(data_root / DB_NAME, must_exist=True)
+    try:
+        attempt = dispatch_repo.find(db, token)
+    finally:
+        db.close()
+    return attempt is not None and attempt.state == "started"
+
+
+def _run_claude(
+    runner: ClaudeRunner, data_root: Path, claimed: Claimed, prompts: list[str]
+) -> None:
+    """The private route with Claude: the day's session, one `--resume` turn per stage. The
+    session is created by its first turn (a transcript is how it is known to exist)."""
+    session = claimed.thread.id
+    name = chat_title(claimed.run.day)
+    first = not runner.has_session(session)
+
+    def turn(prompt: str) -> None:
+        nonlocal first
+        runner.run_turn(data_root, session, prompt, first=first, name=name if first else None)
+        first = False
+
+    _stages(prompts, turn, lambda: _pass_started(data_root, claimed.claim.token), "Claude")
 
 
 def open_thread(days: DayChats, thread: str) -> None:
@@ -225,15 +279,16 @@ def _claim(
     day = policy.today(ctx, schedule)
     zone = report_zone(ctx)
     chat_day = ctx.clock.now().astimezone(zone).date()
-    private = probe()
-    thread = days.resolve(ctx, chat_day, zone)
-    if thread is None:
+    claude = ctx.agent == "claude"
+    private = True if claude else probe()
+    thread = None if claude else days.resolve(ctx, chat_day, zone)
+    if thread is None and not claude:
         # Dispatch mode only (`policy.enabled`). Creation runs here, on the caller's thread:
         # the claim needs the chat's ID, and this happens once a day, on the first scheduled
         # pass or an owner's Run now or Retry click, which may wait for the chat to start.
         days.ensure(chat_day, zone)
         thread = days.resolve(ctx, chat_day, zone)
-    if thread is None:
+    if thread is None and not claude:
         raise ChamberlainError(
             ErrorCode.SOURCE_UNAVAILABLE,
             "Today's Chamberlain chat is missing. Open it in Codex before running a pass.",
@@ -251,8 +306,14 @@ def _claim(
         if run is None:
             run = policy.get_or_create_run_now(ctx, schedule)
         plan = staging.plan_for(ctx)
+        if claude:
+            # The day's session is minted with the claim: no chat has to exist beforehand.
+            thread = claude_days.as_thread(
+                ctx, claude_days.session_for(ctx, chat_day), ctx.clock.now()
+            )
+        assert thread is not None
         claimed = policy.reserve(ctx, run, thread.id, plan.dumps())
-    return Claimed(run, schedule, claimed, thread, private, plan)
+    return Claimed(run, schedule, claimed, thread, private, plan, ctx.agent)
 
 
 def dispatch(
@@ -305,6 +366,19 @@ def deliver(days: DayChats, thread: str, prompts: list[str]) -> ChamberlainError
     if (error := queue_all(days.adapter, thread, prompts)) is not None:
         return error
     open_thread(days, thread)
+    return None
+
+
+def deliver_claude(
+    runner: ClaudeRunner, data_root: Path, claimed: Claimed, prompts: list[str]
+) -> ChamberlainError | None:
+    """The Claude half of a manual pass: every stage as a turn, in order, in a worker. Touches
+    no database connection of the caller's: `finish_queue` applies the result."""
+    try:
+        runner.require_login()
+        _run_claude(runner, data_root, claimed, prompts)
+    except ChamberlainError as error:
+        return error
     return None
 
 

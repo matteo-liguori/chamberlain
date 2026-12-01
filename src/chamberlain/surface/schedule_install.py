@@ -65,7 +65,7 @@ def pre_pass_times(root: Path, now: datetime) -> list[PrePass]:
         today = now.astimezone(zone).date()
         due = datetime(today.year, today.month, today.day, hour, minute, tzinfo=zone)
         offsets = [schedule.presync_minutes] if schedule.presync_minutes > 0 else []
-        if profile.tick.dispatch_passes:
+        if profile.tick.dispatches:
             offsets.append(0)
         for offset in offsets:
             local = (due - timedelta(minutes=offset)).astimezone()
