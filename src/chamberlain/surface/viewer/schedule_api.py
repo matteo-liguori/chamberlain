@@ -20,7 +20,7 @@ from chamberlain.store.db import transaction
 from chamberlain.surface.agent import dispatch, rollout
 from chamberlain.surface.agent.days import DayChats, manual_marker
 
-STARTING = "Starting the pass in Codex..."
+STARTING = "Starting the pass..."
 _OUTCOME_SHOWN = timedelta(minutes=10)
 """A failed start is shown this long, so an old failure is not shown for the whole day."""
 
@@ -64,7 +64,12 @@ class ManualPasses:
         def work() -> None:
             error = None
             try:
-                error = dispatch.deliver(self.days, claimed.thread.id, prompts)
+                if claimed.agent == "claude":
+                    error = dispatch.deliver_claude(
+                        self.days.claude, ctx.data_root, claimed, prompts
+                    )
+                else:
+                    error = dispatch.deliver(self.days, claimed.thread.id, prompts)
             except Exception:
                 error = ChamberlainError(ErrorCode.OPERATION_UNCERTAIN, "The pass may be queued.")
                 raise
@@ -125,7 +130,7 @@ def state(
     native_chat = None
     model = None
     notice = None
-    if days is not None and days.checkout is not None:
+    if days is not None and days.checkout is not None and ctx.agent != "claude":
         zone = report_zone(ctx)
         day = ctx.clock.now().astimezone(zone).date()
         try:
@@ -143,6 +148,7 @@ def state(
     problem = dispatch_status.read(ctx)
     return {
         "enabled": True,
+        "agent": ctx.agent,
         "busy": busy,
         "new_chat": link,
         "native_chat": native_chat,

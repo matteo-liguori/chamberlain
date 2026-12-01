@@ -125,6 +125,74 @@ def _insert_calendar(text: str, source: str) -> str:
     return text[:start] + insert + text[start:]
 
 
+def _with_agent(text: str, agent: str) -> str:
+    """Set `tick.agent` by node position, so the owner's comments and layout stay."""
+    top = yaml.compose(text, Loader=yaml.SafeLoader)  # pyright: ignore[reportUnknownMemberType]
+    newline = "\r\n" if "\r\n" in text else "\n"
+    if top is None:
+        return f"version: 1{newline}tick:{newline}  agent: {agent}{newline}"
+    if not isinstance(top, MappingNode):
+        raise _invalid("The connection profile must be a mapping.")
+    tick = _member(top, "tick")
+    if tick is None:
+        gap = "" if text.endswith(("\n", "\r")) or not text else newline
+        return f"{text}{gap}tick:{newline}  agent: {agent}{newline}"
+    for key, value in reversed(tick.value):
+        if isinstance(key, ScalarNode) and key.value == "agent":
+            return text[: value.start_mark.index] + agent + text[value.end_mark.index :]
+    if tick.flow_style:
+        start = text.index("{", tick.start_mark.index, tick.end_mark.index) + 1
+        return text[:start] + f"agent: {agent}" + (", " if tick.value else "") + text[start:]
+    if not tick.value:
+        raise _invalid("The agent could not be set in this YAML layout.")
+    mark = tick.value[0][0].start_mark
+    start = mark.index - mark.column
+    if text[start : mark.index].strip():
+        raise _invalid("The agent could not be set in this YAML layout.")
+    return text[:start] + " " * mark.column + f"agent: {agent}" + newline + text[start:]
+
+
+def set_agent(data_root: Path, agent: str) -> Path | None:
+    """Choose `tick.agent` in the profile. Return the backup of the old file after a change."""
+    refuse_inside_checkout(data_root)
+    path = profile_path(data_root)
+    try:
+        before = path.read_bytes() if path.is_file() else b""
+        text = before.decode("utf-8-sig")
+    except (OSError, UnicodeDecodeError) as error:
+        raise _invalid("The connection profile cannot be read.", detail=str(error)[:300]) from None
+    current = _parse_profile(text)
+    if current.tick.agent == agent:
+        return None
+    changed = _with_agent(text, agent)
+    expected = to_document(current)
+    expected.setdefault("tick", {})["agent"] = agent
+    if _parse_profile(changed) != parse_connections(expected):
+        raise _invalid("Setting the agent would also change other settings.")
+    bom = BOM_UTF8 if before.startswith(BOM_UTF8) else b""
+    backup: Path | None = None
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=path.parent) as staging:
+            pending = Path(staging) / path.name
+            pending.write_bytes(bom + changed.encode("utf-8"))
+            if before:
+                shutil.copymode(path, pending)
+                with tempfile.NamedTemporaryFile(
+                    dir=path.parent, prefix=f"{path.name}.bak-", delete=False
+                ) as saved:
+                    saved.write(before)
+                backup = Path(saved.name)
+            if (path.read_bytes() if path.is_file() else b"") != before:
+                raise _invalid("The connection profile changed while it was being edited.")
+            os.replace(pending, path)
+    except OSError as error:
+        raise _invalid(
+            "The connection profile could not be updated.", detail=str(error)[:300]
+        ) from None
+    return backup or path
+
+
 def add_test_calendar(data_root: Path, source: str) -> Path | None:
     """Enroll an existing calendar. Return the exact-byte backup path after a change."""
     refuse_inside_checkout(data_root)

@@ -20,6 +20,7 @@ from chamberlain.store.schema import (
     set_state,
 )
 from chamberlain.surface.agent import rollout
+from chamberlain.surface.agent.claude import ClaudeRunner
 from chamberlain.surface.agent.codex import CodexAdapter, Thread
 
 RETENTION = timedelta(days=14)
@@ -53,8 +54,8 @@ def _activity(thread: Thread) -> tuple[float, datetime, str]:
     return modified, thread.started_at, thread.id
 
 
-def registry(ctx: Context) -> dict[date, str]:
-    raw = get_state(ctx.db, CHAT_DAYS_KEY)
+def registry(ctx: Context, key: str = CHAT_DAYS_KEY) -> dict[date, str]:
+    raw = get_state(ctx.db, key)
     if raw is None or ctx.rehearsal:
         return {}
     try:
@@ -73,11 +74,11 @@ def registry(ctx: Context) -> dict[date, str]:
         ) from None
 
 
-def _write(ctx: Context, value: dict[date, str]) -> None:
+def write_registry(ctx: Context, value: dict[date, str], key: str = CHAT_DAYS_KEY) -> None:
     set_state(
         ctx.db,
         ctx.clock,
-        CHAT_DAYS_KEY,
+        key,
         json.dumps({day.isoformat(): thread for day, thread in sorted(value.items())}),
     )
 
@@ -90,9 +91,12 @@ class DayChats:
         *,
         elapsed: Callable[[], float] = monotonic,
         opener: Callable[[str], object] | None = None,
+        claude: ClaudeRunner | None = None,
     ) -> None:
         self.checkout = checkout.resolve() if checkout else None
         self.adapter = adapter
+        self.claude = claude or ClaudeRunner()
+        """The other agent's runner, used when the profile's `tick.agent` is `claude`."""
         self._elapsed = elapsed
         self._history_at = float("-inf")
         self._threads: dict[str, Thread] = {}
@@ -176,7 +180,7 @@ class DayChats:
         with transaction(ctx.db):
             mapping = registry(ctx)
             mapping[day] = thread.id
-            _write(ctx, mapping)
+            write_registry(ctx, mapping)
         self._threads[thread.id] = thread
         return thread
 
@@ -253,7 +257,7 @@ class DayChats:
                             thread = threads[0]
                             mapping[day] = thread.id
                             self._threads[thread.id] = thread
-                    _write(ctx, mapping)
+                    write_registry(ctx, mapping)
         return [
             day.isoformat()
             for day in sorted(registry(ctx), reverse=True)
@@ -296,7 +300,7 @@ class DayChats:
                     thread = next(iter(matches.values()))
                     mapping[day] = thread.id
                     self._threads[thread.id] = thread
-            _write(ctx, mapping)
+            write_registry(ctx, mapping)
             set_state(ctx.db, ctx.clock, CHAT_RETENTION_SCAN_KEY, marker)
         return True
 
@@ -316,7 +320,7 @@ class DayChats:
                     self.adapter.archive(ident)
             with transaction(ctx.db):
                 current = registry(ctx)
-                _write(
+                write_registry(
                     ctx,
                     {
                         day: saved

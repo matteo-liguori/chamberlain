@@ -56,6 +56,7 @@ schedules:                       # scheduled passes; applied at every start
 
 tick:                            # the operating system tick (`chamberlain schedule install`)
   every_minutes: 60              # housekeeping between passes (default 60); re-run install after a change
+  agent: codex                   # which agent runs the passes: codex (default) or claude (`chamberlain agent`)
 
 viewer:
   open_on_start: false           # open the viewer whenever an agent session starts (its own app window, reused)

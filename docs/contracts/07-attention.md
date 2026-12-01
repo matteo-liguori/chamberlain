@@ -373,6 +373,41 @@ stage; kinds are matched by their string value and an unplaced kind falls back t
   A card changed only by linking mail shows as updated; the store records no merge, so a merge
   shows as a close with its outcome.
 
+### The agent that runs passes
+
+- **A-43** *Choice.* `tick.agent` is `codex` (default) or `claude`; `chamberlain agent [name]`
+  shows or sets it, editing the profile in place with a backup (comments kept). `claude` always
+  dispatches from the tick (`TickConfig.dispatches`): Claude has no automations to hand the
+  passes to. The setting is read when an app opens, so a running viewer keeps the old one until
+  restarted. With `codex` nothing in A-34 to A-42 changes.
+- **A-44** *Claude turns.* A Claude pass takes the private route's shape: one headless
+  `claude -p` turn per stage, in order, in the day's session. The session ID is minted with the
+  claim (`system_state` key `chat.claude_days`, a day to a UUID) and kept for the day. The first
+  turn creates it (`--session-id`, `--name "Mail check DD/MM/YYYY"`, the harness titles the chat
+  itself, so the prompt omits the `set_thread_title` sentence); every later turn, in the same
+  working folder, resumes it (`--resume`). A session exists once its transcript does, which
+  decides `--session-id` against `--resume`. Turn 1 must have started the pass (the claim is
+  `started`, read on a connection of its own); otherwise the pass is `operation.uncertain` and no
+  later stage runs. A later stage that fails is logged and the next still runs.
+- **A-45** *The agent's folder and permissions.* The agent works in `<data root>/agents/claude/`
+  (M-25), where the harness keeps, unchanged when already right, a `CLAUDE.md` with the agent's
+  rules (not the repository's developer instructions) and `mcp.json` with the Chamberlain tool
+  server, added to the owner's own Claude Code setup (their tools, settings, servers and
+  plugins are kept). Every turn, including a resume, passes `--permission-mode auto`
+  (`CLAUDE_PERMISSION_MODE`, never `bypassPermissions`), `--mcp-config` and an `--allowedTools`
+  list of exactly Chamberlain's tools, so they never wait on a prompt. Model and effort are
+  `CLAUDE_MODEL` and `CLAUDE_EFFORT`.
+- **A-46** *Failures.* Signed out (`claude auth status`, or the turn's own error), a usage limit
+  and a missing executable are definite starts that did not happen: they release the claim
+  (`source.sign_in_needed`, `source.unavailable`, `source.not_configured`) and the message tells
+  the owner what to do. A timeout, unreadable output or any other failure may have run:
+  `operation.uncertain`. Replies from the model are matched, never repeated in a message. The
+  tick's task allows one instance (`IgnoreNew`) and 30 minutes, so a pass is bounded by that
+  limit as well as by `TURN_TIMEOUT` per turn.
+- **A-47** *Settling.* The desktop's end-of-turn proof (A-39) for Claude is the session's
+  transcript: the pass's `start` call with its dispatch code, and an assistant message that ended
+  its turn as the last record. A later stage's prompt after it makes it false again.
+
 ## Guidance rules
 
 One YAML file per rule in `src/chamberlain/guidance/`, named `<id>.yaml`:

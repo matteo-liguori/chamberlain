@@ -114,6 +114,7 @@ SYSTEM_KEYS: frozenset[str] = frozenset(
         "cleanup.card",
         "attention.delivery_check",
         "chat.days",
+        "chat.claude_days",
         "chat.retention_scan",
     }
 )
@@ -128,6 +129,8 @@ MAIL_SYNC_KEY = "app.mail_sync"
 """The profile's `mail_sync` (how fresh folders must be, the sync time limit), mirrored at start."""
 CHAT_DAYS_KEY = "chat.days"
 """Local dates and the Codex chats that Chamberlain uses for them."""
+CLAUDE_DAYS_KEY = "chat.claude_days"
+"""Local dates and the Claude sessions that Chamberlain uses for them (`tick.agent: claude`)."""
 CHAT_RETENTION_SCAN_KEY = "chat.retention_scan"
 """The profile zone and local day of the last bounded day-chat discovery."""
 DISPATCH_PROBLEM_KEY = "runs.dispatch_problem"

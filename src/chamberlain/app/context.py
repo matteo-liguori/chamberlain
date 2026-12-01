@@ -9,7 +9,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Protocol, Self
+from typing import Any, Literal, Protocol, Self
 
 from chamberlain.domain.capabilities import SourceHealth
 from chamberlain.domain.testmark import carries_marker
@@ -178,6 +178,8 @@ class Context:
     """The private profile allows Windows notifications from the operator tick."""
     dispatch_passes: bool = False
     """This profile has moved its scheduled starts from Codex automations to the tick."""
+    agent: Literal["codex", "claude"] = "codex"
+    """The agent that runs dispatched passes (`tick.agent`)."""
     dispatch_turn_ended: Callable[[str, str, str], bool] | None = None
     """Read terminal-turn evidence for an exact Codex thread, dispatch token and session."""
 

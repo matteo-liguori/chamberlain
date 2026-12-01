@@ -154,6 +154,13 @@ class TickConfig(Model):
     every_minutes: int = Field(default=60, ge=1, le=1440)
     dispatch_passes: bool = False
     """Opt into local Desktop dispatch after pausing the Codex Chamberlain automations."""
+    agent: Literal["codex", "claude"] = "codex"
+    """Which agent runs the passes (`chamberlain agent`). `claude` always dispatches from the tick:
+    Claude has no automations of its own to hand the passes to."""
+
+    @property
+    def dispatches(self) -> bool:
+        return self.dispatch_passes or self.agent == "claude"
 
 
 class ReviewConfig(Model):
