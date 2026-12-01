@@ -18,8 +18,11 @@ from pathlib import Path
 _DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 # Radicale under faulthandler, so a server that never answers can be asked where it is stuck.
+# Its HTTP server looks up this host's name before listening, which took 35 s on a macOS
+# runner; a loopback test server has no use for the name.
 _LAUNCH = (
-    "import faulthandler, runpy, signal\n"
+    "import faulthandler, runpy, signal, socket\n"
+    "socket.getfqdn = lambda name='': name or 'localhost'\n"
     "if hasattr(signal, 'SIGUSR1'):\n"
     "    faulthandler.register(signal.SIGUSR1, all_threads=True)\n"
     "runpy.run_module('radicale', run_name='__main__', alter_sys=True)\n"
