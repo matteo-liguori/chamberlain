@@ -125,7 +125,9 @@ def next_step(event: EventRow) -> NextStep:
         return NextStep(
             tool=ToolName.OPEN,
             args={"handle": subject, "part": "summary"},
-            why="Label it with keep kind label: " + ", ".join(CATEGORIES) + ".",
+            why="keep label: owner this event, a reason, text one of "
+            + ", ".join(CATEGORIES)
+            + " (+|title).",
         )
     if kind is EventKind.OWNER_ACTION_ANSWERED and subject is not None:
         return NextStep(

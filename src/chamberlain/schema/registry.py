@@ -3,6 +3,7 @@
 Contract: docs/contracts/02-tools.md (T-1, T-2, T-14, T-15).
 """
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -134,9 +135,12 @@ def get_tool(name: str) -> ToolSpec:
     return spec
 
 
-def example_request(spec: ToolSpec) -> dict[str, JsonValue]:
-    """A valid request for the tool, for `error.example` (E-13)."""
-    return dict(_EXAMPLES[spec.name])
+def example_request(spec: ToolSpec, raw: Mapping[str, Any] | None = None) -> dict[str, JsonValue]:
+    """A valid request for the tool, for `error.example` (E-13): of the kind the request asked
+    for when the tool has one for it."""
+    kind = raw.get("kind") if raw is not None else None
+    variant = _KIND_EXAMPLES.get((spec.name, kind)) if isinstance(kind, str) else None
+    return dict(variant if variant is not None else _EXAMPLES[spec.name])
 
 
 def parse_request(spec: ToolSpec, raw: dict[str, Any]) -> t.ToolRequest:
@@ -150,11 +154,15 @@ def parse_request(spec: ToolSpec, raw: dict[str, Any]) -> t.ToolRequest:
     except ValidationError as error:
         first = error.errors(include_input=False, include_url=False)[0]
         field = ".".join(str(part) for part in first["loc"]) or None
+        problem = str(first["type"])
+        if field is None and problem == "value_error":
+            # A whole-request rule: its message is the harness's own text, never the input.
+            problem = str(first["msg"]).removeprefix("Value error, ")
         raise ChamberlainError(
             ErrorCode.REQUEST_INVALID,
-            f"{spec.name.value}: {first['type']}" + (f' at "{field}"' if field else ""),
+            f"{spec.name.value}: {problem}" + (f' at "{field}"' if field else ""),
             field=field,
-            example=example_request(spec),
+            example=example_request(spec, raw),
         ) from None
 
 
@@ -162,6 +170,15 @@ def check_next_step(step: NextStep) -> None:
     """Raise unless the step's args validate against its tool (E-4)."""
     parse_request(get_tool(step.tool.value), dict(step.args))
 
+
+_KIND_EXAMPLES: dict[tuple[ToolName, str], dict[str, JsonValue]] = {
+    (_N.KEEP, "label"): {
+        "kind": "label",
+        "owner": "cev_0123456789abcdef0123",
+        "reason": "the category the owner's calendar rules give it",
+        "text": "work|Supervision meeting",
+    },
+}
 
 _EXAMPLES: dict[ToolName, dict[str, JsonValue]] = {
     _N.START: {"agent": "claude"},
