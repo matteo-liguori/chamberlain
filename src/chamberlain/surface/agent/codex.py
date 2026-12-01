@@ -37,7 +37,10 @@ _CREATE_TIMEOUT = 60.0
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 MAX_QUEUE_UTF16_UNITS = 12_000
 CODEX_MODEL = "gpt-6.2-sol"
-"""The one model policy: the private server, the rehearsal default and the page all read it."""
+CODEX_EFFORT = "medium"
+"""The one model policy: the day chat, the private server, the rehearsal default and the page
+all read it. A chat keeps the model it was created with, so the day chat names both rather than
+taking whatever Codex's own default is that day."""
 APP_START_WAIT = 20.0
 """Seconds to wait for Codex Desktop to show as running after it is started. A slow start must
 not look like a missing Desktop, so this is long and is only waited in a background worker."""
@@ -323,7 +326,17 @@ class CodexAdapter:
         self.require_login()
         try:
             result = subprocess.run(
-                [str(self.executable), "exec", "--json", "--skip-git-repo-check", "-"],
+                [
+                    str(self.executable),
+                    "exec",
+                    "--json",
+                    "--skip-git-repo-check",
+                    "--model",
+                    CODEX_MODEL,
+                    "--config",
+                    f'model_reasoning_effort="{CODEX_EFFORT}"',
+                    "-",
+                ],
                 cwd=cwd,
                 env={**os.environ, "CODEX_HOME": str(self.home)},
                 input=prompt,
