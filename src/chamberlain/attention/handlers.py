@@ -242,7 +242,7 @@ def start(ctx: Context, request: StartRequest) -> Result:
         or None,
         waiting_more=max(0, len(asks) - OWNER_ASKS_MAX),
         facts=facts.start_line(ctx.db),
-        restart_needed=codeprint.restart_note(),
+        restart_needed=codeprint.agent_restart_note(ctx.agent),
         live_report=None if live is None else live.handle,
         live_report_text=None
         if live is None

@@ -5,6 +5,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from typing import TextIO
 
+from chamberlain.agents import AGENT_NAMES
 from chamberlain.connections import agent_setup
 from chamberlain.connections.build import BRIDGE_DIR_NAME
 from chamberlain.connections.onboarding import SetupProvider, setup_select, setup_status
@@ -44,7 +45,7 @@ def _onboarding(command: str, argv: list[str], data_root: Path, out: TextIO) -> 
 
 def _agent(argv: list[str], data_root: Path, out: TextIO) -> int:
     parser = argparse.ArgumentParser(prog="chamberlain setup agent")
-    parser.add_argument("app", choices=["codex", "claude"])
+    parser.add_argument("app", choices=list(AGENT_NAMES))
     parser.add_argument("--apply", action="store_true", help="write the file (default: show it)")
     parser.add_argument(
         "--project", type=Path, help="the project folder for the agent configuration"

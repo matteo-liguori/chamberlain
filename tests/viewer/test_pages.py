@@ -68,11 +68,21 @@ def add_action(
 def test_startup_labels_only_the_rehearsal_viewer(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    assert get(rig, "/api/startup") == {"rehearsal": False, "agent": "codex", "model": CODEX_MODEL}
+    assert get(rig, "/api/startup") == {
+        "rehearsal": False,
+        "agent": "codex",
+        "agent_name": "Codex",
+        "model": CODEX_MODEL,
+    }
     assert rig.call("GET", "/api/startup", token="wrong").status == 403
     ctx = replace(rig.app.context, rehearsal=True)
     monkeypatch.setattr(rig.viewer, "_context", lambda: ctx)
-    assert get(rig, "/api/startup") == {"rehearsal": True, "agent": "codex", "model": CODEX_MODEL}
+    assert get(rig, "/api/startup") == {
+        "rehearsal": True,
+        "agent": "codex",
+        "agent_name": "Codex",
+        "model": CODEX_MODEL,
+    }
 
 
 # --- calendar ---------------------------------------------------------------------------------

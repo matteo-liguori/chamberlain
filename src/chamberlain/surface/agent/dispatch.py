@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+from chamberlain.agents import DEFAULT_AGENT, AgentId, agent_name
 from chamberlain.app.context import Context
 from chamberlain.attention.repo import scheduled_pass_in_progress
 from chamberlain.dataroot import checkout_root
@@ -36,7 +37,7 @@ def _blocked(message: str) -> ChamberlainError:
 
 
 def _day_chat(ctx: Context) -> str:
-    return "Claude day chat" if ctx.agent == "claude" else "Codex day chat"
+    return f"{agent_name(ctx.agent)} day chat"
 
 
 def _check_available(ctx: Context) -> None:
@@ -77,7 +78,9 @@ def _select(
         raise ChamberlainError(ErrorCode.REQUEST_UNKNOWN_HANDLE, "There is no such run.")
     schedule = policy.schedule_named(ctx, run.schedule)
     if not policy.retryable(ctx, schedule, run):
-        raise _blocked("This pass cannot be repeated safely. Check its activity in Codex.")
+        raise _blocked(
+            f"This pass cannot be repeated safely. Check its activity in {agent_name(ctx.agent)}."
+        )
     return schedule, run
 
 
@@ -91,7 +94,7 @@ class Claimed:
     thread: Thread
     private: bool
     plan: stages.Plan
-    agent: Literal["codex", "claude"] = "codex"
+    agent: AgentId = DEFAULT_AGENT
 
 
 @dataclass(frozen=True)

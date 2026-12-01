@@ -58,7 +58,7 @@ connect time, so the agent needs nothing else to start.
 The server checks, between requests, whether the Chamberlain code on disk has changed since it
 started. If it has, it starts a fresh server on the same connection and the new code answers the
 call, so an update needs no restart and no new `initialize`. If the new code cannot be loaded,
-the call fails with a message to restart the MCP server (or the Codex app).
+the call fails with a message to restart the MCP server (or the app that runs it).
 
 ## Command line
 

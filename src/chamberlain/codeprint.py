@@ -1,7 +1,7 @@
 """Which code a process started with, and whether it has been updated since.
 
-Contract: docs/contracts/07-attention.md (A-40, A-41). A long-running process (Codex's MCP tool
-server, the viewer) keeps the code it imported at start. After an update it would run the old
+Contract: docs/contracts/07-attention.md (A-40, A-41). A long-running process (an agent app's MCP
+tool server, the viewer) keeps the code it imported at start. After an update it would run the old
 rules, for example an old storage sweep quarantining a folder the new code knows about. The
 fingerprint is the checkout's Git HEAD, read from the `.git` files, or the package version and the
 highest bundled migration number when the code is not a Git checkout. This is the one place that
@@ -13,15 +13,12 @@ import re
 from pathlib import Path
 
 from chamberlain import __version__
+from chamberlain.agents import AgentId, agent_name
 from chamberlain.dataroot import checkout_root
 from chamberlain.store.migrate import latest_bundled_version
 
 log = logging.getLogger("chamberlain.codeprint")
 
-RESTART_LINE = (
-    "Chamberlain was updated since this tool server started, so it is running old code and has "
-    "paused its maintenance. Tell the owner that Codex needs restarting."
-)
 _SHA = re.compile(r"^[0-9a-f]{40,64}$")
 
 
@@ -86,5 +83,21 @@ def out_of_date() -> bool:
     return changed
 
 
-def restart_note() -> str | None:
-    return RESTART_LINE if out_of_date() else None
+def agent_restart_note(agent: AgentId) -> str | None:
+    """For the agent (the MCP tool server): the app that runs the server is the one to restart."""
+    if not out_of_date():
+        return None
+    return (
+        "Chamberlain was updated since this tool server started, so it is running old code and "
+        f"has paused its maintenance. Tell the owner that {agent_name(agent)} needs restarting."
+    )
+
+
+def viewer_restart_note() -> str | None:
+    """For the owner, in the viewer: the viewer is the process that is out of date."""
+    if not out_of_date():
+        return None
+    return (
+        "Chamberlain was updated after the viewer started, so the viewer is showing old code. "
+        "Close the viewer and start it again (`chamberlain viewer`)."
+    )

@@ -52,6 +52,7 @@ from pathlib import Path
 from typing import Any, TextIO
 
 from chamberlain import __version__
+from chamberlain.agents import AGENT_NAMES
 from chamberlain.app.wiring import run_tick
 from chamberlain.cleanup.rules import only_source
 from chamberlain.cleanup.run import propose_grants, run_cleanup
@@ -151,7 +152,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     setup.add_argument("options", nargs=argparse.REMAINDER, help="provider setup options")
     agent = commands.add_parser("agent", help="show or choose the agent that runs the passes")
-    agent.add_argument("name", nargs="?", choices=["codex", "claude"])
+    agent.add_argument("name", nargs="?", choices=list(AGENT_NAMES))
     config = commands.add_parser("config", help="check or manage the connection profile")
     config_actions = config.add_subparsers(dest="action", required=True)
     config_actions.add_parser("validate", help="check the connection profile")

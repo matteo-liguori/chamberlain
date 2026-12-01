@@ -44,7 +44,7 @@ CHECK_SECONDS = 10.0
 _STALE_MESSAGE = (
     "Chamberlain was updated since this connection started; the MCP server could not reload itself."
 )
-_STALE_FIX = "Restart the chamberlain MCP server (or the Codex app)."
+_STALE_FIX = "Restart the chamberlain MCP server (or the app that runs it)."
 
 
 _KEPT_PATTERN = r"\d{4}"  # a date shape is a useful hint; id, email and source shapes are not

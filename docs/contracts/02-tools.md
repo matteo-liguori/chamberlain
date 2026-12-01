@@ -63,8 +63,8 @@ lines of what the harness just did by itself, for the report: the owner's mail c
 docs/cleanup.md; empty when nothing happened), `waiting_for_you[]?` (at most 5 open actions
 waiting for the owner, oldest first: `{action, card, title, since}`; absent when none),
 `waiting_more` (how many more wait; the report lists every one), `restart_needed?` (one line,
-only when Chamberlain was updated after this tool server started: tell the owner Codex needs
-restarting, 07 A-40), `facts?` (one stored-text content line, at most
+only when Chamberlain was updated after this tool server started: tell the owner the configured agent's app
+(Codex or Claude) needs restarting, 07 A-40, A-41), `facts?` (one stored-text content line, at most
 400 characters: how many lasting facts are on file and about whom, most recently updated first,
 cut with an ellipsis; absent when there are none, T-10d), `live_report?` (not for a
 scheduled start: the run whose report is live, which the agent may rewrite with `keep`) and

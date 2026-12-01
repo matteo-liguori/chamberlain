@@ -149,8 +149,9 @@ checkout's Git HEAD at start (or, outside a Git checkout, the version and highes
 the tick compares it with what is on disk. After an update the old process skips the tick's
 maintenance (storage sweep, write maintenance, update check, review) so it cannot apply old rules
 to a store the new code has changed, and logs once. `start` replies then carry a line telling the
-agent that Codex needs restarting, and the viewer's front page shows the same line. Restart
-Codex (and the viewer) after updating.
+agent that its app (Codex or Claude, as configured) needs restarting, and the viewer's front page
+shows its own line saying the viewer must be started again. Restart the agent app and the viewer
+after updating.
 
 The viewer's front page also shows an upkeep line (open cards, how many were not checked for 7
 or more days, and whether this week's events all have a category), worked out when a report is

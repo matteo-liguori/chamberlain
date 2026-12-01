@@ -167,7 +167,7 @@ def front(ctx: Context, chosen: str | None, zone: str) -> dict[str, Any]:
         "appointments_due": due_appointments(ctx),
         "permission_tidy": permission_tidy.pending(ctx),
         "upkeep": upkeep.cached_line(ctx),
-        "restart_needed": codeprint.restart_note(),
+        "restart_needed": codeprint.viewer_restart_note(),
         "now": ts(now),
     }
 

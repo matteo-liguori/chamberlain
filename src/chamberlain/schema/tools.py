@@ -176,7 +176,7 @@ class StartResponse(TriageIndex):
     """How many lasting facts are on file and about whom (find, scope facts, reads them)."""
     restart_needed: str | None = Field(default=None, max_length=300)
     """Only when Chamberlain was updated after this tool server started: tell the owner that
-    Codex needs restarting (07-attention.md A-40)."""
+    the configured agent's app (`tick.agent`) needs restarting (07-attention.md A-40, A-41)."""
 
 
 MailDecisionKind = Literal["linked", "handled", "dismissed"]
