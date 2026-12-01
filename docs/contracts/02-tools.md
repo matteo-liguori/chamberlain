@@ -19,7 +19,9 @@ The whole of what an agent is told in advance (`schema.registry.STANDING_PROMPT`
 - **T-2** There are exactly twelve tools. Tool descriptions are at most 200
   characters each and say what the tool is for, not when to use it.
 - **T-3** Every request model extends `ToolRequest`, which carries only
-  `session` (a `ses_` handle, optional). The MCP surface fills it in; the
+  `session` (a `ses_` handle, optional). The MCP surface fills it in (from the
+  connection's last `start`, or, on a fresh connection, from its first successful call that
+  names a session or a `next` that resolves one, as each headless Claude turn has); the
   CLI takes `--session` or `CHAMBERLAIN_SESSION`. Every tool except `start`,
   `guide` and `doctor` MUST fail with `session.required` without one.
 - **T-4** Request models forbid unknown fields. Response models are closed

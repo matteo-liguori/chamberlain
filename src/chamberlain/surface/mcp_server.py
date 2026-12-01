@@ -123,9 +123,10 @@ _TAKES_SESSION = frozenset(
 
 
 class SessionMemory:
-    """The session the last successful `start` on this connection opened. A later call that
-    leaves `session` out gets it filled in, so an agent cannot lose it between calls. A call
-    that names a session keeps its own."""
+    """The session the last successful `start` on this connection opened, or, on a connection
+    that has none yet, the session its first successful call named (or `next` resolved). A later
+    call that leaves `session` out gets it filled in, so an agent cannot lose it between calls or
+    between turns that each start their own server. A call that names a session keeps its own."""
 
     def __init__(self, call_tool: ToolCaller, session: str | None = None) -> None:
         self._call = call_tool
@@ -135,12 +136,19 @@ class SessionMemory:
         if self.session and name in _TAKES_SESSION and not arguments.get("session"):
             arguments = {**arguments, "session": self.session}
         reply = self._call(name, arguments)
-        if name == "start" and reply.ok:
+        if not reply.ok:
+            return reply
+        if name == "start" or (self.session is None and name == "next"):
             dumped: dict[str, Any] = reply.model_dump(mode="json")
             data = cast(Mapping[str, Any], dumped.get("data") or {})
             opened = data.get("session")
             if isinstance(opened, str):
                 self.session = opened
+        named = arguments.get("session")
+        if self.session is None and isinstance(named, str) and named:
+            # A fresh connection inside a session that is already open (each headless Claude
+            # turn starts its own server) takes the session from its first call that names it.
+            self.session = named
         return reply
 
 
