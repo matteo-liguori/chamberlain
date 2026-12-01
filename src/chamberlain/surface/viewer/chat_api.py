@@ -4,7 +4,7 @@ import json
 import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from threading import Lock
 from threading import Thread as Worker
@@ -12,17 +12,20 @@ from typing import Any, cast
 from zoneinfo import ZoneInfo
 
 from chamberlain.app.context import Context
-from chamberlain.runs import dispatch_status
+from chamberlain.attention.repo import scheduled_pass_in_progress
+from chamberlain.runs import dispatch_repo, dispatch_status
 from chamberlain.runs.plan import report_zone
+from chamberlain.runs.schedule import chat_title
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
-from chamberlain.surface.agent import app_server, rollout
+from chamberlain.store.schema import CLAUDE_DAYS_KEY
+from chamberlain.surface.agent import app_server, claude_days, rollout, transcript
 from chamberlain.surface.agent.codex import (
     MAX_QUEUE_UTF16_UNITS,
     Thread,
     message_units,
     validate_message,
 )
-from chamberlain.surface.agent.days import DayChats
+from chamberlain.surface.agent.days import RETENTION, DayChats, registry
 from chamberlain.surface.agent.dispatch import open_thread
 from chamberlain.surface.viewer.owner_api import OWNER_OUTCOMES, link_title, recorded_answer
 
@@ -80,8 +83,12 @@ class ChatAPI:
         today = ctx.clock.now().astimezone(timezone).date()
         day = _day(raw_day, today)
         offset = _offset(raw_offset)
-        thread = self.days.resolve(ctx, day, timezone)
-        items, next_offset = rollout.read(thread.path, offset) if thread else ([], 0)
+        claude = ctx.agent == "claude"
+        thread = _claude_thread(ctx, day) if claude else self.days.resolve(ctx, day, timezone)
+        reader = transcript.read if claude else rollout.read
+        items, next_offset = (
+            reader(thread.path, offset) if thread and thread.path.is_file() else ([], 0)
+        )
         dispatch_problem = dispatch_status.read(ctx) if day == today else None
         with self._lock:
             fallback = self._fallback.get(thread.id) if thread else None
@@ -95,13 +102,14 @@ class ChatAPI:
         return {
             "day": day.isoformat(),
             "today": today.isoformat(),
-            "days": self.days.history(ctx, timezone),
+            "agent": ctx.agent,
+            "days": _claude_days(ctx, today) if claude else self.days.history(ctx, timezone),
             "thread": thread.id if thread else None,
             "after": next_offset,
             "items": [_item(ctx, item) for item in items],
             "fallback": fallback,
             "delivery": None if delivery is None else asdict(delivery),
-            "notice": self.days.notice(day),
+            "notice": None if claude else self.days.notice(day),
             "dispatch_problem": dispatch_problem.model_dump(mode="json")
             if dispatch_problem
             else None,
@@ -121,6 +129,8 @@ class ChatAPI:
         if day != today:
             raise ChamberlainError(ErrorCode.REQUEST_INVALID, "Send messages in today's chat.")
         text = _composed(body)
+        if ctx.agent == "claude":
+            return self._post_claude(ctx, today, text)
         thread = self.days.resolve(ctx, today, timezone)
         if thread is None and not ctx.dispatch_passes:
             raise ChamberlainError(
@@ -147,6 +157,40 @@ class ChatAPI:
             lambda: self._deliver(thread, key, today, timezone, text, run_dir, allow_fallback)
         )
         return {"queued": False, "pending": True, "thread": thread.id if thread else None}
+
+    def _post_claude(self, ctx: Context, today: date, text: str) -> dict[str, object]:
+        """A message to Claude is a turn in the day's session, run in a background worker. It
+        waits for a pass that is running: two turns must not share one session."""
+        thread = _claude_thread(ctx, today)
+        if thread is None:
+            raise ChamberlainError(
+                ErrorCode.SOURCE_UNAVAILABLE,
+                "Today's Claude chat has not started yet. The morning pass starts it.",
+            )
+        if dispatch_repo.pending(ctx.db) is not None or scheduled_pass_in_progress(ctx.db):
+            raise ChamberlainError(
+                ErrorCode.SOURCE_BUSY, "A pass is running. Send the message when it has finished."
+            )
+        runner, root, key = self.days.claude, ctx.data_root, thread.id
+        first, name = not runner.has_session(key), chat_title(today.isoformat())
+        with self._lock:
+            current = self._delivery.get(key)
+            if current is not None and current.state in ("sending", "queued"):
+                raise ChamberlainError(ErrorCode.SOURCE_BUSY, "Claude is still working.")
+            self._delivery[key] = _Delivery("sending", at=self._elapsed())
+
+        def work() -> None:
+            self._set(key, "queued", "Claude is working on it.")
+            try:
+                runner.require_login()
+                runner.run_turn(root, key, text, first=first, name=name if first else None)
+            except ChamberlainError as exc:
+                self._set(key, "failed", exc.message, exc.code.value)
+            else:
+                self._set(key, "seen", "Claude has answered.")
+
+        self._spawn(work)
+        return {"queued": False, "pending": True, "thread": key}
 
     def send_owner_answer(self, ctx: Context, action: str) -> str:
         """Tell today's chat about an answer already recorded in Chamberlain.
@@ -254,6 +298,17 @@ class ChatAPI:
             with self._lock:
                 self._fallback[thread.id] = status
         self._set(thread.id, "seen" if status == "finished" else "failed", status)
+
+
+def _claude_thread(ctx: Context, day: date) -> Thread | None:
+    session = registry(ctx, CLAUDE_DAYS_KEY).get(day)
+    return None if session is None else claude_days.as_thread(ctx, session, ctx.clock.now())
+
+
+def _claude_days(ctx: Context, today: date) -> list[str]:
+    first = today - RETENTION + timedelta(days=1)
+    mapping = registry(ctx, CLAUDE_DAYS_KEY)
+    return [day.isoformat() for day in sorted(mapping, reverse=True) if first <= day <= today]
 
 
 def _new_key(day: date) -> str:

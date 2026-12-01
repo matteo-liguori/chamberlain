@@ -24,9 +24,11 @@
     return item.text || (item.status === "completed" ? "Turn complete." : item.status || "Turn ended.");
   }
 
+  var codexChat = true; // false when Claude runs the passes: there is no Codex chat to open
+
   function deliveryText(item) {
-    if (item.state === "sending") return "Sending to Codex…";
-    if (item.state === "queued") return item.message || "Queued in Codex.";
+    if (item.state === "sending") return codexChat ? "Sending to Codex…" : "Sending…";
+    if (item.state === "queued") return item.message || (codexChat ? "Queued in Codex." : "Queued.");
     if (item.state === "waiting") return "Waiting for Codex to open this chat.";
     if (item.state === "saved" || item.state === "failed") return item.message;
     return "";
@@ -105,7 +107,7 @@
     }
 
     function updateStatus() {
-      desktop.hidden = V.rehearsal || !thread || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(thread);
+      desktop.hidden = V.rehearsal || !codexChat || !thread || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(thread);
       if (desktop.hidden) desktop.removeAttribute("href");
       else desktop.href = "codex://threads/" + thread;
       var text = "";
@@ -216,6 +218,7 @@
       today = data.today;
       if (selection === today) selection = "";
       thread = data.thread;
+      codexChat = data.agent !== "claude";
       fallback = data.fallback;
       delivery = data.delivery || null;
       chatNotice = data.notice || "";

@@ -4,15 +4,24 @@ The folder name is derived from the working folder by Claude Code (and shortened
 a long path), so a session is found by its ID under every project folder, never by the name."""
 
 import json
+import re
 from collections.abc import Iterator
 from pathlib import Path
 from typing import cast
 from uuid import UUID
 
 from chamberlain.review.homes import agent_homes
+from chamberlain.schema.errors import ChamberlainError, ErrorCode
+from chamberlain.surface.agent.rollout import ChatItem, display_text
 
 START_TOOL = "mcp__chamberlain__start"
 _MAX_BYTES = 32 * 1024 * 1024
+NEWLINE = bytes([10])
+_MAX_LINE_BYTES = 256 * 1024
+_MAX_PAGE_BYTES = 1024 * 1024
+_MAX_PAGE_ITEMS = 32
+_TOOL_NAME = re.compile(r"[A-Za-z0-9_.-]{1,120}")
+_MARKUP = ("<system-reminder>", "<command-", "<local-command-")
 
 
 def session_uuid(session_id: str) -> str:
@@ -86,3 +95,67 @@ def dispatch_turn_ended(session_id: str, token: str, session: str) -> bool:
         and last.get("type") == "assistant"
         and _object(last.get("message")).get("stop_reason") == "end_turn"
     )
+
+
+def _items(row: dict[str, object], offset: int) -> list[ChatItem]:
+    """What the viewer shows of one record. Claude writes one record per content block, and a
+    tool's result as a `user` record of `tool_result` blocks, which is not the owner speaking."""
+    kind = row.get("type")
+    if row.get("isSidechain") is True or kind not in ("user", "assistant"):
+        return []
+    stamp = row.get("timestamp")
+    when = stamp if isinstance(stamp, str) and len(stamp) <= 40 else None
+    message = _object(row.get("message"))
+    content = message.get("content")
+    shown: list[ChatItem] = []
+    if kind == "user":
+        texts = [content] if isinstance(content, str) else []
+        texts += [
+            block.get("text")
+            for block in _blocks(row)
+            if block.get("type") == "text" and isinstance(block.get("text"), str)
+        ]
+        for text in texts:
+            if isinstance(text, str) and text.strip() and not text.lstrip().startswith(_MARKUP):
+                shown.append(ChatItem("user", display_text(text), offset, when))
+        return shown
+    for block in _blocks(row):
+        text, name = block.get("text"), block.get("name")
+        if block.get("type") == "text" and isinstance(text, str) and text.strip():
+            shown.append(ChatItem("assistant", display_text(text.strip()), offset, when))
+        elif block.get("type") == "tool_use":
+            tool = name.removeprefix("mcp__chamberlain__") if isinstance(name, str) else ""
+            label = f"Used {tool}" if _TOOL_NAME.fullmatch(tool) else "Used a tool"
+            shown.append(ChatItem("tool", label, offset, when))
+    if message.get("stop_reason") == "end_turn":
+        shown.append(ChatItem("completion", "Turn completed", offset, when, status="completed"))
+    return shown
+
+
+def read(path: Path, after_offset: int = 0) -> tuple[list[ChatItem], int]:
+    """Display-only items and the next byte offset, like the Codex log reader: complete lines
+    only, bounded pages. Render the text as text nodes."""
+    if after_offset < 0:
+        raise ChamberlainError(ErrorCode.REQUEST_BAD_CURSOR, "The chat offset cannot be negative.")
+    items: list[ChatItem] = []
+    offset = after_offset
+    try:
+        with path.open("rb") as stream:
+            if after_offset > stream.seek(0, 2):
+                raise ChamberlainError(ErrorCode.CURSOR_EXPIRED, "The chat log was replaced.")
+            stream.seek(after_offset)
+            while offset - after_offset < _MAX_PAGE_BYTES and len(items) < _MAX_PAGE_ITEMS:
+                line = stream.readline(_MAX_LINE_BYTES + 1)
+                if not line or not (line.endswith(NEWLINE) or len(line) > _MAX_LINE_BYTES):
+                    break  # the end, or a record still being written
+                offset += len(line)
+                try:
+                    row = _object(json.loads(line))
+                except (ValueError, RecursionError):
+                    continue
+                items.extend(_items(row, offset))
+    except OSError:
+        raise ChamberlainError(
+            ErrorCode.SOURCE_UNAVAILABLE, "The Claude chat log is unavailable."
+        ) from None
+    return items, offset
