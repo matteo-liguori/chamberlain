@@ -166,3 +166,17 @@ def _leaves(annotation: Any) -> list[tuple[Any, bool]]:
         if arg is not Ellipsis and arg is not type(None):
             leaves.extend(_leaves(arg))
     return leaves
+
+
+def test_a_broken_whole_request_rule_is_named_with_an_example_of_the_same_kind() -> None:
+    """On 2026-12-01 every calendar label was refused as just "keep: value_error" with a note
+    as the example, so the agent never found the missing reason and no event got a category."""
+    spec = get_tool("keep")
+    label = {"kind": "label", "owner": "cev_0123456789abcdef0123", "text": "social"}
+    with pytest.raises(ChamberlainError) as raised:
+        parse_request(spec, label)
+    info = raised.value.to_info()
+    assert info.message == "keep: owner and reason are needed"
+    assert info.example is not None
+    assert info.example["kind"] == "label"
+    parse_request(spec, info.example)

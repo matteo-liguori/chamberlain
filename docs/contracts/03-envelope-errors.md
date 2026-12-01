@@ -83,8 +83,10 @@ field?, example?}`.
 - **E-12** `retryable` MUST be false when `may_have_happened` is true.
 - **E-13** `fix` is one sentence, at most 240 characters, saying what to do.
   For `invalid_request` on a field, `field` names it and `example` is a
-  valid request for the same tool generated from the schema. Guidance never
-  carries syntax; errors carry their own.
+  valid request for the same tool generated from the schema; a broken
+  whole-request rule is named by its own harness-written message. Where the
+  tool has an example for the `kind` the request asked for (a `keep` label),
+  `example` is that one. Guidance never carries syntax; errors carry their own.
 - **E-14** Code raises `ChamberlainError(code, ...)`. Raising `ValueError`,
   `RuntimeError` or a bare `Exception` for a condition the agent can meet is
   a defect. Anything else that escapes a handler becomes
