@@ -249,10 +249,11 @@ def _settle_running(
     finished: list[RunRow] = []
     ended: list[RunRow] = []
     for run in repo.runs_in_states(ctx.db, (RunState.DUE.value, RunState.RUNNING.value)):
-        if repo.report_kept_at(ctx.db, run.handle) is not None:
-            repo.set_run_state(
-                ctx.db, run.handle, RunState.FINISHED.value, finished_at=stamp(ctx.clock)
-            )
+        kept = repo.report_kept_at(ctx.db, run.handle)
+        if kept is not None:
+            # A pass ends with its report, so the run's logged time is when that was kept,
+            # not when this tick happened to notice.
+            repo.set_run_state(ctx.db, run.handle, RunState.FINISHED.value, finished_at=kept)
             finished.append(run)
             continue
         if run.state is not RunState.RUNNING:

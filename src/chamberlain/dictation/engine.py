@@ -6,7 +6,6 @@ lazily; the speech runtime itself is imported only when a model is first loaded.
 
 import json
 import logging
-import sys
 import threading
 import time
 from collections.abc import Callable
@@ -15,7 +14,7 @@ from pathlib import Path
 from chamberlain.dictation import Device, DictationStatus, ModelState, Transcript
 from chamberlain.dictation._runtime import (
     CPU_PROVIDER,
-    GPU_PROVIDER,
+    DEFAULT_GPU_PROVIDER,
     Runner,
     RunnerFactory,
     available_providers,
@@ -60,7 +59,7 @@ class LocalDictation:
         opener: Opener = open_url,
         runner_factory: RunnerFactory = load_onnx_asr,
         runtime_ready: Callable[[], bool] = runtime_installed,
-        gpu_provider: str | None = GPU_PROVIDER if sys.platform == "win32" else None,
+        gpu_provider: str | None = DEFAULT_GPU_PROVIDER,
         providers: Callable[[], list[str]] = available_providers,
         runtime_tag: Callable[[], str] = runtime_version,
     ) -> None:
