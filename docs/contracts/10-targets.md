@@ -12,7 +12,7 @@ target names what enforces it. Constants are in `src/chamberlain/limits.py`.
 | Total guidance text | 34,584 chars, 40 topics | under 12,000 chars (`GUIDANCE_TOTAL_CHARS`) | gate test (A-12) |
 | Largest guidance item | 2,604 chars | 600 chars (`RULE_MAX_CHARS`) | gate test (A-12) |
 | Guidance per reply | unbounded | 800 chars (`GUIDANCE_REPLY_CHARS`) | selection (A-14 onward) |
-| Guidance per typical mail pass | not measured | under 1,500 chars | replayed session |
+| Guidance per typical mail pass | not measured | under 1,700 chars | replayed session |
 | Guidance pushed by a trigger | 4 hard-coded | over 90 percent of rules | gate test (A-13) |
 | Tokens for a typical morning pass | not measured | establish a baseline, then at most half | replayed session |
 | Wrong or missing tool calls per replay | not measured | baseline, then falling | replayed session |

@@ -1,11 +1,12 @@
 id: filing.preferences
-version: 1
+version: 2
 title: Filing mail
 when: {}
 text: >
-  Before filing mail, establish where the user wants it to go, and keep it
-  unread unless the owner has said otherwise. Never delete, report as junk or
-  unsubscribe on your own. Record what was moved and what failed.
-max_chars: 250
+  Before filing mail, find where the owner wants it to go in their own filing
+  rule, and keep it unread unless the owner has said otherwise. Never delete,
+  report as junk or unsubscribe on your own. Record what was moved and what
+  failed.
+max_chars: 270
 once_per: session
 priority: 30

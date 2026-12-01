@@ -4,7 +4,7 @@ These are the only instructions the agent receives beyond its tiny standing prom
 only when its trigger fires (once per session or per event), within a budget of about 800 characters per
 reply. Command syntax never appears here; the agent gets that from the tool schema.
 
-48 rules, about 9,600 characters in total (budget 12,000; the gate keeps it under 85% of that).
+49 rules, about 9,750 characters in total (budget 12,000; the gate keeps it under 85% of that).
 
 For each rule: approve it, edit the wording, or strike it. Write notes directly under a rule.
 
@@ -49,6 +49,12 @@ For each rule: approve it, edit the wording, or strike it. Write notes directly 
 - Trigger: `{'event': 'grant.needed'}`; shown event; priority 85; cap 250 chars
 
 > This permission needs the user's own confirmation, and you cannot give it for them. Tell the user briefly what it would allow and that it waits for them. Do not act as if it were granted. Carry on with other work.
+
+## propose.evidence: A change that needs the owner's word
+
+- Trigger: `{'result': 'data.requirement == agent_evidence', 'data.ready': 'false'}`; shown session; priority 82; cap 220 chars
+
+> This waits for the owner's own word. Keep evidence quoting their rule or message, not harness text, then propose the operation again with it. If none covers it, forget it and say what needs the owner.
 
 ## do.once: Carrying out a change
 
@@ -221,9 +227,9 @@ For each rule: approve it, edit the wording, or strike it. Write notes directly 
 
 ## mail.read_state: Reading mail
 
-- Trigger: `{'tool': 'find', 'scope': 'mail'}`; shown session; priority 50; cap 110 chars
+- Trigger: `{'tool': 'find', 'scope': 'mail'}`; shown session; priority 50; cap 130 chars
 
-> Reading mail leaves it unread. Never mark mail read, move or delete it unless a grant covers exactly that.
+> Reading mail leaves it unread. Never mark mail read, move or delete it unless a grant or the owner's own rule covers exactly that.
 
 ## card.complex: A card that needs more room
 
@@ -269,9 +275,9 @@ For each rule: approve it, edit the wording, or strike it. Write notes directly 
 
 ## filing.preferences: Filing mail
 
-- Trigger: `{}`; shown session; priority 30; cap 250 chars
+- Trigger: `{}`; shown session; priority 30; cap 270 chars
 
-> Before filing mail, establish where the user wants it to go, and keep it unread unless the owner has said otherwise. Never delete, report as junk or unsubscribe on your own. Record what was moved and what failed.
+> Before filing mail, find where the owner wants it to go in their own filing rule, and keep it unread unless the owner has said otherwise. Never delete, report as junk or unsubscribe on your own. Record what was moved and what failed.
 
 ## report.write: Writing the pass report
 

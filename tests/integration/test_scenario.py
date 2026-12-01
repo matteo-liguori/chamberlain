@@ -274,3 +274,16 @@ def test_the_same_scenario_through_the_thunderbird_connector(thunderbird_stack: 
     token = token_of(thunderbird_stack, operation)
     assert rig.copies(token, rig.folder_id(FolderRole.SENT)) == 1
     assert verify(thunderbird_stack.app.context.db).ok
+
+
+def test_a_proposal_waiting_for_the_owners_word_tells_any_agent_what_to_call_next(
+    stack: Stack,
+) -> None:
+    """Without this reply an agent sees no grant, takes the change for forbidden and drops it."""
+    stack.know(FRIEND)
+    stack.start()
+    intent = {"kind": "mail.send", "source": MAIL, "to": [FRIEND], "subject": "Hi", "body": "Hi."}
+    reply = stack.call("propose", intent=intent)
+    assert reply["data"]["requirement"] == "agent_evidence"
+    assert reply["data"]["ready"] is False
+    assert "propose.evidence" in [item["id"] for item in reply["guidance"]]

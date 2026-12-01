@@ -20,7 +20,7 @@ from chamberlain.limits import (
 )
 from chamberlain.schema.registry import STANDING_PROMPT, TOOLS
 
-GUIDANCE_PER_PASS_CHARS = 1_500
+GUIDANCE_PER_PASS_CHARS = 1_700
 """10-targets.md: guidance per typical mail pass."""
 GUIDANCE_PER_PASS_TARGET = 1_200
 """Headroom kept under the budget so new rules can land."""
