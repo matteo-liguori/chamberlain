@@ -58,6 +58,28 @@ def test_queue_passes_literal_message_and_exact_id_without_resume(
     assert text not in str(caught.value)
 
 
+def test_the_day_chat_is_created_on_the_pinned_model_not_codexs_default(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A chat keeps the model it was created with; on 2026-12-01 an unpinned day chat took
+    Codex's default from another project, and the whole pass ran on that model."""
+    executable = tmp_path / "codex.exe"
+    adapter = codex.CodexAdapter(executable=executable, home=tmp_path)
+    thread = str(uuid4())
+
+    def create(args: list[str], **options: Any) -> subprocess.CompletedProcess[str]:
+        if args[1:] == ["login", "status"]:
+            return subprocess.CompletedProcess(args, 0, "", "Logged in using ChatGPT\n")
+        assert args[args.index("--model") + 1] == codex.CODEX_MODEL
+        effort = args[args.index("--config") + 1]
+        assert effort == f'model_reasoning_effort="{codex.CODEX_EFFORT}"'
+        started = json.dumps({"type": "thread.started", "thread_id": thread})
+        return subprocess.CompletedProcess(args, 0, started + "\n", "")
+
+    monkeypatch.setattr(codex.subprocess, "run", create)
+    assert adapter.create_chat(tmp_path, "Reply only: ready.") == thread
+
+
 def test_queue_blocks_only_an_explicit_signed_out_status(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
