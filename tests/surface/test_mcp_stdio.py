@@ -359,3 +359,24 @@ def test_an_ok_reply_omits_empty_keys_and_ok_but_a_failure_keeps_ok_false() -> N
     assert kept == {"data": {}, "next": step}
     failed = mcp_server.lean_envelope({"ok": False, "error": {"code": "x"}, "next": []})
     assert failed == {"ok": False, "error": {"code": "x"}}
+
+
+def test_a_fresh_connection_keeps_the_session_its_first_call_names() -> None:
+    """Each headless Claude turn starts its own server: on 2026-12-01 every stage after the
+    first lost the pass's session, so mail could not be searched or the report kept."""
+    from types import SimpleNamespace
+
+    seen: list[tuple[str, dict[str, Any]]] = []
+
+    def caller(name: str, arguments: Mapping[str, Any]) -> Any:
+        seen.append((name, dict(arguments)))
+        return SimpleNamespace(ok=True, model_dump=lambda **_: {"ok": True, "data": {}})
+
+    memory = mcp_server.SessionMemory(caller)
+    memory("next", {"stage": "mail", "session": "ses_pass"})
+    memory("find", {"scope": "mail"})
+    memory("keep", {"kind": "note"})
+    assert seen[1:] == [
+        ("find", {"scope": "mail", "session": "ses_pass"}),
+        ("keep", {"kind": "note", "session": "ses_pass"}),
+    ]
