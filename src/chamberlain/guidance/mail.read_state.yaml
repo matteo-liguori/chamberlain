@@ -1,10 +1,10 @@
 id: mail.read_state
-version: 2
+version: 3
 title: Reading mail
 when: {tool: find, scope: mail}
 text: >
   Reading mail leaves it unread. Never mark mail read, move or delete it
-  unless a grant covers exactly that.
-max_chars: 110
+  unless a grant or the owner's own rule covers exactly that.
+max_chars: 130
 once_per: session
 priority: 50

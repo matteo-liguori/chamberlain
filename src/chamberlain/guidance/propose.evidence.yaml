@@ -1,0 +1,11 @@
+id: propose.evidence
+version: 1
+title: A change that needs the owner's word
+when: {result: data.requirement == agent_evidence, data.ready: 'false'}
+text: >
+  This waits for the owner's own word. Keep evidence quoting their rule or
+  message, not harness text, then propose the operation again with it. If
+  none covers it, forget it and say what needs the owner.
+max_chars: 220
+once_per: session
+priority: 82
