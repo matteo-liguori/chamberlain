@@ -295,8 +295,12 @@ def test_a_report_kept_before_any_scheduled_session_still_finishes_the_run(rig: 
     assert rig.call("keep", kind="artifact", owner=run.handle, reason="Pass report", text="Done.")[
         "ok"
     ]
+    rig.clock.advance(minutes=40)  # the tick that notices comes later
     plan_runs(rig.ctx)
-    assert repo.get_run(rig.ctx.db, run.handle).state is RunState.FINISHED  # type: ignore[union-attr]
+    finished = repo.get_run(rig.ctx.db, run.handle)
+    assert finished is not None
+    assert finished.state is RunState.FINISHED
+    assert finished.finished_at == "2026-01-05T08:00:00Z"  # when the report was kept
 
 
 def test_there_is_one_run_per_schedule_and_day(rig: Rig) -> None:

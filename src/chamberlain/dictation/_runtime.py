@@ -6,6 +6,7 @@ Contract: docs/contracts/13-dictation.md (V-5). Modules load inside functions, t
 
 import importlib
 import importlib.util
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Protocol
@@ -14,6 +15,8 @@ from chamberlain.dictation import SAMPLE_RATE
 
 GPU_PROVIDER = "DmlExecutionProvider"
 CPU_PROVIDER = "CPUExecutionProvider"
+DEFAULT_GPU_PROVIDER: str | None = GPU_PROVIDER if sys.platform == "win32" else None
+"""DirectML is the GPU route on Windows; elsewhere dictation runs on the CPU."""
 
 
 class Runner(Protocol):
