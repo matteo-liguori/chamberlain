@@ -97,7 +97,9 @@ def prepare_folder(data_root: Path) -> Path:
     """The agent's working folder, with its rules and the Chamberlain server config written
     (and left alone when already right)."""
     folder = data_root / AGENTS_DIR / "claude"
-    command = server_command(data_root)
+    # The tick runs windowless (pythonw.exe); the server it starts needs real stdio, as Codex's.
+    console = Path(sys.executable).with_name("python.exe")
+    command = server_command(data_root, console if console.is_file() else None)
     config = {
         "mcpServers": {
             SERVER_NAME: {
@@ -155,7 +157,8 @@ def _failure(result: object, terminal: object) -> ChamberlainError:
     text = f"{result} {terminal}".lower()
     if any(word in text for word in _SIGN_IN):
         return ChamberlainError(
-            ErrorCode.SOURCE_SIGN_IN_NEEDED, "Claude is signed out. Run `claude auth login`."
+            ErrorCode.SOURCE_SIGN_IN_NEEDED,
+            "Claude is signed out. Run its `auth login` command from a terminal.",
         )
     if any(word in text for word in _LIMIT):
         return ChamberlainError(
