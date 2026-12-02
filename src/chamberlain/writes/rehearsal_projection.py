@@ -2,7 +2,7 @@
 
 import json
 import sqlite3
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 
@@ -55,6 +55,17 @@ def history(db: sqlite3.Connection, source: str) -> list[Change]:
         )
         for row in rows
     ]
+
+
+def changes_by_locator(
+    db: sqlite3.Connection, source: str, locators: Callable[[Change], Iterable[str]]
+) -> dict[str, list[Change]]:
+    """The simulated changes, oldest first, grouped under each locator they touch."""
+    projected: dict[str, list[Change]] = {}
+    for change in history(db, source):
+        for locator in locators(change):
+            projected.setdefault(locator, []).append(change)
+    return projected
 
 
 def no_provider_write() -> ChamberlainError:

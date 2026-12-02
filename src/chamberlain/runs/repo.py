@@ -302,15 +302,6 @@ def freeze_daily_report(db: sqlite3.Connection, owner: str, now: str) -> None:
     )
 
 
-def report_passes(db: sqlite3.Connection, owner: str) -> list[RunRow]:
-    rows = db.execute(
-        f"SELECT {_RUN_COLUMNS} FROM runs WHERE report_owner = ? "
-        "ORDER BY started_at, due_at, handle",
-        (owner,),
-    )
-    return [_run(row) for row in rows]
-
-
 def delete_runs_before(db: sqlite3.Connection, day: str) -> int:
     return db.execute("DELETE FROM runs WHERE day < ?", (day,)).rowcount
 

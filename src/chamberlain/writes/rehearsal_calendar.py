@@ -35,25 +35,25 @@ from chamberlain.ports.page import Gap, Page
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.writes.rehearsal_projection import (
     Change,
-    history,
+    changes_by_locator,
     merged_page,
     missing,
     no_provider_write,
 )
 
 
-def _calendar_locator(change: Change) -> str | None:
+def _calendar_locators(change: Change) -> tuple[str, ...]:
     match change.intent:
         case CalendarCreate():
-            return change.receipt.locator or change.synthetic_locator
+            return (change.receipt.locator or change.synthetic_locator,)
         case (
             CalendarUpdate(event_ref=event)
             | CalendarDelete(event_ref=event)
             | CalendarRespond(event_ref=event)
         ):
-            return change.refs[event]
+            return (change.refs[event],)
         case _:
-            return None
+            return ()
 
 
 def _replay(
@@ -198,11 +198,7 @@ class RehearsalCalendar:
         return self.real.health(source)
 
     def _changes(self, source: str) -> dict[str, list[Change]]:
-        projected: dict[str, list[Change]] = {}
-        for change in history(self.db, source):
-            if (locator := _calendar_locator(change)) is not None:
-                projected.setdefault(locator, []).append(change)
-        return projected
+        return changes_by_locator(self.db, source, _calendar_locators)
 
     def _provider_series(
         self, source: str, event: CalendarEvent, track: list[Change]

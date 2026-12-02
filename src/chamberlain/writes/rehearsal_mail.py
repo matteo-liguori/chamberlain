@@ -36,7 +36,7 @@ from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.writes.delivery_check import own_address
 from chamberlain.writes.rehearsal_projection import (
     Change,
-    history,
+    changes_by_locator,
     merged_page,
     missing,
     no_provider_write,
@@ -77,11 +77,7 @@ class RehearsalMail:
         return self.real.folders(source)
 
     def _changes(self, source: str) -> dict[str, list[Change]]:
-        projected: dict[str, list[Change]] = {}
-        for change in history(self.db, source):
-            for locator in _locators(change):
-                projected.setdefault(locator, []).append(change)
-        return projected
+        return changes_by_locator(self.db, source, _locators)
 
     def _folder(self, source: str, role: FolderRole) -> str:
         folder = next((item.id for item in self.folders(source) if item.role is role), None)
