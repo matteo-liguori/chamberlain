@@ -15,7 +15,7 @@ from chamberlain.domain.timefmt import parse, ts
 from chamberlain.runs import repo as runs_repo
 from chamberlain.runs.schedule import REHEARSAL_SCHEDULE
 from chamberlain.schema.tools import CardUpkeep
-from chamberlain.store.db import placeholders
+from chamberlain.store.db import placeholders, scalar
 
 CHECKED = "COALESCE(c.checked_at, c.updated_at)"
 """The card's check time; a row written without one counts from its last update."""
@@ -53,7 +53,7 @@ def rotation_size(open_cards: int, passes: int) -> int:
 
 
 def open_count(db: sqlite3.Connection) -> int:
-    return int(db.execute("SELECT count(*) FROM cards WHERE state = 'open'").fetchone()[0])
+    return scalar(db, "SELECT count(*) FROM cards WHERE state = 'open'")
 
 
 def pass_size(db: sqlite3.Connection) -> int:

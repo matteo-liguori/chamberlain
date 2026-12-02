@@ -43,7 +43,7 @@ from chamberlain.memory.artifacts import (
 from chamberlain.memory.disk import trim_viewer_profile
 from chamberlain.memory.history import record_snapshot
 from chamberlain.schema.base import Model
-from chamberlain.store.db import DB_NAME, transaction
+from chamberlain.store.db import DB_NAME, scalar, transaction
 from chamberlain.store.schema import set_state
 
 TOMBSTONE_DAYS = 7
@@ -217,7 +217,7 @@ def sweep(
 
 def _idle_sessions(run: _Run) -> None:
     """Sessions belong to attention, which ends them. Here they only stop being live owners."""
-    count = repo.scalar(
+    count = scalar(
         run.db,
         "SELECT count(*) FROM sessions WHERE ended_at IS NULL AND last_seen_at <= ?",
         (run.edges().idle_edge,),

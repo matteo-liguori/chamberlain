@@ -10,7 +10,7 @@ import sqlite3
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 
-from chamberlain.store.db import chunked, placeholders
+from chamberlain.store.db import chunked, placeholders, scalar
 from chamberlain.store.schema import get_state
 
 Row = sqlite3.Row
@@ -434,7 +434,7 @@ def unlink_card(db: sqlite3.Connection, card: str, ref: str) -> bool:
 def card_links_page(
     db: sqlite3.Connection, card: str, offset: int, limit: int
 ) -> tuple[list[Row], int]:
-    total = db.execute("SELECT COUNT(*) FROM card_links WHERE card = ?", (card,)).fetchone()[0]
+    total = scalar(db, "SELECT COUNT(*) FROM card_links WHERE card = ?", (card,))
     if offset >= total:
         return [], total
     rows = _all(
@@ -507,9 +507,7 @@ def action_for_permission(db: sqlite3.Connection, grant: str) -> Row | None:
 
 
 def actions_created_since(db: sqlite3.Connection, at: str) -> int:
-    return int(
-        db.execute("SELECT count(*) FROM actions WHERE created_at >= ?", (at,)).fetchone()[0]
-    )
+    return scalar(db, "SELECT count(*) FROM actions WHERE created_at >= ?", (at,))
 
 
 def open_actions(db: sqlite3.Connection, card: str) -> list[Row]:
@@ -1098,12 +1096,6 @@ def held_quarantine(db: sqlite3.Connection) -> list[Row]:
 # --- reading other tracks' tables, for views and metrics ----------------------------------
 
 
-def scalar(db: sqlite3.Connection, sql: str, params: Iterable[object] = ()) -> int:
-    """First column of the first row as an int; 0 when there is none."""
-    row = db.execute(sql, tuple(params)).fetchone()
-    return 0 if row is None or row[0] is None else int(row[0])
-
-
 def _like(text: str | None) -> str:
     if text is None:
         return ""
@@ -1219,12 +1211,8 @@ def fact_by_key(db: sqlite3.Connection, subject: str, field: str) -> Row | None:
     )
 
 
-def fact_by_handle(db: sqlite3.Connection, handle: str) -> Row | None:
-    return _one(db, "SELECT * FROM facts WHERE handle = ?", (handle,))
-
-
 def count_facts(db: sqlite3.Connection) -> int:
-    return int(db.execute("SELECT COUNT(*) FROM facts").fetchone()[0])
+    return scalar(db, "SELECT COUNT(*) FROM facts")
 
 
 def insert_fact(

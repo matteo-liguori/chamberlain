@@ -17,6 +17,7 @@ from typing import Any, cast
 import yaml
 
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
+from chamberlain.store.db import scalar
 
 SUPPORTED_SCHEMA = 9
 DB_RELATIVE = Path("monitor") / "monitor.db"
@@ -245,7 +246,7 @@ def _read_decisions_and_context(db: sqlite3.Connection, old: "OldInstallation") 
 
 def _count(db: sqlite3.Connection, table: str) -> int:
     try:
-        return int(db.execute(f"SELECT count(*) FROM {table}").fetchone()[0])
+        return scalar(db, f"SELECT count(*) FROM {table}")
     except sqlite3.Error:
         return 0
 

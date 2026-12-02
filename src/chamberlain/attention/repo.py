@@ -21,7 +21,7 @@ from chamberlain.attention.models import (
 from chamberlain.domain.capabilities import HealthState
 from chamberlain.domain.events import EventKind, EventState
 from chamberlain.domain.mail import message_key
-from chamberlain.store.db import chunked, placeholders, transaction
+from chamberlain.store.db import chunked, placeholders, scalar, transaction
 
 _EVENT_COLUMNS = (
     "handle, kind, subject, dedupe_key, priority, summary, attrs_json, state, detected_at, "
@@ -466,7 +466,7 @@ def health_rows(db: sqlite3.Connection) -> dict[str, Health]:
 
 def untriaged_mail(db: sqlite3.Connection) -> int:
     """Messages waiting for a decision, deferred ones included: a new pass offers those again."""
-    return int(db.execute("SELECT COUNT(*) FROM mail_seen WHERE triaged = 0").fetchone()[0])
+    return scalar(db, "SELECT COUNT(*) FROM mail_seen WHERE triaged = 0")
 
 
 def pending_mail(db: sqlite3.Connection) -> int:
@@ -853,6 +853,4 @@ def sync_failures(db: sqlite3.Connection) -> list[tuple[str, SyncFolder]]:
 
 
 def count_live_events(db: sqlite3.Connection) -> int:
-    return int(
-        db.execute("SELECT count(*) FROM events WHERE state IN ('new', 'delivered')").fetchone()[0]
-    )
+    return scalar(db, "SELECT count(*) FROM events WHERE state IN ('new', 'delivered')")

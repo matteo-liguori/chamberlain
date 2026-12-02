@@ -4,7 +4,7 @@ Contract: docs/contracts/09-storage.md (S-1, S-5, S-18).
 """
 
 import sqlite3
-from collections.abc import Generator, Iterator, Sized
+from collections.abc import Generator, Iterable, Iterator, Sized
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -26,6 +26,17 @@ def chunked[T](items: list[T], size: int = QUERY_CHUNK) -> Iterator[list[T]]:
     """Slices of at most `size`, to keep each `IN (...)` under SQLite's variable limit."""
     for start in range(0, len(items), size):
         yield items[start : start + size]
+
+
+def scalar(db: sqlite3.Connection, sql: str, params: Iterable[object] = ()) -> int:
+    """First column of the first row as an int; 0 when there is none."""
+    row = db.execute(sql, tuple(params)).fetchone()
+    return 0 if row is None or row[0] is None else int(row[0])
+
+
+def integrity_ok(connection: sqlite3.Connection) -> bool:
+    """SQLite's quick check: a copy that fails it is not worth keeping as a backup."""
+    return connection.execute("PRAGMA quick_check(1)").fetchone()[0] == "ok"
 
 
 def connect(path: Path | str, *, must_exist: bool = False) -> sqlite3.Connection:

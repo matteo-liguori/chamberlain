@@ -19,7 +19,7 @@ from chamberlain.dataroot import refuse_inside_checkout
 from chamberlain.domain.timefmt import ts
 from chamberlain.ports.clock import Clock
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
-from chamberlain.store.db import DB_NAME, connect, table_names, transaction
+from chamberlain.store.db import DB_NAME, connect, integrity_ok, table_names, transaction
 
 _FILE_NAME = re.compile(r"^(\d{4})_([a-z0-9_]+)\.sql$")
 _TABLE = "schema_migrations"
@@ -172,7 +172,7 @@ def _backup(connection: sqlite3.Connection, target: Path) -> None:
             staged = Path(work) / target.name
             with closing(sqlite3.connect(staged)) as copy:
                 connection.backup(copy)
-                if copy.execute("PRAGMA quick_check(1)").fetchone()[0] != "ok":
+                if not integrity_ok(copy):
                     raise _fail("The pre-migration backup did not pass SQLite's integrity check.")
             # The staged copy is on the same filesystem. Link publishes it in one step
             # and fails on collision, so another opener's complete backup stays in place.

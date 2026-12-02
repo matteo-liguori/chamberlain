@@ -23,7 +23,7 @@ from chamberlain.domain.operations import (
 )
 from chamberlain.domain.senders import AuthorisedSenders
 from chamberlain.domain.timefmt import parse
-from chamberlain.store.db import placeholders
+from chamberlain.store.db import placeholders, scalar
 from chamberlain.store.schema import AUTHORISED_SENDERS_KEY, get_state
 from chamberlain.writes.models import GrantRow, OperationRow
 
@@ -147,7 +147,7 @@ def grants_in_states(
 
 
 def count_grants(db: sqlite3.Connection) -> int:
-    return int(db.execute("SELECT COUNT(*) FROM grants").fetchone()[0])
+    return scalar(db, "SELECT COUNT(*) FROM grants")
 
 
 def update_grant(
@@ -619,7 +619,7 @@ def delete_compacted_operations(db: sqlite3.Connection, before: str) -> int:
 
 
 def count_operations(db: sqlite3.Connection) -> int:
-    return int(db.execute("SELECT COUNT(*) FROM operations").fetchone()[0])
+    return scalar(db, "SELECT COUNT(*) FROM operations")
 
 
 # --- audit log --------------------------------------------------------------------
@@ -697,7 +697,7 @@ def audit_delete_through(db: sqlite3.Connection, seq: int) -> int:
 
 
 def audit_count(db: sqlite3.Connection) -> int:
-    return int(db.execute("SELECT COUNT(*) FROM audit_log").fetchone()[0])
+    return scalar(db, "SELECT COUNT(*) FROM audit_log")
 
 
 @dataclass(frozen=True)
