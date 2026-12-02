@@ -44,6 +44,16 @@ def _restarter(
     return made, tried
 
 
+def _poll(restarter: SelfRestart, busy: Callable[[], bool]) -> bool:
+    """One check, then the next one after a preflight it started has finished."""
+    first = restarter.poll(busy)
+    probe = restarter._probe
+    if probe is None:
+        return first
+    probe.join(10)
+    return restarter.poll(busy)
+
+
 def test_the_restart_waits_for_a_running_delivery_and_happens_once_idle(
     rig: Rig, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -69,7 +79,7 @@ def test_the_restart_waits_for_a_running_delivery_and_happens_once_idle(
 
     held[0]()  # the delivery finishes
     clock.now += restart.CHECK_SECONDS
-    assert restarter.poll(rig.viewer.busy) is True
+    assert _poll(restarter, rig.viewer.busy) is True
     assert tried == ["preflight"]
 
 
@@ -81,7 +91,7 @@ def test_a_failing_preflight_keeps_the_old_viewer_serving_and_says_so(
     rig.viewer = ViewerApp(
         lambda: rig.app.context, token=rig.token, origin=ORIGIN, restart=restarter
     )
-    assert restarter.poll(rig.viewer.busy) is False
+    assert _poll(restarter, rig.viewer.busy) is False
     note = rig.call("GET", "/api/report").body["restart_needed"]
     assert "could not be loaded, so the old viewer is still running" in note
 
@@ -90,8 +100,22 @@ def test_a_failing_preflight_keeps_the_old_viewer_serving_and_says_so(
         assert restarter.poll(rig.viewer.busy) is False
     assert tried == ["preflight"]
     clock.now += restart.RETRY_SECONDS
-    restarter.poll(rig.viewer.busy)
+    _poll(restarter, rig.viewer.busy)
     assert tried == ["preflight", "preflight"]
+
+
+def test_a_slow_preflight_does_not_hold_up_the_serving_thread(tmp_path: Path) -> None:
+    release = threading.Event()
+    restarter = SelfRestart(
+        tmp_path, stale=lambda: True, preflight=lambda: release.wait(10), clock=Clock()
+    )
+    assert restarter.poll(lambda: False) is False  # returns at once, the check runs apart
+    assert restarter.poll(lambda: False) is False, "still checking"
+    release.set()
+    assert restarter._probe is not None
+    restarter._probe.join(10)
+    assert restarter.poll(lambda: True) is False, "loads, but work started meanwhile"
+    assert restarter.poll(lambda: False) is True
 
 
 def test_the_preflight_judges_the_new_code_by_a_real_process() -> None:
