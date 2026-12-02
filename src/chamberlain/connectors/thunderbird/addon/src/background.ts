@@ -30,6 +30,11 @@ function respondError(id: string, cmd: string, error: BridgeError): void {
   post({ t: "response", v: PROTOCOL_VERSION, id, cmd, ok: false, error, chunks: 0 });
 }
 
+/** Refuse a request before any Thunderbird call: nothing was changed. */
+function refuse(id: string, cmd: string, code: BridgeErrorCode, message: string): void {
+  respondError(id, cmd, { code, message, mutation: "none" });
+}
+
 function toBridgeError(error: unknown, ctx: Ctx | null): BridgeError {
   const issued = ctx?.mutationIssued === true;
   if (error instanceof BridgeFailure) {
@@ -37,10 +42,8 @@ function toBridgeError(error: unknown, ctx: Ctx | null): BridgeError {
   }
   const text = clip((error as Error)?.message ?? error, MESSAGE_LIMIT);
   const helper = helperFailure(text);
-  if (helper) {
-    return { code: helper.code, message: helper.message, mutation: issued ? "possible" : "none" };
-  }
-  return { code: /offline/i.test(text) ? "client_offline" : "internal", message: text, mutation: issued ? "possible" : "none" };
+  const code = helper?.code ?? (/offline/i.test(text) ? "client_offline" : "internal");
+  return { code, message: helper?.message ?? text, mutation: issued ? "possible" : "none" };
 }
 
 type CommandReply<K extends keyof CommandResults> = { result: CommandResults[K]; chunks: ChunkFrame[] };
@@ -66,13 +69,9 @@ const HANDLERS: { [K in keyof CommandArgs]: (args: CommandArgs[K], ctx: Ctx) => 
   calendar_query: (args) => plain(cmdCalendarQuery(args)),
   calendar_read: (args) => plain(cmdCalendarRead(args)),
   calendar_write: (args, ctx) => plain(cmdCalendarWrite(args, ctx)),
-  quit: () => plain(cmdQuit()),
+  // Quit Thunderbird normally (File > Quit): it still asks about unsaved composers.
+  quit: () => plain(mailHelper("quitApp", "quit").quitApp()),
 };
-
-/** Quit Thunderbird normally (File > Quit): it still asks about unsaved composers. */
-async function cmdQuit(): Promise<{ quitting: boolean }> {
-  return await mailHelper("quitApp", "quit").quitApp();
-}
 
 function runCommand<K extends keyof CommandArgs>(cmd: K, args: CommandArgs[K], ctx: Ctx): Promise<CommandReply<K>> {
   return HANDLERS[cmd](args, ctx);
@@ -81,7 +80,7 @@ function runCommand<K extends keyof CommandArgs>(cmd: K, args: CommandArgs[K], c
 function execute(frame: RequestFrame, files: Map<string, File>): void {
   const isWrite = WRITE_COMMANDS.includes(frame.cmd);
   if (isWrite && writeBusy) {
-    respondError(frame.id, frame.cmd, { code: "busy", message: "Another write is in progress.", mutation: "none" });
+    refuse(frame.id, frame.cmd, "busy", "Another write is in progress.");
     inFlight.delete(frame.id);
     return;
   }
@@ -123,11 +122,11 @@ function execute(frame: RequestFrame, files: Map<string, File>): void {
 
 function onRequest(frame: RequestFrame): void {
   if (inFlight.has(frame.id)) {
-    respondError(frame.id, frame.cmd, { code: "bad_request", message: "That request ID is already in flight.", mutation: "none" });
+    refuse(frame.id, frame.cmd, "bad_request", "That request ID is already in flight.");
     return;
   }
   if (!COMMANDS.includes(frame.cmd)) {
-    respondError(frame.id, frame.cmd, { code: "unknown_command", message: "No such command.", mutation: "none" });
+    refuse(frame.id, frame.cmd, "unknown_command", "No such command.");
     return;
   }
   inFlight.add(frame.id);
@@ -139,14 +138,14 @@ function onRequest(frame: RequestFrame): void {
   }
   const keys = new Set(specs.map((s) => s.key));
   if (keys.size !== specs.length) {
-    respondError(frame.id, frame.cmd, { code: "bad_request", message: "Attachment keys must be unique.", mutation: "none" });
+    refuse(frame.id, frame.cmd, "bad_request", "Attachment keys must be unique.");
     inFlight.delete(frame.id);
     return;
   }
   const timer = setTimeout(() => {
     assemblies.delete(frame.id);
     inFlight.delete(frame.id);
-    respondError(frame.id, frame.cmd, { code: "timeout", message: "The attachment transfer did not finish.", mutation: "none" });
+    refuse(frame.id, frame.cmd, "timeout", "The attachment transfer did not finish.");
   }, ASSEMBLY_DEADLINE_MS);
   assemblies.set(frame.id, { request: frame, specs, received: new Map(specs.map((s) => [s.key, { next: 0, parts: [] }])), timer });
   void finishAssembly(frame.id);
@@ -158,7 +157,7 @@ async function abortAssembly(id: string, message: string, code: BridgeErrorCode)
   clearTimeout(assembly.timer);
   assemblies.delete(id);
   inFlight.delete(id);
-  respondError(id, assembly.request.cmd, { code, message, mutation: "none" });
+  refuse(id, assembly.request.cmd, code, message);
 }
 
 async function onChunk(frame: ChunkFrame): Promise<void> {
@@ -199,7 +198,7 @@ async function finishAssembly(id: string): Promise<void> {
     const file = new File(assembly.received.get(spec.key)!.parts as BlobPart[], spec.name, { type: spec.content_type });
     if (file.size !== spec.size || (await sha256Hex(await file.arrayBuffer())) !== spec.sha256) {
       inFlight.delete(id);
-      respondError(id, assembly.request.cmd, { code: "hash_mismatch", message: "An attachment does not match its announced hash.", mutation: "none" });
+      refuse(id, assembly.request.cmd, "hash_mismatch", "An attachment does not match its announced hash.");
       return;
     }
     files.set(spec.key, file);

@@ -48,8 +48,7 @@ async function scanHeaders(r: Bound, messages: TbHeader[], allowOutbox = false):
   if (!messages.length) return [];
   const mail = mailHelper("headerAttachmentFlags", "message header");
   const headers: Header[] = [];
-  for (let offset = 0; offset < messages.length; offset += HEADER_BATCH_SIZE) {
-    const batch = messages.slice(offset, offset + HEADER_BATCH_SIZE);
+  for (const batch of batchesOf(messages, HEADER_BATCH_SIZE)) {
     const flags = await mail.headerAttachmentFlags(r.account_id, r.mailbox, batch.map((h) => h.id), allowOutbox);
     headers.push(...batch.map((h, index) => header(h, flags[index])));
   }
@@ -203,8 +202,7 @@ async function cmdQuery(a: QueryArgs): Promise<QueryResult> {
       messages = await scanHeaders(a, page);
     } catch (error) {
       // IMAP can replace a temporary session ID between the query and the attachment flag lookup.
-      const code = helperFailure(String((error as Error)?.message ?? error))?.code;
-      if (retried || code !== "not_found") throw error;
+      if (retried || helperCode(error) !== "not_found") throw error;
       continue;
     }
     const more = ordered.length > a.limit;

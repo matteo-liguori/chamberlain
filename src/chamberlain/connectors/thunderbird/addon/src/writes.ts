@@ -116,7 +116,7 @@ async function moveBatch(a: ChangeArgs, group: ChangeGroup, destination: string,
           await helper.setReadFlags(a.account_id, a.mailbox, destination, refs, read);
           updatedStates.add(read);
         } catch (error) {
-          const code = helperFailure(String((error as Error)?.message ?? error))?.code;
+          const code = helperCode(error);
           // setReadFlags validates all refs before mutation. A stale ref can be resolved once.
           if (code !== "changed" || staleRefRetried) throw error;
           staleRefRetried = true;
@@ -191,7 +191,7 @@ const FLAG_PRECHECK_CODES = new Set<BridgeErrorCode>([
 function precheckCode(error: unknown): BridgeErrorCode | undefined {
   const code = error instanceof BridgeFailure
     ? error.code
-    : helperFailure(String((error as Error)?.message ?? error))?.code;
+    : helperCode(error);
   return code && FLAG_PRECHECK_CODES.has(code) ? code : undefined;
 }
 
@@ -220,7 +220,7 @@ async function verifyFlagGroups(a: Bound, groups: FlagGroup[], read: boolean, ct
     if (!refreshed) {
       refreshed = true;
       const folders = pending.map(({ group }) => group.folder_id);
-      for (const batch of refreshBatches(folders)) {
+      for (const batch of batchesOf(folders, REFRESH_BATCH)) {
         if (ctx.cancelled) break;
         await refreshForChange(a, batch, deadline);
       }
@@ -372,12 +372,11 @@ async function cmdCompose(a: ComposeArgs, ctx: Ctx): Promise<ComposeResult> {
     check(existing.folder?.id === a.draft_folder_id, "changed", "That message is not in the bound draft folder.");
     check((await rawHash(existing.id)) === a.expected_raw_sha256, "changed", "The draft changed since it was read.");
   }
-  const files: File[] = [];
-  for (const spec of a.attachments) {
+  const files = a.attachments.map((spec) => {
     const file = ctx.files.get(spec.key);
     check(file && file.size === spec.size, "hash_mismatch", "An attachment was not fully transferred.");
-    files.push(file);
-  }
+    return file;
+  });
   let original: TbHeader | null = null;
   if (a.reply_to) original = await locateOne(a, a.reply_to);
   // Only a draft the owner asked to see opens a window; everything else is composed headless.
@@ -500,7 +499,7 @@ async function finishDraft(a: ComposeArgs, tabId: number | null, saved: { messag
           && copy.high_importance === a.high_importance
           && (!replyId || copy.in_reply_to.includes(replyId))) found = h;
     } catch (error) {
-      if (!(error instanceof BridgeFailure) && !/not found/i.test(String((error as Error)?.message))) throw error;
+      if (!(error instanceof BridgeFailure) && !/not found/i.test(errorText(error))) throw error;
     }
     if (!found && attempt < TUNING.saveAttempts - 1) await sleep(TUNING.savePollMs);
   }
@@ -635,7 +634,7 @@ async function cmdCopies(a: CopiesArgs): Promise<CopiesResult> {
   for (const folderId of boundFolders) await folderOf(a, folderId);
   let refreshVerified = a.refresh && boundFolders.length > 0;
   if (a.refresh) {
-    for (const folderIds of refreshBatches(boundFolders)) {
+    for (const folderIds of batchesOf(boundFolders, REFRESH_BATCH)) {
       try {
         const result = await cmdRefresh({ account_id: a.account_id, mailbox: a.mailbox, folder_ids: folderIds, timeout_ms: 8000 });
         refreshVerified &&= result.provider_callback_verified;

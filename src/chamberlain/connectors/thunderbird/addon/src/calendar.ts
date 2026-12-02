@@ -3,23 +3,21 @@
 // event back, and says `mutation: possible` only once that call has begun (section 7).
 // Guest lists and invitations are never written. Owl can supply the owner's organiser on a private appointment.
 
-function calendarApi(): HarnessCalendarApi {
-  let api: HarnessCalendarApi | undefined;
+/** The experiment's calendar helper, or undefined when this Thunderbird lacks it (reading it may throw). */
+function findCalendarApi(): HarnessCalendarApi | undefined {
   try {
-    api = (messenger as { chamberlainCalendar?: HarnessCalendarApi }).chamberlainCalendar;
+    return (messenger as { chamberlainCalendar?: HarnessCalendarApi }).chamberlainCalendar;
   } catch {
-    api = undefined;
+    return undefined;
   }
-  if (!api) fail("unsupported", "This Thunderbird has no calendar support for the add-on.");
-  return api;
+}
+
+function calendarApi(): HarnessCalendarApi {
+  return findCalendarApi() ?? fail("unsupported", "This Thunderbird has no calendar support for the add-on.");
 }
 
 function calendarSupported(): boolean {
-  try {
-    return typeof (messenger as { chamberlainCalendar?: HarnessCalendarApi }).chamberlainCalendar?.listCalendars === "function";
-  } catch {
-    return false;
-  }
+  return typeof findCalendarApi()?.listCalendars === "function";
 }
 
 function calendarItem(found: RawCalendarItem): CalendarItem {

@@ -423,6 +423,40 @@ def test_b8_uploaded_attachments_travel_as_hashed_chunks_after_the_request(tmp_p
         assert all(sha256_bytes(base64.b64decode(f.data)) == f.sha256 for f in got)
 
 
+def attachment_args(max_bytes: int = 100) -> protocol.AttachmentArgs:
+    return protocol.AttachmentArgs(
+        account_id="account1",
+        mailbox="owner@example.org",
+        folder_id="f",
+        internet_message_id="m@x",
+        part_name="1.2",
+        max_bytes=max_bytes,
+    )
+
+
+def chunk_frame(
+    request: RequestFrame, index: int, piece: bytes, sha256: str | None = None
+) -> ChunkFrame:
+    return ChunkFrame(
+        v=PROTOCOL_VERSION,
+        id=request.id,
+        name="1.2",
+        index=index,
+        data=base64.b64encode(piece).decode(),
+        sha256=sha256 or sha256_bytes(piece),
+    )
+
+
+def attachment_result(size: int, sha256: str, chunks: int) -> protocol.AttachmentResult:
+    return protocol.AttachmentResult(
+        name="a.bin",
+        media_type="application/octet-stream",
+        size=size,
+        sha256=sha256,
+        chunks=chunks,
+    )
+
+
 def test_p8_a_download_is_assembled_from_chunks_and_verified(tmp_path: Path) -> None:
     data = bytes(range(256)) * 3000
     pieces = split_chunks(data)
@@ -431,35 +465,13 @@ def test_p8_a_download_is_assembled_from_chunks_and_verified(tmp_path: Path) -> 
         if not isinstance(frame, RequestFrame):
             return
         for index, piece in enumerate(pieces):
-            addon.say(
-                ChunkFrame(
-                    v=PROTOCOL_VERSION,
-                    id=frame.id,
-                    name="1.2",
-                    index=index,
-                    data=base64.b64encode(piece).decode(),
-                    sha256=sha256_bytes(piece),
-                )
-            )
-        result = protocol.AttachmentResult(
-            name="a.bin",
-            media_type="application/octet-stream",
-            size=len(data),
-            sha256=sha256_bytes(data),
-            chunks=len(pieces),
+            addon.say(chunk_frame(frame, index, piece))
+        addon.ok(
+            frame, attachment_result(len(data), sha256_bytes(data), len(pieces)), chunks=len(pieces)
         )
-        addon.ok(frame, result, chunks=len(pieces))
 
-    args = protocol.AttachmentArgs(
-        account_id="account1",
-        mailbox="owner@example.org",
-        folder_id="f",
-        internet_message_id="m@x",
-        part_name="1.2",
-        max_bytes=10_000_000,
-    )
     with bridge(tmp_path, serve) as env:
-        reply = env.client.call(Command.ATTACHMENT, args)
+        reply = env.client.call(Command.ATTACHMENT, attachment_args(10_000_000))
         assert reply.assembled("1.2", expected=len(pieces)) == data
 
 
@@ -467,35 +479,11 @@ def test_p8_a_chunk_that_does_not_match_its_hash_yields_nothing(tmp_path: Path) 
     def serve(frame: RequestFrame | ChunkFrame, addon: Addon) -> None:
         if not isinstance(frame, RequestFrame):
             return
-        addon.say(
-            ChunkFrame(
-                v=PROTOCOL_VERSION,
-                id=frame.id,
-                name="1.2",
-                index=0,
-                data=base64.b64encode(b"bad").decode(),
-                sha256="0" * 64,
-            )
-        )
-        result = protocol.AttachmentResult(
-            name="a",
-            media_type="application/octet-stream",
-            size=3,
-            sha256="0" * 64,
-            chunks=1,
-        )
-        addon.ok(frame, result, chunks=1)
+        addon.say(chunk_frame(frame, 0, b"bad", sha256="0" * 64))
+        addon.ok(frame, attachment_result(3, "0" * 64, 1), chunks=1)
 
-    args = protocol.AttachmentArgs(
-        account_id="account1",
-        mailbox="owner@example.org",
-        folder_id="f",
-        internet_message_id="m@x",
-        part_name="1.2",
-        max_bytes=100,
-    )
     with bridge(tmp_path, serve) as env:
-        reply = env.client.call(Command.ATTACHMENT, args)
+        reply = env.client.call(Command.ATTACHMENT, attachment_args())
         with pytest.raises(ChamberlainError) as raised:
             reply.assembled("1.2", expected=1)
         assert raised.value.code is ErrorCode.ARTIFACT_HASH_MISMATCH
@@ -504,25 +492,10 @@ def test_p8_a_chunk_that_does_not_match_its_hash_yields_nothing(tmp_path: Path) 
 def test_p8_a_response_that_lost_a_chunk_is_unavailable(tmp_path: Path) -> None:
     def serve(frame: RequestFrame | ChunkFrame, addon: Addon) -> None:
         if isinstance(frame, RequestFrame):
-            result = protocol.AttachmentResult(
-                name="a",
-                media_type="application/octet-stream",
-                size=3,
-                sha256="0" * 64,
-                chunks=2,
-            )
-            addon.ok(frame, result, chunks=2)
+            addon.ok(frame, attachment_result(3, "0" * 64, 2), chunks=2)
 
-    args = protocol.AttachmentArgs(
-        account_id="account1",
-        mailbox="owner@example.org",
-        folder_id="f",
-        internet_message_id="m@x",
-        part_name="1.2",
-        max_bytes=100,
-    )
     with bridge(tmp_path, serve) as env, pytest.raises(BridgeFailure) as raised:
-        env.client.call(Command.ATTACHMENT, args)
+        env.client.call(Command.ATTACHMENT, attachment_args())
     assert raised.value.code is ErrorCode.SOURCE_UNAVAILABLE
 
 

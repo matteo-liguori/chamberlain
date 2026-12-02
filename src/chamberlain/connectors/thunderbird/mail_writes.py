@@ -532,19 +532,17 @@ def _matches(
     def addresses(values: tuple[str, ...]) -> tuple[str, ...]:
         return tuple(sorted(value.lower() for value in values))
 
-    if server_copy and want.token and copy.token == want.token:
-        return (
-            parse_address(copy.header.author).address.lower() == want.sender.lower()
-            and normalise_subject(copy.subject or "") == normalise_subject(want.subject)
-            and addresses(copy.to) == want.to
-            and addresses(copy.cc) == want.cc
-        )
-    return (
+    same_message = (
         parse_address(copy.header.author).address.lower() == want.sender.lower()
         and normalise_subject(copy.subject or "") == normalise_subject(want.subject)
-        and copy.body_sha256 == want.body_sha256
         and addresses(copy.to) == want.to
         and addresses(copy.cc) == want.cc
+    )
+    if server_copy and want.token and copy.token == want.token:
+        return same_message
+    return (
+        same_message
+        and copy.body_sha256 == want.body_sha256
         and (place == "inbox" or addresses(copy.bcc) == want.bcc)
         and tuple(sorted(copy.attachment_sha256)) == want.attachment_sha256
         and copy.high_importance == want.high_importance

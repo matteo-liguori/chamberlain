@@ -154,9 +154,8 @@ class ThunderbirdCalendar(CalendarWritePort):
         found: list[CalendarEvent] = []
         unreadable = 0
         for item in result.items:
-            text = item.icalendar
             try:
-                event = _event(source, item, text)
+                event = _event(source, item)
             except ChamberlainError:
                 unreadable += 1
                 continue
@@ -178,8 +177,7 @@ class ThunderbirdCalendar(CalendarWritePort):
     def read(self, source: str, locator: str) -> CalendarEvent:
         binding = self._binding(source)
         event_id, recurrence = ics.split_locator(locator)
-        item = self._read_item(binding, event_id)
-        text = item.icalendar
+        text = self._read_item(binding, event_id).icalendar
         if recurrence is None:
             return ics.event_view(ics.master_of(text), source, event_id, ics.text_etag(text))
         if (parsed := ics.occurrence_of(text, recurrence)) is not None:
@@ -199,10 +197,9 @@ class ThunderbirdCalendar(CalendarWritePort):
         moment, _ = named
         result = self._query(binding, moment, moment + timedelta(seconds=1), 50)
         for item in result.items:
-            text = item.icalendar
             if item.id != event_id:
                 continue
-            event = _event(source, item, text)
+            event = _event(source, item)
             if event.locator == ics.instance_locator(event_id, recurrence):
                 return event
         raise ChamberlainError(ErrorCode.REQUEST_UNKNOWN_HANDLE, "That occurrence is not there.")
@@ -287,12 +284,11 @@ class ThunderbirdCalendar(CalendarWritePort):
         else:
             if not isinstance(reply.hint, wire.CalendarWriteResult):
                 return Observation(present=False, complete=False)
-            header = reply.hint.item
-            item = header
-            if args.kind == "create" and header:
-                if not header.id or "#" in header.id:
+            item = reply.hint.item
+            if args.kind == "create" and item:
+                if not item.id or "#" in item.id:
                     return Observation(present=False, complete=False)
-                uid = header.id
+                uid = item.id
         if item is None:
             return Observation.missing(deleted=uid if args.kind == "delete" else None, server=False)
         text = item.icalendar
@@ -448,7 +444,8 @@ def _read_unavailable(error: BridgeFailure) -> ChamberlainError:
     )
 
 
-def _event(source: str, item: wire.CalendarItem, text: str) -> CalendarEvent:
+def _event(source: str, item: wire.CalendarItem) -> CalendarEvent:
+    text = item.icalendar
     events = ics.parse_events(text)
     if not events:
         raise ChamberlainError(
