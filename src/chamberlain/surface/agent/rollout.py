@@ -11,10 +11,10 @@ from typing import BinaryIO, Literal, cast
 
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
-_MAX_LINE_BYTES = 256 * 1024
-_MAX_PAGE_BYTES = 1024 * 1024
-_MAX_TURN_BYTES = 4 * _MAX_PAGE_BYTES
-_MAX_PAGE_ITEMS = 200
+MAX_LINE_BYTES = 256 * 1024
+MAX_PAGE_BYTES = 1024 * 1024
+_MAX_TURN_BYTES = 4 * MAX_PAGE_BYTES
+MAX_PAGE_ITEMS = 200
 _MAX_TEXT = 12_000
 _QUIET_TURNS = 3
 _AUTOMATION_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
@@ -67,17 +67,17 @@ def session_meta(path: Path) -> dict[str, object]:
     """Read only the session header. A rollout still being created has no header yet."""
     try:
         with path.open("rb") as stream:
-            line = stream.readline(_MAX_LINE_BYTES + 1)
+            line = stream.readline(MAX_LINE_BYTES + 1)
     except FileNotFoundError:
         return {}
-    if len(line) > _MAX_LINE_BYTES or not line.endswith(b"\n"):
+    if len(line) > MAX_LINE_BYTES or not line.endswith(b"\n"):
         return {}
     row = _decode(line)
     return _object(row.get("payload")) if row.get("type") == "session_meta" else {}
 
 
 def _records(
-    stream: BinaryIO, offset: int, budget: int = _MAX_PAGE_BYTES
+    stream: BinaryIO, offset: int, budget: int = MAX_PAGE_BYTES
 ) -> Iterator[tuple[dict[str, object], int]]:
     """Yield complete records and consumed offsets, including skipped oversized records."""
     if offset:
@@ -87,12 +87,12 @@ def _records(
         skipping = False
     end = offset + budget
     while offset < end:
-        limit = min(_MAX_LINE_BYTES + 1, end - offset)
+        limit = min(MAX_LINE_BYTES + 1, end - offset)
         line = stream.readline(limit)
         if not line:
             return
         complete = line.endswith(b"\n")
-        oversized = len(line) > _MAX_LINE_BYTES
+        oversized = len(line) > MAX_LINE_BYTES
         if not (complete or oversized or skipping):
             return  # Incomplete tail, or a record that can fit on the next page.
         offset += len(line)
@@ -473,12 +473,16 @@ def dispatch_turn_ended(path: Path, thread: str, token: str, session: str) -> bo
     return len(bound) == 1 and bound == ended
 
 
-def complete_record_waiting(stream: BinaryIO, offset: int) -> bool:
-    """Whether a whole record (or an oversized one that will be skipped) starts at `offset`.
-    A half-written last line does not count, so a caller that polls again at once cannot spin."""
+def more_waiting(stream: BinaryIO, after_offset: int, offset: int, items: int) -> bool:
+    """Whether a page that read `after_offset` to `offset` stopped at its item or byte limit with
+    a whole record (or an oversized one that will be skipped) starting at `offset`. A page that
+    ran out of log needs no look, and a half-written last line does not count, so a caller that
+    polls again at once cannot spin."""
+    if items < MAX_PAGE_ITEMS and offset - after_offset < MAX_PAGE_BYTES - MAX_LINE_BYTES:
+        return False
     stream.seek(offset)
-    line = stream.readline(_MAX_LINE_BYTES + 1)
-    return line.endswith(b"\n") or len(line) > _MAX_LINE_BYTES
+    line = stream.readline(MAX_LINE_BYTES + 1)
+    return line.endswith(b"\n") or len(line) > MAX_LINE_BYTES
 
 
 def read_page(path: Path, after_offset: int = 0) -> tuple[list[ChatItem], int, bool]:
@@ -497,18 +501,12 @@ def read_page(path: Path, after_offset: int = 0) -> tuple[list[ChatItem], int, b
                 offset = next_offset
                 if (item := _item(row, offset)) is not None:
                     items.append(item)
-                    if len(items) == _MAX_PAGE_ITEMS:
+                    if len(items) == MAX_PAGE_ITEMS:
                         break
-            more = complete_record_waiting(stream, offset)
+            more = more_waiting(stream, after_offset, offset, len(items))
     except OSError:
         raise _unavailable() from None
     return items, offset, more
-
-
-def read(path: Path, after_offset: int = 0) -> tuple[list[ChatItem], int]:
-    """Return display-only text and the next byte offset. Render the text as text nodes."""
-    items, offset, _ = read_page(path, after_offset)
-    return items, offset
 
 
 def can_continue_quiet_day(path: Path) -> bool:
@@ -516,7 +514,7 @@ def can_continue_quiet_day(path: Path) -> bool:
     try:
         with path.open("rb") as stream:
             size = stream.seek(0, 2)
-            if size > _MAX_PAGE_BYTES:
+            if size > MAX_PAGE_BYTES:
                 return False
             stream.seek(0)
             started = completed = consumed = 0

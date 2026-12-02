@@ -332,7 +332,7 @@ def _size(path: Path) -> int:
 
 def _user_item_after(path: Path, offset: int) -> bool:
     try:
-        items, _ = rollout.read(path, offset)
+        items, _, _ = rollout.read_page(path, offset)
     except ChamberlainError:
         return False
     return any(item.kind == "user" for item in items)

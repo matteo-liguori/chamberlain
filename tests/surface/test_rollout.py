@@ -44,7 +44,7 @@ def test_reads_canonical_messages_and_summaries_across_partial_utf8_writes(tmp_p
     final = _message("assistant", "Done café\u202e\u001b", phase="final_answer")
     inside_accent = final.index("é".encode()) + 1
     log.write_bytes(previous + final[:inside_accent])
-    items, offset = rollout.read(log)
+    items, offset, _ = rollout.read_page(log)
     assert [(item.kind, item.text) for item in items] == [("user", user_text)]
     assert offset == len(previous)
 
@@ -68,7 +68,7 @@ def test_reads_canonical_messages_and_summaries_across_partial_utf8_writes(tmp_p
     )
     with log.open("ab") as stream:
         stream.write(tail)
-    items, offset = rollout.read(log, offset)
+    items, offset, _ = rollout.read_page(log, offset)
     assert [(item.kind, item.text) for item in items] == [
         ("assistant", "Done café"),
         ("tool", "Used chamberlain.find"),
@@ -77,7 +77,7 @@ def test_reads_canonical_messages_and_summaries_across_partial_utf8_writes(tmp_p
     assert items[0].phase == "final_answer"
     assert items[-1].status == "completed"
     assert offset == len(previous) + len(final[:inside_accent]) + len(tail)
-    assert rollout.read(log, offset) == ([], offset)
+    assert rollout.read_page(log, offset) == ([], offset, False)
 
 
 def test_replies_drop_codex_app_markup_but_keep_the_owner_text(tmp_path: Path) -> None:
@@ -89,7 +89,7 @@ def test_replies_drop_codex_app_markup_but_keep_the_owner_text(tmp_path: Path) -
     log.write_bytes(
         _message("assistant", reply) + _message("assistant", '::inbox-item{title="Only"}')
     )
-    items, _ = rollout.read(log, 0)
+    items, _, _ = rollout.read_page(log, 0)
     assert [(i.kind, i.text) for i in items] == [("assistant", "The check is done.")]
 
 
@@ -105,7 +105,7 @@ def test_bounded_pages_make_progress_past_an_oversized_record(tmp_path: Path) ->
     seen: list[rollout.ChatItem] = []
     pages = 0
     while offset < log.stat().st_size and pages < 10:
-        items, current = rollout.read(log, offset)
+        items, current, _ = rollout.read_page(log, offset)
         assert 0 < current - offset <= 1024 * 1024
         assert len(items) <= 200
         seen.extend(items)
@@ -162,7 +162,7 @@ def test_only_structured_chamberlain_results_supply_owner_cards(tmp_path: Path) 
         _record("event_msg", type="item_completed", item=tool | {"server": "another"})
         + _record("event_msg", type="item_completed", item=tool)
     )
-    items, _ = rollout.read(log)
+    items, _, _ = rollout.read_page(log)
     assert [item.owner_cards for item in items] == [("grant_abcdefgh",)]
     assert [item.text for item in items] == ["Chamberlain needs your response"]
 
@@ -187,7 +187,7 @@ def test_truncated_log_expires_cursor(tmp_path: Path) -> None:
     log = tmp_path / "rollout.jsonl"
     log.write_bytes(b"")
     with pytest.raises(ChamberlainError) as caught:
-        rollout.read(log, 20)
+        rollout.read_page(log, 20)
     assert caught.value.code is ErrorCode.CURSOR_EXPIRED
 
 
