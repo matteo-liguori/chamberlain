@@ -34,7 +34,7 @@ from typing import Any
 from urllib.parse import parse_qs
 
 from chamberlain import codeprint
-from chamberlain.agents import agent_name
+from chamberlain.agents import agent_model, agent_name
 from chamberlain.app.context import Context
 from chamberlain.dataroot import checkout_root
 from chamberlain.domain.canonical import sha256_text
@@ -42,8 +42,7 @@ from chamberlain.livetest.viewer import recent_runs
 from chamberlain.runs.notes import add_note, withdraw_note
 from chamberlain.runs.notifications import pending_owner_passes
 from chamberlain.schema.errors import ChamberlainError, ErrorCategory, ErrorCode
-from chamberlain.surface.agent.claude import CLAUDE_MODEL
-from chamberlain.surface.agent.codex import CODEX_MODEL, CodexAdapter, open_link
+from chamberlain.surface.agent.codex import CodexAdapter, open_link
 from chamberlain.surface.agent.days import DayChats
 from chamberlain.surface.viewer import (
     chat_api,
@@ -410,8 +409,11 @@ def _arg(query: _Query, name: str, default: str | None = None) -> str | None:
 
 def _agent_model(ctx: Context) -> dict[str, str]:
     """The agent that runs the passes and its model: the page names them to the owner."""
-    model = CLAUDE_MODEL if ctx.agent == "claude" else CODEX_MODEL
-    return {"agent": ctx.agent, "agent_name": agent_name(ctx.agent), "model": model}
+    return {
+        "agent": ctx.agent,
+        "agent_name": agent_name(ctx.agent),
+        "model": agent_model(ctx.agent),
+    }
 
 
 _READS: dict[str, Callable[[Context, str, _Query], dict[str, Any]]] = {

@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import cast
 from uuid import UUID
 
+from chamberlain.agents import CODEX_MODEL
 from chamberlain.review.homes import agent_homes
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.surface.agent import rollout
@@ -36,11 +37,9 @@ _COMMAND_TIMEOUT = 10.0
 _CREATE_TIMEOUT = 60.0
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 MAX_QUEUE_UTF16_UNITS = 12_000
-CODEX_MODEL = "gpt-6.2-sol"
 CODEX_EFFORT = "medium"
-"""The one model policy: the day chat, the private server, the rehearsal default and the page
-all read it. A chat keeps the model it was created with, so the day chat names both rather than
-taking whatever Codex's own default is that day."""
+"""The one effort policy (the model is `agents.CODEX_MODEL`): the day chat, the private server and
+the rehearsal default read it."""
 APP_START_WAIT = 20.0
 """Seconds to wait for Codex Desktop to show as running after it is started. A slow start must
 not look like a missing Desktop, so this is long and is only waited in a background worker."""

@@ -16,13 +16,13 @@ import sys
 from pathlib import Path
 from typing import Final, cast
 
+from chamberlain.agents import CLAUDE_MODEL
 from chamberlain.connections.agent_setup import SERVER_NAME, server_command
 from chamberlain.dataroot import AGENTS_DIR
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.schema.registry import TOOLS
 from chamberlain.surface.agent import transcript
 
-CLAUDE_MODEL = "sonnet"
 CLAUDE_EFFORT = "medium"
 CLAUDE_PERMISSION_MODE = "auto"
 """The one Claude policy: the pass turns and the chat box use these. The permission mode is never
