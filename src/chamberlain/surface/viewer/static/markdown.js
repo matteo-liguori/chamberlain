@@ -173,7 +173,8 @@
         }
       }
       if (ch === "[") {
-        var link = /^\[([^\]]+)\]\(([^)\s]+)\)/.exec(text.slice(i, i + 2000));
+        // A URL may hold one level of brackets, as in https://en.wikipedia.org/wiki/Mercury_(planet).
+        var link = /^\[([^\]]+)\]\(((?:[^()\s]|\([^()\s]*\))+)\)/.exec(text.slice(i, i + 2000));
         if (link) {
           add(safeLink(link[1], link[2]));
           i += link[0].length;

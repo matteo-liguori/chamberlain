@@ -94,6 +94,9 @@ test("a fenced block keeps markdown and math literal", () => {
 test("a script link is plain text and raw html never becomes an element", () => {
   const link = render("[go](javascript:void) and [ok](https://example.org/a)");
   assert.equal(link, "<p>go and <a>ok</a> (example.org)</p>");
+  // A bracket inside the URL belongs to it, so no stray ")" is left after the link.
+  const wiki = render("[w](https://en.wikipedia.org/wiki/Mercury_(planet)).");
+  assert.equal(wiki, "<p><a>w</a> (en.wikipedia.org).</p>");
   const html = render('<img src=x onerror=alert(1)> <b>hi</b>');
   assert.equal(html, "<p><img src=x onerror=alert(1)> <b>hi</b></p>");
 });
