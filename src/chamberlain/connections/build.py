@@ -143,11 +143,6 @@ def build_runtime(
     include_test: bool = False,
     live_root: Path | None = None,
 ) -> Runtime:
-    policy = policy_of(connections)
-    budgets = Budgets(
-        per_card_bytes=connections.budgets.per_card_bytes,
-        total_bytes=connections.budgets.total_bytes,
-    )
     return Runtime(
         sources=build_router(
             connections,
@@ -157,6 +152,9 @@ def build_runtime(
             include_test=include_test,
             live_root=live_root,
         ),
-        policy=policy,
-        budgets=budgets,
+        policy=policy_of(connections),
+        budgets=Budgets(
+            per_card_bytes=connections.budgets.per_card_bytes,
+            total_bytes=connections.budgets.total_bytes,
+        ),
     )

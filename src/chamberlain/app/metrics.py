@@ -22,12 +22,8 @@ REPLY_WINDOW_DAYS = 7
 def largest_reply_chars(ctx: Context) -> int:
     """The largest reply any tool call produced in the last seven days (audit rows)."""
     since = ts(ctx.clock.now() - timedelta(days=REPLY_WINDOW_DAYS))
-    largest = 0
-    for summary in tool_call_summaries(ctx.db, since):
-        found = _SIZE.match(summary)
-        if found:
-            largest = max(largest, int(found.group(1)))
-    return largest
+    sizes = (_SIZE.match(summary) for summary in tool_call_summaries(ctx.db, since))
+    return max((int(found.group(1)) for found in sizes if found), default=0)
 
 
 def guidance_total_chars(ctx: Context) -> int:

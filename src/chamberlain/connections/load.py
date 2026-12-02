@@ -182,15 +182,20 @@ def _replace_profile(path: Path, before: bytes, changed: str) -> Path | None:
     return backup
 
 
+def _read_bytes(path: Path, *, missing_ok: bool) -> tuple[bytes, str]:
+    """The profile's exact bytes and its text, or `config.invalid` when it cannot be read."""
+    try:
+        before = path.read_bytes() if path.is_file() or not missing_ok else b""
+        return before, before.decode("utf-8-sig")
+    except (OSError, UnicodeDecodeError) as error:
+        raise _invalid("The connection profile cannot be read.", detail=str(error)[:300]) from None
+
+
 def set_agent(data_root: Path, agent: str) -> Path | None:
     """Choose `tick.agent` in the profile. Return the backup of the old file after a change."""
     refuse_inside_checkout(data_root)
     path = profile_path(data_root)
-    try:
-        before = path.read_bytes() if path.is_file() else b""
-        text = before.decode("utf-8-sig")
-    except (OSError, UnicodeDecodeError) as error:
-        raise _invalid("The connection profile cannot be read.", detail=str(error)[:300]) from None
+    before, text = _read_bytes(path, missing_ok=True)
     current = _parse_profile(text)
     if current.tick.agent == agent:
         return None
@@ -206,11 +211,7 @@ def add_test_calendar(data_root: Path, source: str) -> Path | None:
     """Enroll an existing calendar. Return the exact-byte backup path after a change."""
     refuse_inside_checkout(data_root)
     path = profile_path(data_root)
-    try:
-        before = path.read_bytes()
-        text = before.decode("utf-8-sig")
-    except (OSError, UnicodeDecodeError) as error:
-        raise _invalid("The connection profile cannot be read.", detail=str(error)[:300]) from None
+    before, text = _read_bytes(path, missing_ok=False)
     current = _parse_profile(text)
     if not source.startswith("calendar:") or source not in current.sources:
         raise _invalid("Choose a configured calendar source ID.", field="source")

@@ -86,6 +86,12 @@ def _texts(data: Mapping[str, JsonValue], key: str) -> list[str]:
     return [str(item) for item in value]
 
 
+def _unmoved(locator: str, found: Sequence[StoredMail]) -> ItemResult:
+    """A message a batch could not act on: ambiguous when several copies match, else unknown."""
+    code = ErrorCode.REMOTE_AMBIGUOUS if found else ErrorCode.REQUEST_UNKNOWN_HANDLE
+    return ItemResult(locator=locator, ok=False, code=code)
+
+
 class FakeMail:
     """Implements `chamberlain.ports.MailPort` over a `FakeWorld`."""
 
@@ -477,9 +483,10 @@ class FakeMail:
             # As Thunderbird: moved = gone from the folder and at the destination; stuck =
             # still in the folder with no copy at the destination.
             target = text(data, "to_folder")
+            locators = _texts(data, "locators")
             moved = stuck = 0
             items: list[ItemResult] = []
-            for locator in _texts(data, "locators"):
+            for locator in locators:
                 message_id = locator.split("/", 1)[1]
                 there = self._matching(source, message_id, target)
                 here = self._find(source, locator)
@@ -494,15 +501,16 @@ class FakeMail:
                 if data["mark_read"] is True and there and not here and there[0].unread:
                     return unknown
             if not moved:
-                return absent if stuck == len(_texts(data, "locators")) else unknown
-            if moved != len(_texts(data, "locators")):
+                return absent if stuck == len(locators) else unknown
+            if moved != len(locators):
                 return unknown
             return ReconcileResult(
                 status=ReconcileStatus.PRESENT,
                 receipt=ProviderReceipt(verification=_VERIFIED, items=tuple(items)),
             )
+        locators = _texts(data, "locators")
         wanted_unread = not bool(data["read"])
-        states = [self._find(source, locator) for locator in _texts(data, "locators")]
+        states = [self._find(source, locator) for locator in locators]
         if any(len(found) != 1 for found in states):
             return unknown
         if all(found[0].unread == wanted_unread for found in states):
@@ -510,9 +518,7 @@ class FakeMail:
                 status=ReconcileStatus.PRESENT,
                 receipt=ProviderReceipt(
                     verification=_VERIFIED,
-                    items=tuple(
-                        ItemResult(locator=locator, ok=True) for locator in _texts(data, "locators")
-                    ),
+                    items=tuple(ItemResult(locator=locator, ok=True) for locator in locators),
                 ),
             )
         return absent
@@ -594,8 +600,7 @@ class FakeMail:
                         ItemResult(locator=locator, ok=True, moved_to=self._locator(found[0]))
                     )
                 else:
-                    code = ErrorCode.REMOTE_AMBIGUOUS if found else ErrorCode.REQUEST_UNKNOWN_HANDLE
-                    moved.append(ItemResult(locator=locator, ok=False, code=code))
+                    moved.append(_unmoved(locator, found))
             return ProviderReceipt(verification=_VERIFIED, items=tuple(moved))
         results: list[ItemResult] = []
         for locator in _texts(data, "locators"):
@@ -604,8 +609,7 @@ class FakeMail:
                 found[0].unread = not bool(data["read"])
                 results.append(ItemResult(locator=locator, ok=True))
             else:
-                code = ErrorCode.REMOTE_AMBIGUOUS if found else ErrorCode.REQUEST_UNKNOWN_HANDLE
-                results.append(ItemResult(locator=locator, ok=False, code=code))
+                results.append(_unmoved(locator, found))
         return ProviderReceipt(verification=_VERIFIED, items=tuple(results))
 
     def _submit(

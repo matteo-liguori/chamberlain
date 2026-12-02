@@ -191,22 +191,15 @@ class FakeCalendar:
                 self._check_scope(source, None, "", intent.event)
                 token = intent.uid
                 data = {"fields": intent.event.model_dump(mode="json")}
-            case CalendarUpdate():
+            case CalendarUpdate() | CalendarDelete():
                 locator = refs[intent.event_ref]
-                self._check_scope(source, intent.scope, locator, intent.event)
-                stored = self._current(source, split_locator(locator)[0], intent.expected_etag)
-                self._own_event(stored)
-                data = {
-                    "locator": locator,
-                    "expected_etag": intent.expected_etag,
-                    "fields": intent.event.model_dump(mode="json"),
-                }
-            case CalendarDelete():
-                locator = refs[intent.event_ref]
-                self._check_scope(source, intent.scope, locator, None)
+                event = intent.event if isinstance(intent, CalendarUpdate) else None
+                self._check_scope(source, intent.scope, locator, event)
                 stored = self._current(source, split_locator(locator)[0], intent.expected_etag)
                 self._own_event(stored)
                 data = {"locator": locator, "expected_etag": intent.expected_etag}
+                if event is not None:
+                    data["fields"] = event.model_dump(mode="json")
             case CalendarRespond():
                 stored = self._current(source, refs[intent.event_ref], intent.expected_etag)
                 if stored.my_response is None or stored.organiser is None:
