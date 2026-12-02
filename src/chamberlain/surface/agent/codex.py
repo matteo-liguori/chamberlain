@@ -29,6 +29,7 @@ from chamberlain.procflags import NO_WINDOW
 from chamberlain.review.homes import agent_homes
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.surface.agent import rollout
+from chamberlain.surface.agent.process import run_quiet
 
 _PACKAGE = re.compile(r"OpenAI\.Codex_([0-9]+(?:\.[0-9]+){3})_.+", re.IGNORECASE)
 _CLI_PATH = Path("app/resources/codex.exe")
@@ -367,19 +368,12 @@ class CodexAdapter:
 
     def require_login(self) -> None:
         """Distinguish Codex's explicit signed-out status from an unavailable probe."""
-        try:
-            result = subprocess.run(
-                [str(self.executable), "login", "status"],
-                env={**os.environ, "CODEX_HOME": str(self.home)},
-                stdin=subprocess.DEVNULL,
-                capture_output=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=_COMMAND_TIMEOUT,
-                check=False,
-                creationflags=NO_WINDOW,
-            )
-        except (OSError, ValueError, subprocess.TimeoutExpired):
+        result = run_quiet(
+            [str(self.executable), "login", "status"],
+            timeout=_COMMAND_TIMEOUT,
+            env={**os.environ, "CODEX_HOME": str(self.home)},
+        )
+        if result is None:
             return
         if result.returncode == 1 and any(
             line.strip() == "Not logged in"

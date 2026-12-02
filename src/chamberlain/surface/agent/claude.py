@@ -23,6 +23,7 @@ from chamberlain.procflags import NO_WINDOW
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.schema.registry import TOOLS
 from chamberlain.surface.agent import transcript
+from chamberlain.surface.agent.process import run_quiet
 
 CLAUDE_EFFORT = "medium"
 CLAUDE_PERMISSION_MODE = "auto"
@@ -181,19 +182,12 @@ class ClaudeRunner:
     def require_login(self) -> None:
         """Distinguish an explicit signed-out status from an unavailable probe."""
         executable = self.executable
+        result = run_quiet([str(executable), "auth", "status"], timeout=_COMMAND_TIMEOUT)
+        if result is None:
+            return
         try:
-            result = subprocess.run(
-                [str(executable), "auth", "status"],
-                stdin=subprocess.DEVNULL,
-                capture_output=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=_COMMAND_TIMEOUT,
-                check=False,
-                creationflags=NO_WINDOW,
-            )
             status: object = json.loads(result.stdout)
-        except (OSError, ValueError, subprocess.TimeoutExpired):
+        except ValueError:
             return
         if isinstance(status, dict) and cast(dict[str, object], status).get("loggedIn") is False:
             raise ChamberlainError(
