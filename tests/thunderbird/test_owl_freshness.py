@@ -15,7 +15,6 @@ from chamberlain.connections.owl_freshness import OwlFreshnessStore
 from chamberlain.connectors.thunderbird import protocol as wire
 from chamberlain.connectors.thunderbird.calendar import (
     OwlBinding,
-    OwlCalendarConfig,
     ThunderbirdCalendar,
 )
 from chamberlain.connectors.thunderbird.client import BridgeClient, Reply
@@ -69,7 +68,7 @@ class Port(ThunderbirdCalendar):
     def __init__(self, root: Path, clock: ManualClock):
         self.fake_bridge = Bridge()
         super().__init__(
-            OwlCalendarConfig(bindings={SOURCE: OwlBinding(calendar_id="cal")}),
+            {SOURCE: OwlBinding(calendar_id="cal")},
             self.fake_bridge,
             clock,
             freshness_store=OwlFreshnessStore(root / DB_NAME, clock),

@@ -14,7 +14,7 @@ from chamberlain.app.context import SourceRouter
 from chamberlain.app.wiring import build_app
 from chamberlain.connections import rehearsal
 from chamberlain.connectors.caldav.calendar import CalDavCalendar, resource_name
-from chamberlain.connectors.caldav.config import CalDavBinding, CalDavConfig
+from chamberlain.connectors.caldav.config import CalDavBinding
 from chamberlain.connectors.calendar_support import ics
 from chamberlain.connectors.calendar_support.http import UrllibTransport
 from chamberlain.connectors.calendar_support.port import payload
@@ -281,9 +281,7 @@ def test_p5_health_and_failures_by_cause(radicale: RadicaleServer) -> None:
     collection = radicale.new_calendar()
 
     def make(url: str, password: str) -> CalDavCalendar:
-        config = CalDavConfig(
-            bindings={SOURCE: CalDavBinding(url=url, username="alice", credential="c")}
-        )
+        config = {SOURCE: CalDavBinding(url=url, username="alice", credential="c")}
         return CalDavCalendar(config, lambda binding: password, clock, UrllibTransport())
 
     assert make(collection, "radicale-test-password").health(SOURCE).state.value == "ok"
@@ -302,13 +300,9 @@ def test_p5_health_and_failures_by_cause(radicale: RadicaleServer) -> None:
 
 
 def test_s17_a_password_is_never_sent_over_plain_http_to_another_host() -> None:
-    config = CalDavConfig(
-        bindings={
-            SOURCE: CalDavBinding(
-                url="http://calendar.example.com/x/", username="a", credential="c"
-            )
-        }
-    )
+    config = {
+        SOURCE: CalDavBinding(url="http://calendar.example.com/x/", username="a", credential="c")
+    }
     with pytest.raises(ChamberlainError) as raised:
         CalDavCalendar(config, lambda binding: "p", ManualClock())
     assert raised.value.code is ErrorCode.CONFIG_INVALID

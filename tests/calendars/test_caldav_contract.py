@@ -7,7 +7,7 @@ from cal_radicale import PASSWORD, USER, RadicaleServer
 from cal_rigs import CALDAV_ADDRESS, CalDavRig, FaultyTransport
 
 from chamberlain.connectors.caldav.calendar import CalDavCalendar
-from chamberlain.connectors.caldav.config import CalDavBinding, CalDavConfig
+from chamberlain.connectors.caldav.config import CalDavBinding
 from chamberlain.connectors.calendar_support.http import UrllibTransport
 from chamberlain.ports.calendar import CalendarPort
 from chamberlain.ports.clock import ManualClock
@@ -20,13 +20,11 @@ def build(
 ) -> tuple[CalDavCalendar, FaultyTransport, str]:
     collection = server.new_calendar()
     transport = FaultyTransport(UrllibTransport())
-    config = CalDavConfig(
-        bindings={
-            "calendar:test": CalDavBinding(
-                url=collection, username=USER, credential="test", address=CALDAV_ADDRESS
-            )
-        }
-    )
+    config = {
+        "calendar:test": CalDavBinding(
+            url=collection, username=USER, credential="test", address=CALDAV_ADDRESS
+        )
+    }
     port = CalDavCalendar(config, lambda binding: PASSWORD, clock, transport)
     return port, transport, collection
 

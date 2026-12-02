@@ -55,15 +55,13 @@ class AuthorisationFailed(Exception):
     """The sign-in did not complete (refused, timed out, no refresh token)."""
 
 
-def _client_fix() -> str:
-    return "Run the Google calendar setup: client, then link."
-
-
 def load_client(store: SecretReader) -> tuple[str, str]:
     raw = store.get(SERVICE, CLIENT_NAME)
     if raw is None:
         raise ChamberlainError(
-            ErrorCode.SOURCE_NOT_CONFIGURED, "No Google client is saved.", fix=_client_fix()
+            ErrorCode.SOURCE_NOT_CONFIGURED,
+            "No Google client is saved.",
+            fix="Run the Google calendar setup: client, then link.",
         )
     data = json.loads(raw)
     return str(data["client_id"]), str(data["client_secret"])

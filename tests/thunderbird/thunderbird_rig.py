@@ -22,7 +22,6 @@ from typing import Any, Final
 from chamberlain.connectors.calendar_support import ics
 from chamberlain.connectors.thunderbird.calendar import (
     OwlBinding,
-    OwlCalendarConfig,
     ThunderbirdCalendar,
 )
 from chamberlain.connectors.thunderbird.client import BridgeClient, RuntimeConnector
@@ -275,7 +274,7 @@ class Stack:
 
     def calendar_for(self, calendar_id: str) -> ThunderbirdCalendar:
         return ThunderbirdCalendar(
-            OwlCalendarConfig(bindings={"calendar:test": OwlBinding(calendar_id=calendar_id)}),
+            {"calendar:test": OwlBinding(calendar_id=calendar_id)},
             self.client,
             self.clock,
         )

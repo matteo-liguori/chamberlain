@@ -145,9 +145,4 @@ class ThunderbirdContacts:
                     {"source": source, "reason": "An address book was only partly scanned."}
                 ),
             )
-        return Page[Contact](
-            items=tuple(items),
-            cursor=next_cursor,
-            complete=next_cursor is None and not gaps,
-            gaps=gaps,
-        )
+        return Page[Contact].of(items, next_cursor, gaps)

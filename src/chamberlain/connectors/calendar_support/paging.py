@@ -6,7 +6,6 @@ from collections.abc import Sequence
 from pydantic import BaseModel
 
 from chamberlain.domain.calendar import CalendarEvent
-from chamberlain.domain.calendar import matches_window as matches_window
 from chamberlain.ports.page import Gap, Page
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 

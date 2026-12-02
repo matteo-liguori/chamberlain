@@ -3,7 +3,7 @@
 Contract: docs/contracts/08-ports.md (P-4).
 """
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from typing import Self
 
 from pydantic import BaseModel, model_validator
@@ -26,6 +26,16 @@ class Page[ItemT: BaseModel](Model):
     complete: bool = True
     """True only when nothing was left unseen and there is no further page."""
     gaps: tuple[Gap, ...] = ()
+
+    @classmethod
+    def of(
+        cls, items: Iterable[ItemT], cursor: str | None = None, gaps: Iterable[Gap] = ()
+    ) -> Self:
+        """A page that is complete exactly when it has no cursor and no gaps."""
+        gaps = tuple(gaps)
+        return cls(
+            items=tuple(items), cursor=cursor, complete=cursor is None and not gaps, gaps=gaps
+        )
 
     @model_validator(mode="after")
     def _honest(self) -> Self:

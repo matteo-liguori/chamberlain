@@ -17,7 +17,7 @@ from urllib.parse import quote, urlsplit
 from pydantic import JsonValue
 
 from chamberlain.connectors.caldav import dav
-from chamberlain.connectors.caldav.config import CalDavBinding, CalDavConfig
+from chamberlain.connectors.caldav.config import CalDavBinding
 from chamberlain.connectors.calendar_support import ics
 from chamberlain.connectors.calendar_support.fields import (
     attendees_match,
@@ -35,11 +35,11 @@ from chamberlain.connectors.calendar_support.http import (
     require_secure,
 )
 from chamberlain.connectors.calendar_support.paging import (
-    matches_window,
     offset_cursor,
     offset_page,
 )
 from chamberlain.connectors.calendar_support.port import (
+    DEADLINE_SECONDS,
     CalendarWritePort,
     Current,
     Observation,
@@ -62,6 +62,7 @@ from chamberlain.domain.calendar import (
     EventFields,
     EventStatus,
     Participant,
+    matches_window,
 )
 from chamberlain.domain.canonical import sha256_text
 from chamberlain.domain.capabilities import (
@@ -107,14 +108,14 @@ class CalDavCalendar(CalendarWritePort):
 
     def __init__(
         self,
-        config: CalDavConfig,
+        bindings: Mapping[str, CalDavBinding],
         passwords: PasswordSource,
         clock: Clock,
         transport: HttpTransport | None = None,
     ) -> None:
-        for binding in config.bindings.values():
+        for binding in bindings.values():
             require_secure(binding.url)
-        self._config = config
+        self._bindings = bindings
         self._passwords = passwords
         self._clock = clock
         self._transport = transport or UrllibTransport()
@@ -332,7 +333,7 @@ class CalDavCalendar(CalendarWritePort):
     # --- transport ------------------------------------------------------------
 
     def _binding(self, source: str) -> CalDavBinding:
-        return binding_for(self._config.bindings, source)
+        return binding_for(self._bindings, source)
 
     @staticmethod
     def _collection(binding: CalDavBinding) -> str:
@@ -360,9 +361,7 @@ class CalDavCalendar(CalendarWritePort):
         sent = {"Authorization": f"Basic {secret}", **(headers or {})}
         if body is not None and "Content-Type" not in sent:
             sent.update(_XML_TYPE)
-        return self._transport.send(
-            method, url, headers=sent, body=body, timeout=self._config.deadline_seconds
-        )
+        return self._transport.send(method, url, headers=sent, body=body, timeout=DEADLINE_SECONDS)
 
     def _fetch(self, binding: CalDavBinding, name: str) -> tuple[str, str] | None:
         """The resource text and etag, or None when the server has no such resource."""

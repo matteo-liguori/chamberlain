@@ -25,6 +25,7 @@ from chamberlain.connectors.calendar_support.http import (
 )
 from chamberlain.connectors.calendar_support.paging import decode_token, encode_token
 from chamberlain.connectors.calendar_support.port import (
+    DEADLINE_SECONDS,
     CalendarWritePort,
     Current,
     Observation,
@@ -42,7 +43,7 @@ from chamberlain.connectors.calendar_support.port import (
     select_unique,
 )
 from chamberlain.connectors.google_calendar import mapping
-from chamberlain.connectors.google_calendar.config import GoogleBinding, GoogleCalendarConfig
+from chamberlain.connectors.google_calendar.config import GoogleBinding
 from chamberlain.connectors.google_calendar.mapping import Resource
 from chamberlain.domain.calendar import CalendarEvent, CalendarQuery
 from chamberlain.domain.canonical import sha256_text
@@ -84,12 +85,12 @@ class GoogleCalendar(CalendarWritePort):
 
     def __init__(
         self,
-        config: GoogleCalendarConfig,
+        bindings: Mapping[str, GoogleBinding],
         tokens: TokenSource,
         clock: Clock,
         transport: HttpTransport | None = None,
     ) -> None:
-        self._config = config
+        self._bindings = bindings
         self._tokens = tokens
         self._clock = clock
         self._transport = transport or UrllibTransport()
@@ -285,7 +286,7 @@ class GoogleCalendar(CalendarWritePort):
     # --- transport ------------------------------------------------------------
 
     def _binding(self, source: str) -> GoogleBinding:
-        return binding_for(self._config.bindings, source)
+        return binding_for(self._bindings, source)
 
     def _send(
         self,
@@ -308,7 +309,7 @@ class GoogleCalendar(CalendarWritePort):
             sent["Content-Type"] = "application/json"
             payload = json.dumps(body).encode()
         return self._transport.send(
-            method, url, headers=sent, body=payload, timeout=self._config.deadline_seconds
+            method, url, headers=sent, body=payload, timeout=DEADLINE_SECONDS
         )
 
     def _read(self, binding: GoogleBinding, path: str, params: Mapping[str, str]) -> Resource:
