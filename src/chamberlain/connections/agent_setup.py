@@ -219,10 +219,8 @@ def _set_trust(text: str, key: str) -> str:
 
 def _codex_edits(project: Path, shared: str, local: str, block: str) -> tuple[str, str]:
     """Preserve everything except the migrated server and this folder's trust field."""
-    before = tomllib.loads(shared)
-    local_before = tomllib.loads(local)
-    expected: dict[str, Any] = before
-    expected_local: dict[str, Any] = local_before
+    expected: dict[str, Any] = tomllib.loads(shared)
+    expected_local: dict[str, Any] = tomllib.loads(local)
     projects = expected.setdefault("projects", {})
     project_key = str(project)
     for existing in projects:
@@ -232,12 +230,11 @@ def _codex_edits(project: Path, shared: str, local: str, block: str) -> tuple[st
     trust = projects.setdefault(project_key, {})
     if not isinstance(trust, dict):
         raise ValueError("This project's trust entry is not a table.")
-    levels = "trust_level"
     new_shared = replace_block(shared, "")
     fields = cast(dict[str, Any], trust)
-    if fields.get(levels) != "trusted":
+    if fields.get("trust_level") != "trusted":
         new_shared = _set_trust(new_shared, project_key)
-    fields[levels] = "trusted"
+    fields["trust_level"] = "trusted"
     if "mcp_servers" in expected:
         expected["mcp_servers"].pop(SERVER_NAME, None)
         if not expected["mcp_servers"] and "mcp_servers" not in tomllib.loads(new_shared):
