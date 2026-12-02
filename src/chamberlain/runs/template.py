@@ -1,5 +1,6 @@
 """The editable guide for an agent-written report and the legacy slot layout (06-memory.md)."""
 
+from functools import cache
 from importlib import resources
 from pathlib import Path
 from typing import Literal, cast
@@ -70,7 +71,9 @@ def parse_template(text: str) -> Template:
     return template
 
 
+@cache
 def default_template() -> ReportGuide:
+    """The packaged guide, read once: the model is frozen, so callers share it."""
     text = resources.files("chamberlain.runs").joinpath("report_default.yaml").read_text("utf-8")
     template = parse_template(text)
     assert isinstance(template, ReportGuide)
