@@ -32,12 +32,11 @@ from chamberlain.surface.viewer import presence
 from chamberlain.surface.viewer.app import ViewerApp
 from chamberlain.surface.viewer.dictation_api import TRANSCRIBE_PATH, DictationAPI, local_engine
 from chamberlain.surface.viewer.restart import Activity, SelfRestart
-from chamberlain.writes.confirm import create_token, resume_token
+from chamberlain.writes.confirm import TOKEN_FILE, create_token, resume_token
 from chamberlain.writes.models import WritePolicy
 
 BIND_ADDRESS = "127.0.0.1"
 REQUEST_TIMEOUT_SECONDS = 10
-TOKEN_FILE = "viewer.token"
 BIND_WAIT_SECONDS = 10.0
 """A replacement viewer retries its port this long: the viewer it replaces may still be
 letting go of it."""

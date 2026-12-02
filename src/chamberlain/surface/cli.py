@@ -106,7 +106,8 @@ from chamberlain.surface.schedule_install import (
     uninstall,
 )
 from chamberlain.surface.viewer import presence as viewer_presence
-from chamberlain.surface.viewer.server import TOKEN_FILE, launch
+from chamberlain.surface.viewer.server import launch
+from chamberlain.writes.confirm import TOKEN_FILE
 from chamberlain.writes.held import count_standalone_for_pass
 from chamberlain.writes.seed import DEFAULT_MONTHS, seed_all
 

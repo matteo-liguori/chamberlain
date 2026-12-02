@@ -54,6 +54,13 @@ class Response:
     body: dict[str, Any]
 
 
+TOKEN_FILE = "viewer.token"
+"""The viewer token's file in `run/` (G-18)."""
+TOKEN_BYTES = 32
+_TOKEN_CHARS = -(-TOKEN_BYTES * 4 // 3)  # what `secrets.token_urlsafe(TOKEN_BYTES)` is long
+_TOKEN_SHAPE = re.compile(rf"^[A-Za-z0-9_-]{{{_TOKEN_CHARS}}}$")
+
+
 def create_token(data_root: Path, *, restrict: Callable[[Path], None] | None = None) -> str:
     """A fresh viewer token, kept in memory by the caller and in `run/viewer.token` (G-18).
 
@@ -62,13 +69,13 @@ def create_token(data_root: Path, *, restrict: Callable[[Path], None] | None = N
     token is written (the viewer passes `private_directory`, which uses an ACL on Windows,
     where `chmod` does nothing). The file keeps its name and place, so readers are unchanged.
     """
-    token = secrets.token_urlsafe(32)
+    token = secrets.token_urlsafe(TOKEN_BYTES)
     run = data_root / "run"
     run.mkdir(parents=True, exist_ok=True)
     if restrict is not None:
         restrict(run)
-    target = run / "viewer.token"
-    partial = run / "viewer.token.partial"
+    target = run / TOKEN_FILE
+    partial = run / (TOKEN_FILE + ".partial")
     partial.write_text(token, encoding="utf-8")
     with contextlib.suppress(OSError):
         partial.chmod(stat.S_IRUSR | stat.S_IWUSR)
@@ -76,14 +83,11 @@ def create_token(data_root: Path, *, restrict: Callable[[Path], None] | None = N
     return token
 
 
-_TOKEN_SHAPE = re.compile(r"^[A-Za-z0-9_-]{43}$")  # what `secrets.token_urlsafe(32)` makes
-
-
 def resume_token(data_root: Path, *, restrict: Callable[[Path], None] | None = None) -> str | None:
     """The token of the viewer being replaced, or None unless `run/viewer.token` is the file
     `create_token` wrote: a plain file of the one shape, private to the user where the platform
     has file modes. The replacement viewer reuses it so the open window keeps working."""
-    target = data_root / "run" / "viewer.token"
+    target = data_root / "run" / TOKEN_FILE
     try:
         if target.is_symlink() or not target.is_file():
             return None
@@ -232,7 +236,7 @@ class ConfirmationApp:
         match = _GRANT_ACTION.match(path)
         if method == "POST" and match:
             handle, action = match.group(1), match.group(2)
-            data = _json(body)
+            data = json_body(body)
             if action == "confirm":
                 grant = confirm_grant(ctx, handle, data, self._policy)
                 sent = send_approved(ctx, grant, self._policy)
@@ -269,7 +273,7 @@ def _status(error: ChamberlainError) -> int:
     return 400
 
 
-def _json(body: bytes) -> dict[str, Any]:
+def json_body(body: bytes) -> dict[str, Any]:
     if not body:
         return {}
     try:

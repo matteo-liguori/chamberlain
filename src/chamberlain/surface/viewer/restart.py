@@ -26,7 +26,7 @@ RETRY_SECONDS: Final = 300.0
 PREFLIGHT_SECONDS: Final = 20.0
 ANNOUNCE_SECONDS: Final = 20.0
 """The viewer hands over no sooner than this after it first knew it was out of date: every page
-has then had a heartbeat (15 s) that says a restart is expected, so none sees the gap unannounced."""
+has then had a heartbeat (15 s) saying a restart is expected, so none sees the gap unannounced."""
 
 RestartState = Literal["waiting", "failed"]
 """What a viewer on old code is doing: waiting for idle, or unable to load the new code."""

@@ -31,9 +31,9 @@ from chamberlain.dataroot import VIEWER_BROWSER_DIR
 from chamberlain.limits import VIEWER_DISK_CACHE_BYTES
 from chamberlain.memory.disk import trim_viewer_profile
 from chamberlain.ports.clock import SystemClock
+from chamberlain.writes.confirm import TOKEN_FILE
 
 STATE_FILE: Final = "viewer.json"
-TOKEN_FILE: Final = "viewer.token"
 PAGE_FILE: Final = "viewer-page.json"
 REQUEST_FILE: Final = "viewer-requests.json"
 LAUNCH_FILE: Final = "viewer-launch.json"
