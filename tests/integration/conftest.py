@@ -4,50 +4,31 @@ import importlib
 import os
 import sys
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from chamberlain.app.context import SourceRouter
-from chamberlain.app.core import App
-from chamberlain.app.wiring import build_app
 from chamberlain.connectors.fake import FakeMail, FakeProvider
 from chamberlain.domain.operations import Prepared, ReconcileResult, ReconcileStatus
 from chamberlain.ports.clock import ManualClock
 from chamberlain.store.migrate import stamp
 from chamberlain.writes import repo
+from support.wired import Wired
 
 MAIL = "mail:test"
 CALENDAR = "calendar:test"
 CONTACTS = "contacts:test"
 
 
-@dataclass
-class Stack:
+class Stack(Wired):
     """The wired app, the fake provider behind it and the clock they share."""
 
-    app: App
-    fake: Any
-    """The fake provider, or the Thunderbird rig (`seed`, `inject`, `copies`)."""
-    clock: ManualClock
-    root: Path
-    session: str | None = None
-
-    def call(self, tool: str, **request: Any) -> dict[str, Any]:
-        """One tool call; returns the envelope as plain JSON."""
-        if self.session is not None and "session" not in request:
-            request["session"] = self.session
-        reply = self.app.call(tool, request)
-        return reply.model_dump(mode="json", exclude_none=True)
-
-    def ok(self, tool: str, **request: Any) -> dict[str, Any]:
-        """A call that must succeed; returns its `data`."""
-        reply = self.call(tool, **request)
-        assert reply["ok"], reply.get("error")
-        data: dict[str, Any] = reply["data"]
-        return data
+    def __init__(self, root: Path, fake: Any, **wiring: Any) -> None:
+        super().__init__(root, **wiring)
+        self.fake = fake
+        """The fake provider, or the Thunderbird rig (`seed`, `inject`, `copies`)."""
 
     def know(self, *addresses: str) -> None:
         """Make addresses known recipients, as a human-confirmed grant would (G-15)."""
@@ -61,11 +42,6 @@ class Stack:
         )
         for address in addresses:
             repo.add_known_recipient(db, MAIL, address, "grant_knownseed00", stored)
-
-    def start(self, **request: Any) -> dict[str, Any]:
-        data = self.ok("start", agent="test", **request)
-        self.session = data["session"]
-        return data
 
 
 class UnknownReconciles:
@@ -97,7 +73,7 @@ def build_stack(root: Path, mail_wrapper: Callable[[FakeMail], Any] | None = Non
         calendar={CALENDAR: fake.calendar},
         contacts={CONTACTS: fake.contacts},
     )
-    return Stack(build_app(root, clock=clock, sources=sources), fake, clock, root)
+    return Stack(root, fake, clock=clock, sources=sources)
 
 
 @pytest.fixture
@@ -106,7 +82,7 @@ def stack(tmp_path: Path) -> Iterator[Stack]:
     try:
         yield built
     finally:
-        built.app.close()
+        built.close()
 
 
 @pytest.fixture
@@ -122,8 +98,8 @@ def thunderbird_stack(tmp_path: Path) -> Iterator[Stack]:
     bridge.mkdir()
     with thunderbird_rig.running(bridge) as rig:
         sources = SourceRouter(mail={MAIL: rig.mail}, contacts={CONTACTS: rig.contacts})
-        app = build_app(tmp_path / "data", clock=rig.clock, sources=sources)
+        built = Stack(tmp_path / "data", rig, clock=rig.clock, sources=sources)
         try:
-            yield Stack(app, rig, rig.clock, tmp_path / "data")
+            yield built
         finally:
-            app.close()
+            built.close()

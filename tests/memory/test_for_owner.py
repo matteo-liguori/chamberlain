@@ -11,14 +11,16 @@ from chamberlain.app.core import App
 from chamberlain.ports.clock import ManualClock
 from chamberlain.store.db import DB_NAME, connect, transaction
 from chamberlain.store.migrate import discover, migrate
+from support.wired import call_json
 
 ASK = "Sam (landlord, 27 Nov 14:08) asks which day the boiler engineer can come in"
 
 
 def named(app: App, card: str, title: str) -> dict[str, Any]:
     """An open action of the card as `open` shows it; card writes reply with a compact ack."""
-    view = app.call("open", {"session": SESSION, "handle": card, "part": "summary"})
-    actions = view.model_dump(mode="json", exclude_none=True)["data"]["view"]["actions"]
+    actions = call_json(app, "open", session=SESSION, handle=card, part="summary")["view"][
+        "actions"
+    ]
     return next(a for a in actions if a["title"] == title)
 
 

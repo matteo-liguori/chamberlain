@@ -1,6 +1,6 @@
 """A card note passes from the owner in the viewer to the agent in a later scheduled pass."""
 
-from typing import Any
+from functools import partial
 
 from viewer_rig import Rig
 
@@ -9,14 +9,11 @@ from chamberlain.memory.sweeper import sweep
 from chamberlain.runs import repo as runs_repo
 from chamberlain.store.db import connect
 from chamberlain.store.migrate import discover, migrate
+from support.wired import call_json
 
 
 def test_card_notes_wait_for_their_own_acknowledgement_or_withdrawal(rig: Rig) -> None:
-    def call(tool: str, **request: Any) -> dict[str, Any]:
-        reply = rig.app.call(tool, request).model_dump(mode="json", exclude_none=True)
-        assert reply["ok"], reply
-        return reply["data"]
-
+    call = partial(call_json, rig.app)
     session = call("start", agent="setup")["session"]
     card = call("card", session=session, op="create", fields={"title": "Supplier"})["card"][
         "handle"

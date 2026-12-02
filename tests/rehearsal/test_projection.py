@@ -25,6 +25,7 @@ from chamberlain.domain.mail import MailQuery
 from chamberlain.ports.clock import ManualClock
 from chamberlain.ports.page import Page
 from chamberlain.writes.confirm import confirm_grant
+from support.wired import call_json as call
 
 MAIL = "mail:projection"
 CALENDAR = "calendar:projection"
@@ -62,12 +63,6 @@ def open_copy(
         return build_app(copy, clock=clock, sources=sources, rehearsal=marker)
 
     return open_app
-
-
-def call(app: App, tool: str, **params: Any) -> dict[str, Any]:
-    reply = app.call(tool, params).model_dump(mode="json", exclude_none=True)
-    assert reply["ok"], reply.get("error")
-    return reply["data"]
 
 
 def simulate(app: App, session: str, **intent: Any) -> dict[str, Any]:

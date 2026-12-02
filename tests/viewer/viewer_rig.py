@@ -8,8 +8,6 @@ from pathlib import Path
 from typing import Any
 
 from chamberlain.app.context import Context, SourceRouter
-from chamberlain.app.core import App
-from chamberlain.app.wiring import build_app
 from chamberlain.connectors.fake import FakeProvider
 from chamberlain.domain.intents import MailSend
 from chamberlain.ports.clock import ManualClock
@@ -17,6 +15,7 @@ from chamberlain.surface.viewer.app import ViewerApp
 from chamberlain.writes.confirm import Response, create_token
 from chamberlain.writes.core import Engine
 from chamberlain.writes.models import Proposal, WritePolicy
+from support.wired import Wired
 
 MAIL = "mail:test"
 CALENDAR = "calendar:test"
@@ -26,20 +25,23 @@ HOST = "127.0.0.1:5555"
 
 class Rig:
     def __init__(self, root: Path) -> None:
-        self.clock = ManualClock(datetime(2026, 1, 5, 9, 0, tzinfo=UTC))
-        self.fake = FakeProvider(self.clock)
+        clock = ManualClock(datetime(2026, 1, 5, 9, 0, tzinfo=UTC))
+        self.fake = FakeProvider(clock)
         self.fake.mail.add_source(MAIL)
         self.fake.calendar.add_source(CALENDAR)
         self.policy = WritePolicy()
-        self.app: App = build_app(
-            root,
-            clock=self.clock,
-            sources=SourceRouter(
-                mail={MAIL: self.fake.mail}, calendar={CALENDAR: self.fake.calendar}
-            ),
-        )
+        sources = SourceRouter(mail={MAIL: self.fake.mail}, calendar={CALENDAR: self.fake.calendar})
+        self.wired = Wired(root, clock=clock, sources=sources)
+        self.app = self.wired.app
+        self.clock = clock
+        self.rows = self.wired.rows
+        self.close = self.wired.close
         self.token = create_token(root)
         self.viewer = self.serve(policy=self.policy)
+
+    @property
+    def ctx(self) -> Context:
+        return self.wired.ctx
 
     def serve(self, context: Callable[[], Context] | None = None, **options: Any) -> ViewerApp:
         """A viewer on this rig's token and origin, which `call` then reaches."""
@@ -47,10 +49,6 @@ class Rig:
             context or (lambda: self.app.context), token=self.token, origin=ORIGIN, **options
         )
         return self.viewer
-
-    @property
-    def ctx(self) -> Any:
-        return self.app.context
 
     def engine(self) -> Engine:
         return Engine(self.app.context, self.policy)
@@ -110,9 +108,3 @@ class Rig:
         except ValueError:
             decoded = {}
         return Response(seen["status"], decoded)
-
-    def rows(self, sql: str, *params: object) -> list[Any]:
-        return list(self.ctx.db.execute(sql, params))
-
-    def close(self) -> None:
-        self.app.close()

@@ -10,8 +10,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from chamberlain.app.context import Context, SourceRouter
-from chamberlain.app.core import App
-from chamberlain.app.wiring import build_app, run_tick
+from chamberlain.app.wiring import run_tick
 from chamberlain.attention import repo as attention_repo
 from chamberlain.attention.models import EventDraft
 from chamberlain.attention.tuning import PRIORITY
@@ -27,6 +26,7 @@ from chamberlain.store.migrate import stamp
 from chamberlain.surface.agent import dispatch
 from chamberlain.surface.agent.codex import CodexAdapter, Thread
 from chamberlain.surface.agent.days import DayChats
+from support.wired import Wired, call_json
 
 MAIL = "mail:test"
 DAY = "2026-01-05"
@@ -70,17 +70,18 @@ class World:
     """A dispatching app with one healthy mail source and passes at 09:00 and 14:00."""
 
     def __init__(self, root: Path) -> None:
-        self.clock = ManualClock(datetime(2026, 1, 5, 8, 58, tzinfo=UTC))
-        fake = FakeProvider(self.clock)
+        clock = ManualClock(datetime(2026, 1, 5, 8, 58, tzinfo=UTC))
+        fake = FakeProvider(clock)
         fake.mail.add_source(MAIL)
         self.codex = Codex()
         self.days = Days(root, self.codex)
-        self.app: App = build_app(
+        self.wired = Wired(
             root,
-            clock=self.clock,
+            clock=clock,
             sources=SourceRouter(mail={MAIL: fake.mail}),
             dispatch_passes=True,
         )
+        self.app, self.clock = self.wired.app, clock
         now = stamp(self.clock)
         self.ctx.db.execute(
             "INSERT INTO sources (id, kind, connector, created_at, updated_at) "
@@ -137,9 +138,7 @@ class World:
         return reply.model_dump(mode="json", exclude_none=True)
 
     def next(self, **request: Any) -> dict[str, Any]:
-        reply = self.app.call("next", request)
-        assert reply.ok, reply.error
-        return reply.model_dump(mode="json", exclude_none=True)["data"]
+        return call_json(self.app, "next", **request)
 
     def finish_first_pass(self) -> RunRow:
         """The 09:00 pass runs and keeps its report: it now owns today's daily report."""

@@ -9,14 +9,12 @@ from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
 
 from chamberlain.app.context import SourceRouter
-from chamberlain.app.core import App
-from chamberlain.app.wiring import build_app, run_tick
+from chamberlain.app.wiring import run_tick
 from chamberlain.attention import delivery_check
 from chamberlain.connectors.fake import FakeProvider
 from chamberlain.domain.capabilities import HealthState
@@ -30,42 +28,33 @@ from chamberlain.writes import delivery_check as grants
 from chamberlain.writes import repo
 from chamberlain.writes.confirm import confirm_grant
 from chamberlain.writes.models import WritePolicy
+from support.wired import Wired
 
 MAIL = "mail:test"
 ME = "owner@example.org"
 START = datetime(2026, 1, 5, 6, 0, tzinfo=UTC)
 
 
-class Rig:
+class Rig(Wired):
     def __init__(self, root: Path, *, daily: bool = True, test_only: bool = False) -> None:
-        self.clock = ManualClock(START)
-        self.fake = FakeProvider(self.clock)
-        delivery_check.sleep = lambda seconds: self.clock.advance(seconds=seconds)
+        clock = ManualClock(START)
+        self.fake = FakeProvider(clock)
+        delivery_check.sleep = lambda seconds: clock.advance(seconds=seconds)
         self.fake.mail.add_source(MAIL)
         self.fake.mail.deliver_self_sends(MAIL)
         self.fake.world.health_override[MAIL] = HealthState.STALE
-        self.app: App = build_app(
-            root,
-            clock=self.clock,
-            sources=SourceRouter(
-                mail={MAIL: self.fake.mail},
-                test_only=frozenset({MAIL}) if test_only else frozenset(),
-                hide_test_marked=daily,
-            ),
+        sources = SourceRouter(
+            mail={MAIL: self.fake.mail},
+            test_only=frozenset({MAIL}) if test_only else frozenset(),
+            hide_test_marked=daily,
         )
+        super().__init__(root, clock=clock, sources=sources)
         self.ctx.db.execute(
             "INSERT INTO sources (id, kind, connector, binding_json, created_at, updated_at) "
             "VALUES (?, 'mail', 'fake', ?, '2026-01-05T06:00:00Z', '2026-01-05T06:00:00Z')",
             (MAIL, json.dumps({"address": ME})),
         )
         self.ctx.db.commit()
-
-    @property
-    def ctx(self) -> Any:
-        return self.app.context
-
-    def rows(self, sql: str, *params: object) -> list[Any]:
-        return list(self.ctx.db.execute(sql, params))
 
     def grant(self) -> str:
         scope = grants.scope_for(self.ctx, MAIL)
