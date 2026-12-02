@@ -47,6 +47,7 @@ import os
 import sys
 import webbrowser
 from collections.abc import Callable, Sequence
+from contextlib import closing
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any, TextIO
@@ -382,8 +383,7 @@ def _call_tool(args: argparse.Namespace, out: TextIO) -> int:
 
 @_rooted()
 def _tick(root: Path, args: argparse.Namespace, out: TextIO) -> int:
-    app = open_app(root)
-    try:
+    with closing(open_app(root)) as app:
         ensure_thunderbird(root, rehearsal=app.context.rehearsal)
         ran, wake = run_tick(app)
         if ran:
@@ -391,8 +391,6 @@ def _tick(root: Path, args: argparse.Namespace, out: TextIO) -> int:
             notify_owner_passes(app.context, standalone_asks=count_standalone_for_pass)
         dispatched = dispatch.tick(app.context)
         due = due_passes(app.context)
-    finally:
-        app.close()
     if not args.quiet:
         result: dict[str, Any] = {"ran": ran, "wake": wake != 0, "due": due}
         if dispatched is not None:
@@ -483,12 +481,8 @@ def _agent(root: Path, args: argparse.Namespace, out: TextIO) -> int:
     changed = args.name is not None and set_agent(root, args.name) is not None
     released = None
     if changed:
-        app = open_app(root)
-        try:
-            with transaction(app.context.db):
-                released = dispatch_policy.release_for_switch(app.context)
-        finally:
-            app.close()
+        with closing(open_app(root)) as app, transaction(app.context.db):
+            released = dispatch_policy.release_for_switch(app.context)
     tick = load_connections(root).tick
     _print(
         out,
@@ -519,7 +513,6 @@ def _cards(root: Path, args: argparse.Namespace, out: TextIO) -> int:
 @_rooted(plain=True)
 def _cleanup(root: Path, args: argparse.Namespace, out: TextIO) -> int:
     """`plan` counts, `grant` proposes the owner's grant, `run` moves to Trash (docs/cleanup.md)."""
-    app = None
     try:
         connections = load_connections(root)
         config = connections.cleanup
@@ -535,18 +528,15 @@ def _cleanup(root: Path, args: argparse.Namespace, out: TextIO) -> int:
             else:
                 out.write("No cleanup rules in connections.yaml (see docs/cleanup.md).\n")
             return EXIT_OK
-        app = open_app(root)
-        if args.action == "grant":
-            for source, state, handle in propose_grants(app.context, config):
-                out.write(f"{source}: {state} {handle}\n")
-            out.write("Confirm each waiting grant in the viewer (chamberlain viewer).\n")
-            return EXIT_OK
-        report = run_cleanup(app.context, config, dry_run=args.action == "plan")
+        with closing(open_app(root)) as app:
+            if args.action == "grant":
+                for source, state, handle in propose_grants(app.context, config):
+                    out.write(f"{source}: {state} {handle}\n")
+                out.write("Confirm each waiting grant in the viewer (chamberlain viewer).\n")
+                return EXIT_OK
+            report = run_cleanup(app.context, config, dry_run=args.action == "plan")
     except ChamberlainError as error:
         return _plain_fail(out, error)
-    finally:
-        if app is not None:
-            app.close()
     out.write("\n".join(report.lines(dry_run=args.action == "plan")) + "\n")
     return EXIT_FAILED if report.failed else EXIT_OK
 
@@ -554,24 +544,20 @@ def _cleanup(root: Path, args: argparse.Namespace, out: TextIO) -> int:
 @_rooted(plain=True)
 def _export(root: Path, args: argparse.Namespace, out: TextIO) -> int:
     """An owner utility: one conversation as a zip under exports/ (read-only on the mail)."""
-    app = None
     try:
         raw = list(args.ids)
         if args.file is not None:
             raw += args.file.read_text(encoding="utf-8").splitlines()
         ids = parse_ids(raw)
-        app = open_app(root)
-        result = export_thread(
-            app.context, ids, title=args.title, keep_quotes=args.keep_quotes, zone=None
-        )
+        with closing(open_app(root)) as app:
+            result = export_thread(
+                app.context, ids, title=args.title, keep_quotes=args.keep_quotes, zone=None
+            )
     except OSError as error:
         out.write(f"Cannot read {args.file}: {error.strerror or type(error).__name__}.\n")
         return EXIT_FAILED
     except ChamberlainError as error:
         return _plain_fail(out, error)
-    finally:
-        if app is not None:
-            app.close()
     out.write("\n".join(result.lines()) + "\n")
     return EXIT_OK
 
@@ -664,16 +650,13 @@ def _recipients(root: Path, args: argparse.Namespace, out: TextIO) -> int:
         raise ChamberlainError(
             ErrorCode.REQUEST_INVALID, "--months is between 1 and 120.", field="months"
         )
-    app = open_app(root)
-    try:
+    with closing(open_app(root)) as app:
         reports = seed_all(
             app.context.db,
             dict(app.context.sources.mail),
             app.context.clock,
             months=args.months,
         )
-    finally:
-        app.close()
     _print(out, {"sources": [r.summary() for r in reports], "months": args.months})
     return EXIT_OK if reports and all(r.complete for r in reports) else EXIT_FAILED
 
