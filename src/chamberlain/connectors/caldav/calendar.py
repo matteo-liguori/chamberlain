@@ -35,7 +35,6 @@ from chamberlain.connectors.calendar_support.http import (
     require_secure,
 )
 from chamberlain.connectors.calendar_support.paging import (
-    matches_window,
     offset_cursor,
     offset_page,
 )
@@ -63,6 +62,7 @@ from chamberlain.domain.calendar import (
     EventFields,
     EventStatus,
     Participant,
+    matches_window,
 )
 from chamberlain.domain.canonical import sha256_text
 from chamberlain.domain.capabilities import (

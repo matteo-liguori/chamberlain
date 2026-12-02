@@ -6,6 +6,7 @@ from typing import Final, Literal
 from pydantic import Field
 
 from chamberlain.connectors.thunderbird import protocol
+from chamberlain.connectors.thunderbird.client import CODE_MAP
 from chamberlain.connectors.thunderbird.frames import CHUNK_BYTES
 from chamberlain.connectors.thunderbird.identity import (
     encode_locator,
@@ -19,6 +20,7 @@ from chamberlain.connectors.thunderbird.mail_reads import (
 )
 from chamberlain.connectors.thunderbird.protocol import (
     AttachmentSpec,
+    BridgeErrorCode,
     Command,
     Fingerprint,
     Header,
@@ -69,13 +71,16 @@ class PlanAttachment(Model):
 
 
 _BATCH_ITEM_CODES = {
-    "not_found": ErrorCode.REQUEST_UNKNOWN_HANDLE,
-    "ambiguous": ErrorCode.REMOTE_AMBIGUOUS,
-    "changed": ErrorCode.REMOTE_CHANGED,
-    "account_mismatch": ErrorCode.SOURCE_NOT_CONFIGURED,
-    "client_offline": ErrorCode.SOURCE_UNAVAILABLE,
-    "unsupported": ErrorCode.CAPABILITY_UNSUPPORTED,
-    "bad_request": ErrorCode.REQUEST_INVALID,
+    code.value: CODE_MAP[code]
+    for code in (
+        BridgeErrorCode.NOT_FOUND,
+        BridgeErrorCode.AMBIGUOUS,
+        BridgeErrorCode.CHANGED,
+        BridgeErrorCode.ACCOUNT_MISMATCH,
+        BridgeErrorCode.OFFLINE,
+        BridgeErrorCode.UNSUPPORTED,
+        BridgeErrorCode.BAD_REQUEST,
+    )
 }
 
 

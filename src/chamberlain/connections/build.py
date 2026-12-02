@@ -78,40 +78,30 @@ def build_router(
     client = BridgeClient(
         RuntimeConnector(bridge_directory(connections, runtime_root)), cache_only=cache_only
     )
-    if mail_sources or contacts_sources:
-        if mail_sources:
-            mail_port = ThunderbirdMail(client, mail_sources, clock, cache_only=cache_only)
-            mail = dict.fromkeys(mail_sources, mail_port)
-        if contacts_sources:
-            contacts_port = ThunderbirdContacts(client, contacts_sources, clock)
-            contacts = dict.fromkeys(contacts_sources, contacts_port)
+    if mail_sources:
+        mail_port = ThunderbirdMail(client, mail_sources, clock, cache_only=cache_only)
+        mail = dict.fromkeys(mail_sources, mail_port)
+    if contacts_sources:
+        contacts_port = ThunderbirdContacts(client, contacts_sources, clock)
+        contacts = dict.fromkeys(contacts_sources, contacts_port)
 
     if owl_sources:
         owl = ThunderbirdCalendar(
-            {**owl_sources},
+            owl_sources,
             client,
             clock,
             freshness_store=None if cache_only else OwlFreshnessStore(data_root / DB_NAME, clock),
         )
         calendar.update(dict.fromkeys(owl_sources, owl))
 
-    store = secrets
-    if (google_sources or caldav_sources) and store is None:
-        store = default_store(runtime_root)
-    if google_sources and store is not None:
-        google = GoogleCalendar(
-            {**google_sources},
-            AccessTokens(store, clock),
-            clock,
-        )
-        calendar.update(dict.fromkeys(google_sources, google))
-    if caldav_sources and store is not None:
-        dav = CalDavCalendar(
-            {**caldav_sources},
-            password_source(store),
-            clock,
-        )
-        calendar.update(dict.fromkeys(caldav_sources, dav))
+    if google_sources or caldav_sources:
+        store = secrets if secrets is not None else default_store(runtime_root)
+        if google_sources:
+            google = GoogleCalendar(google_sources, AccessTokens(store, clock), clock)
+            calendar.update(dict.fromkeys(google_sources, google))
+        if caldav_sources:
+            dav = CalDavCalendar(caldav_sources, password_source(store), clock)
+            calendar.update(dict.fromkeys(caldav_sources, dav))
 
     information_only = frozenset(
         sid

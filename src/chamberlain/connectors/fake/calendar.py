@@ -13,7 +13,6 @@ from datetime import datetime, timedelta
 from pydantic import JsonValue
 
 from chamberlain.connectors.calendar_support.ics import split_locator
-from chamberlain.connectors.calendar_support.paging import matches_window
 from chamberlain.connectors.calendar_support.port import calendar_capabilities
 from chamberlain.connectors.fake.world import FakeWorld, StoredEvent, text
 from chamberlain.domain.calendar import (
@@ -23,6 +22,7 @@ from chamberlain.domain.calendar import (
     EventStatus,
     Participant,
     Response,
+    matches_window,
 )
 from chamberlain.domain.capabilities import (
     CapabilitySet,

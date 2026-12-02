@@ -21,7 +21,6 @@ from chamberlain.connectors.calendar_support import ics
 from chamberlain.connectors.calendar_support.fields import same_content
 from chamberlain.connectors.calendar_support.http import calendar_unavailable
 from chamberlain.connectors.calendar_support.paging import (
-    matches_window,
     offset_cursor,
     offset_page,
 )
@@ -37,8 +36,13 @@ from chamberlain.connectors.calendar_support.port import (
     require_event,
 )
 from chamberlain.connectors.thunderbird import protocol as wire
-from chamberlain.connectors.thunderbird.client import BridgeClient, BridgeFailure, typed
-from chamberlain.domain.calendar import CalendarEvent, CalendarQuery, EventFields
+from chamberlain.connectors.thunderbird.client import UPDATE_FIX, BridgeClient, BridgeFailure, typed
+from chamberlain.domain.calendar import (
+    CalendarEvent,
+    CalendarQuery,
+    EventFields,
+    matches_window,
+)
 from chamberlain.domain.capabilities import (
     CapabilitySet,
     HealthState,
@@ -435,7 +439,7 @@ def _read_unavailable(error: BridgeFailure) -> ChamberlainError:
     return calendar_unavailable(
         str(error),
         message="Thunderbird did not answer for the calendar.",
-        fix="Install the current Chamberlain Thunderbird add-on and restart Thunderbird.",
+        fix=UPDATE_FIX,
     )
 
 

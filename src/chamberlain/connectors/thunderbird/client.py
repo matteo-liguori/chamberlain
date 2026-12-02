@@ -57,7 +57,7 @@ _CACHE_COMMANDS: Final = frozenset(
     }
 )
 
-_CODE_MAP: Final[dict[BridgeErrorCode, ErrorCode]] = {
+CODE_MAP: Final[dict[BridgeErrorCode, ErrorCode]] = {
     BridgeErrorCode.BAD_REQUEST: ErrorCode.REQUEST_INVALID,
     BridgeErrorCode.UNKNOWN_COMMAND: ErrorCode.CAPABILITY_UNSUPPORTED,
     BridgeErrorCode.ACCOUNT_MISMATCH: ErrorCode.SOURCE_NOT_CONFIGURED,
@@ -375,7 +375,7 @@ class BridgeClient:
             if error is None:
                 raise _down("Malformed error.", sent=True, mutation=mutation)
             raise BridgeFailure(
-                _CODE_MAP[error.code],
+                CODE_MAP[error.code],
                 _safe(error.code),
                 sent=True,
                 mutation=error.mutation,
