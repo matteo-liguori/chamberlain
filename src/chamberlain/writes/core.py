@@ -476,6 +476,7 @@ class Engine:
                     "A standing permission for outside actions belongs to one card.",
                     field="card",
                 )
+            card = scope.card  # An unbound one outlives the card it was proposed from.
             if scope.card is not None and repo.card_state(self.db, scope.card) != "open":
                 raise ChamberlainError(
                     ErrorCode.REQUEST_INVALID,
