@@ -68,6 +68,14 @@ class CardService:
 
     # --- reading ----------------------------------------------------------------
 
+    def _view_within_cap(self, handle: str) -> CardView:
+        """The card's view; over the card's size cap is an error (rolls the caller back)."""
+        view = self.view(handle)
+        limit = caps_for(self._db, handle).card
+        if card_over_cap(view, limit):
+            raise _over("card", card_size(view), limit)
+        return view
+
     def view(self, handle: str) -> CardView:
         row = self._card(handle)
         actions = tuple(self.action_view(a) for a in repo.open_actions(self._db, handle))
@@ -371,11 +379,8 @@ class CardService:
                 owner_ask_run=running_pass_for_session(self._db, owner_ask_session),
             )
             repo.bump_card(self._db, card, ts(now))
-            view = self.view(card)
-            limit = caps_for(self._db, card).card
-            if card_over_cap(view, limit):
-                raise _over("card", card_size(view), limit)
-        return self.view(card)
+            view = self._view_within_cap(card)
+        return view
 
     def update_action(
         self,
@@ -415,11 +420,8 @@ class CardService:
                 owner_ask_run=running_pass_for_session(self._db, owner_ask_session),
             )
             repo.bump_card(self._db, card, ts(now))
-            view = self.view(card)
-            limit = caps_for(self._db, card).card
-            if card_over_cap(view, limit):
-                raise _over("card", card_size(view), limit)
-        return self.view(card)
+            view = self._view_within_cap(card)
+        return view
 
     def review_action(
         self, action: str, expected_version: int | None, artifacts: ArtifactService
@@ -497,10 +499,7 @@ class CardService:
             repo.move_action(self._db, action, target, ts(now))
             repo.bump_card(self._db, source, ts(now))
             repo.bump_card(self._db, target, ts(now))
-            view = self.view(target)
-            limit = caps_for(self._db, target).card
-            if card_over_cap(view, limit):
-                raise _over("card", card_size(view), limit)
+            view = self._view_within_cap(target)
         return view
 
     def _release_owned(self, actions: list[str]) -> None:

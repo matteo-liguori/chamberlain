@@ -118,7 +118,7 @@ class StandingScope(Model):
         }
 
     def all_sources(self) -> frozenset[str]:
-        return self.sources if self.sources else frozenset({self.source})
+        return self.sources or frozenset({self.source})
 
     def covers(self, source: str) -> bool:
         """True when this scope is for `source` (matched per intent by the intent's own source)."""

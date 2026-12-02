@@ -395,9 +395,7 @@ def _find_orphans(run: _Run) -> list[Path]:
     root = run.root
     if not root.exists():
         return orphans
-    for entry in sorted(root.iterdir()):
-        if entry.name not in DATA_ROOT_LAYOUT:
-            orphans.append(entry)
+    orphans.extend(entry for entry in sorted(root.iterdir()) if entry.name not in DATA_ROOT_LAYOUT)
     known = repo.known_shas(run.db)
     artifacts = root / ARTIFACTS_DIR
     if artifacts.is_dir() and not _is_link(artifacts):
@@ -417,9 +415,11 @@ def _find_orphans(run: _Run) -> list[Path]:
     leases = root / LEASES_DIR
     if leases.is_dir() and not _is_link(leases):
         ids = {str(row["id"]) for row in repo.all_leases(run.db)}
-        for entry in sorted(leases.iterdir()):
-            if _is_link(entry) or not entry.is_dir() or entry.name not in ids:
-                orphans.append(entry)
+        orphans.extend(
+            entry
+            for entry in sorted(leases.iterdir())
+            if _is_link(entry) or not entry.is_dir() or entry.name not in ids
+        )
     return orphans
 
 

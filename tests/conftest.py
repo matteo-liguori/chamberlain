@@ -2,6 +2,7 @@
 
 import sqlite3
 from collections.abc import Iterator
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -31,11 +32,19 @@ def clock() -> ManualClock:
     return ManualClock()
 
 
+@pytest.fixture(scope="session")
+def _migrated_store() -> bytes:
+    """Every migration applied once, on the default clock; each test's `db` starts from a copy."""
+    with closing(connect(MEMORY)) as connection:
+        migrate(connection, ManualClock(), backup_dir=None)
+        return connection.serialize()
+
+
 @pytest.fixture
-def db(clock: ManualClock) -> Iterator[sqlite3.Connection]:
+def db(_migrated_store: bytes) -> Iterator[sqlite3.Connection]:
     """An in-memory store with every migration applied."""
     connection = connect(MEMORY)
-    migrate(connection, clock, backup_dir=None)
+    connection.deserialize(_migrated_store)
     yield connection
     connection.close()
 

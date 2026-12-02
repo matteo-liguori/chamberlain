@@ -97,7 +97,8 @@ def _zone(old: OldInstallation) -> str:
     return DEFAULT_ZONE
 
 
-def _policy(old: OldInstallation, report: ImportReport) -> WritePolicyConfig:
+def _permission_defaults(old: OldInstallation) -> dict[str, Any]:
+    """The profile's permission defaults with the owner's customisations laid over them."""
     merged: dict[str, Any] = {}
     for layer in (
         old.profile.get("permission_defaults"),
@@ -105,6 +106,11 @@ def _policy(old: OldInstallation, report: ImportReport) -> WritePolicyConfig:
     ):
         if isinstance(layer, dict):
             merged.update(cast(Json, layer))
+    return merged
+
+
+def _policy(old: OldInstallation, report: ImportReport) -> WritePolicyConfig:
+    merged = _permission_defaults(old)
     send = Requirement.AGENT_EVIDENCE
     other = Requirement.AGENT_EVIDENCE
     if merged.get("sending") == ASK_EVERY_TIME:
@@ -122,13 +128,7 @@ READ_SETTINGS = ("filing_changes_read_state", "reporting_marks_read")
 
 def _read_state(old: OldInstallation, report: ImportReport) -> ReadStateConfig:
     """The owner's v1 read-state options become the v2 profile options (05, G-24)."""
-    merged: dict[str, Any] = {}
-    for layer in (
-        old.profile.get("permission_defaults"),
-        old.customisations.get("permission_defaults"),
-    ):
-        if isinstance(layer, dict):
-            merged.update(cast(Json, layer))
+    merged = _permission_defaults(old)
     state = ReadStateConfig(
         filing_marks_read=merged.get("filing_changes_read_state") is True,
         reporting_marks_read=merged.get("reporting_marks_read") is True,
