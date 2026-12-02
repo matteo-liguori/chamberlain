@@ -1,7 +1,6 @@
 // Read commands and the lookups the write commands build on. Reads never change remote
 // state, the read flag included: every content read is bracketed by two flag samples.
 
-const MAX_BODY_CHARS = 200_000;
 const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 const HEADER_BATCH_SIZE = 50;
 
@@ -27,12 +26,12 @@ function whenMs(h: TbHeader): number {
 function header(h: TbHeader, hasAttachments = false): Header {
   return {
     internet_message_id: bare(h.headerMessageId),
-    subject: clip(h.subject, MAX_BODY_CHARS),
+    subject: clip(h.subject, TEXT_LIMIT),
     date_ms: whenMs(h),
-    author: clip(h.author, 2000),
-    recipients: (h.recipients ?? []).map((v) => clip(v, 2000)),
-    cc: (h.ccList ?? []).map((v) => clip(v, 2000)),
-    bcc: (h.bccList ?? []).map((v) => clip(v, 2000)),
+    author: clip(h.author, SHORT_LIMIT),
+    recipients: (h.recipients ?? []).map((v) => clip(v, SHORT_LIMIT)),
+    cc: (h.ccList ?? []).map((v) => clip(v, SHORT_LIMIT)),
+    bcc: (h.bccList ?? []).map((v) => clip(v, SHORT_LIMIT)),
     read: h.read,
     folder_id: h.folder?.id ?? "",
     has_attachments: hasAttachments,
@@ -47,8 +46,7 @@ interface Bound {
 /** Read the native flags for the headers this scan is returning, without opening MIME content. */
 async function scanHeaders(r: Bound, messages: TbHeader[], allowOutbox = false): Promise<Header[]> {
   if (!messages.length) return [];
-  const mail = messenger.chamberlainMail;
-  check(mail, "unsupported", "The message header helper is not installed.");
+  const mail = mailHelper("headerAttachmentFlags", "message header");
   const headers: Header[] = [];
   for (let offset = 0; offset < messages.length; offset += HEADER_BATCH_SIZE) {
     const batch = messages.slice(offset, offset + HEADER_BATCH_SIZE);
@@ -223,13 +221,11 @@ async function cmdQuery(a: QueryArgs): Promise<QueryResult> {
 
 /** Read exact IDs in one native scan. No unrelated header crosses the WebExtension boundary. */
 async function lookupCopies(a: Bound, folderId: string, ids: string[]): Promise<{ messages: TbHeader[]; complete: boolean }> {
-  const helper = messenger.chamberlainMail;
-  check(typeof helper?.lookupCopies === "function", "unsupported", "The exact copy helper is not installed.");
-  return helper.lookupCopies(a.account_id, a.mailbox, folderId, [...new Set(ids.map(bare))]);
+  return mailHelper("lookupCopies", "exact copy").lookupCopies(a.account_id, a.mailbox, folderId, [...new Set(ids.map(bare))]);
 }
 
 function queryExact(a: Bound, folderId: string, messageId: string): Promise<Scan> {
-  return scanQuery(a, { folderId, internetId: bare(messageId), maxScan: 5000 });
+  return scanQuery(a, { folderId, internetId: bare(messageId), maxScan: SCAN_CAP });
 }
 
 async function readExactCopies(a: Bound, folderId: string, messageId: string) {
@@ -241,6 +237,11 @@ async function readExactCopies(a: Bound, folderId: string, messageId: string) {
 async function locateOne(r: Bound, ref: MessageRef): Promise<TbHeader> {
   await accountOf(r);
   await folderOf(r, ref.folder_id);
+  return lookupOne(r, ref);
+}
+
+/** The one copy a reference names, without re-checking the account and folder a caller just checked. */
+async function lookupOne(r: Bound, ref: MessageRef): Promise<TbHeader> {
   const found = await readExactCopies(r, ref.folder_id, ref.internet_message_id);
   if (found.messages.length > 1) fail("ambiguous", "More than one copy of that message is in the folder.");
   if (!found.complete) fail("ambiguous", "The folder could not be scanned completely.");
@@ -288,7 +289,7 @@ async function attachmentInfo(id: number): Promise<AttachmentInfo[]> {
 async function guardedFull(r: Bound, ref: MessageRef): Promise<{ full: TbPart; after: TbHeader }> {
   const before = await locateOne(r, ref);
   const full: TbPart = await messenger.messages.getFull(before.id);
-  const after = await locateOne(r, ref);
+  const after = await lookupOne(r, ref);
   if (before.read !== after.read) fail("changed", "The unread flag changed during a read.");
   return { full, after };
 }
@@ -297,7 +298,7 @@ async function messageEnvelope(full: TbPart, h: TbHeader): Promise<Pick<ReadResu
   const headers = full.headers ?? {};
   const decoded = await messenger.messengerUtilities.decodeMimeHeader("subject", headers.subject ?? [h.subject]);
   return {
-    subject: clip(decoded[0] ?? h.subject, MAX_BODY_CHARS),
+    subject: clip(decoded[0] ?? h.subject, TEXT_LIMIT),
     to: await emailList(h.recipients ?? []),
     cc: await emailList(h.ccList ?? []),
     bcc: await emailList(h.bccList?.length ? h.bccList : (headers.bcc ?? [])),
@@ -315,10 +316,10 @@ async function cmdRead(a: ReadArgs): Promise<ReadResult> {
   return {
     header: header(after, attachments.length > 0),
     ...envelope,
-    body: clip(await bodyText(full), MAX_BODY_CHARS),
+    body: clip(await bodyText(full), TEXT_LIMIT),
     attachments,
     references: (headers.references ?? []).join(" ").trim(),
-    authentication_results: (headers["authentication-results"] ?? []).slice(0, 8).map((v: string) => clip(v, 2000)),
+    authentication_results: (headers["authentication-results"] ?? []).slice(0, 8).map((v: string) => clip(v, SHORT_LIMIT)),
     raw_sha256: digest,
   };
 }
@@ -333,7 +334,7 @@ async function cmdAttachment(a: AttachmentArgs, id: string): Promise<{ result: A
   const file: File = await messenger.messages.getAttachmentFile(before.id, a.part_name);
   check(file.size <= maxBytes, "too_large", "The attachment is over the size limit.");
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const after = await locateOne(a, ref);
+  const after = await lookupOne(a, ref);
   if (after.read !== before.read) fail("changed", "The unread flag changed during an attachment read.");
   const chunks: ChunkFrame[] = [];
   for (let offset = 0, index = 0; offset < bytes.length; offset += CHUNK_BYTES, index++) {
@@ -362,9 +363,7 @@ async function cmdFolders(a: AccountArgs): Promise<FoldersResult> {
 async function cmdRefresh(a: RefreshArgs): Promise<RefreshResult> {
   await accountOf(a);
   for (const id of a.folder_ids) await folderOf(a, id);
-  const sync = messenger.chamberlainMail;
-  check(sync, "unsupported", "The synchronisation helper is not installed.");
-  const answer = await sync.syncFolders(a.account_id, a.mailbox, [...a.folder_ids], a.timeout_ms);
+  const answer = await mailHelper("syncFolders", "synchronisation").syncFolders(a.account_id, a.mailbox, [...a.folder_ids], a.timeout_ms);
   const folders: FolderRefresh[] = (answer.folders ?? []).map((f: any) => ({ folder_id: String(f.folder_id), success: f.success === true, code: f.code ?? "" }));
   return { folders, provider_callback_verified: folders.length === a.folder_ids.length && folders.every((f) => f.success) };
 }

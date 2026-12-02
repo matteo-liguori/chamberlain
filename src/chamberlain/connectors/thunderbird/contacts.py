@@ -12,7 +12,7 @@ from pydantic import Field, model_validator
 
 from chamberlain.connectors.calendar_support.paging import bad_cursor, decode_token, encode_token
 from chamberlain.connectors.thunderbird import protocol
-from chamberlain.connectors.thunderbird.client import BridgeClient, BridgeFailure, typed
+from chamberlain.connectors.thunderbird.client import BridgeClient, BridgeFailure
 from chamberlain.connectors.thunderbird.identity import (
     decode_contact_locator,
     encode_contact_locator,
@@ -109,11 +109,12 @@ class ThunderbirdContacts:
             raise ChamberlainError(
                 ErrorCode.REQUEST_UNKNOWN_HANDLE, "That contact is not in a bound address book."
             )
-        reply = self._client.call(
+        result = self._client.request(
             protocol.Command.CONTACT_READ,
             protocol.ContactReadArgs(address_book_id=book_id, contact_id=contact_id),
+            protocol.ContactReadResult,
         )
-        return _contact(source, typed(reply, protocol.ContactReadResult).contact)
+        return _contact(source, result.contact)
 
     def search(self, source: str, query: ContactQuery, cursor: str | None = None) -> Page[Contact]:
         binding = self._binding(source)
@@ -124,7 +125,7 @@ class ThunderbirdContacts:
             if bound != tag or not offset.isdigit():
                 raise bad_cursor()
             skip = int(offset)
-        reply = self._client.call(
+        result = self._client.request(
             protocol.Command.CONTACTS,
             protocol.ContactsArgs(
                 address_book_ids=binding.address_book_ids,
@@ -132,8 +133,8 @@ class ThunderbirdContacts:
                 limit=query.limit,
                 skip=skip,
             ),
+            protocol.ContactsResult,
         )
-        result = typed(reply, protocol.ContactsResult)
         items = [_contact(source, found) for found in result.contacts]
         next_cursor = None
         if result.more:

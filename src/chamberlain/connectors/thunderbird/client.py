@@ -57,21 +57,55 @@ _CACHE_COMMANDS: Final = frozenset(
     }
 )
 
+_ERRORS: Final[dict[BridgeErrorCode, tuple[ErrorCode, str]]] = {
+    # The text is harness-written; the add-on's own message goes to `detail` (E-8, E-15).
+    BridgeErrorCode.BAD_REQUEST: (
+        ErrorCode.REQUEST_INVALID,
+        "Thunderbird refused the request as malformed.",
+    ),
+    BridgeErrorCode.UNKNOWN_COMMAND: (
+        ErrorCode.CAPABILITY_UNSUPPORTED,
+        "The Thunderbird add-on has no such command.",
+    ),
+    BridgeErrorCode.ACCOUNT_MISMATCH: (
+        ErrorCode.SOURCE_NOT_CONFIGURED,
+        "The Thunderbird account is not the one configured.",
+    ),
+    BridgeErrorCode.NOT_FOUND: (
+        ErrorCode.REQUEST_UNKNOWN_HANDLE,
+        "That message or folder is not in Thunderbird.",
+    ),
+    BridgeErrorCode.AMBIGUOUS: (
+        ErrorCode.REMOTE_AMBIGUOUS,
+        "More than one message matches where one is required.",
+    ),
+    BridgeErrorCode.CHANGED: (
+        ErrorCode.REMOTE_CHANGED,
+        "The message or draft changed since it was read.",
+    ),
+    BridgeErrorCode.BUSY: (ErrorCode.SOURCE_BUSY, "Thunderbird is busy with another change."),
+    BridgeErrorCode.TIMEOUT: (ErrorCode.SOURCE_UNAVAILABLE, "Thunderbird did not finish in time."),
+    BridgeErrorCode.OFFLINE: (ErrorCode.SOURCE_UNAVAILABLE, "Thunderbird is offline."),
+    BridgeErrorCode.NOT_VERIFIED: (
+        ErrorCode.SOURCE_UNAVAILABLE,
+        "Thunderbird could not confirm the change.",
+    ),
+    BridgeErrorCode.TOO_LARGE: (
+        ErrorCode.REQUEST_TOO_LARGE,
+        "That is too large for the Thunderbird bridge.",
+    ),
+    BridgeErrorCode.HASH_MISMATCH: (
+        ErrorCode.ARTIFACT_HASH_MISMATCH,
+        "Attachment bytes did not match their hash.",
+    ),
+    BridgeErrorCode.UNSUPPORTED: (
+        ErrorCode.CAPABILITY_UNSUPPORTED,
+        "Thunderbird does not support that.",
+    ),
+    BridgeErrorCode.INTERNAL: (ErrorCode.SOURCE_UNAVAILABLE, "The Thunderbird add-on failed."),
+}
 CODE_MAP: Final[dict[BridgeErrorCode, ErrorCode]] = {
-    BridgeErrorCode.BAD_REQUEST: ErrorCode.REQUEST_INVALID,
-    BridgeErrorCode.UNKNOWN_COMMAND: ErrorCode.CAPABILITY_UNSUPPORTED,
-    BridgeErrorCode.ACCOUNT_MISMATCH: ErrorCode.SOURCE_NOT_CONFIGURED,
-    BridgeErrorCode.NOT_FOUND: ErrorCode.REQUEST_UNKNOWN_HANDLE,
-    BridgeErrorCode.AMBIGUOUS: ErrorCode.REMOTE_AMBIGUOUS,
-    BridgeErrorCode.CHANGED: ErrorCode.REMOTE_CHANGED,
-    BridgeErrorCode.BUSY: ErrorCode.SOURCE_BUSY,
-    BridgeErrorCode.TIMEOUT: ErrorCode.SOURCE_UNAVAILABLE,
-    BridgeErrorCode.OFFLINE: ErrorCode.SOURCE_UNAVAILABLE,
-    BridgeErrorCode.NOT_VERIFIED: ErrorCode.SOURCE_UNAVAILABLE,
-    BridgeErrorCode.TOO_LARGE: ErrorCode.REQUEST_TOO_LARGE,
-    BridgeErrorCode.HASH_MISMATCH: ErrorCode.ARTIFACT_HASH_MISMATCH,
-    BridgeErrorCode.UNSUPPORTED: ErrorCode.CAPABILITY_UNSUPPORTED,
-    BridgeErrorCode.INTERNAL: ErrorCode.SOURCE_UNAVAILABLE,
+    code: mapped for code, (mapped, _) in _ERRORS.items()
 }
 
 
@@ -260,6 +294,18 @@ class BridgeClient:
 
     # --- one request --------------------------------------------------------------
 
+    def request[M: Model](
+        self,
+        cmd: Command,
+        args: Model,
+        result_type: type[M],
+        *,
+        payloads: Mapping[str, bytes] | None = None,
+        calendar: bool = False,
+    ) -> M:
+        """Send one request and return its result as `result_type`."""
+        return typed(self.call(cmd, args, payloads=payloads, calendar=calendar), result_type)
+
     def call(
         self,
         cmd: Command,
@@ -375,8 +421,7 @@ class BridgeClient:
             if error is None:
                 raise _down("Malformed error.", sent=True, mutation=mutation)
             raise BridgeFailure(
-                CODE_MAP[error.code],
-                _safe(error.code),
+                *_ERRORS[error.code],
                 sent=True,
                 mutation=error.mutation,
                 bridge_code=error.code,
@@ -393,27 +438,6 @@ class BridgeClient:
                 "The Thunderbird bridge lost part of a transfer.", sent=True, mutation=mutation
             )
         return Reply(result=result, chunks=chunks)
-
-
-def _safe(code: BridgeErrorCode) -> str:
-    """Harness-written text per code; the add-on's own message goes to `detail` (E-8, E-15)."""
-    texts = {
-        BridgeErrorCode.BAD_REQUEST: "Thunderbird refused the request as malformed.",
-        BridgeErrorCode.UNKNOWN_COMMAND: "The Thunderbird add-on has no such command.",
-        BridgeErrorCode.ACCOUNT_MISMATCH: "The Thunderbird account is not the one configured.",
-        BridgeErrorCode.NOT_FOUND: "That message or folder is not in Thunderbird.",
-        BridgeErrorCode.AMBIGUOUS: "More than one message matches where one is required.",
-        BridgeErrorCode.CHANGED: "The message or draft changed since it was read.",
-        BridgeErrorCode.BUSY: "Thunderbird is busy with another change.",
-        BridgeErrorCode.TIMEOUT: "Thunderbird did not finish in time.",
-        BridgeErrorCode.OFFLINE: "Thunderbird is offline.",
-        BridgeErrorCode.NOT_VERIFIED: "Thunderbird could not confirm the change.",
-        BridgeErrorCode.TOO_LARGE: "That is too large for the Thunderbird bridge.",
-        BridgeErrorCode.HASH_MISMATCH: "Attachment bytes did not match their hash.",
-        BridgeErrorCode.UNSUPPORTED: "Thunderbird does not support that.",
-        BridgeErrorCode.INTERNAL: "The Thunderbird add-on failed.",
-    }
-    return texts[code]
 
 
 def typed[M: Model](reply: Reply, model: type[M]) -> M:

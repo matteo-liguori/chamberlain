@@ -74,14 +74,14 @@ class FakeCalendarBridge(BridgeClient):
         calendar: bool = False,
     ) -> Reply:
         assert calendar
-        data = self.request(
+        data = self.answer(
             cmd.value,
             args.model_dump(mode="json", exclude_none=True),
             write=cmd in wire.WRITE_COMMANDS,
         )
         return Reply(wire.parse_result(cmd, data))
 
-    def request(self, cmd: str, args: Mapping[str, JsonValue], *, write: bool = False) -> Json:
+    def answer(self, cmd: str, args: Mapping[str, JsonValue], *, write: bool = False) -> Json:
         self.requests.append((cmd, write))
         if self.offline:
             raise BridgeFailure(ErrorCode.SOURCE_UNAVAILABLE, "not connected", sent=False)

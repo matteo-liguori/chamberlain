@@ -125,7 +125,7 @@ class ComposePlan(Model):
                 "attachments": tuple(specs),
             }
         )
-        result = mail.call(Command.COMPOSE, args, protocol.ComposeResult, payloads=files)
+        result = mail.client.request(Command.COMPOSE, args, protocol.ComposeResult, payloads=files)
         locator = raw = None
         if prepared.intent_kind is _K.MAIL_SEND:
             detail = "submitted to Thunderbird"
@@ -317,7 +317,7 @@ class ChangePlan(Model):
             trash=self.trash,
             set_read=self.set_read,
         )
-        result = mail.call(Command.CHANGE, args, protocol.ChangeResult)
+        result = mail.client.request(Command.CHANGE, args, protocol.ChangeResult)
         expected = {(group.folder_id, mid) for group in self.items for mid in group.ids}
         seen = {(item.ref.folder_id, bare(item.ref.internet_message_id)) for item in result.items}
         if seen != expected or len(seen) != len(result.items):
@@ -461,7 +461,7 @@ class DiscardPlan(Model):
         args = protocol.DraftDiscardArgs(
             **binding.account, draft=self.draft, expected_raw_sha256=self.expected_raw_sha256
         )
-        result = mail.call(Command.DRAFT_DISCARD, args, protocol.DiscardResult)
+        result = mail.client.request(Command.DRAFT_DISCARD, args, protocol.DiscardResult)
         return DispatchResult(
             outcome=DispatchOutcome.APPLIED,
             receipt=ProviderReceipt(verification=Verification(client_verified=True)),

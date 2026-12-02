@@ -29,8 +29,17 @@ PROTOCOL_VERSION = 3
 Id = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{8,64}$")]
 """A request or handshake ID, unique per message (contract section 3)."""
 Hex64 = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
-Text = Annotated[str, Field(max_length=200_000)]
-Short = Annotated[str, Field(max_length=2_000)]
+TEXT_LIMIT = 200_000
+SHORT_LIMIT = 2_000
+MESSAGE_LIMIT = 500
+SCAN_CAP = 5_000
+"""Most messages, contacts or calendar items one scan examines."""
+REFRESH_BATCH = 8
+"""Most folders one refresh request names."""
+# The generated TypeScript constants of the same names are the add-on's copies (typegen.py).
+
+Text = Annotated[str, Field(max_length=TEXT_LIMIT)]
+Short = Annotated[str, Field(max_length=SHORT_LIMIT)]
 
 
 class Command(StrEnum):
@@ -125,7 +134,7 @@ class Refusal(_BridgeFrame):
 
     t: Literal["refusal"] = "refusal"
     code: RefusalCode
-    message: Annotated[str, Field(max_length=500)] = ""
+    message: Annotated[str, Field(max_length=MESSAGE_LIMIT)] = ""
 
 
 class RequestFrame(_BridgeFrame):
@@ -149,7 +158,7 @@ class ChunkFrame(_BridgeFrame):
 
 class BridgeError(Model):
     code: BridgeErrorCode
-    message: Annotated[str, Field(max_length=500)] = ""
+    message: Annotated[str, Field(max_length=MESSAGE_LIMIT)] = ""
     mutation: Literal["none", "possible"] = "none"
     """`none` only when the add-on proves no mutating call was issued."""
 
@@ -298,7 +307,7 @@ class QueryArgs(AccountArgs):
     until_ms: int | None = None
     limit: Annotated[int, Field(ge=1, le=200)] = 25
     after: QueryCursor | None = None
-    max_scan: Annotated[int, Field(ge=1, le=5000)] = 2000
+    max_scan: Annotated[int, Field(ge=1, le=SCAN_CAP)] = 2000
 
 
 class QueryResult(Model):
@@ -344,7 +353,7 @@ class AttachmentResult(Model):
 
 
 class RefreshArgs(AccountArgs):
-    folder_ids: Annotated[tuple[str, ...], Field(min_length=1, max_length=8)]
+    folder_ids: Annotated[tuple[str, ...], Field(min_length=1, max_length=REFRESH_BATCH)]
     timeout_ms: Annotated[int, Field(ge=500, le=15_000)] = 8_000
 
 
@@ -364,7 +373,7 @@ class ContactsArgs(Model):
     text: Annotated[str, Field(min_length=1, max_length=200)]
     limit: Annotated[int, Field(ge=1, le=50)] = 10
     skip: Annotated[int, Field(ge=0)] = 0
-    max_items: Annotated[int, Field(ge=1, le=5000)] = 2000
+    max_items: Annotated[int, Field(ge=1, le=SCAN_CAP)] = 2000
 
 
 class ContactInfo(Model):
@@ -604,7 +613,7 @@ class CalendarRef(Model):
 class CalendarQueryArgs(CalendarRef):
     start: Annotated[str, Field(min_length=10, max_length=40)]
     end: Annotated[str, Field(min_length=10, max_length=40)]
-    limit: Annotated[int, Field(ge=1, le=5000)]
+    limit: Annotated[int, Field(ge=1, le=SCAN_CAP)]
 
 
 class CalendarQueryResult(Model):

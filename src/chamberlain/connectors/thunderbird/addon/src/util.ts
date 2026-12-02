@@ -29,6 +29,20 @@ function check(condition: unknown, code: BridgeErrorCode, message: string, mutat
   if (!condition) fail(code, message, mutation);
 }
 
+/** The privileged mail helper, which must carry `name`; `what` names it in the refusal. */
+function mailHelper(name: keyof HarnessMailApi, what: string): HarnessMailApi {
+  const helper = messenger.chamberlainMail;
+  if (typeof helper?.[name] !== "function") return fail("unsupported", `The ${what} helper is not installed.`);
+  return helper;
+}
+
+/** Folder ids split into the batches one refresh request may name. */
+function refreshBatches(ids: readonly string[]): string[][] {
+  const batches: string[][] = [];
+  for (let offset = 0; offset < ids.length; offset += REFRESH_BATCH) batches.push(ids.slice(offset, offset + REFRESH_BATCH));
+  return batches;
+}
+
 function clip(value: unknown, limit: number): string {
   return String(value ?? "").slice(0, limit);
 }

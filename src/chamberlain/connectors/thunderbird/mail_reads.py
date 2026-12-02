@@ -247,7 +247,7 @@ class MailReads:
             limit=1,
             since_ms=milliseconds(checked) - HEALTH_SAMPLE_DAYS * 86_400_000,
         )
-        return self.call(Command.QUERY, args, protocol.QueryResult)
+        return self.client.request(Command.QUERY, args, protocol.QueryResult)
 
     def _refresh_health_folders(self, binding: ThunderbirdBinding) -> bool:
         folders = dict.fromkeys(
@@ -266,7 +266,7 @@ class MailReads:
         args = protocol.RefreshArgs(
             **binding.account, folder_ids=tuple(group), timeout_ms=FOLDER_SECONDS * 1000
         )
-        return self.call(Command.REFRESH, args, protocol.RefreshResult)
+        return self.client.request(Command.REFRESH, args, protocol.RefreshResult)
 
     def sync_folders(
         self,
@@ -302,29 +302,19 @@ class MailReads:
         self._fresh[source] = now + timedelta(seconds=self.limits.freshness_ttl_seconds)
         return True
 
-    def call[M: Model](
-        self,
-        command: Command,
-        args: Model,
-        result: type[M],
-        *,
-        payloads: Mapping[str, bytes] | None = None,
-    ) -> M:
-        return typed(self.client.call(command, args, payloads=payloads), result)
-
     def composers(self, source: str) -> tuple[int, int] | None:
         """Read-only: (composers the add-on opened and left open, every other composer).
 
         None when the add-on cannot count. The other composers are the owner's own."""
         self.binding(source)
-        status = self.call(Command.STATUS, protocol.StatusArgs(), protocol.StatusResult)
+        status = self.client.request(Command.STATUS, protocol.StatusArgs(), protocol.StatusResult)
         if status.composers_own is None or status.composers_other is None:
             return None
         return status.composers_own, status.composers_other
 
     def folders(self, source: str) -> list[Folder]:
         binding = self.binding(source)
-        result = self.call(
+        result = self.client.request(
             Command.FOLDERS, protocol.AccountArgs(**binding.account), protocol.FoldersResult
         )
         bound_roles = {
@@ -423,7 +413,7 @@ class MailReads:
             after=after,
             max_scan=max_scan,
         )
-        return self.call(Command.QUERY, args, protocol.QueryResult)
+        return self.client.request(Command.QUERY, args, protocol.QueryResult)
 
     def _window(
         self, binding: ThunderbirdBinding, query: MailQuery, since_ms: int, until_ms: int
@@ -542,7 +532,7 @@ class MailReads:
             internet_message_id=where.message_id,
             raw_hash=True,
         )
-        result = self.call(Command.READ, args, protocol.ReadResult)
+        result = self.client.request(Command.READ, args, protocol.ReadResult)
         summary = self._summary(source, binding, result.header)
         attachments = tuple(
             AttachmentMeta(
@@ -607,7 +597,7 @@ class MailReads:
         refresh: bool = False,
     ) -> protocol.CopiesResult:
         args = protocol.CopiesArgs(**binding.account, where=tuple(scopes), refresh=refresh)
-        result = self.call(Command.COPIES, args, protocol.CopiesResult)
+        result = self.client.request(Command.COPIES, args, protocol.CopiesResult)
         if len(result.scopes) != len(scopes):
             raise ChamberlainError(
                 ErrorCode.SOURCE_UNAVAILABLE, "The copy scan returned incomplete coverage."
