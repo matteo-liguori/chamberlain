@@ -41,8 +41,21 @@ UPDATE_FIX: Final = (
     "and keep it running."
 )
 
-# A rehearsal reads only the cache: no writes, no refresh, no quit.
-_NOT_CACHE_READS: Final = protocol.WRITE_COMMANDS | {Command.REFRESH, Command.QUIT}
+_CACHE_COMMANDS: Final = frozenset(
+    {
+        Command.STATUS,
+        Command.FOLDERS,
+        Command.QUERY,
+        Command.READ,
+        Command.ATTACHMENT,
+        Command.CONTACTS,
+        Command.CONTACT_READ,
+        Command.COPIES,
+        Command.CALENDAR_LIST,
+        Command.CALENDAR_QUERY,
+        Command.CALENDAR_READ,
+    }
+)
 
 _ERRORS: Final[dict[BridgeErrorCode, tuple[ErrorCode, str]]] = {
     # The text is harness-written; the add-on's own message goes to `detail` (E-8, E-15).
@@ -306,7 +319,8 @@ class BridgeClient:
         Calendar commands require the add-on's calendar helper to be available.
         """
         if self._cache_only and (
-            cmd in _NOT_CACHE_READS or (cmd is Command.COPIES and getattr(args, "refresh", False))
+            cmd not in _CACHE_COMMANDS
+            or (cmd is Command.COPIES and getattr(args, "refresh", False))
         ):
             raise BridgeFailure(
                 ErrorCode.CAPABILITY_UNSUPPORTED,
