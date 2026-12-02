@@ -16,6 +16,7 @@ from threading import Lock, Thread
 from typing import Final, Literal
 
 from chamberlain import codeprint
+from chamberlain.procflags import NO_WINDOW
 from chamberlain.surface.viewer import presence
 
 log = logging.getLogger("chamberlain.viewer.restart")
@@ -77,7 +78,7 @@ def preflight(command: list[str] | None = None, *, timeout: float = PREFLIGHT_SE
             stderr=subprocess.DEVNULL,
             timeout=timeout,
             check=False,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            creationflags=NO_WINDOW,
         )
     except (OSError, subprocess.SubprocessError):
         return False

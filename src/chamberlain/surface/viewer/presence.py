@@ -31,6 +31,7 @@ from chamberlain.dataroot import VIEWER_BROWSER_DIR
 from chamberlain.limits import VIEWER_DISK_CACHE_BYTES
 from chamberlain.memory.disk import trim_viewer_profile
 from chamberlain.ports.clock import SystemClock
+from chamberlain.procflags import NO_WINDOW
 from chamberlain.writes.confirm import TOKEN_FILE
 
 STATE_FILE: Final = "viewer.json"
@@ -156,11 +157,7 @@ def window_python() -> str:
 def spawn_detached(args: Sequence[str]) -> object:
     env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
     if sys.platform == "win32":
-        flags = (
-            subprocess.DETACHED_PROCESS
-            | subprocess.CREATE_NEW_PROCESS_GROUP
-            | subprocess.CREATE_NO_WINDOW
-        )
+        flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP | NO_WINDOW
         return subprocess.Popen(
             list(args),
             env=env,
@@ -359,7 +356,7 @@ def close_profile_windows(data_root: Path, *, wait_seconds: float = 8.0) -> None
             capture_output=True,
             timeout=wait_seconds + 20,
             check=False,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            creationflags=NO_WINDOW,
         )
 
 

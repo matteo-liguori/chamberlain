@@ -18,6 +18,7 @@ from pathlib import Path
 
 from chamberlain.connections.agent_setup import server_command
 from chamberlain.connectors.thunderbird.native_host import private_directory
+from chamberlain.procflags import NO_WINDOW
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.surface.agent.codex import CODEX_EFFORT, CODEX_MODEL, thread_uuid, validate_message
 
@@ -27,7 +28,6 @@ _TURN_TIMEOUT = 300.0
 _STOP_TIMEOUT = 5.0
 _ADDRESS = re.compile(rb"(?m)^ +listening on: (ws://127\.0\.0\.1:[1-9][0-9]{0,4}) *\r?\n")
 _BROWSER_ENV = ("BROWSER_USE_ACCESS_PIPE_PATH", "BROWSER_USE_ACCESS_VERIFYING_IDENTITY")
-_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
 def _start_command(executable: Path, root: Path, token_file: Path) -> list[str]:
@@ -135,7 +135,7 @@ def _resume(
             encoding="utf-8",
             timeout=_TURN_TIMEOUT,
             check=False,
-            creationflags=_NO_WINDOW,
+            creationflags=NO_WINDOW,
         )
     except OSError:
         raise ChamberlainError(
@@ -194,7 +194,7 @@ def run_remote(
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.PIPE,
-                creationflags=_NO_WINDOW,
+                creationflags=NO_WINDOW,
             )
             try:
                 if server.stderr is None:

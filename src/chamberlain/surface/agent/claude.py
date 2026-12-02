@@ -19,6 +19,7 @@ from typing import Final, cast
 from chamberlain.agents import CLAUDE_MODEL
 from chamberlain.connections.agent_setup import SERVER_NAME, server_command
 from chamberlain.dataroot import AGENTS_DIR
+from chamberlain.procflags import NO_WINDOW
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.schema.registry import TOOLS
 from chamberlain.surface.agent import transcript
@@ -31,7 +32,6 @@ tools are allowed without it."""
 TURN_TIMEOUT = 600.0
 """Seconds one turn may take. A pass is several turns; the tick's task allows 30 minutes."""
 _COMMAND_TIMEOUT = 20.0
-_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 _VERSION: Final = re.compile(r"[0-9]+(?:\.[0-9]+)*")
 MCP_FILE: Final = "mcp.json"
 RULES_FILE: Final = "CLAUDE.md"
@@ -190,7 +190,7 @@ class ClaudeRunner:
                 errors="replace",
                 timeout=_COMMAND_TIMEOUT,
                 check=False,
-                creationflags=_NO_WINDOW,
+                creationflags=NO_WINDOW,
             )
             status: object = json.loads(result.stdout)
         except (OSError, ValueError, subprocess.TimeoutExpired):
@@ -224,7 +224,7 @@ class ClaudeRunner:
                 errors="replace",
                 timeout=TURN_TIMEOUT,
                 check=False,
-                creationflags=_NO_WINDOW,
+                creationflags=NO_WINDOW,
             )
         except OSError:
             raise ChamberlainError(
