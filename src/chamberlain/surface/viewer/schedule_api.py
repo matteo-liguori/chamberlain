@@ -1,10 +1,8 @@
 """The authenticated viewer's local schedule controls."""
 
-from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from threading import Lock
-from threading import Thread as Worker
 from typing import Any, Literal
 from urllib.parse import urlencode
 
@@ -20,17 +18,15 @@ from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import transaction
 from chamberlain.surface.agent import dispatch, rollout
 from chamberlain.surface.agent.days import DayChats, manual_marker
+from chamberlain.surface.viewer.background import Spawn, in_background
 from chamberlain.surface.viewer.restart import Activity
 
 STARTING = "Starting the pass..."
 _OUTCOME_SHOWN = timedelta(minutes=10)
 """A failed start is shown this long, so an old failure is not shown for the whole day."""
 
-Spawn = Callable[[Callable[[], None]], None]
 
-
-def _in_background(work: Callable[[], None]) -> None:
-    Worker(target=work, name="chamberlain-pass-delivery", daemon=True).start()
+_IN_BACKGROUND = in_background("chamberlain-pass-delivery")
 
 
 @dataclass
@@ -47,7 +43,11 @@ class ManualPasses:
     on the serving thread by `settle`, at the next read or request."""
 
     def __init__(
-        self, days: DayChats, *, spawn: Spawn = _in_background, activity: Activity | None = None
+        self,
+        days: DayChats,
+        *,
+        spawn: Spawn = _IN_BACKGROUND,
+        activity: Activity | None = None,
     ) -> None:
         self.days = days
         self._activity = activity or Activity()

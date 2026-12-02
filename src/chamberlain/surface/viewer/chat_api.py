@@ -7,7 +7,6 @@ from dataclasses import asdict, dataclass
 from datetime import date, timedelta
 from pathlib import Path
 from threading import Lock
-from threading import Thread as Worker
 from typing import Any, cast
 from zoneinfo import ZoneInfo
 
@@ -27,6 +26,7 @@ from chamberlain.surface.agent.codex import (
 )
 from chamberlain.surface.agent.days import RETENTION, DayChats, registry
 from chamberlain.surface.agent.dispatch import open_thread
+from chamberlain.surface.viewer.background import Spawn, in_background
 from chamberlain.surface.viewer.owner_api import OWNER_OUTCOMES, link_title, recorded_answer
 from chamberlain.surface.viewer.restart import Activity
 
@@ -42,11 +42,8 @@ _SETTLED = frozenset({"seen", "saved", "failed"})
 _SETTLED_SHOWN = 600.0
 """A finished delivery is shown this long, so an old failure is not shown for the whole day."""
 
-Spawn = Callable[[Callable[[], None]], None]
 
-
-def _in_background(work: Callable[[], None]) -> None:
-    Worker(target=work, name="chamberlain-codex-delivery", daemon=True).start()
+_IN_BACKGROUND = in_background("chamberlain-codex-delivery")
 
 
 @dataclass
@@ -67,7 +64,7 @@ class ChatAPI:
         self,
         days: DayChats,
         *,
-        spawn: Spawn = _in_background,
+        spawn: Spawn = _IN_BACKGROUND,
         sleep: Callable[[float], None] = time.sleep,
         elapsed: Callable[[], float] = time.monotonic,
         activity: Activity | None = None,
