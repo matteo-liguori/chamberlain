@@ -3,9 +3,6 @@
 (function () {
   var V = window.ChamberlainViewer;
   var el = V.el;
-  var dateFormat = new Intl.DateTimeFormat("en-GB", {
-    weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC",
-  });
   var active;
   var pendingDay = "";
   var draft = "";
@@ -15,10 +12,6 @@
   var sendStatus = "";
   var sendFailed = false;
   var sendCode = "";
-
-  function dateLabel(day) {
-    return dateFormat.format(new Date(day + "T00:00:00Z"));
-  }
 
   function historyText(item) {
     return item.text || (item.status === "completed" ? "Turn complete." : item.status || "Turn ended.");
@@ -157,7 +150,7 @@
       dateOptions = key;
       dates.replaceChildren(el("option", { value: "", text: "Today" }));
       options.forEach(function (date) {
-        dates.appendChild(el("option", { value: date, text: dateLabel(date) }));
+        dates.appendChild(el("option", { value: date, text: V.dayLabel(date) }));
       });
       dates.value = selection;
     }

@@ -122,6 +122,15 @@
     return stamp ? stamp.replace("T", " ").replace("Z", " UTC") : "never";
   }
 
+  var dayFormat = new Intl.DateTimeFormat("en-GB", {
+    weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC",
+  });
+
+  // A calendar day ("2026-07-04") as the owner reads it ("Sat, 4 Jul 2026").
+  function dayLabel(day) {
+    return dayFormat.format(new Date(day + "T00:00:00Z"));
+  }
+
   function day(stamp) {
     return stamp ? stamp.slice(0, 10) : "";
   }
@@ -666,6 +675,7 @@
   window.ChamberlainViewer = {
     el: el,
     api: api,
+    dayLabel: dayLabel,
     failureText: failureText,
     post: post,
     render: function () { render(); },
