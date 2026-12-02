@@ -440,5 +440,5 @@
     return self;
   }
 
-  V.dictation = { control: control, splice: splice };
+  V.dictation = { control: control, splice: splice, busy: function () { return state.mode !== "idle"; } };
 })();

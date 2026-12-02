@@ -127,6 +127,7 @@ def test_g17_each_launch_has_its_own_token_and_the_viewer_listens_nowhere_else(
         "no_open",
         "print_url",
         "browser",
+        "resume_token",
     }
 
 

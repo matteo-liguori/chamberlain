@@ -14,6 +14,7 @@ import json
 import re
 import secrets
 import stat
+import sys
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import asdict, dataclass
 from datetime import datetime
@@ -72,6 +73,29 @@ def create_token(data_root: Path, *, restrict: Callable[[Path], None] | None = N
     with contextlib.suppress(OSError):
         partial.chmod(stat.S_IRUSR | stat.S_IWUSR)
     partial.replace(target)
+    return token
+
+
+_TOKEN_SHAPE = re.compile(r"^[A-Za-z0-9_-]{43}$")  # what `secrets.token_urlsafe(32)` makes
+
+
+def resume_token(data_root: Path, *, restrict: Callable[[Path], None] | None = None) -> str | None:
+    """The token of the viewer being replaced, or None unless `run/viewer.token` is the file
+    `create_token` wrote: a plain file of the one shape, private to the user where the platform
+    has file modes. The replacement viewer reuses it so the open window keeps working."""
+    target = data_root / "run" / "viewer.token"
+    try:
+        if target.is_symlink() or not target.is_file():
+            return None
+        if sys.platform != "win32" and target.stat().st_mode & 0o077:
+            return None
+        token = target.read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        return None
+    if _TOKEN_SHAPE.match(token) is None:
+        return None
+    if restrict is not None:
+        restrict(target.parent)
     return token
 
 

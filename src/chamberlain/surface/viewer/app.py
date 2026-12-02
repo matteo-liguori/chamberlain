@@ -23,6 +23,7 @@ Every API request carries the token in `X-Chamberlain-Token`; a POST also needs 
 Origin and a JSON body. A failure is a 403 (or 405 or 415) and, for the API, an audit row.
 """
 
+import contextlib
 import json
 import queue
 import re
@@ -32,6 +33,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs
 
+from chamberlain import codeprint
 from chamberlain.agents import agent_name
 from chamberlain.app.context import Context
 from chamberlain.dataroot import checkout_root
@@ -55,6 +57,7 @@ from chamberlain.surface.viewer import (
     views,
 )
 from chamberlain.surface.viewer.gate import SECURITY_HEADERS, Refusal, check_api, check_basics
+from chamberlain.surface.viewer.restart import RestartState, SelfRestart
 from chamberlain.writes import permission_tidy
 from chamberlain.writes.confirm import MAX_BODY, ConfirmationApp
 from chamberlain.writes.held import count_standalone_for_pass
@@ -67,6 +70,7 @@ STATIC_FILES: dict[str, tuple[str, str]] = {
     "/index.html": ("index.html", "text/html; charset=utf-8"),
     "/static/page.js": ("page.js", "text/javascript; charset=utf-8"),
     "/static/chat.js": ("chat.js", "text/javascript; charset=utf-8"),
+    "/static/update.js": ("update.js", "text/javascript; charset=utf-8"),
     "/static/dictation.js": ("dictation.js", "text/javascript; charset=utf-8"),
     "/static/page.css": ("page.css", "text/css; charset=utf-8"),
     "/static/vendor/temml.min.js": ("vendor/temml.min.js", "text/javascript; charset=utf-8"),
@@ -116,6 +120,7 @@ class ViewerApp:
         chat: chat_api.ChatAPI | None = None,
         passes: schedule_api.ManualPasses | None = None,
         dictation: dictation_api.DictationAPI | None = None,
+        restart: SelfRestart | None = None,
     ) -> None:
         self._context = context
         self._now = now
@@ -131,6 +136,7 @@ class ViewerApp:
         self._home = threading.get_ident()
         self._refused: queue.SimpleQueue[tuple[str, str]] = queue.SimpleQueue()
         self._policy = policy
+        self._restart = restart
         self._confirm = ConfirmationApp(context, token=token, origin=origin, policy=policy)
 
     # --- WSGI -------------------------------------------------------------------------
@@ -139,6 +145,7 @@ class ViewerApp:
         self, environ: Mapping[str, Any], start_response: StartResponse
     ) -> Iterable[bytes]:
         path = str(environ.get("PATH_INFO", "/"))
+        start_response = _with_code(start_response)
         refusal = check_basics(environ, self._host)
         if refusal is None and path.startswith("/api/"):
             if path == dictation_api.TRANSCRIBE_PATH:
@@ -177,6 +184,22 @@ class ViewerApp:
             self._refused.put((summary, sha256_text(path)))
             return
         self._write_refusal(summary, sha256_text(path))
+
+    def busy(self) -> bool:
+        """True while anything runs in this process outside a request: the one answer the
+        restart waits on (a chat or pass delivery, a transcription or a model download, a
+        refusal not yet audited). Call it from the serving thread."""
+        with contextlib.suppress(ChamberlainError):  # a finished delivery needs its claim closed
+            self._passes.settle(self._context())
+        return (
+            self._chat.busy()
+            or self._passes.starting()
+            or self._dictation.busy()
+            or not self._refused.empty()
+        )
+
+    def restart_state(self) -> RestartState | None:
+        return None if self._restart is None else self._restart.state
 
     def write_refusals(self) -> None:
         """Audit the refusals made off the serving thread. Call it from the serving thread."""
@@ -255,6 +278,8 @@ class ViewerApp:
             if method == "GET":
                 return 200, self._chat.read(ctx, _arg(query, "day"), _arg(query, "after"))
             return 200, self._chat.post(ctx, _json(body))
+        if path == "/api/report" and method == "GET":
+            return 200, report_api.front(ctx, _arg(query, "run"), self._zone, self.restart_state())
         if path == "/api/runs" and method == "POST":
             return 200, schedule_api.control(ctx, _json(body), self._passes)
         if method == "GET":
@@ -326,6 +351,17 @@ class ViewerApp:
         return [payload]
 
 
+def _with_code(start_response: StartResponse) -> StartResponse:
+    """Say on every response which code this viewer runs (`codeprint.started_id`)."""
+    code = codeprint.started_id()
+
+    def wrapped(status: str, headers: list[tuple[str, str]], *rest: Any) -> object:
+        extra = [] if code is None else [(codeprint.CODE_HEADER, code)]
+        return start_response(status, [*headers, *extra], *rest)
+
+    return wrapped
+
+
 def _with_headers(start_response: StartResponse) -> StartResponse:
     """Add the security headers to what the confirmation app answers."""
 
@@ -378,7 +414,6 @@ _READS: dict[str, Callable[[Context, str, _Query], dict[str, Any]]] = {
     "/api/uncertain": lambda c, z, q: views.uncertain(c),
     "/api/calendar": lambda c, z, q: pages.calendar(c, z, _arg(q, "start"), _arg(q, "until")),
     "/api/permission-tidy": lambda c, z, q: {"permission_tidy": permission_tidy.pending(c)},
-    "/api/report": lambda c, z, q: report_api.front(c, _arg(q, "run"), z),
     "/api/reports": lambda c, z, q: pages.reports_of_day(c, _arg(q, "day", "") or ""),
     "/api/cards": lambda c, z, q: complex_api.with_complex(c, pages.cards(c, _arg(q, "card"))),
     "/api/complex": lambda c, z, q: complex_api.overview(c),

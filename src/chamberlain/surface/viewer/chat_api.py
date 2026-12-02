@@ -77,6 +77,26 @@ class ChatAPI:
         self._lock = Lock()
         self._fallback: dict[str, str] = {}
         self._delivery: dict[str, _Delivery] = {}
+        self._workers = 0
+
+    def busy(self) -> bool:
+        """True while a delivery worker (a Claude turn, a queue into Codex, its fallback turn)
+        is running, counted when it starts and when it ends, not guessed from its state."""
+        with self._lock:
+            return self._workers > 0
+
+    def _start(self, work: Callable[[], None]) -> None:
+        with self._lock:
+            self._workers += 1
+
+        def counted() -> None:
+            try:
+                work()
+            finally:
+                with self._lock:
+                    self._workers -= 1
+
+        self._spawn(counted)
 
     def read(self, ctx: Context, raw_day: str | None, raw_offset: str | None) -> dict[str, Any]:
         timezone = report_zone(ctx)
@@ -154,7 +174,7 @@ class ChatAPI:
             self._delivery[key] = _Delivery("sending", at=self._elapsed())
             if thread is not None:
                 self._fallback.pop(thread.id, None)
-        self._spawn(
+        self._start(
             lambda: self._deliver(thread, key, today, timezone, text, run_dir, allow_fallback)
         )
         return {"queued": False, "pending": True, "thread": thread.id if thread else None}
@@ -190,7 +210,7 @@ class ChatAPI:
             else:
                 self._set(key, "seen", "Claude has answered.")
 
-        self._spawn(work)
+        self._start(work)
         return {"queued": False, "pending": True, "thread": key}
 
     def send_owner_answer(self, ctx: Context, action: str) -> str:

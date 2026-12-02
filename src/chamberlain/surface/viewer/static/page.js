@@ -76,6 +76,8 @@
       options.body = JSON.stringify(body || {});
     }
     return fetch(path, options).then(function (response) {
+      var update = window.ChamberlainViewer.update;
+      if (update) update.seen(response.headers.get("X-Chamberlain-Code"));
       return response.json().then(function (data) {
         if (!response.ok) {
           var failure = new Error(data.message || "That did not work.");
@@ -90,6 +92,11 @@
         }
         return data;
       });
+    }, function (error) {
+      var update = window.ChamberlainViewer.update;
+      // The viewer is restarting itself: a refused connection for a moment is expected.
+      if (update && update.reconnecting()) throw new Error("Reconnecting…");
+      throw error;
     }).finally(function () { clearTimeout(timer); });
   }
 

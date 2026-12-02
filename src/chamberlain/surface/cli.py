@@ -301,6 +301,7 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="open the system browser even under Claude Code",
     )
+    viewer.add_argument("--resume-token", action="store_true", help=argparse.SUPPRESS)
     for spec in TOOLS:
         tool = commands.add_parser(spec.name.value, help=spec.description)
         tool.add_argument("--json", dest="request", default="{}", help="the request as JSON")
@@ -700,7 +701,7 @@ def _viewer(root: Path, args: argparse.Namespace, out: TextIO) -> int:
     print_url = args.print_url or (
         os.environ.get(CLAUDE_CODE_ENV) == "1" and not args.browser and not args.no_open
     )
-    running = viewer_presence.running_url(root)
+    running = None if args.resume_token else viewer_presence.running_url(root)
     if running is not None and args.port == 0:
         # One viewer per data root: show the running one instead of starting a second.
         if print_url:
@@ -725,6 +726,7 @@ def _viewer(root: Path, args: argparse.Namespace, out: TextIO) -> int:
         open_browser=not (args.no_open or print_url),
         print_url=print_url,
         out=out,
+        resume=args.resume_token,
     )
     try:
         viewer.serve_forever()

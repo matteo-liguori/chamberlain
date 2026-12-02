@@ -11,10 +11,11 @@ the thread that made them.
 import contextlib
 import socket
 import socketserver
+import time
 import webbrowser
 from collections.abc import Callable
 from pathlib import Path
-from threading import Thread, Timer
+from threading import Lock, Thread, Timer
 from typing import Any, TextIO
 from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 
@@ -28,12 +29,16 @@ from chamberlain.surface.agent.runtime import show_desktop
 from chamberlain.surface.viewer import presence
 from chamberlain.surface.viewer.app import ViewerApp
 from chamberlain.surface.viewer.dictation_api import TRANSCRIBE_PATH, DictationAPI, local_engine
-from chamberlain.writes.confirm import create_token
+from chamberlain.surface.viewer.restart import SelfRestart
+from chamberlain.writes.confirm import create_token, resume_token
 from chamberlain.writes.models import WritePolicy
 
 BIND_ADDRESS = "127.0.0.1"
 REQUEST_TIMEOUT_SECONDS = 10
 TOKEN_FILE = "viewer.token"
+BIND_WAIT_SECONDS = 10.0
+"""A replacement viewer retries its port this long: the viewer it replaces may still be
+letting go of it."""
 
 AppFactory = Callable[[], App]
 Opener = Callable[[str], object]
@@ -41,6 +46,8 @@ Opener = Callable[[str], object]
 
 class _Server(WSGIServer):
     on_idle: Callable[[], None] | None = None
+    _apart = 0
+    _apart_lock = Lock()
 
     """Binds without the reverse-DNS lookup `HTTPServer.server_bind` does (slow on Windows)."""
 
@@ -56,6 +63,11 @@ class _Server(WSGIServer):
         if self.on_idle is not None:
             self.on_idle()
 
+    def apart_busy(self) -> bool:
+        """True while a transcription is being read or run on its own thread."""
+        with self._apart_lock:
+            return self._apart > 0
+
     def process_request(self, request: Any, client_address: Any) -> None:
         """Serve a recording on its own thread; everything else, in turn, on the serving one.
 
@@ -64,6 +76,8 @@ class _Server(WSGIServer):
         chat polling. If the request line cannot be read in time, serve it in turn as before.
         """
         if _is_transcribe(request):
+            with self._apart_lock:
+                self._apart += 1
             Thread(target=self._serve_apart, args=(request, client_address), daemon=True).start()
         else:
             super().process_request(request, client_address)
@@ -75,6 +89,8 @@ class _Server(WSGIServer):
             self.handle_error(request, client_address)
         finally:
             self.shutdown_request(request)
+            with self._apart_lock:
+                self._apart -= 1
 
 
 def _is_transcribe(request: Any) -> bool:
@@ -109,8 +125,11 @@ class Viewer:
         token: str,
         open_app: AppFactory,
         policy: WritePolicy | None,
+        restart: SelfRestart | None = None,
     ) -> None:
         self._server = server
+        self._restart = restart
+        self._handing_over = False
         self._data_root = data_root
         self._token = token
         self._open_app = open_app
@@ -145,10 +164,11 @@ class Viewer:
                 origin=self.origin,
                 policy=self._policy,
                 dictation=DictationAPI(local_engine(self._data_root)),
+                restart=self._restart,
             )
             self._server.set_app(viewer_app)
             if isinstance(self._server, _Server):
-                self._server.on_idle = viewer_app.write_refusals
+                self._server.on_idle = lambda: self._idle(viewer_app)
             if info is not None:
                 seconds = (info.expires_at - app.context.clock.now()).total_seconds()
                 expiry = Timer(max(0.0, seconds), self.shutdown)
@@ -160,12 +180,33 @@ class Viewer:
                 expiry.cancel()
             app.close()
 
+    def _idle(self, viewer_app: ViewerApp) -> None:
+        """Between requests, on the serving thread: audit what other threads queued, and hand
+        over to a replacement when the code is out of date and nothing is running."""
+        viewer_app.write_refusals()
+        server = self._server
+        if self._restart is None or self._handing_over or not isinstance(server, _Server):
+            return
+        if self._restart.poll(lambda: viewer_app.busy() or server.apart_busy()):
+            self._handing_over = True
+            # `shutdown` waits for the serving loop, which is this thread: ask from another.
+            Thread(target=self.shutdown, daemon=True).start()
+
     def shutdown(self) -> None:
         self._server.shutdown()
 
     def close(self) -> None:
-        """Release the port and retire the token."""
+        """Release the port and retire the token. When handing over to a replacement, release
+        the port only and start the replacement: the token and presence stay as they are, so
+        the open window keeps working."""
         self._server.server_close()
+        if self._handing_over and self._restart is not None:
+            try:
+                self._restart.hand_over(self.port)
+            except OSError:
+                self._handing_over = False  # no replacement started: retire as usual
+            else:
+                return
         presence.forget(self._data_root)
         with contextlib.suppress(OSError):
             (self._data_root / "run" / TOKEN_FILE).unlink()
@@ -177,6 +218,18 @@ def _bind(port: int) -> WSGIServer:
         server.server_close()
         raise OSError("The viewer must listen on 127.0.0.1 only.")
     return server
+
+
+def _bind_waiting(port: int, wait: float) -> WSGIServer | None:
+    """Bind `port`, retrying for up to `wait` seconds; None when it never came free."""
+    deadline = time.monotonic() + wait
+    while True:
+        try:
+            return _bind(port)
+        except OSError:
+            if time.monotonic() >= deadline:
+                return None
+            time.sleep(0.2)
 
 
 def _blank(environ: object, start_response: Callable[..., object]) -> list[bytes]:
@@ -195,8 +248,15 @@ def launch(
     policy: WritePolicy | None = None,
     app_factory: AppFactory | None = None,
     print_url: bool = False,
+    resume: bool = False,
+    restart: SelfRestart | None = None,
+    bind_wait: float = BIND_WAIT_SECONDS,
 ) -> Viewer:
     """Bind, create the token and open the page; the caller then calls `serve_forever`.
+
+    `resume` is the replacement of a viewer that handed over (A-41): it takes `port` and the
+    token in `run/viewer.token`, and opens nothing, because the window is still open. If it
+    cannot have both it starts as a normal viewer on a free port and opens the window.
 
     The app is built by `connections.open_app`, so the viewer runs on the configured write
     policy, schedules and update check. Without `policy` the profile's own is used.
@@ -205,14 +265,26 @@ def launch(
     rehearsal = rehearsal_info(data_root, clock=clock or SystemClock())
     if policy is None and app_factory is None:
         policy = policy_of(load_connections(data_root))
-    server = _bind(port)
-    token = create_token(data_root, restrict=private_directory)
+    server: WSGIServer | None = None
+    token: str | None = (
+        resume_token(data_root, restrict=private_directory) if resume and port else None
+    )
+    if token is not None:
+        server = _bind_waiting(port, bind_wait)
+    resumed = server is not None
+    if server is None:
+        server = _bind(0 if resume else port)
+        token = create_token(data_root, restrict=private_directory)
+        open_browser = open_browser or resume
+    assert token is not None
+    if restart is None and _restarts_itself(rehearsal, opener, app_factory):
+        restart = SelfRestart(data_root)
 
     def configured_app() -> App:
         return open_app(data_root, clock=clock)
 
-    viewer = Viewer(server, data_root, token, app_factory or configured_app, policy)
-    presence.record(data_root, viewer.port)
+    viewer = Viewer(server, data_root, token, app_factory or configured_app, policy, restart)
+    presence.record(data_root, viewer.port, same_token=resumed)
     if out is not None and not print_url:
         out.write(f"Viewer: {viewer.url}\n")
     show = opener or (webbrowser.open if rehearsal else presence.window_opener(data_root))
@@ -244,3 +316,11 @@ def launch(
                 f"the contents of {data_root / 'run' / TOKEN_FILE}. Press Ctrl+C to stop.\n"
             )
     return viewer
+
+
+def _restarts_itself(
+    rehearsal: object, opener: Opener | None, app_factory: AppFactory | None
+) -> bool:
+    """Not a rehearsal (it expires on its own) and not a test's viewer (an injected opener or
+    app): those restart only when given a `SelfRestart`."""
+    return rehearsal is None and opener is None and app_factory is None

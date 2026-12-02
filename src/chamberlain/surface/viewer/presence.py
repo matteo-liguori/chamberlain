@@ -20,6 +20,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import time
 import webbrowser
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path, PureWindowsPath
@@ -36,6 +37,10 @@ TOKEN_FILE: Final = "viewer.token"
 PAGE_FILE: Final = "viewer-page.json"
 REQUEST_FILE: Final = "viewer-requests.json"
 LAUNCH_FILE: Final = "viewer-launch.json"
+RESTART_FILE: Final = "viewer-restart.json"
+RESTART_WAIT_SECONDS: Final = 15
+"""How long after a viewer hands over to its replacement the others wait for it to answer,
+instead of starting a second viewer."""
 LAUNCH_GRACE_SECONDS: Final = 30
 BIND_ADDRESS: Final = "127.0.0.1"
 PAGE_ALIVE_SECONDS: Final = 150
@@ -54,11 +59,16 @@ def system_seconds() -> float:
     return SystemClock().now().timestamp()
 
 
-def record(data_root: Path, port: int) -> None:
-    """Called by a viewer once it is bound."""
+def record(data_root: Path, port: int, *, same_token: bool = False) -> None:
+    """Called by a viewer once it is bound. A replacement that keeps the token and port keeps
+    the page's heartbeat too: its window is still open, and must not be opened again."""
     run = data_root / "run"
     run.mkdir(parents=True, exist_ok=True)
     (run / STATE_FILE).write_text(json.dumps({"port": port, "pid": os.getpid()}), "utf-8")
+    with contextlib.suppress(OSError):
+        (run / RESTART_FILE).unlink()
+    if same_token:
+        return
     for stale in (PAGE_FILE, REQUEST_FILE):  # a new viewer has a new token: old pages are dead
         with contextlib.suppress(OSError):
             (run / stale).unlink()
@@ -89,9 +99,60 @@ def running_url(data_root: Path, *, answers: Callable[[int], bool] | None = None
         token = (run / TOKEN_FILE).read_text("utf-8").strip()
     except (OSError, ValueError, KeyError, TypeError):
         return None
-    if not token or not answers(port):
+    if not token:
+        return None
+    if not answers(port) and not _awaiting_replacement(data_root, answers, port):
         return None
     return f"http://{BIND_ADDRESS}:{port}/#token={token}"
+
+
+def _awaiting_replacement(
+    data_root: Path,
+    answers: Callable[[int], bool],
+    port: int,
+    *,
+    sleep: Callable[[float], None] = time.sleep,
+) -> bool:
+    """A viewer has just handed over to its replacement: wait for it to answer on the same
+    port, so nobody starts a second viewer in the gap."""
+    handed = _read_time(data_root / "run" / RESTART_FILE, "at")
+    if handed is None:
+        return False
+    while 0 <= system_seconds() - handed <= RESTART_WAIT_SECONDS:
+        if answers(port):
+            return True
+        sleep(0.25)
+    return False
+
+
+def window_python() -> str:
+    """The interpreter that runs a viewer: `pythonw` on Windows, so no console window appears."""
+    return _window_python()
+
+
+def mark_handing_over(data_root: Path) -> None:
+    _write_json(data_root / "run" / RESTART_FILE, {"at": system_seconds()})
+
+
+def replacement_command(data_root: Path, port: int) -> list[str]:
+    """The viewer that takes over from this one: same interpreter, data folder and port, the
+    same token (`--resume-token`), and no window of its own."""
+    return [
+        _window_python(),
+        "-m",
+        "chamberlain.surface.cli",
+        "--data",
+        str(data_root),
+        "viewer",
+        "--port",
+        str(port),
+        "--no-open",
+        "--resume-token",
+    ]
+
+
+def spawn_detached(args: Sequence[str]) -> object:
+    return _spawn_detached(args)
 
 
 def _window_python() -> str:

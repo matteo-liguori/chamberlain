@@ -393,6 +393,8 @@
   V.chat = {
     sidebar: function () { return chatPanel(true); },
     trackEditing: trackEditing,
+    // Something typed and not sent: a message, or a draft being edited (the page then holds back a reload).
+    unsent: function () { return !!draft.trim() || !!editing; },
     edit: function (action, readCurrentText, displayLabel) {
       trackEditing(action, readCurrentText, displayLabel);
       if (!active || !active.node.isConnected) V.openView("chat");

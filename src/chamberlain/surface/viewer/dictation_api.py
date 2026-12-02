@@ -51,6 +51,12 @@ class DictationAPI:
         self._engine = engine
         self._busy = Lock()
 
+    def busy(self) -> bool:
+        """A recording is being transcribed, or the speech model is being downloaded."""
+        if self._engine is None:
+            return False
+        return self._busy.locked() or self._engine.status().model == "downloading"
+
     def status(self) -> dict[str, Any]:
         if self._engine is None:
             return _unavailable()

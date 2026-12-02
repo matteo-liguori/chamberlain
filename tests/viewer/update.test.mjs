@@ -1,0 +1,54 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import vm from "node:vm";
+
+const script = readFileSync(new URL("../../src/chamberlain/surface/viewer/static/update.js", import.meta.url), "utf8");
+
+function setup() {
+  const page = { reloads: 0, notes: [], intervals: [], draft: false, recording: false, focused: null };
+  const V = {
+    el: (tag, attrs) => ({ tag, text: attrs.text }),
+    chat: { unsent: () => page.draft },
+    dictation: { busy: () => page.recording },
+  };
+  const window = {
+    ChamberlainViewer: V,
+    location: { reload: () => { page.reloads++; } },
+    setInterval: fn => { page.intervals.push(fn); return page.intervals.length; },
+    clearInterval: () => { page.intervals.length = 0; },
+  };
+  const document = { body: { prepend: node => page.notes.push(node.text) }, get activeElement() { return page.focused; } };
+  vm.runInNewContext(script, { window, document, Date });
+  page.update = V.update;
+  page.tick = () => page.intervals.forEach(fn => fn());
+  return page;
+}
+
+test("the page reloads for new code only when nothing the owner typed is unsent", () => {
+  const page = setup();
+  page.update.seen("aaa");
+  page.update.seen("aaa");
+  assert.equal(page.reloads, 0, "the same code is no reason to reload");
+
+  page.draft = true;
+  page.update.seen("bbb");
+  page.tick();
+  assert.equal(page.reloads, 0, "a chat draft holds the reload");
+  assert.equal(page.notes.length, 1);
+  assert.match(page.notes[0], /will refresh when you have sent or cleared your message/);
+
+  page.draft = false;
+  page.recording = true;
+  page.tick();
+  assert.equal(page.reloads, 0, "a recording holds it");
+  page.recording = false;
+  page.focused = { tagName: "TEXTAREA", type: "textarea", value: "half a note" };
+  page.tick();
+  assert.equal(page.reloads, 0, "typed text in a focused field holds it");
+
+  page.focused = { tagName: "TEXTAREA", type: "textarea", value: "  " };
+  page.tick();
+  assert.equal(page.reloads, 1, "reloads as soon as it is clear");
+  assert.equal(page.notes.length, 1, "the note was shown once");
+});

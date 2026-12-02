@@ -1,0 +1,176 @@
+"""A viewer on old code restarts itself when it is idle and the new code loads, on the same port
+with the same token (07-attention.md A-41)."""
+
+import socket
+import threading
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+from test_day_chat import Desktop, _chat, _rollout
+from viewer_rig import ORIGIN, Rig
+
+from chamberlain import codeprint
+from chamberlain.surface.agent.days import DayChats
+from chamberlain.surface.viewer import presence, restart, server
+from chamberlain.surface.viewer.app import ViewerApp
+from chamberlain.surface.viewer.restart import SelfRestart
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def _restarter(
+    root: Path, clock: Clock, *, loads: bool = True, spawned: list[list[str]] | None = None
+) -> tuple[SelfRestart, list[str]]:
+    tried: list[str] = []
+
+    def preflight() -> bool:
+        tried.append("preflight")
+        return loads
+
+    made = SelfRestart(
+        root,
+        stale=lambda: True,
+        preflight=preflight,
+        spawn=(spawned if spawned is not None else []).append,
+        clock=clock,
+    )
+    return made, tried
+
+
+def test_the_restart_waits_for_a_running_delivery_and_happens_once_idle(
+    rig: Rig, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(codeprint, "out_of_date", lambda: True)
+    checkout, home = tmp_path / "checkout", tmp_path / "codex"
+    _rollout(home, checkout, rig.clock.now().date(), 1)
+    held: list[Callable[[], None]] = []
+    clock = Clock()
+    restarter, tried = _restarter(rig.app.context.data_root, clock)
+    rig.viewer = ViewerApp(
+        lambda: rig.app.context,
+        token=rig.token,
+        origin=ORIGIN,
+        chat=_chat(DayChats(checkout, Desktop(home)), spawn=held.append),
+        restart=restarter,
+    )
+    assert rig.call("POST", "/api/chat", {"text": "Hello"}).status == 200
+
+    assert restarter.poll(rig.viewer.busy) is False
+    note = rig.call("GET", "/api/report").body["restart_needed"]
+    assert "will restart itself once the work it is doing has finished" in note
+    assert tried == [], "no preflight while work runs"
+
+    held[0]()  # the delivery finishes
+    clock.now += restart.CHECK_SECONDS
+    assert restarter.poll(rig.viewer.busy) is True
+    assert tried == ["preflight"]
+
+
+def test_a_failing_preflight_keeps_the_old_viewer_serving_and_says_so(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(codeprint, "out_of_date", lambda: True)
+    clock = Clock()
+    restarter, tried = _restarter(rig.app.context.data_root, clock, loads=False)
+    rig.viewer = ViewerApp(
+        lambda: rig.app.context, token=rig.token, origin=ORIGIN, restart=restarter
+    )
+    assert restarter.poll(rig.viewer.busy) is False
+    note = rig.call("GET", "/api/report").body["restart_needed"]
+    assert "could not be loaded, so the old viewer is still running" in note
+
+    for _ in range(3):  # checked again and again, but the new code is tried only now and then
+        clock.now += restart.CHECK_SECONDS
+        assert restarter.poll(rig.viewer.busy) is False
+    assert tried == ["preflight"]
+    clock.now += restart.RETRY_SECONDS
+    restarter.poll(rig.viewer.busy)
+    assert tried == ["preflight", "preflight"]
+
+
+def test_the_preflight_judges_the_new_code_by_a_real_process() -> None:
+    import sys
+
+    assert restart.preflight([sys.executable, "-c", "pass"]) is True
+    assert restart.preflight([sys.executable, "-c", "import no_such_module_here"]) is False
+    assert restart.preflight([sys.executable, "-c", "while True: pass"], timeout=0.5) is False
+
+
+def test_the_replacement_keeps_the_port_and_token_and_opens_no_window(tmp_path: Path) -> None:
+    root = tmp_path / "data"
+    spawned: list[list[str]] = []
+    old = server.launch(
+        root, opener=lambda url: True, restart=_restarter(root, Clock(), spawned=spawned)[0]
+    )
+    token = (root / "run" / "viewer.token").read_text(encoding="utf-8")
+    port = old.port
+    presence.mark_page_seen(root)
+
+    thread = threading.Thread(target=old.serve_forever)
+    thread.start()
+    thread.join(10)  # the idle hook sees stale code, nothing busy, and stops the server
+    assert not thread.is_alive()
+    old.close()
+    assert spawned[0][-5:] == ["viewer", "--port", str(port), "--no-open", "--resume-token"]
+    assert (root / "run" / "viewer.token").read_text(encoding="utf-8") == token
+    assert (root / "run" / presence.STATE_FILE).exists(), "presence stays for the open window"
+
+    opened: list[str] = []
+    new = server.launch(
+        root, port=port, resume=True, open_browser=False, opener=lambda url: opened.append(url)
+    )
+    try:
+        assert new.port == port
+        assert new.url_with_token.endswith("#token=" + token)
+        assert opened == []
+        assert (root / "run" / "viewer.token").read_text(encoding="utf-8") == token
+        assert presence.page_alive(root), "the open window is still the viewer's window"
+    finally:
+        new.close()
+
+
+def test_a_replacement_that_cannot_get_the_port_starts_normally_and_opens_the_window(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "data"
+    first = server.launch(root, open_browser=False)
+    old_token = (root / "run" / "viewer.token").read_text(encoding="utf-8")
+    taken = socket.socket()
+    taken.bind(("127.0.0.1", 0))
+    taken.listen()
+    port = taken.getsockname()[1]
+    real_bind = server._bind
+
+    def refuse(wanted: int) -> object:
+        if wanted == port:
+            raise OSError("in use")
+        return real_bind(wanted)
+
+    opened: list[str] = []
+    monkeypatch.setattr(server, "_bind", refuse)
+    try:
+        new = server.launch(
+            root,
+            port=port,
+            resume=True,
+            open_browser=False,
+            opener=lambda url: opened.append(url) or True,
+            bind_wait=0.3,
+        )
+    finally:
+        taken.close()
+        first.close()
+    try:
+        assert new.port != port
+        assert len(opened) == 1
+        assert opened[0].startswith(new.origin)
+        assert "#token=" + old_token not in opened[0]
+    finally:
+        new.close()

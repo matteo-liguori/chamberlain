@@ -363,8 +363,33 @@ stage; kinds are matched by their string value and an unplaced kind falls back t
   `restart_needed`, one plain line saying Chamberlain was updated since the tool server started
   and that the app of the configured agent (`tick.agent`, named from `agents.py`: Codex or Claude)
   needs restarting; the agent tells the owner. The viewer's `/api/report` carries its own line, as
-  the stale process there is the viewer: it says the viewer was started before the update and must
-  be closed and started again. Both lines are written in `codeprint.py`.
+  the stale process there is the viewer; both lines are written in `codeprint.py`. The viewer
+  restarts itself (`surface/viewer/restart.py`), with no click and no new window:
+  - *Detection.* From the idle hook on the serving thread, at most every 30 seconds, never in a
+    rehearsal. A viewer made with an injected opener or app (a test's) does so only when given a
+    `SelfRestart`.
+  - *Idle.* It waits until `ViewerApp.busy()` is false, the one answer: a chat or pass delivery
+    worker running (counted when it starts and ends, so a Claude turn, a Codex queue and its
+    fallback turn all hold it), a transcription or a model download, a refusal not yet audited.
+    The report's line then says the viewer will restart itself once its work has finished.
+  - *Preflight.* A child process with the same interpreter imports the new code (the command line
+    and the viewer server) within 60 seconds. If it fails, the viewer keeps serving, logs, and
+    its line says the update could not be loaded and the old viewer is still running; the new
+    code is tried again no sooner than 5 minutes later.
+  - *Hand-over.* The viewer stops serving, closes the store and the listening socket, and starts
+    a detached replacement (`viewer --port <same> --no-open --resume-token`, hidden from help).
+    The token file and presence stay. The replacement reuses `run/viewer.token` only if it is the
+    file `create_token` writes (a plain file of that shape, private to the user where there are
+    file modes), retries the port for 10 seconds, and keeps the page's heartbeat, so the open
+    window works unchanged and nothing opens. If it cannot have the port or the token it starts
+    as a normal viewer on a free port and opens the window. For 15 seconds after a hand-over
+    another start finds the replacement instead of starting a second viewer.
+  - *Page.* Every response carries `X-Chamberlain-Code`, a short name of the code the viewer
+    started with (`codeprint.started_id`). When it changes the page reloads, but not while the
+    owner has something unsent (a chat draft, a draft being edited, a recording or its
+    transcription, a focused field with typed text); a muted line says the page will refresh when
+    the message is sent or cleared. A failed request while a restart is expected (the report said
+    one is) shows "Reconnecting…", not an error.
 - **A-42** *Digest.* On the first `next {stage: "report"}` of a session (a queued report turn, or
   an inline pass reaching the report stage) the reply carries `digest`, built from the store for
   that session (`runs/digest.py`), once: mail decided by disposition and the cards most linked;

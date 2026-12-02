@@ -1,0 +1,97 @@
+"""The viewer restarts itself when its code is out of date, once it is idle and the new code loads.
+
+Contract: docs/contracts/07-attention.md (A-41). `SelfRestart.poll` is called from the serving
+thread between requests. It is throttled; it says "restart now" only when the checkout's code
+differs from the code this process started with (`codeprint`), nothing runs in the process
+(`busy`, the one answer the viewer gives) and a child process has imported the new code. The
+hand-over itself, on the same port with the same token, is in `server.py`.
+"""
+
+import logging
+import subprocess
+import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import Final, Literal
+
+from chamberlain import codeprint
+from chamberlain.surface.viewer import presence
+
+log = logging.getLogger("chamberlain.viewer.restart")
+
+CHECK_SECONDS: Final = 30.0
+RETRY_SECONDS: Final = 300.0
+"""A new code that did not load is tried again no sooner than this."""
+PREFLIGHT_SECONDS: Final = 60.0
+
+RestartState = Literal["waiting", "failed"]
+Preflight = Callable[[], bool]
+
+
+def preflight(command: list[str] | None = None, *, timeout: float = PREFLIGHT_SECONDS) -> bool:
+    """True when the code on disk imports and starts in a fresh process, within `timeout`."""
+    command = command or [
+        presence.window_python(),
+        "-c",
+        "import chamberlain.surface.cli, chamberlain.surface.viewer.server",
+    ]
+    try:
+        done = subprocess.run(
+            command,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=timeout,
+            check=False,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return done.returncode == 0
+
+
+class SelfRestart:
+    def __init__(
+        self,
+        data_root: Path,
+        *,
+        stale: Callable[[], bool] = codeprint.out_of_date,
+        preflight: Preflight = preflight,
+        spawn: Callable[[list[str]], object] | None = None,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._root = data_root
+        self._stale = stale
+        self._preflight = preflight
+        self._spawn = spawn or presence.spawn_detached
+        self._clock = clock
+        self._next_check = 0.0
+        self._retry_at = 0.0
+        self.state: RestartState | None = None
+
+    def poll(self, busy: Callable[[], bool]) -> bool:
+        """True when the viewer should hand over now. Cheap between checks."""
+        now = self._clock()
+        if now < self._next_check:
+            return False
+        self._next_check = now + CHECK_SECONDS
+        if not self._stale():
+            self.state = None
+            return False
+        if busy():
+            self.state = "waiting"
+            return False
+        if now < self._retry_at:
+            self.state = "failed"
+            return False
+        if not self._preflight():
+            log.warning("the updated code did not load; the viewer keeps running the old code")
+            self.state = "failed"
+            self._retry_at = now + RETRY_SECONDS
+            return False
+        return True
+
+    def hand_over(self, port: int) -> None:
+        """Start the replacement. The caller has released the port and keeps the token."""
+        presence.mark_handing_over(self._root)
+        self._spawn(presence.replacement_command(self._root, port))

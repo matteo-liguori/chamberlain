@@ -1,0 +1,54 @@
+"use strict";
+// When the viewer restarts on new code (A-41) this page picks up the new files by itself. Every
+// response carries X-Chamberlain-Code; when it changes the page reloads, but never while the owner
+// has something unsent. While a restart is expected, a failed request is "Reconnecting…".
+(function () {
+  var V = window.ChamberlainViewer;
+  var CHECK_MS = 2000;
+  var EXPECT_MS = 120000;
+  var known = "";
+  var changed = false;
+  var expectUntil = 0;
+  var timer = null;
+  var note = null;
+
+  function unsent() {
+    if (V.chat && V.chat.unsent && V.chat.unsent()) return true;
+    if (V.dictation && V.dictation.busy && V.dictation.busy()) return true;
+    var focused = document.activeElement;
+    return !!focused && (focused.tagName === "TEXTAREA" || focused.tagName === "INPUT") &&
+      focused.type !== "password" && !!(focused.value || "").trim();
+  }
+
+  function check() {
+    if (!changed) return;
+    if (unsent()) {
+      if (!note) {
+        note = V.el("p", { class: "muted", text: "Chamberlain was updated. The page will refresh when you have sent or cleared your message." });
+        document.body.prepend(note);
+      }
+      return;
+    }
+    window.clearInterval(timer);
+    window.location.reload();
+  }
+
+  V.update = {
+    // Called with the X-Chamberlain-Code of each response.
+    seen: function (code) {
+      if (!code) return;
+      if (known && code !== known && !changed) {
+        changed = true;
+        timer = window.setInterval(check, CHECK_MS);
+        check();
+      }
+      if (!known) known = code;
+    },
+    // The report says the viewer is out of date: a restart is coming, so connections will fail.
+    expectRestart: function (expected) {
+      expectUntil = expected ? Date.now() + EXPECT_MS : 0;
+    },
+    reconnecting: function () { return Date.now() < expectUntil; },
+    check: check,
+  };
+})();
