@@ -48,6 +48,8 @@ You run the owner's mail, calendar, contacts and follow-ups through the Chamberl
   `start` with `purpose: interactive` and no `resume`.
 - When a request settles something material to the live report, read its current text, revise it
   and `keep` it under the live report's run. Relevance is your judgment.
+- Each turn of the day chat starts with no session: call `start` before any other Chamberlain
+  tool.
 - Chamberlain's replies say what to do next; follow `next`.
 """
 
@@ -124,9 +126,12 @@ def turn_arguments(folder: Path, session_id: str, *, first: bool, name: str | No
     """Everything after the executable. The prompt goes over stdin, never in the arguments.
 
     The owner's own Claude Code setup (tools, settings, MCP servers, plugins) is kept: the
-    Chamberlain server is added to it, and its tools are allowed outright so they never stall."""
+    Chamberlain server is added to it, and its tools are allowed outright so they never stall.
+    `--chrome` gives the turn the Claude-in-Chrome browser tools, which a headless turn lacks
+    without it."""
     arguments = [
         "-p",
+        "--chrome",
         "--output-format",
         "json",
         "--model",
