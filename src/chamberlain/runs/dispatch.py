@@ -8,7 +8,7 @@ from chamberlain.app.context import Context
 from chamberlain.attention.repo import get_session, scheduled_pass_in_progress
 from chamberlain.attention.sessions import configured_zone
 from chamberlain.domain.handles import HandleKind, new_handle
-from chamberlain.domain.timefmt import parse, ts
+from chamberlain.domain.timefmt import local_date, parse, ts
 from chamberlain.limits import SESSION_IDLE_HOURS
 from chamberlain.runs import dispatch_repo, repo
 from chamberlain.runs.dispatch_repo import Dispatch
@@ -57,7 +57,7 @@ def session_zone(ctx: Context, session: str | None) -> ZoneInfo | None:
 
 
 def today(ctx: Context, schedule: ScheduleRow) -> date:
-    return ctx.clock.now().astimezone(ZoneInfo(schedule.zone)).date()
+    return local_date(ctx.clock.now(), ZoneInfo(schedule.zone))
 
 
 def schedule_named(ctx: Context, name: str) -> ScheduleRow:
@@ -72,7 +72,7 @@ def current_window(ctx: Context, schedule: ScheduleRow, run: RunRow) -> bool:
     due = parse(run.due_at)
     return (
         schedule.enabled
-        and now.astimezone(ZoneInfo(schedule.zone)).date().isoformat() == run.day
+        and local_date(now, ZoneInfo(schedule.zone)).isoformat() == run.day
         and due <= now <= due + MAX_LATE
     )
 
@@ -96,7 +96,7 @@ def retryable(ctx: Context, schedule: ScheduleRow, run: RunRow) -> bool:
 def manual_due(ctx: Context, schedule: ScheduleRow) -> datetime | None:
     now = ctx.clock.now()
     zone = ZoneInfo(schedule.zone)
-    day = now.astimezone(zone).date()
+    day = local_date(now, zone)
     due = due_instant(schedule.at_local, day.isoformat(), zone)
     if not schedule.enabled or day.isoweekday() not in schedule.weekdays or now - due > MAX_LATE:
         return None

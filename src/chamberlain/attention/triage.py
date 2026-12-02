@@ -13,7 +13,7 @@ from chamberlain.attention.owner_rules import INLINE_MAX, OUTSIDE_BUDGET, WHERE_
 from chamberlain.attention.rules import Rule
 from chamberlain.domain.canonical import sha256_text
 from chamberlain.domain.mail import FolderRole
-from chamberlain.domain.timefmt import parse, ts
+from chamberlain.domain.timefmt import local_date, parse, ts
 from chamberlain.limits import GUIDANCE_REPLY_CHARS, MAX_REPLY_CHARS
 from chamberlain.memory.index import open_cards_index
 from chamberlain.memory.retrieval import load_cursor, store_cursor
@@ -156,7 +156,7 @@ def unchanged_since(ctx: Context, session: str, snapshot: TriageSnapshot) -> Tri
     The first session to see this list records when. Later sessions of the same local day
     get a one-line note instead, and the note keeps that first time."""
     zone = session_zone(ctx, session)
-    today = ctx.clock.now().astimezone(zone).date()
+    today = local_date(ctx.clock.now(), zone)
     seen = [
         row["delivered_at"]
         for row in ctx.db.execute(
@@ -164,7 +164,7 @@ def unchanged_since(ctx: Context, session: str, snapshot: TriageSnapshot) -> Tri
             "ORDER BY delivered_at",
             (INDEX_RULE, snapshot.digest),
         )
-        if parse(row["delivered_at"]).astimezone(zone).date() == today
+        if local_date(parse(row["delivered_at"]), zone) == today
     ]
     if not seen or not snapshot.digest:
         return snapshot

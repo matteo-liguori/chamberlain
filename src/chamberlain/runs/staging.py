@@ -18,7 +18,7 @@ from chamberlain.app.context import Context
 from chamberlain.attention import repo as attention_repo
 from chamberlain.attention.tuning import RERAISE_AT_PASS
 from chamberlain.domain.capabilities import HealthState
-from chamberlain.domain.timefmt import parse
+from chamberlain.domain.timefmt import local_date, parse
 from chamberlain.memory import rotation
 from chamberlain.runs import repo
 from chamberlain.runs import stages as st
@@ -96,7 +96,7 @@ def owns_the_day(ctx: Context) -> bool:
     keeps one report per pass has no such owner: its passes are never skipped either."""
     if load_template(ctx.data_root)[0].version != 2:
         return False
-    day = ctx.clock.now().astimezone(report_zone(ctx)).date().isoformat()
+    day = local_date(ctx.clock.now(), report_zone(ctx)).isoformat()
     return repo.daily_report_owner(ctx.db, day) is not None
 
 
@@ -133,7 +133,7 @@ def record_nothing_new(ctx: Context, run: RunRow) -> None:
     it has no start time, which keeps it from holding back a later pass or a retry. It joins
     today's daily report so the live report stays as it is. The caller holds the transaction."""
     owner = repo.daily_report_owner(
-        ctx.db, ctx.clock.now().astimezone(report_zone(ctx)).date().isoformat()
+        ctx.db, local_date(ctx.clock.now(), report_zone(ctx)).isoformat()
     )
     assert owner is not None
     assert owner.report_day is not None

@@ -14,7 +14,7 @@ from datetime import timedelta
 from chamberlain.domain.grants import GrantReview, GrantState
 from chamberlain.domain.markdown_text import plain_markdown as plain
 from chamberlain.domain.operations import OUTSIDE_STATE_WORDS
-from chamberlain.domain.timefmt import parse
+from chamberlain.domain.timefmt import local_date, parse
 from chamberlain.runs import appointments
 from chamberlain.runs import report_repo as repo
 from chamberlain.runs.facts import HEALTH_TEXT, KIND_TEXT, catching_up, mail_gap, when
@@ -80,7 +80,7 @@ def waiting_for_you(facts: Facts) -> str:
 def important_appointments(facts: Facts) -> str:
     """One line per important date with a reminder due now; later dates summed up beside them."""
     lines: list[str] = []
-    today = facts.ctx.clock.now().astimezone(facts.zone).date()
+    today = local_date(facts.ctx.clock.now(), facts.zone)
     found = appointments.dates(facts.ctx)
     for item in (d for d in found if d.due):
         start = parse(item.start).astimezone(facts.zone)

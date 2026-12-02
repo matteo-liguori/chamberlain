@@ -10,6 +10,7 @@ from chamberlain.agents import DEFAULT_AGENT, AgentId, agent_name
 from chamberlain.app.context import Context
 from chamberlain.attention.repo import scheduled_pass_in_progress
 from chamberlain.dataroot import checkout_root
+from chamberlain.domain.timefmt import local_date
 from chamberlain.runs import dispatch as policy
 from chamberlain.runs import dispatch_repo, dispatch_status, repo, stages, staging
 from chamberlain.runs.dispatch_repo import Dispatch
@@ -282,7 +283,7 @@ def _claim(
     schedule, _ = selected
     day = policy.today(ctx, schedule)
     zone = report_zone(ctx)
-    chat_day = ctx.clock.now().astimezone(zone).date()
+    chat_day = local_date(ctx.clock.now(), zone)
     thread: Thread | None = None
     private = True
     if ctx.agent == "codex":
@@ -305,7 +306,7 @@ def _claim(
         if (
             current != selected
             or day != policy.today(ctx, schedule)
-            or chat_day != ctx.clock.now().astimezone(zone).date()
+            or chat_day != local_date(ctx.clock.now(), zone)
         ):
             raise _blocked("The next pass changed. Reload the schedule.")
         _, run = selected

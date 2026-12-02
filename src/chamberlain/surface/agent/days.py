@@ -11,6 +11,7 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from chamberlain.app.context import Context
+from chamberlain.domain.timefmt import local_date
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import transaction
 from chamberlain.store.schema import (
@@ -113,7 +114,7 @@ class DayChats:
     def _owned(self, thread: Thread, zone: ZoneInfo, *, allow_manual: bool = False) -> bool:
         if thread.cwd.resolve() != self.checkout:
             return False
-        opened = thread.started_at.astimezone(zone).date()
+        opened = local_date(thread.started_at, zone)
         if allow_manual and thread.harness_created:
             return thread.has_opening_line(manual_marker(opened))
         if not thread.app_owned:
@@ -134,7 +135,7 @@ class DayChats:
     def resolve(self, ctx: Context, day: date, zone: ZoneInfo) -> Thread | None:
         """The day's chat. The answer, including "none", is kept for `_SCAN_INTERVAL` seconds so
         that a page polling every second does not re-read the sessions folder each time."""
-        today = ctx.clock.now().astimezone(zone).date()
+        today = local_date(ctx.clock.now(), zone)
         checkout = self.checkout
         if ctx.rehearsal or checkout is None or not today - RETENTION < day <= today:
             return None
@@ -190,7 +191,7 @@ class DayChats:
         return [
             thread
             for thread in self.adapter.threads_in(checkout, datetime.combine(day, time(), zone))
-            if thread.started_at.astimezone(zone).date() == day
+            if local_date(thread.started_at, zone) == day
             and self._owned(thread, zone, allow_manual=allow_manual)
         ]
 
@@ -216,7 +217,7 @@ class DayChats:
             thread = self.adapter.thread(ident)
             if (
                 thread is None
-                or thread.started_at.astimezone(zone).date() != day
+                or local_date(thread.started_at, zone) != day
                 or not self._owned(thread, zone, allow_manual=True)
             ):
                 raise ChamberlainError(
@@ -231,14 +232,14 @@ class DayChats:
     def _quiet_previous_day(self, ctx: Context, day: date, zone: ZoneInfo) -> Thread | None:
         yesterday = day - timedelta(days=1)
         previous = self.resolve(ctx, yesterday, zone)
-        if previous is None or previous.started_at.astimezone(zone).date() != yesterday:
+        if previous is None or local_date(previous.started_at, zone) != yesterday:
             return None
         return previous if rollout.can_continue_quiet_day(previous.path) else None
 
     def history(self, ctx: Context, zone: ZoneInfo) -> list[str]:
         if ctx.rehearsal or self.checkout is None:
             return []
-        today = ctx.clock.now().astimezone(zone).date()
+        today = local_date(ctx.clock.now(), zone)
         first_day = today - RETENTION + timedelta(days=1)
         now = self._elapsed()
         if now >= self._history_at + _HISTORY_INTERVAL:
@@ -246,7 +247,7 @@ class DayChats:
             self._history_at = now
             since = datetime.combine(first_day, time(), zone)
             for thread in self.adapter.threads_in(self.checkout, since):
-                day = thread.started_at.astimezone(zone).date()
+                day = local_date(thread.started_at, zone)
                 if day < today and self._owned(thread, zone, allow_manual=ctx.dispatch_passes):
                     matches.setdefault(day, []).append(thread)
             if matches:
@@ -291,7 +292,7 @@ class DayChats:
 
         by_day: dict[date, dict[str, Thread]] = {}
         for thread in self.adapter.threads_in(checkout, datetime.combine(since, time(), zone)):
-            day = thread.started_at.astimezone(zone).date()
+            day = local_date(thread.started_at, zone)
             if day < today and self._owned(thread, zone, allow_manual=ctx.dispatch_passes):
                 by_day.setdefault(day, {})[thread.id] = thread
 
@@ -305,7 +306,7 @@ class DayChats:
     def archive_expired(self, ctx: Context, zone: ZoneInfo) -> None:
         if ctx.rehearsal or self.checkout is None:
             return
-        today = ctx.clock.now().astimezone(zone).date()
+        today = local_date(ctx.clock.now(), zone)
         if not self._discover_retained_days(ctx, self.checkout, today, zone):
             return
         cutoff = today - RETENTION

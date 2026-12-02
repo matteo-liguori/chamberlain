@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 
 from chamberlain.app.context import Context
 from chamberlain.domain.canonical import sha256_text
-from chamberlain.domain.timefmt import ts
+from chamberlain.domain.timefmt import local_date, ts
 from chamberlain.runs import report_repo as repo
 from chamberlain.runs.report_repo import LocalEventRow
 from chamberlain.runs.tuning import VIEWER_ACTOR
@@ -88,8 +88,8 @@ def build(payload: dict[str, Any], zone: ZoneInfo) -> LocalEventRow:
         start, end = _instant(first, zone, "start"), _instant(last, zone, "end")
         if end <= start:
             raise _invalid("The end must be after the start.", "end")
-        start_day = start.astimezone(zone).date()
-        end_day = (end - timedelta(seconds=1)).astimezone(zone).date()
+        start_day = local_date(start, zone)
+        end_day = local_date(end - timedelta(seconds=1), zone)
     return LocalEventRow(
         event_id,
         title,
@@ -107,7 +107,7 @@ def add(ctx: Context, payload: dict[str, Any], zone_name: str) -> LocalEventRow:
     content is refused."""
     zone = ZoneInfo(zone_name)
     event = build(payload, zone)
-    oldest = (ctx.clock.now().astimezone(zone).date() - timedelta(days=KEEP_DAYS)).isoformat()
+    oldest = (local_date(ctx.clock.now(), zone) - timedelta(days=KEEP_DAYS)).isoformat()
     if event.end_day < oldest:
         raise _invalid("That event is too far in the past to keep.", "start")
     with transaction(ctx.db):
