@@ -158,7 +158,7 @@ One standing permission can cover several calendars, or several mailboxes, with 
 The writes module provides this endpoint; the viewer serves it.
 
 - **G-17** Served by `chamberlain viewer` on `127.0.0.1` only, on a random
-  port, never on a routable address. Every request MUST carry the viewer
+  port (a viewer replacing itself after an update keeps its port, 07 A-41), never on a routable address. Every request MUST carry the viewer
   token in the `X-Chamberlain-Token` header and, for state-changing
   requests, an `Origin` equal to the viewer's own origin. Requests failing
   either check get 403 and an audit row.
@@ -166,7 +166,11 @@ The writes module provides this endpoint; the viewer serves it.
   user-only file under the data root's `run/` folder, and MUST NOT be
   returned by any tool, written to any reply, log line or artifact, or
   accepted as a tool argument. No tool or CLI command activates, keeps or
-  edits a grant. This raises the bar against a manipulated agent; it is not
+  edits a grant. One exception to a new token per start: a viewer replacing
+  itself after an update (07 A-41, `viewer --resume-token`) reuses the token
+  in that file, after checking it is the file the viewer wrote, so the open
+  window keeps working; the token is read from the file, never from an
+  argument. This raises the bar against a manipulated agent; it is not
   a sandbox, and the contract says so in `doctor`.
 - **G-19** Endpoints (JSON):
 

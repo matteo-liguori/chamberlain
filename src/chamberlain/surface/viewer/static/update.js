@@ -6,9 +6,11 @@
   var V = window.ChamberlainViewer;
   var CHECK_MS = 2000;
   var EXPECT_MS = 120000;
+  var GAP_MS = 30000;
   var known = "";
   var changed = false;
   var expectUntil = 0;
+  var lastAnswer = 0;
   var timer = null;
   var note = null;
 
@@ -16,8 +18,9 @@
     if (V.chat && V.chat.unsent && V.chat.unsent()) return true;
     if (V.dictation && V.dictation.busy && V.dictation.busy()) return true;
     var focused = document.activeElement;
-    return !!focused && (focused.tagName === "TEXTAREA" || focused.tagName === "INPUT") &&
-      focused.type !== "password" && !!(focused.value || "").trim();
+    var texty = !!focused && (focused.tagName === "TEXTAREA" ||
+      (focused.tagName === "INPUT" && ["text", "search", "url", "email", "tel"].indexOf(focused.type) >= 0));
+    return texty && !!(focused.value || "").trim();
   }
 
   function check() {
@@ -36,6 +39,7 @@
   V.update = {
     // Called with the X-Chamberlain-Code of each response.
     seen: function (code) {
+      lastAnswer = Date.now();
       if (!code) return;
       if (known && code !== known && !changed) {
         changed = true;
@@ -48,7 +52,8 @@
     expectRestart: function (expected) {
       expectUntil = expected ? Date.now() + EXPECT_MS : 0;
     },
-    reconnecting: function () { return Date.now() < expectUntil; },
+    // A failed request is a restart in progress while one is expected, or if the viewer answered a moment ago.
+    reconnecting: function () { return Date.now() < expectUntil || Date.now() - lastAnswer < GAP_MS; },
     check: check,
   };
 })();

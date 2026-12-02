@@ -174,3 +174,12 @@ def test_a_replacement_that_cannot_get_the_port_starts_normally_and_opens_the_wi
         assert "#token=" + old_token not in opened[0]
     finally:
         new.close()
+
+
+def test_the_page_reads_the_header_the_server_sends(rig: Rig) -> None:
+    from pathlib import Path as P
+
+    rig.call("GET", "/api/startup")
+    assert rig.last_headers[codeprint.CODE_HEADER] == codeprint.started_id()
+    page = (P(server.__file__).parent / "static" / "page.js").read_text(encoding="utf-8")
+    assert codeprint.CODE_HEADER in page

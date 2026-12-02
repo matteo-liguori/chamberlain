@@ -604,6 +604,7 @@
     var owner = window.ChamberlainViewer.owner;
     if (owner && !document.hidden) owner.refresh();
     api("POST", "/api/presence", {}).then(function (reply) {
+      if (window.ChamberlainViewer.update) window.ChamberlainViewer.update.expectRestart(!!reply.restart_expected);
       var count = updatePassAttention(reply.owner_passes || {});
       if (reply && /^[a-z]+_[0-9a-f]+$/.test(reply.grant || "")) {
         openGrant(reply.grant);

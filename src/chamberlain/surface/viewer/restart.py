@@ -22,7 +22,7 @@ log = logging.getLogger("chamberlain.viewer.restart")
 CHECK_SECONDS: Final = 30.0
 RETRY_SECONDS: Final = 300.0
 """A new code that did not load is tried again no sooner than this."""
-PREFLIGHT_SECONDS: Final = 60.0
+PREFLIGHT_SECONDS: Final = 20.0
 
 RestartState = Literal["waiting", "failed"]
 Preflight = Callable[[], bool]
@@ -33,7 +33,7 @@ def preflight(command: list[str] | None = None, *, timeout: float = PREFLIGHT_SE
     command = command or [
         presence.window_python(),
         "-c",
-        "import chamberlain.surface.cli, chamberlain.surface.viewer.server",
+        "import chamberlain.surface.cli as c, chamberlain.surface.viewer.server; c._parser()",
     ]
     try:
         done = subprocess.run(

@@ -199,7 +199,12 @@ class ViewerApp:
         )
 
     def restart_state(self) -> RestartState | None:
-        return None if self._restart is None else self._restart.state
+        """What a self-restarting viewer on old code is doing. Between checks it is waiting."""
+        if self._restart is None:
+            return None
+        if self._restart.state is None and codeprint.out_of_date():
+            return "waiting"
+        return self._restart.state
 
     def write_refusals(self) -> None:
         """Audit the refusals made off the serving thread. Call it from the serving thread."""
@@ -293,6 +298,8 @@ class ViewerApp:
                 pending := pending_owner_passes(ctx, standalone_asks=count_standalone_for_pass)
             ):
                 response["owner_passes"] = pending
+            if not closed and self.restart_state() is not None:
+                response["restart_expected"] = True
             return 200, response
         tidy = _PERMISSION_TIDY.match(path)
         if tidy:
