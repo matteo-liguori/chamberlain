@@ -47,17 +47,14 @@ def _field_caps(caps: Caps) -> dict[str, int]:
 
 
 def _over(field: str, size: int, limit: int) -> ChamberlainError:
-    if field == "card":
-        return ChamberlainError(
-            ErrorCode.CARD_OVER_CAP,
-            f"The card with its open actions is {size} characters; the limit is {limit}.",
-            fix="Shorten the position, or finish or merge an open action.",
-            field=field,
-        )
+    whole = field == "card"
     return ChamberlainError(
         ErrorCode.CARD_OVER_CAP,
-        f"{field} is {size} characters; the limit is {limit}.",
-        fix=f"Shorten {field} to {limit} characters; keep current facts only.",
+        f"{'The card with its open actions' if whole else field} is {size} characters; "
+        f"the limit is {limit}.",
+        fix="Shorten the position, or finish or merge an open action."
+        if whole
+        else f"Shorten {field} to {limit} characters; keep current facts only.",
         field=field,
     )
 
