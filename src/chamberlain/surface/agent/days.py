@@ -2,7 +2,7 @@
 
 import json
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from time import monotonic
@@ -251,18 +251,22 @@ class DayChats:
                     matches.setdefault(day, []).append(thread)
             if matches:
                 with transaction(ctx.db):
-                    mapping = registry(ctx)
-                    for day, threads in matches.items():
-                        if len(threads) == 1 and day not in mapping:
-                            thread = threads[0]
-                            mapping[day] = thread.id
-                            self._threads[thread.id] = thread
-                    write_registry(ctx, mapping)
+                    self._remember_sole_matches(ctx, matches)
         return [
             day.isoformat()
             for day in sorted(registry(ctx), reverse=True)
             if first_day <= day <= today
         ]
+
+    def _remember_sole_matches(self, ctx: Context, by_day: Mapping[date, Sequence[Thread]]) -> None:
+        """Register a day's chat when it is the only match and the day is not yet mapped. Runs
+        inside the caller's transaction."""
+        mapping = registry(ctx)
+        for day, threads in by_day.items():
+            if len(threads) == 1 and day not in mapping:
+                mapping[day] = threads[0].id
+                self._threads[threads[0].id] = threads[0]
+        write_registry(ctx, mapping)
 
     def _discover_retained_days(
         self, ctx: Context, checkout: Path, today: date, zone: ZoneInfo
@@ -294,13 +298,7 @@ class DayChats:
         with transaction(ctx.db):
             if get_state(ctx.db, CHAT_RETENTION_SCAN_KEY) != previous:
                 return False
-            mapping = registry(ctx)
-            for day, matches in by_day.items():
-                if day not in mapping and len(matches) == 1:
-                    thread = next(iter(matches.values()))
-                    mapping[day] = thread.id
-                    self._threads[thread.id] = thread
-            write_registry(ctx, mapping)
+            self._remember_sole_matches(ctx, {day: list(m.values()) for day, m in by_day.items()})
             set_state(ctx.db, ctx.clock, CHAT_RETENTION_SCAN_KEY, marker)
         return True
 
