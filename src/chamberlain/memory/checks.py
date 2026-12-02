@@ -12,6 +12,7 @@ from chamberlain.memory import repo
 from chamberlain.memory.artifacts import blob_path
 from chamberlain.memory.disk import viewer_browser_bytes
 from chamberlain.schema.tools import CheckResult
+from chamberlain.store.db import scalar
 from chamberlain.store.schema import get_state
 
 _SWEEP_STALE_HOURS = 24
@@ -81,7 +82,7 @@ def storage_checks(ctx: Context) -> list[CheckResult]:
             fix=None if missing == 0 else "Fetch those items again; the sweeper clears the rows.",
         )
     )
-    crowded = repo.scalar(
+    crowded = scalar(
         ctx.db,
         "SELECT count(*) FROM (SELECT c.handle FROM cards c WHERE c.state = 'open' AND "
         "(SELECT count(DISTINCT e.evidence) FROM evidence_refs e WHERE e.owner = c.handle "
@@ -96,7 +97,7 @@ def storage_checks(ctx: Context) -> list[CheckResult]:
             fix=None if crowded == 0 else "Forget evidence a card no longer needs.",
         )
     )
-    flagged = repo.scalar(ctx.db, "SELECT count(*) FROM cards WHERE over_cap = 1")
+    flagged = scalar(ctx.db, "SELECT count(*) FROM cards WHERE over_cap = 1")
     results.append(
         CheckResult(
             id="storage.cards_over_cap",

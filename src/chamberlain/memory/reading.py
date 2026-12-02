@@ -15,6 +15,7 @@ from chamberlain.domain.events import EventKind
 from chamberlain.domain.handles import HandleKind, handle_kind
 from chamberlain.domain.mail import FolderRole, Message
 from chamberlain.domain.recurrence import describe
+from chamberlain.domain.text import shorten
 from chamberlain.domain.timefmt import parse, ts
 from chamberlain.limits import ATTACHMENT_TEXT_MAX_BYTES, CARD_LINK_LABEL_MAX
 from chamberlain.memory import attachment_text, refs, repo, rotation
@@ -147,10 +148,8 @@ def _link_line(ctx: Context, handle: str) -> ContentLine | None:
     except Exception:
         return None
     line = f"{when:%Y-%m-%d %H:%M} | " + " ".join(text.split())
-    if len(line) > CARD_LINK_LABEL_MAX:
-        line = line[: CARD_LINK_LABEL_MAX - 1] + "…"
     kind = ContentKind.MAIL_LINE if handle.startswith("msg_") else ContentKind.CALENDAR_LINE
-    return one_line(line, kind, handle)
+    return one_line(shorten(line, CARD_LINK_LABEL_MAX), kind, handle)
 
 
 def _page(text: str, request: OpenRequest, kind: ContentKind) -> tuple[Content, Range]:

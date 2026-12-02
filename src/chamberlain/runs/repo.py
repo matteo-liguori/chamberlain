@@ -11,6 +11,7 @@ from dataclasses import dataclass
 
 from chamberlain.domain.artifacts import REPORT_OUTLINE_FILENAME
 from chamberlain.runs.models import NoteRow, PassKind, ReportUpdate, RunRow, RunState, ScheduleRow
+from chamberlain.store.db import placeholders
 from chamberlain.store.schema import get_state
 
 
@@ -186,7 +187,7 @@ def new_open_owner_action_count(db: sqlite3.Connection, run: str, now: str) -> i
 
 
 def runs_in_states(db: sqlite3.Connection, states: tuple[str, ...]) -> list[RunRow]:
-    marks = ", ".join("?" for _ in states)
+    marks = placeholders(states)
     rows = db.execute(
         f"SELECT {_RUN_COLUMNS} FROM runs WHERE state IN ({marks}) ORDER BY due_at, handle", states
     )

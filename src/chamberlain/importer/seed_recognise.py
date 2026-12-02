@@ -19,7 +19,7 @@ from chamberlain.memory.caps import caps_for
 from chamberlain.memory.cards import CardService
 from chamberlain.ports.clock import Clock
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
-from chamberlain.store.db import DB_NAME, MEMORY, connect, transaction
+from chamberlain.store.db import DB_NAME, MEMORY, connect, integrity_ok, transaction
 from chamberlain.store.migrate import discover, pending
 from chamberlain.store.snapshot import SnapshotError, backup_readonly
 
@@ -118,7 +118,7 @@ def _backup(path: Path) -> Path:
     try:
         with closing(sqlite3.connect(staged)) as copy:
             backup_readonly(path, copy)
-            if copy.execute("PRAGMA quick_check(1)").fetchone()[0] != "ok":
+            if not integrity_ok(copy):
                 raise SnapshotError("The pre-seed backup did not pass SQLite's integrity check.")
         return staged.replace(backup)
     except (OSError, sqlite3.Error, SnapshotError):

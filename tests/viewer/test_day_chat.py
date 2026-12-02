@@ -20,6 +20,8 @@ from chamberlain.surface.agent.days import DayChats, manual_marker, morning_mark
 from chamberlain.surface.viewer import chat_api, owner_api, views
 from chamberlain.surface.viewer.app import ViewerApp
 from chamberlain.surface.viewer.chat_api import ChatAPI
+from support.rollout import message as _message
+from support.rollout import write_rollout
 
 
 class Desktop(CodexAdapter):
@@ -69,35 +71,20 @@ def _rollout(
     stamp = datetime(day.year, day.month, day.day, 9, 0, seq, tzinfo=UTC)
     ident = str(UUID(int=seq))
     file = home / "sessions" / f"rollout-{stamp:%Y-%m-%dT%H-%M-%S}-{ident}.jsonl"
-    file.parent.mkdir(exist_ok=True, parents=True)
-    rows = [
-        {
-            "type": "session_meta",
-            "payload": {
-                "id": ident,
-                "cwd": str(checkout),
-                "timestamp": stamp.isoformat(),
-                "source": "vscode",
-                "originator": originator,
-                "thread_source": source,
-            },
-        },
-        _message("user", opener or morning_marker(day)),
-        _message("assistant", "Ready for the morning pass."),
-    ]
-    file.write_bytes(b"".join(json.dumps(row).encode() + b"\n" for row in rows))
+    write_rollout(
+        file,
+        thread=ident,
+        cwd=checkout,
+        timestamp=stamp.isoformat(),
+        source="vscode",
+        originator=originator,
+        thread_source=source,
+        messages=[
+            ("user", opener or morning_marker(day)),
+            ("assistant", "Ready for the morning pass."),
+        ],
+    )
     return ident, file
-
-
-def _message(role: str, text: str) -> dict[str, object]:
-    return {
-        "type": "response_item",
-        "payload": {
-            "type": "message",
-            "role": role,
-            "content": [{"type": "input_text" if role == "user" else "output_text", "text": text}],
-        },
-    }
 
 
 def test_chat_round_trip_uses_owned_day_exactly(rig: Rig, tmp_path: Path) -> None:
@@ -573,19 +560,15 @@ class Creating(Desktop):
         now = self.clock.now()
         ident = str(UUID(int=900 + len(self.created)))
         file = self.home / "sessions" / f"rollout-{now:%Y-%m-%dT%H-%M-%S}-{ident}.jsonl"
-        file.parent.mkdir(exist_ok=True, parents=True)
-        meta = {
-            "id": ident,
-            "cwd": str(cwd),
-            "timestamp": now.isoformat(),
-            "source": "exec",
-            "originator": "codex_exec",
-        }
-        rows = [
-            {"type": "session_meta", "payload": meta},
-            _message("user", self.wrong_opener or prompt),
-        ]
-        file.write_bytes(b"".join(json.dumps(row).encode() + b"\n" for row in rows))
+        write_rollout(
+            file,
+            thread=ident,
+            cwd=cwd,
+            timestamp=now.isoformat(),
+            source="exec",
+            originator="codex_exec",
+            messages=[("user", self.wrong_opener or prompt)],
+        )
         return ident
 
 

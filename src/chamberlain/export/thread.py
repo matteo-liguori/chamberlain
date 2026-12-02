@@ -17,7 +17,6 @@ Improvements on the old harness's export:
 - a `manifest.json` names every message and attachment hash, and anything not found.
 """
 
-import hashlib
 import json
 import re
 import zipfile
@@ -29,6 +28,7 @@ from pathlib import Path
 from typing import Final
 
 from chamberlain.app.context import Context
+from chamberlain.domain.canonical import sha256_bytes
 from chamberlain.domain.handles import HandleKind
 from chamberlain.domain.mail import Address, FolderRole, MailQuery, Message
 from chamberlain.limits import EXPORT_MAX_BYTES
@@ -176,7 +176,7 @@ class _Attachments:
         self.total = 0
 
     def add(self, name: str, data: bytes) -> str:
-        digest = hashlib.sha256(data).hexdigest()
+        digest = sha256_bytes(data)
         if digest in self.tags:
             return self.tags[digest]
         self.total += len(data)

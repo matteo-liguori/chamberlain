@@ -21,7 +21,7 @@ from chamberlain.attention.models import (
 from chamberlain.domain.capabilities import HealthState
 from chamberlain.domain.events import EventKind, EventState
 from chamberlain.domain.mail import message_key
-from chamberlain.store.db import transaction
+from chamberlain.store.db import chunked, placeholders, scalar, transaction
 
 _EVENT_COLUMNS = (
     "handle, kind, subject, dedupe_key, priority, summary, attrs_json, state, detected_at, "
@@ -264,7 +264,7 @@ def get_event(db: sqlite3.Connection, handle: str) -> EventRow | None:
 def events_by_subject(db: sqlite3.Connection, subjects: list[str]) -> list[EventRow]:
     if not subjects:
         return []
-    marks = ",".join("?" * len(subjects))
+    marks = placeholders(subjects)
     rows = db.execute(
         f"SELECT {_EVENT_COLUMNS} FROM events WHERE state IN ('new', 'delivered') "
         f"AND subject IN ({marks})",
@@ -276,7 +276,7 @@ def events_by_subject(db: sqlite3.Connection, subjects: list[str]) -> list[Event
 def events_by_handles(db: sqlite3.Connection, handles: list[str]) -> list[EventRow]:
     if not handles:
         return []
-    marks = ",".join("?" * len(handles))
+    marks = placeholders(handles)
     rows = db.execute(f"SELECT {_EVENT_COLUMNS} FROM events WHERE handle IN ({marks})", handles)
     return [_event(r) for r in rows]
 
@@ -466,7 +466,7 @@ def health_rows(db: sqlite3.Connection) -> dict[str, Health]:
 
 def untriaged_mail(db: sqlite3.Connection) -> int:
     """Messages waiting for a decision, deferred ones included: a new pass offers those again."""
-    return int(db.execute("SELECT COUNT(*) FROM mail_seen WHERE triaged = 0").fetchone()[0])
+    return scalar(db, "SELECT COUNT(*) FROM mail_seen WHERE triaged = 0")
 
 
 def pending_mail(db: sqlite3.Connection) -> int:
@@ -556,9 +556,8 @@ def held_state(db: sqlite3.Connection, source: str, state: str) -> None:
 
 def seen_keys(db: sqlite3.Connection, source: str, keys: list[str]) -> set[str]:
     found: set[str] = set()
-    for start in range(0, len(keys), 200):
-        chunk = keys[start : start + 200]
-        marks = ",".join("?" * len(chunk))
+    for chunk in chunked(keys):
+        marks = placeholders(chunk)
         rows = db.execute(
             f"SELECT message_key FROM mail_seen WHERE source_id = ? AND message_key IN ({marks})",
             (source, *chunk),
@@ -727,7 +726,7 @@ def pending_report_reads(db: sqlite3.Connection) -> list[ReportRead]:
 
 def link_report_reads(db: sqlite3.Connection, seqs: list[int], operation: str) -> bool:
     """Attach a journal record before calling do, or leave a racing batch untouched."""
-    marks = ",".join("?" for _ in seqs)
+    marks = placeholders(seqs)
     where = f"seq IN ({marks}) AND report_read_run IS NOT NULL AND report_read_operation IS NULL"
     with transaction(db):
         if db.execute(f"SELECT count(*) FROM mail_seen WHERE {where}", seqs).fetchone()[0] != len(
@@ -809,7 +808,7 @@ def save_sync_folder(db: sqlite3.Connection, source: str, row: SyncFolder) -> No
 
 def drop_sync_folders(db: sqlite3.Connection, source: str, keep: list[str]) -> None:
     """Forget folders the scan no longer reads (deleted, or now a skipped role)."""
-    marks = ",".join("?" for _ in keep)
+    marks = placeholders(keep)
     db.execute(
         f"DELETE FROM mail_sync_folders WHERE source_id = ? AND folder_id NOT IN ({marks})",
         (source, *keep),
@@ -854,6 +853,4 @@ def sync_failures(db: sqlite3.Connection) -> list[tuple[str, SyncFolder]]:
 
 
 def count_live_events(db: sqlite3.Connection) -> int:
-    return int(
-        db.execute("SELECT count(*) FROM events WHERE state IN ('new', 'delivered')").fetchone()[0]
-    )
+    return scalar(db, "SELECT count(*) FROM events WHERE state IN ('new', 'delivered')")

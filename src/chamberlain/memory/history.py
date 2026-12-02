@@ -17,7 +17,7 @@ from chamberlain.memory.cards import CardService
 from chamberlain.memory.disk import tree_bytes
 from chamberlain.ports.clock import Clock
 from chamberlain.schema.tools import StoredBytesHistory
-from chamberlain.store.db import table_names
+from chamberlain.store.db import scalar, table_names
 from chamberlain.store.schema import TABLE_CLASSES, get_state, set_state
 
 HISTORY_KEY = "memory.metrics_history"
@@ -44,7 +44,7 @@ def _rows_per_class(db: sqlite3.Connection) -> dict[str, int]:
     counts: dict[str, int] = {}
     for table in sorted(table_names(db) & set(TABLE_CLASSES)):
         name = TABLE_CLASSES[table].value
-        count = int(db.execute(f'SELECT count(*) FROM "{table}"').fetchone()[0])
+        count = scalar(db, f'SELECT count(*) FROM "{table}"')
         counts[name] = counts.get(name, 0) + count
     return counts
 

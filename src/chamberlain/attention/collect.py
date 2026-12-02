@@ -42,6 +42,7 @@ from chamberlain.ports.page import pages
 from chamberlain.review import repo as review_repo
 from chamberlain.runs import repo as runs_repo
 from chamberlain.schema.safelog import log_failure
+from chamberlain.store.db import placeholders
 from chamberlain.store.migrate import stamp
 from chamberlain.store.schema import get_state
 from chamberlain.writes import repo as writes_repo
@@ -235,7 +236,7 @@ def _cards_needing_review(db: sqlite3.Connection, now: str) -> list[CardRow]:
     context = {c.handle for c in rotation.rotation_cards(db, parse(now)) if c.has_context}
     if not context:
         return rows
-    marks = ",".join("?" * len(context))
+    marks = placeholders(context)
     rows += memory_repo.card_rows(
         db.execute(
             "SELECT c.handle, c.title, c.review_at, c.over_cap, 1 AS has_context FROM cards c "

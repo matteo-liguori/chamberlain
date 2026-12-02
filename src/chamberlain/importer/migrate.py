@@ -27,9 +27,10 @@ from chamberlain.attention.owner_rules import path_of
 from chamberlain.connections.load import atomic_write, load_connections
 from chamberlain.connectors.caldav.setup import Check
 from chamberlain.connectors.calendar_support.secrets import SecretStore
+from chamberlain.domain.canonical import sha256_text
 from chamberlain.importer.authority import DEAD_STATUSES, standing_grant_listing
 from chamberlain.importer.automations import guess_checkout
-from chamberlain.importer.convert import derive, is_sha256, sha256_text
+from chamberlain.importer.convert import derive, is_sha256
 from chamberlain.importer.credentials import (
     GOOGLE_CLIENT,
     GOOGLE_TOKENS,
@@ -193,13 +194,25 @@ def _paths(data_root: Path) -> tuple[Path, Path]:
     return data_root / "import" / "migration.json", backup_path(data_root)
 
 
-def _load(old_root: Path, data_root: Path) -> dict[str, Any]:
-    state_path, backup = _paths(data_root)
+def _read_state(state_path: Path, old_root: Path) -> dict[str, Any]:
+    """The saved migration, which must be for this v1 installation."""
     state: dict[str, Any] = json.loads(state_path.read_text(encoding="utf-8"))
-    if state["old_root"] != str(old_root.resolve()) or not backup.is_dir():
+    if state.get("old_root") != str(old_root.resolve()):
+        raise ValueError("Migration source does not match the saved migration.")
+    return state
+
+
+def _check_backup(state: dict[str, Any], backup: Path) -> None:
+    if not backup.is_dir():
         raise ValueError("Migration source or backup does not match the saved migration.")
     if _digest(backup) != state["backup_digest"]:
         raise ValueError("The preserved v1 backup has changed.")
+
+
+def _load(old_root: Path, data_root: Path) -> dict[str, Any]:
+    state_path, backup = _paths(data_root)
+    state = _read_state(state_path, old_root)
+    _check_backup(state, backup)
     return state
 
 
@@ -253,11 +266,9 @@ def migration_status(old_root: Path, data_root: Path) -> MigrationStatus:
     state_path, backup = _paths(data_root)
     if not state_path.is_file():
         return MigrationStatus("not_started", backup)
-    state: dict[str, Any] = json.loads(state_path.read_text(encoding="utf-8"))
-    if state.get("old_root") != str(old_root.resolve()):
-        raise ValueError("Migration source does not match the saved migration.")
+    state = _read_state(state_path, old_root)
     if state.get("stage") != "copying":
-        state = _load(old_root, data_root)
+        _check_backup(state, backup)
     return MigrationStatus(str(state["stage"]), backup, _saved_verification(state))
 
 
@@ -284,9 +295,7 @@ def prepare_migration(
         refuse_while_running(processes(), old_checkout or guess_checkout(old_root))
     with _lock(data_root):
         if state_path.exists():
-            state: dict[str, Any] = json.loads(state_path.read_text(encoding="utf-8"))
-            if state.get("old_root") != str(old_root.resolve()):
-                raise ValueError("Migration source does not match the saved migration.")
+            state = _read_state(state_path, old_root)
         else:
             if backup.exists():
                 raise ValueError("Unrecorded backup already exists; inspect it before proceeding.")

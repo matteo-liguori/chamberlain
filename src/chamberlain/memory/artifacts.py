@@ -33,7 +33,7 @@ from chamberlain.limits import (
 from chamberlain.memory import repo
 from chamberlain.ports.clock import Clock
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
-from chamberlain.store.db import transaction
+from chamberlain.store.db import scalar, transaction
 
 ARTIFACTS_DIR = "artifacts"
 LEASES_DIR = "leases"
@@ -255,7 +255,7 @@ class ArtifactService:
 
     def _check_budget(self, owner: str, kind: OwnerKind, size: int, sha: str) -> None:
         """Refuse beyond the global or per-card limit, naming what could be freed (M-27)."""
-        already = repo.scalar(
+        already = scalar(
             self._db,
             "SELECT count(*) FROM artifacts WHERE sha256 = ? AND state != 'deleted'",
             (sha,),

@@ -19,6 +19,7 @@ from chamberlain.surface import cli
 from chamberlain.surface.agent import app_server, dispatch
 from chamberlain.surface.agent.codex import CodexAdapter
 from chamberlain.surface.agent.days import manual_marker
+from support.rollout import write_rollout
 
 DAY = "2026-01-05"
 THREAD = "1b7a82c0-cbf9-415d-8421-c411b1f45100"
@@ -42,28 +43,15 @@ class Desktop(CodexAdapter):
 
 def _rollout(home: Path, checkout: Path, at: datetime, *, originator: str) -> None:
     path = home / "sessions" / f"rollout-{at:%Y-%m-%dT%H-%M-%S}-{THREAD}.jsonl"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    rows = [
-        {
-            "type": "session_meta",
-            "payload": {
-                "id": THREAD,
-                "cwd": str(checkout),
-                "timestamp": at.isoformat(),
-                "source": "vscode",
-                "originator": originator,
-            },
-        },
-        {
-            "type": "response_item",
-            "payload": {
-                "type": "message",
-                "role": "user",
-                "content": [{"type": "input_text", "text": manual_marker(at.date())}],
-            },
-        },
-    ]
-    path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+    write_rollout(
+        path,
+        thread=THREAD,
+        cwd=checkout,
+        timestamp=at.isoformat(),
+        source="vscode",
+        originator=originator,
+        messages=[("user", manual_marker(at.date()))],
+    )
 
 
 @pytest.mark.parametrize("outcome", ["started", "no_start", "native_uncertain", "probe_failed"])

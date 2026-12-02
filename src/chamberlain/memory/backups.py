@@ -7,6 +7,7 @@ revive an expired artifact's bytes. `memory.restore.restore` replays the sweeper
 
 import os
 import re
+import shutil
 import sqlite3
 from datetime import datetime
 from pathlib import Path
@@ -57,7 +58,7 @@ def backup(db: sqlite3.Connection, clock: Clock, data_root: Path) -> list[Path]:
 
 def _replace_copy(source: Path, target: Path) -> None:
     staged = target.with_suffix(".staged")
-    staged.write_bytes(source.read_bytes())
+    shutil.copyfile(source, staged)
     os.replace(staged, target)
 
 

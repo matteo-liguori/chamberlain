@@ -13,8 +13,8 @@ from zoneinfo import ZoneInfo
 
 from chamberlain.domain.artifacts import ArtifactKind
 from chamberlain.domain.cards import card_over_cap
-from chamberlain.domain.timefmt import parse
-from chamberlain.importer.convert import add_days, derive, norm_ts, shorten
+from chamberlain.domain.timefmt import parse, plus
+from chamberlain.importer.convert import derive, norm_ts, shorten
 from chamberlain.importer.old import Json, OldAction, OldCase, OldDecision, OldInstallation
 from chamberlain.importer.report import ImportReport
 from chamberlain.limits import (
@@ -148,7 +148,7 @@ def _review_at(case: OldCase, zone: ZoneInfo, now: str) -> str:
     days = interval if isinstance(interval, int) and interval >= 1 else DEFAULT_REVIEW_DAYS
     if reviewed is None:
         return now
-    return add_days(reviewed, days)
+    return plus(parse(reviewed), days=days)
 
 
 def _over_cap(fields: tuple[str, str, str, str], actions: list[ActionView], handle: str) -> bool:
@@ -394,7 +394,9 @@ def _import_closed(
     db: sqlite3.Connection, case: OldCase, handle: str, zone: ZoneInfo, now: str
 ) -> None:
     closed_at = norm_ts(case.updated_at, zone) or now
-    purge_at = max(add_days(closed_at, CARD_OUTCOME_DAYS), add_days(now, CLOSED_KEEP_DAYS))
+    purge_at = max(
+        plus(parse(closed_at), days=CARD_OUTCOME_DAYS), plus(parse(now), days=CLOSED_KEEP_DAYS)
+    )
     memory.insert_card(
         db,
         handle=handle,

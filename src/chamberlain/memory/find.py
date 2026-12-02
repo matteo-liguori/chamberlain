@@ -17,6 +17,7 @@ from chamberlain.domain.calendar import CalendarQuery
 from chamberlain.domain.contacts import ContactQuery
 from chamberlain.domain.handles import HandleKind, handle_kind
 from chamberlain.domain.mail import Folder, FolderRole, MailQuery, MessageSummary, message_key
+from chamberlain.domain.text import shorten
 from chamberlain.domain.timefmt import parse, ts
 from chamberlain.limits import FIND_MAIL_DAYS, SUMMARY_MAX
 from chamberlain.memory import refs, repo
@@ -132,7 +133,7 @@ def _card_summary(ctx: Context, row: repo.Row) -> str:
         parts.append(title)
     more = len(actions) - len(parts)
     text = f"{base}; open: " + "; ".join(parts) + (f"; +{more} more" if more else "")
-    return text if len(text) <= SUMMARY_MAX else text[: SUMMARY_MAX - 1] + "…"
+    return shorten(text, SUMMARY_MAX)
 
 
 _STORED: tuple[tuple[str, str, str, str], ...] = (

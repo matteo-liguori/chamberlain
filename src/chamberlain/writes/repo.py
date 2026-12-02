@@ -8,7 +8,7 @@ anything: rules live in `authorise.py`, `grants.py` and `engine.py`.
 import contextlib
 import json
 import sqlite3
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable
 from dataclasses import dataclass, fields
 from datetime import datetime
 from typing import Any, cast
@@ -24,6 +24,7 @@ from chamberlain.domain.operations import (
 )
 from chamberlain.domain.senders import AuthorisedSenders
 from chamberlain.domain.timefmt import parse
+from chamberlain.store.db import placeholders, scalar
 from chamberlain.store.schema import AUTHORISED_SENDERS_KEY, get_state
 from chamberlain.writes.models import GrantRow, OperationRow
 
@@ -65,10 +66,6 @@ def _row_values(row: sqlite3.Row, columns: tuple[str, ...]) -> dict[str, Any]:
         if key.endswith("_at") and value is not None:
             values[key] = parse(value)
     return values
-
-
-def _marks(items: Sequence[object]) -> str:
-    return ", ".join("?" for _ in items)
 
 
 # --- grants ---------------------------------------------------------------------
@@ -137,7 +134,7 @@ def grants_in_states(
     db: sqlite3.Connection, states: Iterable[GrantState], source_id: str | None = None
 ) -> list[GrantRow]:
     wanted = [state.value for state in states]
-    sql = f"SELECT * FROM grants WHERE state IN ({_marks(wanted)})"
+    sql = f"SELECT * FROM grants WHERE state IN ({placeholders(wanted)})"
     args: list[Any] = list(wanted)
     if source_id is not None:
         # A grant is for its own source, or for any source its scope lists (G-26).
@@ -160,7 +157,7 @@ def has_scope_grant(db: sqlite3.Connection, source: str, scope: StandingScope) -
 
 
 def count_grants(db: sqlite3.Connection) -> int:
-    return int(db.execute("SELECT COUNT(*) FROM grants").fetchone()[0])
+    return scalar(db, "SELECT COUNT(*) FROM grants")
 
 
 def update_grant(
@@ -216,7 +213,7 @@ def compactable_grants(db: sqlite3.Connection, before: str) -> list[str]:
         "AND state IN ('spent', 'revoked', 'expired', 'declined', 'lapsed') "
         "AND ended_at IS NOT NULL AND ended_at <= ? "
         "AND NOT EXISTS (SELECT 1 FROM operations o WHERE o.grant = grants.handle "
-        f"AND o.state NOT IN ({_marks(_TERMINAL)}))",
+        f"AND o.state NOT IN ({placeholders(_TERMINAL)}))",
         (before, *_TERMINAL),
     ).fetchall()
     return [row["handle"] for row in rows]
@@ -417,7 +414,8 @@ def operations_in_states(
 ) -> list[OperationRow]:
     wanted = [state.value for state in states]
     rows = db.execute(
-        f"SELECT * FROM operations WHERE state IN ({_marks(wanted)}) ORDER BY created_at, handle",
+        f"SELECT * FROM operations WHERE state IN ({placeholders(wanted)}) "
+        "ORDER BY created_at, handle",
         wanted,
     ).fetchall()
     return [_operation(row) for row in rows]
@@ -476,8 +474,9 @@ def grant_usage(
     rows = db.execute(
         "SELECT grant, COUNT(*) AS total, "
         "COUNT(*) FILTER (WHERE dispatched_at IS NULL OR dispatched_at >= ?) AS recent "
-        f"FROM operations WHERE grant IN ({_marks(wanted)}) AND handle NOT IN ({_marks(skip)}) "
-        f"AND state NOT IN ({_marks(_RELEASING)}) AND state <> 'proposed' GROUP BY grant",
+        f"FROM operations WHERE grant IN ({placeholders(wanted)}) "
+        f"AND handle NOT IN ({placeholders(skip)}) "
+        f"AND state NOT IN ({placeholders(_RELEASING)}) AND state <> 'proposed' GROUP BY grant",
         (since, *wanted, *skip, *_RELEASING),
     ).fetchall()
     return GrantUsage(
@@ -495,7 +494,7 @@ def grant_uses_in_window(
         return {}
     rows = db.execute(
         "SELECT grant, COUNT(*) AS uses FROM operations "
-        f"WHERE grant IN ({_marks(wanted)}) AND state NOT IN ({_marks(_RELEASING)}) "
+        f"WHERE grant IN ({placeholders(wanted)}) AND state NOT IN ({placeholders(_RELEASING)}) "
         "AND state <> 'proposed' AND COALESCE(dispatched_at, created_at) >= ? "
         "AND COALESCE(dispatched_at, created_at) < ? GROUP BY grant",
         (*wanted, *_RELEASING, since, until),
@@ -528,7 +527,7 @@ def live_by_hash(db: sqlite3.Connection, source_id: str, intent_sha256: str) -> 
     """Operations for this content that are not released (W-18, W-19)."""
     rows = db.execute(
         "SELECT * FROM operations WHERE source_id = ? AND intent_sha256 = ? "
-        f"AND state NOT IN ({_marks(_RELEASING)}) ORDER BY created_at, handle",
+        f"AND state NOT IN ({placeholders(_RELEASING)}) ORDER BY created_at, handle",
         (source_id, intent_sha256, *_RELEASING),
     )
     return [_operation(row) for row in rows]
@@ -608,7 +607,7 @@ def stale_outside(db: sqlite3.Connection, before: str) -> list[OperationRow]:
 def compactable_operations(db: sqlite3.Connection, before: str) -> list[OperationRow]:
     rows = db.execute(
         "SELECT * FROM operations WHERE compacted_at IS NULL AND settled_at IS NOT NULL "
-        f"AND settled_at <= ? AND state IN ({_marks(_TERMINAL)})",
+        f"AND settled_at <= ? AND state IN ({placeholders(_TERMINAL)})",
         (before, *_TERMINAL),
     ).fetchall()
     return [_operation(row) for row in rows]
@@ -630,7 +629,7 @@ def delete_compacted_operations(db: sqlite3.Connection, before: str) -> int:
 
 
 def count_operations(db: sqlite3.Connection) -> int:
-    return int(db.execute("SELECT COUNT(*) FROM operations").fetchone()[0])
+    return scalar(db, "SELECT COUNT(*) FROM operations")
 
 
 # --- audit log --------------------------------------------------------------------
@@ -708,7 +707,7 @@ def audit_delete_through(db: sqlite3.Connection, seq: int) -> int:
 
 
 def audit_count(db: sqlite3.Connection) -> int:
-    return int(db.execute("SELECT COUNT(*) FROM audit_log").fetchone()[0])
+    return scalar(db, "SELECT COUNT(*) FROM audit_log")
 
 
 @dataclass(frozen=True)

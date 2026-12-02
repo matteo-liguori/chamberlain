@@ -15,7 +15,7 @@ from chamberlain.memory.cards import CardService
 from chamberlain.memory.disk import tree_bytes, viewer_browser_bytes
 from chamberlain.ports.clock import Clock
 from chamberlain.schema.tools import Metrics
-from chamberlain.store.db import DB_NAME
+from chamberlain.store.db import DB_NAME, scalar
 
 
 def memory_metrics(db: sqlite3.Connection, clock: Clock, data_root: Path) -> Metrics:
@@ -24,7 +24,7 @@ def memory_metrics(db: sqlite3.Connection, clock: Clock, data_root: Path) -> Met
         str(row["handle"]) for row in db.execute("SELECT handle FROM cards WHERE state = 'open'")
     ]
     sizes = [card_size(cards.view(handle)) for handle in handles]
-    evidence_rows = repo.scalar(db, "SELECT count(*) FROM evidence")
+    evidence_rows = scalar(db, "SELECT count(*) FROM evidence")
     edges = ArtifactService(db, clock, data_root).edges()
     without_owner = repo.count_artifacts_without_live_owner(db, edges)
     db_file = data_root / DB_NAME
@@ -34,7 +34,7 @@ def memory_metrics(db: sqlite3.Connection, clock: Clock, data_root: Path) -> Met
         open_card_chars_max=max(sizes, default=0),
         evidence_rows=evidence_rows,
         evidence_per_open_card=round(evidence_rows / len(handles), 2) if handles else 0.0,
-        artifacts_live=repo.scalar(db, "SELECT count(*) FROM artifacts WHERE state = 'live'"),
+        artifacts_live=scalar(db, "SELECT count(*) FROM artifacts WHERE state = 'live'"),
         artifact_bytes=repo.total_stored_bytes(db),
         artifacts_without_owner=without_owner,
         orphans_quarantined=len(repo.held_quarantine(db)),
