@@ -26,13 +26,12 @@ from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.surface.viewer.report_api import (
     RUN_WINDOW,
     appointment_line,
-    due_appointments,
     report_day,
     report_days,
     reported_runs,
     reports_for_day,
 )
-from chamberlain.surface.viewer.views import pick
+from chamberlain.surface.viewer.views import parse_day, pick
 from chamberlain.writes import repo as writes_repo
 
 WINDOW_MAX_DAYS = 45
@@ -57,23 +56,12 @@ CARD_LIMIT = 60
 PREVIEW_ACTIONS = 3
 
 
-def _parse_day(text: str | None, field: str) -> date | None:
-    if text is None:
-        return None
-    try:
-        return datetime.strptime(text, "%Y-%m-%d").date()  # noqa: DTZ007 (a date only)
-    except ValueError:
-        raise ChamberlainError(
-            ErrorCode.REQUEST_INVALID, "A day is YYYY-MM-DD.", field=field
-        ) from None
-
-
 def _local_midnight(day: date, tz: ZoneInfo) -> datetime:
     return datetime(day.year, day.month, day.day, tzinfo=tz)
 
 
-def _stored_to_local(stamp: str, tz: ZoneInfo) -> datetime:
-    return parse(stamp).astimezone(tz)
+def _local_day(stamp: str, tz: ZoneInfo) -> str:
+    return parse(stamp).astimezone(tz).date().isoformat()
 
 
 # --- calendar -----------------------------------------------------------------------------------
@@ -177,13 +165,15 @@ def _when(row: dict[str, Any]) -> tuple[datetime, datetime]:
     return start, end
 
 
+def _norm(title: str) -> str:
+    return " ".join(title.casefold().split())
+
+
 def _same(a: dict[str, Any], b: dict[str, Any]) -> bool:
     if a["all_day"] != b["all_day"] or a["first_day"] != b["first_day"]:
         return False
     if a.get("source") == b.get("source"):
-        return " ".join(a["title"].casefold().split()) == " ".join(
-            b["title"].casefold().split()
-        ) and _when(a) == _when(b)
+        return _norm(a["title"]) == _norm(b["title"]) and _when(a) == _when(b)
     a_start, a_end = _when(a)
     b_start, b_end = _when(b)
     return same_event(
@@ -195,10 +185,7 @@ def _same(a: dict[str, Any], b: dict[str, Any]) -> bool:
         b_end,
         b["title"],
         b.get("location", ""),
-    ) or (
-        " ".join(a["title"].casefold().split()) == " ".join(b["title"].casefold().split())
-        and (a_start, a_end) == (b_start, b_end)
-    )
+    ) or (_norm(a["title"]) == _norm(b["title"]) and (a_start, a_end) == (b_start, b_end))
 
 
 def _merge(rows: list[dict[str, Any]], labels: dict[str, str]) -> list[dict[str, Any]]:
@@ -221,8 +208,8 @@ def calendar(ctx: Context, zone: str, start: str | None, until: str | None) -> d
     """Events of every calendar source in `[start, until)`, plus dated actions and report days."""
     tz = ZoneInfo(zone)
     today = ctx.clock.now().astimezone(tz).date()
-    first = _parse_day(start, "start") or today - timedelta(days=2)
-    last = _parse_day(until, "until") or first + timedelta(days=7)
+    first = parse_day(start, "start") or today - timedelta(days=2)
+    last = parse_day(until, "until") or first + timedelta(days=7)
     if not 0 < (last - first).days <= WINDOW_MAX_DAYS:
         raise ChamberlainError(
             ErrorCode.REQUEST_INVALID, f"Ask for 1 to {WINDOW_MAX_DAYS} days.", field="until"
@@ -274,18 +261,16 @@ def calendar(ctx: Context, zone: str, start: str | None, until: str | None) -> d
         )
     everything = appointments.dates(ctx)
     wanted = [d for d in everything if ts(window.start) <= d.start < ts(window.end)]
-    marks = [
-        {**appointment_line(d), "day": _stored_to_local(d.start, tz).date().isoformat()}
-        for d in wanted
-    ]
+    marks = [{**appointment_line(d), "day": _local_day(d.start, tz)} for d in wanted]
+    now = ts(ctx.clock.now())
     dated = [
         {
             "action": a.handle,
-            "day": _stored_to_local(a.due_at, tz).date().isoformat(),
+            "day": _local_day(a.due_at, tz),
             "title": a.title,
             "card": a.card,
             "card_title": a.card_title,
-            "due": a.due_at <= ts(ctx.clock.now()),
+            "due": a.due_at <= now,
         }
         for a in memory_repo.action_lines(
             ctx.db,
@@ -305,7 +290,7 @@ def calendar(ctx: Context, zone: str, start: str | None, until: str | None) -> d
         "categories": [{"id": key, "label": name} for key, name in CATEGORIES],
         "events": _merge(rows, labels),
         "important": marks,
-        "appointments_due": due_appointments(ctx),
+        "appointments_due": [appointment_line(d) for d in everything if d.due],
         "dated": dated,
         "report_days": report_days(runs, reported_runs(ctx, runs)),
     }
@@ -316,7 +301,7 @@ def calendar(ctx: Context, zone: str, start: str | None, until: str | None) -> d
 
 def reports_of_day(ctx: Context, day: str) -> dict[str, Any]:
     """Reports and pass status for one day, oldest first."""
-    _parse_day(day, "day")
+    parse_day(day, "day")
     runs = [r for r in runs_repo.recent_runs(ctx.db, RUN_WINDOW) if report_day(r) == day]
     return reports_for_day(ctx, day, runs, reported_runs(ctx, runs))
 
@@ -327,14 +312,7 @@ def reports_of_day(ctx: Context, day: str) -> dict[str, Any]:
 def cards(ctx: Context, handle: str | None = None) -> dict[str, Any]:
     """Open cards as a grid: goal, position, the next actions and when it is next looked at."""
     now = ts(ctx.clock.now())
-    details = memory_repo.card_rows(
-        ctx.db.execute(
-            "SELECT handle, title, goal, position, review_at, over_cap, updated_at FROM cards "
-            "WHERE state = 'open' AND (? IS NULL OR handle = ?) "
-            "ORDER BY updated_at DESC, handle LIMIT ?",
-            (handle, handle, CARD_LIMIT),
-        )
-    )
+    details = memory_repo.open_card_details(ctx.db, handle, CARD_LIMIT)
     by_card: dict[str, list[memory_repo.ActionLine]] = {}
     for action in memory_repo.action_lines(
         ctx.db,
@@ -392,7 +370,7 @@ def cards(ctx: Context, handle: str | None = None) -> dict[str, Any]:
 def timeline(ctx: Context, zone: str, until: str | None, days: int) -> dict[str, Any]:
     """What was finished and what the harness did, by local day, newest day first."""
     tz = ZoneInfo(zone)
-    last = _parse_day(until, "until") or ctx.clock.now().astimezone(tz).date()
+    last = parse_day(until, "until") or ctx.clock.now().astimezone(tz).date()
     if not 1 <= days <= TIMELINE_DAYS_MAX:
         raise ChamberlainError(
             ErrorCode.REQUEST_INVALID, f"Ask for 1 to {TIMELINE_DAYS_MAX} days.", field="days"
@@ -401,24 +379,19 @@ def timeline(ctx: Context, zone: str, until: str | None, days: int) -> dict[str,
     start = ts(_local_midnight(first, tz))
     end = ts(_local_midnight(last + timedelta(days=1), tz))
     grouped: dict[str, list[dict[str, Any]]] = {}
-    for action in ctx.db.execute(
-        "SELECT a.title, a.state, a.outcome, a.closed_at, c.title AS card_title FROM actions a "
-        "JOIN cards c ON c.handle = a.card WHERE a.state IN ('done', 'dropped') "
-        "AND a.closed_at >= ? AND a.closed_at < ? ORDER BY a.closed_at DESC, a.handle LIMIT ?",
-        (start, end, TIMELINE_LIMIT),
-    ):
-        day = _stored_to_local(action["closed_at"], tz).date().isoformat()
+    for action in memory_repo.closed_actions_between(ctx.db, start, end, TIMELINE_LIMIT):
+        day = _local_day(action.closed_at, tz)
         grouped.setdefault(day, []).append(
             {
-                "at": action["closed_at"],
+                "at": action.closed_at,
                 "kind": "action",
-                "title": action["title"],
-                "detail": (action["outcome"] or action["state"]),
-                "card": action["card_title"],
+                "title": action.title,
+                "detail": (action.outcome or action.state),
+                "card": action.card_title,
             }
         )
     for row in writes_repo.audit_between(ctx.db, start, end, TIMELINE_LIMIT):
-        day = _stored_to_local(row.at, tz).date().isoformat()
+        day = _local_day(row.at, tz)
         grouped.setdefault(day, []).append(
             {
                 "at": row.at,
@@ -429,7 +402,7 @@ def timeline(ctx: Context, zone: str, until: str | None, days: int) -> dict[str,
             }
         )
     for line in writes_repo.outside_between(ctx.db, start, end, TIMELINE_LIMIT):
-        day = _stored_to_local(line.at, tz).date().isoformat()
+        day = _local_day(line.at, tz)
         said = f" It said: {line.reported}" if line.reported else ""
         grouped.setdefault(day, []).append(
             {

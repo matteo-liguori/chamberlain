@@ -5,9 +5,8 @@ Contract: docs/contracts/06-memory.md (read-only views), 10-targets.md (storage 
 read-only history.
 """
 
-import sqlite3
 from collections import Counter
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -27,7 +26,6 @@ from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.migrate import stamp
 from chamberlain.surface.agent.days import DayChats
 from chamberlain.surface.viewer import schedule_api
-from chamberlain.writes import repo as write_repo
 from chamberlain.writes import repo as writes_repo
 from chamberlain.writes.models import OperationRow
 from chamberlain.writes.render import describe_intent
@@ -45,7 +43,7 @@ def pick(row: object, *names: str) -> dict[str, Any]:
 def overview(ctx: Context) -> dict[str, Any]:
     """Counts the person looks at first, and what needs them."""
     db = ctx.db
-    grants = write_repo.grants_in_states(db, list(GrantState))
+    grants = writes_repo.grants_in_states(db, list(GrantState))
     waiting = [g for g in grants if g.state is GrantState.PROPOSED]
     now = stamp(ctx.clock)
     review = [
@@ -65,27 +63,14 @@ def overview(ctx: Context) -> dict[str, Any]:
         },
         "counts": {
             "active_grants": sum(1 for g in grants if g.state is GrantState.ACTIVE),
-            "open_cards": db.execute("SELECT count(*) FROM cards WHERE state = 'open'").fetchone()[
-                0
-            ],
+            "open_cards": memory_repo.open_card_count(db),
             "live_events": attention_repo.count_live_events(db),
         },
         "known_recipients": {
-            source: write_repo.recipient_counts(db, source) for source in ctx.sources.daily_mail()
+            source: writes_repo.recipient_counts(db, source) for source in ctx.sources.daily_mail()
         },
         "over_budget": memory_repo.over_budget_flag(db),
     }
-
-
-def _open_cards(db: sqlite3.Connection) -> list[memory_repo.CardRow]:
-    return memory_repo.card_rows(
-        db.execute(
-            "SELECT c.handle, c.title, c.review_at, c.over_cap, (SELECT count(*) FROM actions a "
-            "WHERE a.card = c.handle AND a.state = 'open') AS open_actions "
-            "FROM cards c WHERE c.state = 'open' ORDER BY c.updated_at DESC, c.handle LIMIT ?",
-            (LIST_LIMIT,),
-        )
-    )
 
 
 def work(ctx: Context) -> dict[str, Any]:
@@ -95,7 +80,7 @@ def work(ctx: Context) -> dict[str, Any]:
     return {
         "cards": [
             pick(c, "handle", "title", "review_at", "over_cap", "open_actions")
-            for c in _open_cards(ctx.db)
+            for c in memory_repo.open_cards(ctx.db, LIST_LIMIT)
         ],
         "actions": [
             pick(a, "handle", "card", "card_title", "title", "due_at", "snooze_until")
@@ -117,7 +102,7 @@ def uncertain(ctx: Context) -> dict[str, Any]:
     """Operations that may or may not have happened: what each was, when, and how to check."""
     found: list[dict[str, Any]] = []
     states = (OperationState.UNCERTAIN, OperationState.RECONCILING)
-    for op in write_repo.operations_in_states(ctx.db, states):
+    for op in writes_repo.operations_in_states(ctx.db, states):
         calendar = op.kind.value.startswith("calendar.")
         found.append(
             {
@@ -138,7 +123,7 @@ def uncertain(ctx: Context) -> dict[str, Any]:
 
 def _resend_facts(ctx: Context, op: OperationRow) -> dict[str, Any]:
     """What the harness's one 24-hour look found for a send, and any resend (W-37, W-38)."""
-    resent = write_repo.resend_of(ctx.db, op.handle)
+    resent = writes_repo.resend_of(ctx.db, op.handle)
     return {
         "recheck": recheck_text(op.recheck_result, op.recheck_json),
         "rechecked_at": _iso(op.rechecked_at),
@@ -149,17 +134,21 @@ def _resend_facts(ctx: Context, op: OperationRow) -> dict[str, Any]:
     }
 
 
+def parse_day(text: str | None, field: str) -> date | None:
+    """A `YYYY-MM-DD` day, or None when none was given."""
+    if text is None:
+        return None
+    try:
+        return datetime.strptime(text, "%Y-%m-%d").date()  # noqa: DTZ007 (a date only)
+    except ValueError:
+        raise ChamberlainError(
+            ErrorCode.REQUEST_INVALID, "A day is YYYY-MM-DD.", field=field
+        ) from None
+
+
 def _day_window(ctx: Context, zone: str, day: str | None) -> tuple[str, str, str]:
     tz = ZoneInfo(zone)
-    if day is None:
-        local = ctx.clock.now().astimezone(tz).date()
-    else:
-        try:
-            local = datetime.strptime(day, "%Y-%m-%d").date()  # noqa: DTZ007 (a date only)
-        except ValueError:
-            raise ChamberlainError(
-                ErrorCode.REQUEST_INVALID, "The day is YYYY-MM-DD.", field="day"
-            ) from None
+    local = parse_day(day, "day") or ctx.clock.now().astimezone(tz).date()
     start = datetime(local.year, local.month, local.day, tzinfo=tz)
     return local.isoformat(), ts(start), ts(start + timedelta(days=1))
 
