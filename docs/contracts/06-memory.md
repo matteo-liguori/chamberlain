@@ -252,23 +252,50 @@ def sweep(ctx, now) -> SweepReport
 - **M-24** Backups MUST exclude the artifact folder's released content and
   MUST NOT be able to revive an expired artifact, a closed card's body or a
   compacted record: restore replays the sweeper before the store is used.
+  The rolling backup (`memory.sweeper.daily_backup`) runs right after the tick's sweep, at most
+  once a day: not on the same local day as `memory.last_backup_at` (the profile's zone) nor
+  within 20 hours of it. It writes the day's slot (`daily-<n>`, plus `weekly-<n>` on Mondays;
+  2 of each) with SQLite's online backup, then prunes slots beyond those counts. A rehearsal
+  copy and a restore take none.
 
 ## Orphans and quarantine
 
-- **M-25** The data root has a fixed layout: `chamberlain.sqlite3` (and its
-  `-wal`, `-shm`), `config/`, `artifacts/`, `leases/`, `backups/`, `logs/`,
-  `quarantine/`, `run/`, `bridge/` (R9: the native-host launcher, manifest,
-  add-on package and runtime token; the sweeper never scans it), `import/`
-  (the importer's `report.json`, which the owner reads) and `secrets/` (the
-  file-store fallback for secrets) and `models/` (downloaded local models, such as the
-  dictation speech model) and `agents/` (the Claude pass agent's folder: its rules and tool
-  config); the sweeper never scans these either. Anything else
-  under the data root, and any file in
-  `artifacts/` with no live row, is an orphan.
+- **M-25** The data root has a fixed layout, and so has every folder in it. The whole table is
+  `memory/layout.py`: for each folder, the file names it allows (exact names or simple
+  patterns) and its sub-folders, each either policed by its own entry or kept whole (never
+  looked inside). Adding a legitimate file is one line there, beside the writer it names.
+
+  | Folder | Allowed |
+  | --- | --- |
+  | root | `chamberlain.sqlite3` (`-wal`, `-shm`), the rehearsal markers, and the folders below |
+  | `config/` | `connections.yaml`, `owner-instructions.yaml`, `report-template.yaml`, v1's `*.as-imported-*` copies; `guidance/*.yaml` |
+  | `backups/` | the slots `daily-*.sqlite3`, `weekly-*.sqlite3` only |
+  | `logs/` | `tick.err`, `*.log`; `live-test/*.json`, `*.md` |
+  | `run/` | the viewer's `viewer.json`, `viewer.token`, `viewer-{page,requests,launch,restart}.json`, `*.tmp`, `thunderbird-closed`, `livetest-fault.json`, `tick-task.xml`, a rehearsal's `codex-running`, `transcript.jsonl`, `codex.stderr.log`; `owl-freshness/*.lock`; kept: `viewer-browser/`, `codex-fallback-*/` |
+  | `bridge/` | `runtime.json`, `native-host(.cmd)`, `chamberlain-bridge-*.xpi`, the host manifest (also in `manifest/`); kept: `build/` |
+  | `secrets/` | `*.json` |
+  | `exports/` | `*.zip` |
+  | `models/` | kept: `dictation/` |
+  | `agents/` | `claude/mcp.json`, `claude/CLAUDE.md` (the Claude agent's folder, also its working folder) |
+  | kept whole | `artifacts/` and `leases/` (their own rules below), `quarantine/`, `import/` (the importer's v1 snapshot, migration state and report: owner ruling) |
+
+  Anything else is an orphan, as is any file in `artifacts/` with no live row. Inside a
+  sub-folder a file younger than 10 minutes is left for the next sweep (a writer may be mid
+  atomic write, or the agent still at work). A link or junction is judged by its own name and
+  never followed, so nothing outside the data root (such as a v1 installation) is ever named.
 - **M-26** The sweeper moves orphans to `quarantine/<date>/`, records them
   in the `quarantine` table, raises one `storage.orphans` event per sweep
   that found any, and deletes them after 14 days. It never follows a symlink
-  out of the data root and never touches anything outside it.
+  out of the data root and never touches anything outside it. The orphan scan also runs on its
+  own as soon as a pass's private turns end (`sweeper.scan_orphans`, from the dispatcher); a
+  Desktop pass or a chat turn is covered by the next tick's sweep.
+- **M-26a** The agent is told once. The next reply of any active session carries a harness
+  notice (`memory/quarantine_notice.py`, where its wording lives): `kind: storage.orphans`, no
+  `event`, and a `detail` that names the moved paths relative to the data root (the first 10,
+  then a count), the deletion date, and what to do instead of loose files (keep the content
+  the harness way, or raise it with the owner in the next report; never recreate the files).
+  It is not an inbox item, so neither the pull route nor a staged pass holds it back. Once a
+  reply has carried it, `memory.quarantine_told_through` records the newest `found_at` told.
 
 ## Budgets
 

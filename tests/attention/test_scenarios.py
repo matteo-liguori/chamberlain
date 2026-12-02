@@ -4,6 +4,7 @@
 Contract: docs/contracts/07-attention.md (A-9, A-15, A-16, A-19) and 02-tools.md (T-7).
 """
 
+import os
 from dataclasses import replace
 from datetime import timedelta
 from typing import Any
@@ -17,7 +18,8 @@ from chamberlain.attention.handlers import HANDLERS, HOOKS
 from chamberlain.connectors.fake import FakeProvider
 from chamberlain.domain.calendar import EventFields, Response
 from chamberlain.domain.capabilities import HealthState
-from chamberlain.limits import MAX_REPLY_CHARS
+from chamberlain.limits import MAX_REPLY_CHARS, QUARANTINE_DAYS
+from chamberlain.memory.sweeper import scan_orphans
 from chamberlain.ports.clock import ManualClock
 from chamberlain.schema.base import Model, ToolName
 from chamberlain.schema.envelope import Coverage, CoverageGap, Reply
@@ -244,6 +246,25 @@ def test_e4_a19_every_work_item_names_a_valid_call_and_1_related_checks(
     assert reply.next == (reply.notices[0].next,)
     again = full_app.call("find", {"session": session, "scope": "mail"})
     assert again.notices == ()
+
+
+def test_m26_the_next_reply_tells_the_agent_once_what_was_moved_to_quarantine(
+    full_app: App, ctx: Context, clock: ManualClock
+) -> None:
+    session = str(full_app.call("start", {"agent": "test"}).data.session)
+    loose = ctx.data_root / "agents" / "claude" / "scratch.md"
+    loose.parent.mkdir(parents=True)
+    loose.write_text("notes")
+    old = clock.now().timestamp() - 3600
+    os.utime(loose, (old, old))
+    assert scan_orphans(ctx, clock.now()) == 1
+    reply = full_app.call("find", {"session": session, "scope": "mail"})
+    [moved] = reply.notices
+    assert moved.event is None
+    assert moved.detail is not None
+    assert "agents/claude/scratch.md" in moved.detail
+    assert (clock.now() + timedelta(days=QUARANTINE_DAYS)).date().isoformat() in moved.detail
+    assert full_app.call("find", {"session": session, "scope": "mail"}).notices == ()
 
 
 def test_a19_a_decorated_reply_stays_within_the_cap(full_app: App, seed: Any):

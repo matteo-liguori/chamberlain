@@ -12,6 +12,7 @@ from chamberlain.domain.events import EventKind
 from chamberlain.limits import (
     FACT_LINE_MAX,
     NEXT_STEPS_MAX,
+    NOTICE_DETAIL_MAX,
     NOTICES_MAX,
     PAGE_CHARS,
     RULE_MAX_CHARS,
@@ -102,11 +103,13 @@ class GuidanceItem(Model):
 
 
 class Notice(Model):
-    """An urgent event piggybacked on a reply (E-6)."""
+    """An urgent event piggybacked on a reply (E-6). A harness notice, such as what the sweeper
+    moved to quarantine, has no event and says the rest in `detail`."""
 
-    event: EventHandle
+    event: EventHandle | None = None
     kind: EventKind
     summary: str = Field(max_length=SUMMARY_MAX)
+    detail: str | None = Field(default=None, max_length=NOTICE_DETAIL_MAX)
     next: NextStep | None = None
 
 

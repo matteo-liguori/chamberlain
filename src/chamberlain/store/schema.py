@@ -95,6 +95,7 @@ SYSTEM_KEYS: frozenset[str] = frozenset(
         "memory.last_sweep_at",
         "memory.last_backup_at",
         "memory.last_orphan_scan_at",
+        "memory.quarantine_told_through",
         "memory.pending_deletions",
         "memory.over_budget",
         "memory.metrics_history",

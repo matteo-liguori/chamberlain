@@ -38,8 +38,10 @@ Every tool reply, on every surface, is one JSON object:
   item before it has the same one.
 - **E-5** `GuidanceItem` is `{id, version, text?, more?}`: either the text,
   or a pointer `more: "guide <id>"` when the budget was spent.
-- **E-6** `Notice` is `{event, kind, summary, next?}`; `summary` is at most
-  160 characters and written by the harness.
+- **E-6** `Notice` is `{event?, kind, summary, detail?, next?}`; `summary` is at most
+  160 characters and written by the harness. A harness notice that is not an inbox event (what
+  the sweeper moved to quarantine, M-26a) has no `event` and says the rest in `detail`, at most
+  1,500 characters.
 
 ## Content marking
 

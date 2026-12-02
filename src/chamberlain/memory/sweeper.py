@@ -11,15 +11,15 @@ import shutil
 import sqlite3
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from pydantic import Field
 
 from chamberlain.app.context import Context
-from chamberlain.dataroot import AGENTS_DIR, MODELS_DIR, PENDING_REHEARSAL_MARKER, REHEARSAL_MARKER
+from chamberlain.attention.sessions import configured_zone
 from chamberlain.domain.canonical import sha256_text
-from chamberlain.domain.timefmt import minus, plus, ts
+from chamberlain.domain.timefmt import minus, parse, plus, ts
 from chamberlain.limits import (
     EXPORT_DAYS,
     LOG_DAYS,
@@ -32,7 +32,7 @@ from chamberlain.limits import (
     SUMMARY_MAX,
     VIEWER_PROFILE_MAX_BYTES,
 )
-from chamberlain.memory import backups, labels, repo
+from chamberlain.memory import backups, labels, layout, repo
 from chamberlain.memory.artifacts import (
     ARTIFACTS_DIR,
     LEASES_DIR,
@@ -43,52 +43,16 @@ from chamberlain.memory.artifacts import (
 from chamberlain.memory.disk import trim_viewer_profile
 from chamberlain.memory.history import record_snapshot
 from chamberlain.schema.base import Model
-from chamberlain.store.db import DB_NAME, scalar, transaction
-from chamberlain.store.schema import set_state
+from chamberlain.store.db import scalar, transaction
+from chamberlain.store.schema import get_state, set_state
 
 TOMBSTONE_DAYS = 7
 """How long the row of a deleted artifact stays, so `open` can say it expired."""
 RUN_TEMP_MINUTES = 60
 YOUNG_BLOB_MINUTES = 10
 """A blob this fresh may belong to a writer that has not yet inserted its row (M-7)."""
-DATA_ROOT_LAYOUT = frozenset(
-    {
-        DB_NAME,
-        f"{DB_NAME}-wal",
-        f"{DB_NAME}-shm",
-        REHEARSAL_MARKER,
-        PENDING_REHEARSAL_MARKER,
-        "config",
-        ARTIFACTS_DIR,
-        LEASES_DIR,
-        "backups",
-        "logs",
-        "quarantine",
-        RUN_DIR,
-        "bridge",
-        "import",
-        "secrets",
-        "exports",
-        MODELS_DIR,
-        AGENTS_DIR,
-    }
-)
-"""The fixed layout of the data root (M-25, board ruling R9). Anything else is an orphan."""
-NEVER_SCANNED = frozenset(
-    {
-        "config",
-        "backups",
-        "logs",
-        "quarantine",
-        RUN_DIR,
-        "bridge",
-        "import",
-        "secrets",
-        "exports",
-        MODELS_DIR,
-        AGENTS_DIR,
-    }
-)
+BACKUP_MIN_GAP = timedelta(hours=20)
+"""The rolling backup is taken once a day: not again on the same local day, nor within this."""
 
 
 class SweepCrash(Exception):
@@ -391,11 +355,10 @@ def _is_young(run: _Run, path: Path) -> bool:
 
 
 def _find_orphans(run: _Run) -> list[Path]:
-    orphans: list[Path] = []
     root = run.root
     if not root.exists():
-        return orphans
-    orphans.extend(entry for entry in sorted(root.iterdir()) if entry.name not in DATA_ROOT_LAYOUT)
+        return []
+    orphans = layout.strays(root, run.now.timestamp())
     known = repo.known_shas(run.db)
     artifacts = root / ARTIFACTS_DIR
     if artifacts.is_dir() and not _is_link(artifacts):
@@ -560,3 +523,30 @@ _RULES: tuple[tuple[str, Callable[[_Run], None]], ...] = (
 
 def rule_names() -> tuple[str, ...]:
     return tuple(name for name, _ in _RULES)
+
+
+def scan_orphans(ctx: Context, now: datetime) -> int:
+    """Only the orphan rule (M-25, M-26), for the end of an agent's pass. Returns how many."""
+    run = _Run(ctx, now, ctx.services.artifacts.budgets, SweepHooks())
+    _scan_orphans(run)
+    return run.orphans
+
+
+def daily_backup(ctx: Context) -> list[Path]:
+    """Take the rolling database backup once a day, then prune the slots (M-24).
+
+    Run after the sweep. Skipped on the same local day as the last one, or within 20 hours.
+    """
+    now = ctx.clock.now()
+    last = get_state(ctx.db, "memory.last_backup_at")
+    if last is not None:
+        then = parse(last)
+        zone = configured_zone(ctx.data_root) or UTC
+        if (
+            now - then < BACKUP_MIN_GAP
+            or now.astimezone(zone).date() == then.astimezone(zone).date()
+        ):
+            return []
+    written = backups.backup(ctx.db, ctx.clock, ctx.data_root)
+    backups.rotate(ctx.data_root)
+    return written

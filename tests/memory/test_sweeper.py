@@ -3,6 +3,7 @@
 import os
 import sqlite3
 import subprocess
+from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -12,13 +13,13 @@ from memory_helpers import blobs, keep_text, make_context, table_dump
 from chamberlain.app.context import Context
 from chamberlain.domain.canonical import sha256_bytes
 from chamberlain.limits import BACKUP_DAILY_SLOTS, BACKUP_WEEKLY_SLOTS
-from chamberlain.memory import backups, repo
+from chamberlain.memory import backups, layout, repo
 from chamberlain.memory import sweeper as sweeper_module
 from chamberlain.memory.artifacts import ArtifactService, blob_path, write_blob
 from chamberlain.memory.cards import CardService
 from chamberlain.memory.checks import storage_checks
 from chamberlain.memory.restore import restore
-from chamberlain.memory.sweeper import SweepCrash, SweepHooks, rule_names, sweep
+from chamberlain.memory.sweeper import SweepCrash, SweepHooks, daily_backup, rule_names, sweep
 from chamberlain.ports.clock import ManualClock
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.schema import get_state
@@ -188,9 +189,7 @@ def test_m26_a_symlink_is_moved_but_its_target_is_never_followed(
 
 
 def test_m25_the_fixed_layout_is_never_quarantined(ctx: Context, clock: ManualClock) -> None:
-    for name in sweeper_module.DATA_ROOT_LAYOUT:
-        if name.startswith("chamberlain"):
-            continue
+    for name in layout.ROOT.folders:
         (ctx.data_root / name).mkdir(parents=True, exist_ok=True)
     report = sweep(ctx, clock.now())
     assert report.orphans_found == 0
@@ -374,6 +373,57 @@ def test_m25_import_report_and_secrets_are_never_quarantined(
     assert report.orphans_found == 0
     assert (ctx.data_root / "import" / "report.json").exists()
     assert (ctx.data_root / "secrets" / "store.json").exists()
+
+
+def test_m25_a_stray_inside_a_policed_folder_is_quarantined_and_an_allowed_file_is_not(
+    ctx: Context, clock: ManualClock
+) -> None:
+    files = {
+        "agents/claude/CLAUDE.md": False,
+        "agents/claude/scratch.py": True,
+        "config/connections.yaml": False,
+        "config/connections.yaml.as-imported-20261126": False,
+        "config/connections.yaml.bak-x1": True,
+        "backups/daily-0.sqlite3": False,
+        "backups/pre-migration-0290.sqlite3": True,
+        "run/viewer.json": False,
+        "import/v1-backup/anything.txt": False,
+    }
+    old = clock.now().timestamp() - 3600
+    for name in files:
+        path = ctx.data_root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("x")
+        os.utime(path, (old, old))
+    fresh = ctx.data_root / "agents" / "claude" / "in-progress.md"
+    fresh.write_text("still being written")
+    sweep(ctx, clock.now())
+    moved = {
+        Path(str(row["original_path"])).relative_to(ctx.data_root).as_posix() for row in held(ctx)
+    }
+    assert moved == {name for name, stray in files.items() if stray}
+    assert all((ctx.data_root / name).exists() for name, stray in files.items() if not stray)
+    assert fresh.exists()
+
+
+def test_m24_the_rolling_backup_is_taken_once_a_day_and_rotated(
+    ctx: Context, clock: ManualClock
+) -> None:
+    folder = ctx.data_root / "backups"
+    folder.mkdir(parents=True)
+    beyond = folder / f"daily-{BACKUP_DAILY_SLOTS}.sqlite3"
+    beyond.write_bytes(b"left from a larger slot count")
+    first = daily_backup(ctx)
+    assert len(first) >= 1
+    assert not beyond.exists()
+    clock.advance(hours=12)
+    assert daily_backup(ctx) == []
+    clock.advance(hours=12)
+    second = daily_backup(ctx)
+    assert second
+    assert second[0] != first[0]
+    with closing(sqlite3.connect(second[0])) as copy:
+        assert copy.execute("SELECT count(*) FROM system_state").fetchone()[0]
 
 
 def test_m7_a_blob_younger_than_ten_minutes_is_not_an_and_1_related_checks(

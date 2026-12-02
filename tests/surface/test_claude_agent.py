@@ -1,6 +1,7 @@
 """The Claude pass agent: its command line, its failures, the profile switch and the dispatch."""
 
 import json
+import math
 import subprocess
 from contextlib import closing
 from datetime import UTC, datetime
@@ -14,7 +15,7 @@ from chamberlain.app.wiring import run_tick
 from chamberlain.connections import load_connections, open_app
 from chamberlain.connections.load import set_agent
 from chamberlain.dataroot import AGENTS_DIR
-from chamberlain.memory.sweeper import DATA_ROOT_LAYOUT, NEVER_SCANNED
+from chamberlain.memory import layout
 from chamberlain.ports.clock import ManualClock
 from chamberlain.runs import repo
 from chamberlain.runs.schedule import pass_opening
@@ -129,9 +130,8 @@ def test_a_signed_out_cli_names_the_command_to_run(
 def test_the_agent_folder_is_part_of_the_data_root_layout(tmp_path: Path) -> None:
     # A folder outside the fixed layout is quarantined by the storage sweep (M-25), which would
     # silently remove the agent's rules and tool config.
-    top = claude.prepare_folder(tmp_path).relative_to(tmp_path).parts[0]
-    assert top in DATA_ROOT_LAYOUT
-    assert top in NEVER_SCANNED
+    claude.prepare_folder(tmp_path)
+    assert layout.strays(tmp_path, math.inf) == []
 
 
 def test_claude_is_not_asked_to_title_its_chat_and_codex_still_is() -> None:

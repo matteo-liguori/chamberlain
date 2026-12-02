@@ -6,11 +6,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+from chamberlain import codeprint
 from chamberlain.agents import DEFAULT_AGENT, AgentId, agent_name
 from chamberlain.app.context import Context
 from chamberlain.attention.repo import scheduled_pass_in_progress
 from chamberlain.dataroot import checkout_root
 from chamberlain.domain.timefmt import local_date
+from chamberlain.memory import sweeper
 from chamberlain.runs import dispatch as policy
 from chamberlain.runs import dispatch_repo, dispatch_status, repo, stages, staging
 from chamberlain.runs.dispatch_repo import Dispatch
@@ -19,6 +21,7 @@ from chamberlain.runs.plan import report_zone
 from chamberlain.runs.schedule import chat_title, pass_opening
 from chamberlain.runs.tuning import MAIL_BATCH
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
+from chamberlain.schema.safelog import log_failure
 from chamberlain.store.db import DB_NAME, connect, transaction
 from chamberlain.surface.agent import app_server, claude_days
 from chamberlain.surface.agent.claude import ClaudeRunner
@@ -188,11 +191,24 @@ def _send(ctx: Context, days: DayChats, claimed: Claimed) -> dict[str, str]:
     """The tick's delivery, settled at once on its own connection."""
     error = deliver(days, ctx.data_root, claimed, _prompts(claimed), check_desktop=False)
     finish_queue(ctx, claimed.claim.token, error)
+    if claimed.route != "desktop":
+        _tidy_after_pass(ctx)
     if error is not None:
         raise error
     if claimed.route == "desktop":
         return {"state": "queued", "run": claimed.run.handle}
     return {"state": "started", "run": claimed.run.handle, "route": claimed.route}
+
+
+def _tidy_after_pass(ctx: Context) -> None:
+    """The private turns have ended: move what the agent left loose to quarantine now, so its
+    next reply tells it (M-26). A queued Desktop pass is tidied by the next tick's sweep."""
+    if codeprint.out_of_date():  # old code must not run maintenance by new rules (A-40)
+        return
+    try:
+        sweeper.scan_orphans(ctx, ctx.clock.now())
+    except Exception:
+        log_failure(log, "the orphan scan after a pass failed")
 
 
 def _run_private(

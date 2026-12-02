@@ -10,6 +10,7 @@ After every clean sweep:
 4. sweeping twice changes nothing the second time.
 """
 
+import math
 import tempfile
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -29,10 +30,10 @@ from memory_helpers import (
 from chamberlain.domain.artifacts import ArtifactKind
 from chamberlain.domain.canonical import sha256_bytes
 from chamberlain.domain.timefmt import parse
-from chamberlain.memory import repo
+from chamberlain.memory import layout, repo
 from chamberlain.memory.artifacts import ArtifactService, blob_path
 from chamberlain.memory.cards import CardService
-from chamberlain.memory.sweeper import DATA_ROOT_LAYOUT, SweepCrash, SweepHooks, rule_names, sweep
+from chamberlain.memory.sweeper import SweepCrash, SweepHooks, rule_names, sweep
 from chamberlain.ports.clock import ManualClock
 from chamberlain.schema.errors import ChamberlainError
 
@@ -235,10 +236,7 @@ class SweeperMachine(RuleBasedStateMachine):
             assert blob_path(self.ctx.data_root, str(row["sha256"])).exists()
             assert sha256_bytes(self.payload[str(row["handle"])]) == str(row["sha256"])
         # nothing but the fixed layout is left in the data root
-        names = (
-            {p.name for p in self.ctx.data_root.iterdir()} if self.ctx.data_root.exists() else set()
-        )
-        assert names <= DATA_ROOT_LAYOUT
+        assert layout.strays(self.ctx.data_root, math.inf) == []
 
     @invariant()
     @precondition(lambda self: bool(self.holds))

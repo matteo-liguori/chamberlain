@@ -1178,6 +1178,15 @@ def held_quarantine(db: sqlite3.Connection) -> list[Row]:
     return fetch_all(db, "SELECT * FROM quarantine WHERE state = 'held'")
 
 
+def held_quarantine_found_after(db: sqlite3.Connection, after: str) -> list[Row]:
+    """Held items found after `after`, oldest first: what the agent has not been told yet."""
+    return fetch_all(
+        db,
+        "SELECT * FROM quarantine WHERE state = 'held' AND found_at > ? ORDER BY found_at, id",
+        (after,),
+    )
+
+
 # --- reading other tracks' tables, for views and metrics ----------------------------------
 
 
