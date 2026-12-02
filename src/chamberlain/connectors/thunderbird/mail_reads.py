@@ -391,11 +391,10 @@ class MailReads:
                     next_cursor = _encode_cursor(
                         _Cursor(q=_query_hash(query), d=result.next.date_ms, k=result.next.key)
                     )
-                return Page[MessageSummary](
-                    items=tuple(self._summary(source, binding, h) for h in result.messages),
-                    cursor=next_cursor,
-                    complete=next_cursor is None and not gaps,
-                    gaps=tuple(gaps),
+                return Page[MessageSummary].of(
+                    (self._summary(source, binding, h) for h in result.messages),
+                    next_cursor,
+                    gaps,
                 )
         return self._walked(source, binding, query, decoded, gaps, started)
 
@@ -499,11 +498,8 @@ class MailReads:
             else:
                 d, k = resume, ""
             next_cursor = _encode_cursor(_Cursor(q=_query_hash(query), d=d, k=k, u=resume))
-        return Page[MessageSummary](
-            items=tuple(self._summary(source, binding, header) for header in page),
-            cursor=next_cursor,
-            complete=next_cursor is None and not gaps,
-            gaps=tuple(gaps),
+        return Page[MessageSummary].of(
+            (self._summary(source, binding, header) for header in page), next_cursor, gaps
         )
 
     def _locate(self, source: str, locator: str) -> tuple[ThunderbirdBinding, MessageLocator]:
