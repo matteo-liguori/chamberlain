@@ -461,8 +461,13 @@ async function composeHeadless(
 async function savedDraft(a: ComposeArgs, messageId: string): Promise<TbHeader> {
   const mid = bare(messageId);
   if (!mid) unverifiedDraft("The saved draft has no Message-ID.");
+  return awaitDraftCopy(() => queryExact(a, a.draft_folder_id, mid));
+}
+
+/** Poll the draft folder until `lookup` finds exactly one copy of the saved draft. */
+async function awaitDraftCopy(lookup: () => Promise<{ complete: boolean; messages: TbHeader[] }>): Promise<TbHeader> {
   for (let attempt = 0; attempt < TUNING.saveAttempts; attempt++) {
-    const copies = await queryExact(a, a.draft_folder_id, mid);
+    const copies = await lookup();
     if (copies.complete && copies.messages.length === 1) return copies.messages[0];
     if (copies.messages.length > 1) unverifiedDraft("More than one copy of the saved draft is in the draft folder.");
     await sleep(TUNING.savePollMs);
@@ -533,16 +538,8 @@ async function indexedDraft(a: ComposeArgs, saved: TbHeader): Promise<TbHeader> 
     mid = bare(String((full.headers ?? {})["message-id"]?.[0] ?? "").trim());
   }
   if (!mid) unverifiedDraft("The saved draft has no Message-ID.");
-  for (let attempt = 0; attempt < TUNING.saveAttempts; attempt++) {
-    // The WebExtension query also refreshes the placeholder emitted by the save callback.
-    const copies = stableId
-      ? await readExactCopies(a, a.draft_folder_id, mid)
-      : await queryExact(a, a.draft_folder_id, mid);
-    if (copies.complete && copies.messages.length === 1) return copies.messages[0];
-    if (copies.messages.length > 1) unverifiedDraft("More than one copy of the saved draft is in the draft folder.");
-    await sleep(TUNING.savePollMs);
-  }
-  return unverifiedDraft("The saved draft could not be found by its Message-ID.");
+  // The WebExtension query also refreshes the placeholder emitted by the save callback.
+  return awaitDraftCopy(() => (stableId ? readExactCopies(a, a.draft_folder_id, mid) : queryExact(a, a.draft_folder_id, mid)));
 }
 
 async function cmdDraftDiscard(a: DraftDiscardArgs, ctx: Ctx): Promise<DiscardResult> {
