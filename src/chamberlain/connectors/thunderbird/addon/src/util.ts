@@ -36,11 +36,17 @@ function mailHelper(name: keyof HarnessMailApi, what: string): HarnessMailApi {
   return helper;
 }
 
-/** Folder ids split into the batches one refresh request may name. */
-function refreshBatches(ids: readonly string[]): string[][] {
-  const batches: string[][] = [];
-  for (let offset = 0; offset < ids.length; offset += REFRESH_BATCH) batches.push(ids.slice(offset, offset + REFRESH_BATCH));
-  return batches;
+function batchesOf<T>(items: readonly T[], size: number): T[][] {
+  return Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size));
+}
+
+function errorText(error: unknown): string {
+  return String((error as Error)?.message ?? error);
+}
+
+/** The code of a privileged helper's failure, if the error is one. */
+function helperCode(error: unknown): BridgeErrorCode | undefined {
+  return helperFailure(errorText(error))?.code;
 }
 
 function clip(value: unknown, limit: number): string {
