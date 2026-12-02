@@ -32,6 +32,7 @@ def _schedule(row: sqlite3.Row) -> ScheduleRow:
     )
 
 
+_NOTE_COLUMNS = "id, text, state, created_at, card"
 _RUN_COLUMNS = (
     "handle, schedule, day, state, due_at, started_at, finished_at, session, "
     "report_day, report_zone, report_owner, report_frozen_at, report_kept_at"
@@ -353,13 +354,7 @@ def report_handles(db: sqlite3.Connection, run: str) -> list[str]:
 
 def runs_with_report_handles(db: sqlite3.Connection, runs: list[str]) -> set[str]:
     """Which of these runs have kept a report of their own."""
-    rows = db.execute(
-        "SELECT DISTINCT o.owner FROM artifacts a JOIN artifact_owners o "
-        "ON o.artifact = a.handle WHERE o.owner_kind = 'run' AND a.state = 'live' "
-        "AND a.filename IS NOT ? AND o.owner IN (SELECT value FROM json_each(?))",
-        (REPORT_OUTLINE_FILENAME, json.dumps(runs)),
-    ).fetchall()
-    return {str(row["owner"]) for row in rows}
+    return set(report_counts(db, runs))
 
 
 def report_kept_at(db: sqlite3.Connection, run: str) -> str | None:
@@ -451,7 +446,7 @@ def insert_note(db: sqlite3.Connection, text: str, now: str, card: str | None) -
 def withdraw_note(db: sqlite3.Connection, note: int) -> NoteRow | None:
     row = db.execute(
         "UPDATE user_notes SET state = 'withdrawn' WHERE id = ? AND state IN ('open', 'withdrawn') "
-        "RETURNING id, text, state, created_at, card",
+        f"RETURNING {_NOTE_COLUMNS}",
         (note,),
     ).fetchone()
     return None if row is None else NoteRow(*row)
@@ -469,7 +464,7 @@ def acknowledge_card_note(db: sqlite3.Connection, note: int, card: str) -> bool:
 
 def card_notes(db: sqlite3.Connection, card: str) -> list[NoteRow]:
     rows = db.execute(
-        "SELECT id, text, state, created_at, card FROM user_notes "
+        f"SELECT {_NOTE_COLUMNS} FROM user_notes "
         "WHERE card = ? AND state = 'open' ORDER BY id",
         (card,),
     )
@@ -495,7 +490,7 @@ def has_pending_card_note(db: sqlite3.Connection, card: str) -> bool:
 
 def notes_since(db: sqlite3.Connection, since: str) -> list[NoteRow]:
     rows = db.execute(
-        "SELECT id, text, state, created_at, card FROM user_notes "
+        f"SELECT {_NOTE_COLUMNS} FROM user_notes "
         "WHERE card IS NULL AND created_at >= ? ORDER BY id DESC",
         (since,),
     )
@@ -544,7 +539,7 @@ def due_runs(db: sqlite3.Connection) -> list[DueRun]:
 
 def open_notes(db: sqlite3.Connection, since: str) -> list[NoteRow]:
     rows = db.execute(
-        "SELECT id, text, state, created_at, card FROM user_notes "
+        f"SELECT {_NOTE_COLUMNS} FROM user_notes "
         "WHERE state = 'open' AND (card IS NOT NULL OR created_at >= ?) ORDER BY id",
         (since,),
     )

@@ -202,17 +202,10 @@ def _thread_header(path: Path) -> Thread | None:
     except ValueError:
         return None
     source, originator, thread_source = (
-        meta.get(key) for key in ("source", "originator", "thread_source")
+        value if isinstance(value := meta.get(key), str) else None
+        for key in ("source", "originator", "thread_source")
     )
-    return Thread(
-        ident,
-        folder,
-        path,
-        started,
-        source if isinstance(source, str) else None,
-        originator if isinstance(originator, str) else None,
-        thread_source if isinstance(thread_source, str) else None,
-    )
+    return Thread(ident, folder, path, started, source, originator, thread_source)
 
 
 def _powershell(command: str, *, env: dict[str, str] | None = None) -> str:
@@ -252,6 +245,9 @@ class CodexAdapter:
     def home(self) -> Path:
         return self._home if self._home is not None else agent_homes().codex
 
+    def _env(self) -> dict[str, str]:
+        return {**os.environ, "CODEX_HOME": str(self.home)}
+
     def app_running(self) -> bool:
         if sys.platform != "win32":
             return False
@@ -273,17 +269,13 @@ class CodexAdapter:
                 ErrorCode.CAPABILITY_UNSUPPORTED, "Codex desktop startup requires Windows."
             )
         package = _codex_package()
-        desktop = (
-            next(
-                (
-                    package / relative
-                    for relative in _DESKTOP_NAMES
-                    if (package / relative).is_file()
-                ),
-                None,
-            )
-            if package is not None
-            else None
+        desktop = next(
+            (
+                package / relative
+                for relative in _DESKTOP_NAMES
+                if package is not None and (package / relative).is_file()
+            ),
+            None,
         )
         if desktop is None:
             raise ChamberlainError(
@@ -338,7 +330,7 @@ class CodexAdapter:
                     "-",
                 ],
                 cwd=cwd,
-                env={**os.environ, "CODEX_HOME": str(self.home)},
+                env=self._env(),
                 input=prompt,
                 capture_output=True,
                 encoding="utf-8",
@@ -371,7 +363,7 @@ class CodexAdapter:
         result = run_quiet(
             [str(self.executable), "login", "status"],
             timeout=_COMMAND_TIMEOUT,
-            env={**os.environ, "CODEX_HOME": str(self.home)},
+            env=self._env(),
         )
         if result is None:
             return
@@ -389,7 +381,7 @@ class CodexAdapter:
         try:
             result = subprocess.run(
                 [str(self.executable), *args],
-                env={**os.environ, "CODEX_HOME": str(self.home)},
+                env=self._env(),
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
