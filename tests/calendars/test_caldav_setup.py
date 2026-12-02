@@ -11,7 +11,6 @@ from chamberlain.connectors.caldav import setup
 from chamberlain.connectors.caldav.config import CalDavBinding
 from chamberlain.connectors.caldav.credentials import SERVICE, credential_name, password_source
 from chamberlain.connectors.calendar_support.secrets import KeyringStore, SecretStore
-from chamberlain.ports.clock import ManualClock
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
 GOOD = "abcd-efgh-ijkl-mnop"
@@ -93,19 +92,33 @@ def test_discovery_lists_the_event_calendars_of_a_real_server(radicale: Radicale
 
 def test_registering_is_idempotent_keeps_a_backup_and_holds_no_password(tmp_path: Path) -> None:
     path = setup.profile_path(tmp_path)
-    clock = ManualClock()
     home = setup.Discovered("Home", "https://p01-caldav.icloud.com/123/calendars/home/")
-    assert setup.register(path, "calendar:icloud", APPLE_ID, home, clock)
-    assert not setup.register(path, "calendar:icloud", APPLE_ID, home, clock)
+    assert setup.register(path, "calendar:icloud", APPLE_ID, home)
+    assert not setup.register(path, "calendar:icloud", APPLE_ID, home)
     assert not list(path.parent.glob("*.bak-*"))
     work = setup.Discovered("Work", "https://p01-caldav.icloud.com/123/calendars/work/")
-    clock.advance(seconds=5)
-    assert setup.register(path, "calendar:work", APPLE_ID, work, clock)
+    assert setup.register(path, "calendar:work", APPLE_ID, work)
     assert len(list(path.parent.glob("*.bak-*"))) == 1
     profile = yaml.safe_load(path.read_text(encoding="utf-8"))
     assert profile["version"] == 1
     assert set(profile["sources"]) == {"calendar:icloud", "calendar:work"}
     assert GOOD not in path.read_text(encoding="utf-8")
+
+
+def test_registering_keeps_the_owners_comments_and_other_settings(tmp_path: Path) -> None:
+    path = setup.profile_path(tmp_path)
+    path.parent.mkdir(parents=True)
+    original = (
+        "# mine\nversion: 1\nsources:\n  # first\n  calendar:a: {kind: fake}\ntick:\n  agent: x\n"
+    )
+    path.write_text(original, encoding="utf-8", newline="")
+    home = setup.Discovered("Home", "https://p01-caldav.icloud.com/123/calendars/home/")
+    assert setup.register(path, "calendar:icloud", APPLE_ID, home)
+    text = path.read_text(encoding="utf-8")
+    assert text.startswith('# mine\nversion: 1\nsources:\n  # first\n  "calendar:icloud":')
+    assert text.endswith("calendar:a: {kind: fake}\ntick:\n  agent: x\n")
+    [backup] = path.parent.glob("*.bak-*")
+    assert backup.read_text(encoding="utf-8") == original
 
 
 def test_the_forget_command_removes_the_password(

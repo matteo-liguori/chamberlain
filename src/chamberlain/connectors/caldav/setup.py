@@ -16,17 +16,15 @@ import argparse
 import base64
 import getpass
 import re
-import shutil
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 from urllib.parse import urljoin
 
-import yaml
-
+from chamberlain.connections.load import profile_path, write_sources
 from chamberlain.connectors.caldav import dav
 from chamberlain.connectors.caldav.credentials import SERVICE, credential_name
 from chamberlain.connectors.calendar_support.http import (
@@ -40,13 +38,11 @@ from chamberlain.connectors.calendar_support.http import (
 from chamberlain.connectors.calendar_support.secrets import SecretStore, default_store
 from chamberlain.dataroot import data_root_arg
 from chamberlain.importer.credentials import icloud_credential
-from chamberlain.ports.clock import Clock, SystemClock
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
 ICLOUD_URL = "https://caldav.icloud.com/"
 ICLOUD_SOURCE = "calendar:icloud"
 APP_PASSWORD = re.compile(r"^[A-Za-z0-9]{4}(?:-[A-Za-z0-9]{4}){3}$")
-PROFILE_VERSION = 1
 
 Say = Callable[[str], None]
 Check = Callable[[str, str], list["Discovered"]]
@@ -56,11 +52,6 @@ Check = Callable[[str, str], list["Discovered"]]
 class Discovered:
     name: str
     url: str
-
-
-def profile_path(data_root: Path) -> Path:
-    """The private connection profile (S-16)."""
-    return data_root / "config" / "connections.yaml"
 
 
 def _propfind(
@@ -170,31 +161,17 @@ def saved_password(store: SecretStore, username: str) -> str:
     return password
 
 
-def register(
-    path: Path,
-    source: str,
-    username: str,
-    calendar: Discovered,
-    clock: Clock | None = None,
-) -> bool:
+def register(path: Path, source: str, username: str, calendar: Discovered) -> bool:
     """Add the calendar to the private connection profile, keeping a backup. Idempotent."""
-    return register_all(path, username, [(source, calendar)], clock)
+    return register_all(path, username, [(source, calendar)])
 
 
-def register_all(
-    path: Path,
-    username: str,
-    calendars: list[tuple[str, Discovered]],
-    clock: Clock | None = None,
-) -> bool:
-    """Add calendars to the profile in one write with one backup. True when anything changed."""
-    profile: dict[str, Any] = {"version": PROFILE_VERSION, "sources": {}}
-    if path.is_file():
-        loaded = yaml.safe_load(path.read_text(encoding="utf-8"))
-        if isinstance(loaded, dict):
-            profile = cast(dict[str, Any], loaded)
-    sources = profile.setdefault("sources", {})
-    changed = False
+def register_all(path: Path, username: str, calendars: list[tuple[str, Discovered]]) -> bool:
+    """Add calendars to the profile in one write with one backup. True when anything changed.
+
+    The owner's comments and layout in the profile stay as they were.
+    """
+    entries: dict[str, dict[str, Any]] = {}
     for source, calendar in calendars:
         entry: dict[str, Any] = {
             "kind": "caldav",
@@ -204,21 +181,8 @@ def register_all(
         }
         if calendar.name.strip():
             entry["label"] = calendar.name.strip()[:80]
-        if sources.get(source) != entry:
-            sources[source] = entry
-            changed = True
-    if not changed:
-        return False
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if path.is_file():
-        stamp = (clock or SystemClock()).now().strftime("%Y%m%d-%H%M%S")
-        backup = path.with_name(f"{path.name}.bak-{stamp}")
-        if not backup.exists():
-            shutil.copy2(path, backup)
-    pending = path.with_suffix(".tmp")
-    pending.write_text(_dump(profile), encoding="utf-8")
-    pending.replace(path)
-    return True
+        entries[source] = entry
+    return write_sources(path, entries)
 
 
 _PRIMARY_NAMES = ("calendar", "home")
@@ -243,7 +207,6 @@ def connect_icloud(
     *,
     check: Check = verify,
     source: str = ICLOUD_SOURCE,
-    clock: Clock | None = None,
 ) -> list[tuple[str, str]]:
     """Sign in with the saved password and add every iCloud event calendar to the profile.
 
@@ -270,7 +233,7 @@ def connect_icloud(
                 number += 1
         used.add(sid)
         chosen.append((sid, calendar))
-    register_all(path, username, chosen, clock)
+    register_all(path, username, chosen)
     return [(sid, calendar.name) for sid, calendar in chosen]
 
 
@@ -293,10 +256,6 @@ def adopt_old_credential(
     username, password = saved
     save_credential(store, username, password, check)
     return username, connect_icloud(profile_path(root), store, username, check=check)
-
-
-def _dump(profile: dict[str, Any]) -> str:
-    return yaml.safe_dump(profile, sort_keys=True)  # pyright: ignore[reportUnknownMemberType]
 
 
 def main(argv: list[str] | None = None, *, say: Say = print) -> int:

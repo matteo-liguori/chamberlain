@@ -11,13 +11,13 @@ import shutil
 import tempfile
 from codecs import BOM_UTF8
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from uuid import uuid4
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
 from pydantic import ValidationError
-from yaml.nodes import MappingNode, ScalarNode
+from yaml.nodes import MappingNode, Node, ScalarNode, SequenceNode
 
 from chamberlain.connections.model import Connections
 from chamberlain.dataroot import refuse_inside_checkout
@@ -152,23 +152,12 @@ def _with_agent(text: str, agent: str) -> str:
     return text[:start] + " " * mark.column + f"agent: {agent}" + newline + text[start:]
 
 
-def set_agent(data_root: Path, agent: str) -> Path | None:
-    """Choose `tick.agent` in the profile. Return the backup of the old file after a change."""
-    refuse_inside_checkout(data_root)
-    path = profile_path(data_root)
-    try:
-        before = path.read_bytes() if path.is_file() else b""
-        text = before.decode("utf-8-sig")
-    except (OSError, UnicodeDecodeError) as error:
-        raise _invalid("The connection profile cannot be read.", detail=str(error)[:300]) from None
-    current = _parse_profile(text)
-    if current.tick.agent == agent:
-        return None
-    changed = _with_agent(text, agent)
-    expected = to_document(current)
-    expected.setdefault("tick", {})["agent"] = agent
-    if _parse_profile(changed) != parse_connections(expected):
-        raise _invalid("Setting the agent would also change other settings.")
+def _replace_profile(path: Path, before: bytes, changed: str) -> Path | None:
+    """Swap in the edited text, keeping the old bytes beside it. Return that backup, if any.
+
+    `before` is what the edit was made from: the swap is refused if the file no longer holds
+    exactly that, so a concurrent change is never overwritten.
+    """
     bom = BOM_UTF8 if before.startswith(BOM_UTF8) else b""
     backup: Path | None = None
     try:
@@ -190,7 +179,27 @@ def set_agent(data_root: Path, agent: str) -> Path | None:
         raise _invalid(
             "The connection profile could not be updated.", detail=str(error)[:300]
         ) from None
-    return backup or path
+    return backup
+
+
+def set_agent(data_root: Path, agent: str) -> Path | None:
+    """Choose `tick.agent` in the profile. Return the backup of the old file after a change."""
+    refuse_inside_checkout(data_root)
+    path = profile_path(data_root)
+    try:
+        before = path.read_bytes() if path.is_file() else b""
+        text = before.decode("utf-8-sig")
+    except (OSError, UnicodeDecodeError) as error:
+        raise _invalid("The connection profile cannot be read.", detail=str(error)[:300]) from None
+    current = _parse_profile(text)
+    if current.tick.agent == agent:
+        return None
+    changed = _with_agent(text, agent)
+    expected = to_document(current)
+    expected.setdefault("tick", {})["agent"] = agent
+    if _parse_profile(changed) != parse_connections(expected):
+        raise _invalid("Setting the agent would also change other settings.")
+    return _replace_profile(path, before, changed) or path
 
 
 def add_test_calendar(data_root: Path, source: str) -> Path | None:
@@ -215,24 +224,93 @@ def add_test_calendar(data_root: Path, source: str) -> Path | None:
     if after != parse_connections(expected):
         raise _invalid("Adding the test calendar would also change other settings.")
 
-    bom = BOM_UTF8 if before.startswith(BOM_UTF8) else b""
+    return _replace_profile(path, before, changed)
+
+
+def _last_end(node: Node) -> int:
+    """Where a node's own text ends, without the blank lines and comments after it."""
+    if isinstance(node, MappingNode) and node.value and not node.flow_style:
+        return _last_end(node.value[-1][1])
+    if isinstance(node, SequenceNode) and node.value and not node.flow_style:
+        return _last_end(node.value[-1])
+    return node.end_mark.index
+
+
+def _with_sources(text: str, entries: dict[str, dict[str, Any]]) -> str:
+    """Set source entries by node position, so the owner's comments and layout stay."""
+    top = yaml.compose(text, Loader=yaml.SafeLoader)  # pyright: ignore[reportUnknownMemberType]
+    newline = "\r\n" if "\r\n" in text else "\n"
+    lines = {name: f"{json.dumps(name)}: {json.dumps(entry)}" for name, entry in entries.items()}
+    if top is None:
+        body = "".join(f"  {line}{newline}" for line in lines.values())
+        return f"version: 1{newline}sources:{newline}{body}"
+    if not isinstance(top, MappingNode):
+        raise _invalid("The connection profile must be a mapping.")
+    sources = _member(top, "sources")
+    if sources is None:
+        gap = "" if text.endswith(("\n", "\r")) or not text else newline
+        body = "".join(f"  {line}{newline}" for line in lines.values())
+        return f"{text}{gap}sources:{newline}{body}"
+    edits: list[tuple[int, int, str]] = []
+    fresh: list[str] = []
+    old = {key.value: value for key, value in sources.value if isinstance(key, ScalarNode)}
+    for name, entry in entries.items():
+        if name in old:
+            edits.append((old[name].start_mark.index, _last_end(old[name]), json.dumps(entry)))
+        else:
+            fresh.append(lines[name])
+    if fresh and sources.flow_style:
+        start = text.index("{", sources.start_mark.index, sources.end_mark.index) + 1
+        edits.append((start, start, ", ".join(fresh) + (", " if sources.value else "")))
+    elif fresh:
+        if not sources.value:
+            raise _invalid("The source could not be added to this YAML layout.")
+        mark = sources.value[0][0].start_mark
+        start = mark.index - mark.column
+        if text[start : mark.index].strip():
+            raise _invalid("The source could not be added to this YAML layout.")
+        pad = " " * mark.column
+        edits.append((start, start, "".join(f"{pad}{line}{newline}" for line in fresh)))
+    for start, end, replacement in sorted(edits, reverse=True):
+        text = text[:start] + replacement + text[end:]
+    return text
+
+
+def write_sources(path: Path, entries: dict[str, dict[str, Any]]) -> bool:
+    """Add or update source entries in the profile. True when the file changed.
+
+    The owner's comments and layout stay; the old file is kept as a backup.
+    """
+    refuse_inside_checkout(path)
     try:
-        with tempfile.TemporaryDirectory(dir=path.parent) as staging:
-            pending = Path(staging) / path.name
-            pending.write_bytes(bom + changed.encode("utf-8"))
-            shutil.copymode(path, pending)
-            with tempfile.NamedTemporaryFile(
-                dir=path.parent, prefix=f"{path.name}.bak-", delete=False
-            ) as backup:
-                backup.write(before)
-            if path.read_bytes() != before:
-                raise _invalid("The connection profile changed while it was being edited.")
-            os.replace(pending, path)
-    except OSError as error:
-        raise _invalid(
-            "The connection profile could not be updated.", detail=str(error)[:300]
-        ) from None
-    return Path(backup.name)
+        before = path.read_bytes() if path.is_file() else b""
+        text = before.decode("utf-8-sig")
+        loaded: Any = yaml.safe_load(text)
+    except (OSError, UnicodeDecodeError, yaml.YAMLError) as error:
+        raise _invalid("The connection profile cannot be read.", detail=str(error)[:300]) from None
+    if loaded is not None and not isinstance(loaded, dict):
+        raise _invalid("The connection profile must be a mapping.")
+    document = cast(dict[str, Any], loaded or {})
+    found: Any = document.get("sources") or {}
+    if not isinstance(found, dict):
+        raise _invalid("The sources section must be a mapping.", field="sources")
+    existing = cast(dict[str, Any], found)
+    wanted = {name: entry for name, entry in entries.items() if existing.get(name) != entry}
+    if not wanted:
+        return False
+    changed = _with_sources(text, wanted)
+    expected = dict(document)
+    expected["sources"] = {**existing, **wanted}
+    if not document:
+        expected["version"] = 1
+    try:
+        after = yaml.safe_load(changed)
+    except yaml.YAMLError:
+        after = None
+    if after != expected:
+        raise _invalid("Adding the sources would also change other settings.")
+    _replace_profile(path, before, changed)
+    return True
 
 
 def to_document(connections: Connections) -> dict[str, Any]:
