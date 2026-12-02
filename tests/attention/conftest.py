@@ -98,9 +98,6 @@ class Seed:
         )
         return handle
 
-    def set_operation_state(self, handle: str, state: str) -> None:
-        self.db.execute("UPDATE operations SET state = ? WHERE handle = ?", (state, handle))
-
     def system(self, key: str, value: str) -> None:
         self.db.execute(
             "INSERT INTO system_state (key, value, updated_at) VALUES (?, ?, ?) "
