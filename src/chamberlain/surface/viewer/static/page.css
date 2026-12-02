@@ -426,5 +426,5 @@ input[type="text"], input[type="password"] {
 .md .align-left { text-align: left; }
 .md .align-center { text-align: center; }
 .md .align-right { text-align: right; }
-.md .math-display { display: block; margin: 0.5rem 0; text-align: center; overflow-x: auto; }
+.md .math-display { display: block; margin: 0.35rem 0; padding: 0.35em 0; text-align: center; font-size: 1.1em; overflow-x: auto; overflow-y: hidden; }
 .md pre.math-source { margin: 0.45rem 0; padding: 0.4rem 0.6rem; background: var(--soft); border-radius: 6px; overflow-x: auto; white-space: pre-wrap; }
