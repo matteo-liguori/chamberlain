@@ -95,7 +95,7 @@
     }, function (error) {
       var update = window.ChamberlainViewer.update;
       // The viewer is restarting itself: a refused connection for a moment is expected.
-      if (update && update.reconnecting()) throw new Error("Reconnecting…");
+      if (update && update.reconnecting()) throw Object.assign(new Error("Reconnecting…"), { reconnecting: true });
       throw error;
     }).finally(function () { clearTimeout(timer); });
   }

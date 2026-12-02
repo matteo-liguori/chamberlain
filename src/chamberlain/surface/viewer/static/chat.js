@@ -260,7 +260,7 @@
           resetTranscript();
           refresh = true;
         } else {
-          readError = "Couldn’t load the conversation. " + error.message;
+          readError = error.reconnecting ? error.message : "Couldn’t load the conversation. " + error.message;
         }
       }).finally(function () {
         pending = false;
