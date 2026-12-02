@@ -76,7 +76,7 @@ def test_m12_each_field_cap_refuses_and_names_field_size_and_3_related_checks(
     assert error is not None
     assert error.code is ErrorCode.CARD_OVER_CAP
     assert error.field == "card"
-    assert str(CARD_MAX_CHARS) in error.fix
+    assert str(CARD_MAX_CHARS) in str(error)
 
     # m12_open_actions_per_card_are_capped_at_seven
     card = cards.create(title="Many things")

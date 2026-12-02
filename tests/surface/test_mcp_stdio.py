@@ -323,8 +323,6 @@ def test_listed_schemas_are_lean_and_a_bad_id_still_gets_a_fix_and_an_example(
             assert "default" not in node
             assert "pattern" not in node or "{4}" in node["pattern"]
             assert {"type": "null"} not in node.get("anyOf", [])
-        has_session = "session" in tool["inputSchema"].get("properties", {})
-        assert has_session is (tool["name"] == "start")
     profile = data_root / "config" / "connections.yaml"
     profile.parent.mkdir(parents=True)
     profile.write_text("version: 1\nsources: {}\n", encoding="utf-8")

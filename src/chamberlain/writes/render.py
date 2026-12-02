@@ -220,7 +220,6 @@ def _describe_outside_scope(
         f"Kinds of action: {kinds}",
         f"What it allows: {scope.summary}",
         "Only for the card it is bound to; it ends when that card closes.",
-        "It never covers entering a password, paying or accepting terms.",
         "Chamberlain does not do these actions or check them: the assistant does them and reports.",
     ]
     if scope.max_per_day is not None:

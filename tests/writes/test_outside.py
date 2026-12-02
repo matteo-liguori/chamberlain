@@ -207,7 +207,6 @@ def test_a_standing_outside_permission_is_one_click_one_card_and_ends_with_the_c
     detail = grant_detail(rig.ctx, grant)
     assert "The card it is bound to: Bins" in detail["rendered"]
     assert "council portal" in detail["rendered"]
-    assert "never covers entering a password" in (detail["rendered"])
     reported = [use for use in detail["uses"] if use["reported"]]
     assert len(reported) == 1
     assert reported[0]["state"].startswith("done, as reported")

@@ -180,3 +180,14 @@ def test_a_broken_whole_request_rule_is_named_with_an_example_of_the_same_kind()
     assert info.example is not None
     assert info.example["kind"] == "label"
     parse_request(spec, info.example)
+
+
+def test_a_standing_propose_error_carries_a_valid_standing_example() -> None:
+    spec = get_tool("propose")
+    bad = {"session": "ses_0123456789abcdef", "standing": {"source": "outside:owner"}}
+    with pytest.raises(ChamberlainError) as raised:
+        parse_request(spec, bad)
+    example = raised.value.to_info().example
+    assert example is not None
+    assert "standing" in example
+    parse_request(spec, {"session": "ses_0123456789abcdef", **example})

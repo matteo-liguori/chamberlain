@@ -859,9 +859,19 @@ class CardResponse(Model):
 
 class ProposeRequest(ToolRequest):
     intent: WriteIntent | None = None
-    standing: StandingScope | None = None
+    standing: StandingScope | None = Field(
+        default=None,
+        description=(
+            "outside.action: source outside:owner, intent_kinds [outside.action] only, title, "
+            "where, categories, summary, card. mail.send: recipients or recipient_domains, "
+            "max_per_day."
+        ),
+    )
     operation: OperationHandle | None = None
-    approval_evidence: EvidenceHandle | None = None
+    approval_evidence: EvidenceHandle | None = Field(
+        default=None,
+        description="The evidence handle `keep` returned for the owner's approval; with operation.",
+    )
     redo_of: OperationHandle | None = None
     """Send an uncertain send again after the harness reported it missing (W-38)."""
     card: CardHandle | None = None
