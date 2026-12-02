@@ -8,12 +8,11 @@ from pathlib import Path
 
 import pytest
 from test_day_chat import Desktop, _chat, _rollout
-from viewer_rig import ORIGIN, Rig
+from viewer_rig import Rig
 
 from chamberlain import codeprint
 from chamberlain.surface.agent.days import DayChats
 from chamberlain.surface.viewer import presence, restart, server
-from chamberlain.surface.viewer.app import ViewerApp
 from chamberlain.surface.viewer.restart import Activity, SelfRestart
 
 
@@ -70,10 +69,7 @@ def test_the_restart_waits_for_a_running_delivery_and_happens_once_idle(
     held: list[Callable[[], None]] = []
     clock, activity = Clock(), Activity()
     restarter, tried = _restarter(rig.app.context.data_root, clock)
-    rig.viewer = ViewerApp(
-        lambda: rig.app.context,
-        token=rig.token,
-        origin=ORIGIN,
+    rig.serve(
         chat=_chat(DayChats(checkout, Desktop(home)), spawn=held.append, activity=activity),
         restart=restarter,
         activity=activity,
@@ -96,9 +92,7 @@ def test_a_failing_preflight_keeps_the_old_viewer_serving_and_says_so(
 ) -> None:
     clock = Clock()
     restarter, tried = _restarter(rig.app.context.data_root, clock, loads=False)
-    rig.viewer = ViewerApp(
-        lambda: rig.app.context, token=rig.token, origin=ORIGIN, restart=restarter
-    )
+    rig.serve(restart=restarter)
     assert _poll(restarter, rig.viewer.busy) is False
     report = rig.call("GET", "/api/report").body
     assert "could not be loaded, so the old viewer is still running" in report["restart_needed"]
