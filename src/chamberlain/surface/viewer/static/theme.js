@@ -1,6 +1,7 @@
 /* The theme switch: Match system (default), Light or Dark. Loaded in <head> without defer so the
    saved choice is applied before first paint. It sets data-theme on <html> (none = match system),
-   keeps the choice in localStorage and follows the system while "system" is chosen. */
+   follows the system while "system" is chosen, and keeps the choice in the owner's profile
+   (`viewer.theme`, via page.js); localStorage only holds a copy for before start-up answers. */
 (function () {
   "use strict";
   var KEY = "chamberlain.viewer.theme";
@@ -25,13 +26,32 @@
   }
 
   var choice = saved();
+  var select = null;
   apply(choice);
   if (query && query.addEventListener) {
     query.addEventListener("change", function () { if (choice === "system") apply(choice); });
   }
 
+  function remember(value) {
+    try {
+      if (value === "system") window.localStorage.removeItem(KEY);
+      else window.localStorage.setItem(KEY, value);
+    } catch (ignored) { /* the choice still applies for this window */ }
+  }
+
+  // The owner's profile is the truth (this page's origin changes at every viewer launch, so the
+  // saved choice in localStorage is only what shows before start-up reads the profile).
+  document.addEventListener("chamberlain:preferences", function () {
+    var stored = window.ChamberlainViewer.preferences.theme;
+    if (stored !== "system" && stored !== "light" && stored !== "dark") return;
+    choice = stored;
+    remember(choice);
+    apply(choice);
+    if (select) select.value = choice;
+  });
+
   document.addEventListener("DOMContentLoaded", function () {
-    var select = document.getElementById("theme-select");
+    select = document.getElementById("theme-select");
     if (!select) return;
     CHOICES.forEach(function (entry) {
       var option = document.createElement("option");
@@ -42,11 +62,11 @@
     select.value = choice;
     select.addEventListener("change", function () {
       choice = select.value;
-      try {
-        if (choice === "system") window.localStorage.removeItem(KEY);
-        else window.localStorage.setItem(KEY, choice);
-      } catch (ignored) { /* the choice still applies for this window */ }
+      remember(choice);
       apply(choice);
+      window.ChamberlainViewer.savePreference("theme", choice).catch(function () {
+        /* the choice still applies for this window; it is saved again at the next change */
+      });
     });
   });
 })();

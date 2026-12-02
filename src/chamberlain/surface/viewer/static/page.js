@@ -643,8 +643,19 @@
     });
   }
 
+  // Save one remembered choice in the owner's profile. It applies here at once; the promise
+  // fails if the profile could not be written.
+  function savePreference(name, value) {
+    var body = {};
+    body[name] = value;
+    window.ChamberlainViewer.preferences[name] = value;
+    return api("POST", "/api/preferences", body);
+  }
+
   function start() {
     api("GET", "/api/startup").then(function (data) {
+      window.ChamberlainViewer.preferences = data.preferences || {};
+      document.dispatchEvent(new CustomEvent("chamberlain:preferences"));
       window.ChamberlainViewer.rehearsal = data.rehearsal;
       window.ChamberlainViewer.model = data.model || "";
       window.ChamberlainViewer.agentName = data.agent_name || "The agent";
@@ -677,6 +688,9 @@
     dayLabel: dayLabel,
     failureText: failureText,
     post: post,
+    // The owner's remembered choices (`voice`, `theme`) live in their profile; start() fills this.
+    preferences: {},
+    savePreference: savePreference,
     render: function () { render(); },
     sections: sections,
     when: when,

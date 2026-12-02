@@ -144,6 +144,10 @@ class ViewerConfig(Model):
     a follow-up or a chat). One viewer is reused; it keeps running after the session ends."""
     notify_owner_on_pass: bool = False
     """On Windows, the operator tick announces new asks after a scheduled pass finishes."""
+    voice: Literal["local", "browser"] | None = None
+    """Where dictation turns speech into text; None until the owner chooses it in the viewer."""
+    theme: Literal["system", "light", "dark"] | None = None
+    """The viewer's colour theme; None follows the system. Written by the viewer's Theme switch."""
 
 
 class TickConfig(Model):

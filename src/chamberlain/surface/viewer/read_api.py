@@ -8,7 +8,7 @@ from typing import Any
 
 from chamberlain.agents import agent_model, agent_name
 from chamberlain.livetest.viewer import recent_runs
-from chamberlain.surface.viewer import complex_api, pages, views
+from chamberlain.surface.viewer import complex_api, pages, preferences_api, views
 from chamberlain.surface.viewer.routes import Request
 from chamberlain.writes import permission_tidy
 
@@ -21,6 +21,7 @@ def startup(request: Request) -> dict[str, Any]:
         "agent": ctx.agent,
         "agent_name": agent_name(ctx.agent),
         "model": agent_model(ctx.agent),
+        "preferences": preferences_api.current(request),
     }
 
 

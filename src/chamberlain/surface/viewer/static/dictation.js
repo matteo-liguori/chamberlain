@@ -126,10 +126,17 @@
   }
 
   // --- the owner's choice, kept in one place ----------------------------------------------
+  // The owner's profile holds the choice (it survives a new viewer launch, which is a new origin);
+  // localStorage is only a cache for when the profile has none.
+  function valid(value) {
+    return value === "local" || value === "browser" ? value : "";
+  }
+
   function choice() {
+    var saved = valid(V.preferences.voice);
+    if (saved) return saved;
     try {
-      var value = window.localStorage.getItem(CHOICE_KEY);
-      return value === "local" || value === "browser" ? value : "";
+      return valid(window.localStorage.getItem(CHOICE_KEY));
     } catch (_) {
       return "";
     }
@@ -139,8 +146,14 @@
     try {
       window.localStorage.setItem(CHOICE_KEY, value);
     } catch (_) {
-      /* the choice is then asked again next time */
+      /* the profile still keeps it */
     }
+    V.savePreference("voice", value).catch(function (error) {
+      // Recording may already have started: say it without changing what the control is doing.
+      state.message = "Couldn’t save the voice input choice. " + error.message;
+      state.warn = true;
+      notify();
+    });
   }
 
   function recognition() {
