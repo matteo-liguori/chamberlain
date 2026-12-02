@@ -26,6 +26,7 @@ from chamberlain.surface.agent.codex import (
 )
 from chamberlain.surface.agent.days import RETENTION, DayChats, registry
 from chamberlain.surface.agent.dispatch import open_thread
+from chamberlain.surface.agent.jsonl import ChatItem
 from chamberlain.surface.viewer.background import Spawn, in_background
 from chamberlain.surface.viewer.owner_api import OWNER_OUTCOMES, link_title, recorded_answer
 from chamberlain.surface.viewer.restart import Activity
@@ -335,7 +336,7 @@ def _user_item_after(path: Path, offset: int) -> bool:
     return any(item.kind == "user" for item in items)
 
 
-def _item(ctx: Context, item: rollout.ChatItem) -> dict[str, Any]:
+def _item(ctx: Context, item: ChatItem) -> dict[str, Any]:
     shown = asdict(item)
     shown["owner_cards"] = [
         {"handle": handle, "title": title}

@@ -1,24 +1,29 @@
 """Read the displayable parts of Codex rollout JSONL without loading a whole session."""
 
-import json
 import os
 import re
-import unicodedata
 from collections.abc import Iterator
-from dataclasses import dataclass
 from pathlib import Path
-from typing import BinaryIO, Literal, cast
+from typing import Literal, cast
 
-from chamberlain.schema.errors import ChamberlainError, ErrorCode
+from chamberlain.schema.errors import ChamberlainError
+from chamberlain.surface.agent import jsonl
+from chamberlain.surface.agent.jsonl import (
+    MAX_LINE_BYTES,
+    MAX_PAGE_BYTES,
+    TOOL_NAME,
+    ChatItem,
+    decode,
+    display_text,
+    json_object,
+    json_string,
+    records,
+    timestamp,
+)
 
-MAX_LINE_BYTES = 256 * 1024
-MAX_PAGE_BYTES = 1024 * 1024
 _MAX_TURN_BYTES = 4 * MAX_PAGE_BYTES
-MAX_PAGE_ITEMS = 200
-_MAX_TEXT = 12_000
 _QUIET_TURNS = 3
 _AUTOMATION_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
-_TOOL_NAME = re.compile(r"[A-Za-z0-9_.-]{1,120}")
 _OWNER_GRANT = re.compile(r"grant_[a-z0-9]{8,32}")
 _OWNER_ACTION = re.compile(r"act_[a-z0-9]{8,32}")
 _INSTRUCTION_PREFIXES = (
@@ -30,37 +35,10 @@ _INSTRUCTION_PREFIXES = (
     "<developer_instructions>",
     "<user_action>",
 )
-_BIDI_CONTROLS = frozenset("\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
 _APP_MARKUP = re.compile(
     r"<heartbeat>.*?</heartbeat>|^[ \t]*::[a-z][a-z-]*\{[^\n]*\}[ \t]*$", re.DOTALL | re.MULTILINE
 )
 """Codex Desktop's own markup in replies: heartbeat decisions and inbox or browser cards."""
-
-
-@dataclass(frozen=True)
-class ChatItem:
-    kind: Literal["user", "assistant", "tool", "completion"]
-    text: str
-    offset: int
-    timestamp: str | None
-    phase: str | None = None
-    status: str | None = None
-    owner_cards: tuple[str, ...] = ()
-
-
-def _object(value: object) -> dict[str, object]:
-    return cast(dict[str, object], value) if isinstance(value, dict) else {}
-
-
-def _string(value: object) -> str | None:
-    return value if isinstance(value, str) else None
-
-
-def _decode(line: bytes) -> dict[str, object]:
-    try:
-        return _object(json.loads(line))
-    except (ValueError, RecursionError):
-        return {}
 
 
 def session_meta(path: Path) -> dict[str, object]:
@@ -72,33 +50,8 @@ def session_meta(path: Path) -> dict[str, object]:
         return {}
     if len(line) > MAX_LINE_BYTES or not line.endswith(b"\n"):
         return {}
-    row = _decode(line)
-    return _object(row.get("payload")) if row.get("type") == "session_meta" else {}
-
-
-def _records(
-    stream: BinaryIO, offset: int, budget: int = MAX_PAGE_BYTES
-) -> Iterator[tuple[dict[str, object], int]]:
-    """Yield complete records and consumed offsets, including skipped oversized records."""
-    if offset:
-        stream.seek(offset - 1)
-        skipping = stream.read(1) != b"\n"
-    else:
-        skipping = False
-    end = offset + budget
-    while offset < end:
-        limit = min(MAX_LINE_BYTES + 1, end - offset)
-        line = stream.readline(limit)
-        if not line:
-            return
-        complete = line.endswith(b"\n")
-        oversized = len(line) > MAX_LINE_BYTES
-        if not (complete or oversized or skipping):
-            return  # Incomplete tail, or a record that can fit on the next page.
-        offset += len(line)
-        row = _decode(line) if complete and not (skipping or oversized) else {}
-        yield row, offset
-        skipping = not complete
+    row = decode(line)
+    return json_object(row.get("payload")) if row.get("type") == "session_meta" else {}
 
 
 def latest_turn_model(path: Path) -> dict[str, str | None] | None:
@@ -108,14 +61,13 @@ def latest_turn_model(path: Path) -> dict[str, str | None] | None:
         with path.open("rb") as stream:
             end = stream.seek(0, 2)
             offset = max(0, end - _MAX_TURN_BYTES)
-            stream.seek(0)
-            for row, _ in _records(stream, offset, budget=_MAX_TURN_BYTES):
+            for row, _ in records(stream, offset, budget=_MAX_TURN_BYTES):
                 if row.get("type") != "turn_context":
                     continue
-                context = _object(row.get("payload"))
-                model = _string(context.get("model"))
-                effort = _string(context.get("effort") or context.get("reasoning_effort"))
-                if model and _TOOL_NAME.fullmatch(model):
+                context = json_object(row.get("payload"))
+                model = json_string(context.get("model"))
+                effort = json_string(context.get("effort") or context.get("reasoning_effort"))
+                if model and TOOL_NAME.fullmatch(model):
                     latest = {
                         "model": model,
                         "effort": effort
@@ -144,7 +96,7 @@ def _message(payload: dict[str, object], role: Literal["user", "assistant"]) -> 
     wanted = "input_text" if role == "user" else "output_text"
     parts: list[str] = []
     for entry in cast(list[object], content):
-        part = _object(entry)
+        part = json_object(entry)
         value = part.get("text")
         if part.get("type") != wanted or not isinstance(value, str):
             continue
@@ -155,68 +107,52 @@ def _message(payload: dict[str, object], role: Literal["user", "assistant"]) -> 
     return "\n".join(parts)
 
 
-def _display_text(text: str) -> str:
-    display = "".join(
-        char
-        for char in text
-        if char in "\n\t"
-        or (char not in _BIDI_CONTROLS and unicodedata.category(char) not in {"Cc", "Cs"})
-    )
-    return display if len(display) <= _MAX_TEXT else display[:_MAX_TEXT] + "…"
-
-
-def display_text(text: str) -> str:
-    """Text safe to show as text: no control or bidirectional characters, bounded."""
-    return _display_text(text)
-
-
 def _owner_cards(tool: str, raw: object) -> tuple[str, ...]:
-    result = _decode(raw.encode()) if isinstance(raw, str) else _object(raw)
+    result = decode(raw.encode()) if isinstance(raw, str) else json_object(raw)
     envelope = (
-        _object(result.get("structuredContent") or result.get("structured_content")) or result
+        json_object(result.get("structuredContent") or result.get("structured_content")) or result
     )
     if envelope.get("ok", True) is not True or envelope.get("tool", tool) != tool:
         return ()
-    data = _object(envelope.get("data"))
+    data = json_object(envelope.get("data"))
     if tool == "propose":
-        handle = _string(data.get("owner_card"))
+        handle = json_string(data.get("owner_card"))
         return (handle,) if handle and _OWNER_GRANT.fullmatch(handle) else ()
-    actions = _object(data.get("card")).get("actions")
+    actions = json_object(data.get("card")).get("actions")
     if tool != "card" or not isinstance(actions, list):
         return ()
     return tuple(
         handle
         for entry in cast(list[object], actions)
-        if (fields := _object(entry)).get("for_owner") is True
-        and (handle := _string(fields.get("handle")))
+        if (fields := json_object(entry)).get("for_owner") is True
+        and (handle := json_string(fields.get("handle")))
         and _OWNER_ACTION.fullmatch(handle)
     )
 
 
 def _item(row: dict[str, object], offset: int) -> ChatItem | None:
-    payload = _object(row.get("payload"))
+    payload = json_object(row.get("payload"))
     kind = payload.get("type")
-    date = _string(row.get("timestamp"))
-    timestamp = date if date and len(date) <= 40 else None
+    when = timestamp(row)
     if row.get("type") == "response_item":
         # Native event_msg mirrors may straddle pages. Use the persisted model item
         # representation consistently instead of trying to deduplicate by text or timing.
-        role = _string(payload.get("role"))
+        role = json_string(payload.get("role"))
         if kind == "message" and (role == "user" or role == "assistant"):
-            text = _display_text(_message(payload, role))
+            text = display_text(_message(payload, role))
             if role == "assistant":
                 text = re.sub(r"\n{3,}", "\n\n", _APP_MARKUP.sub("", text)).strip()
             phase = payload.get("phase")
             shown_phase = phase if phase in ("commentary", "final_answer") else None
             if text:
-                return ChatItem(role, text, offset, timestamp, _string(shown_phase))
+                return ChatItem(role, text, offset, when, json_string(shown_phase))
         if kind in ("function_call", "custom_tool_call"):
-            name = _string(payload.get("name"))
-            text = f"Used {name}" if name and _TOOL_NAME.fullmatch(name) else "Used a tool"
-            return ChatItem("tool", text, offset, timestamp)
+            name = json_string(payload.get("name"))
+            text = f"Used {name}" if name and TOOL_NAME.fullmatch(name) else "Used a tool"
+            return ChatItem("tool", text, offset, when)
         if kind == "web_search_call":
-            return ChatItem("tool", "Searched the web", offset, timestamp)
-        name = _string(payload.get("name"))
+            return ChatItem("tool", "Searched the web", offset, when)
+        name = json_string(payload.get("name"))
         if (
             kind == "function_call_output"
             and payload.get("namespace") == "mcp__chamberlain"
@@ -224,11 +160,11 @@ def _item(row: dict[str, object], offset: int) -> ChatItem | None:
             and (cards := _owner_cards(name, payload.get("output")))
         ):
             return ChatItem(
-                "tool", "Chamberlain needs your response", offset, timestamp, owner_cards=cards
+                "tool", "Chamberlain needs your response", offset, when, owner_cards=cards
             )
     if row.get("type") == "event_msg":
-        completed = _object(payload.get("item"))
-        tool = _string(completed.get("tool"))
+        completed = json_object(payload.get("item"))
+        tool = json_string(completed.get("tool"))
         if (
             kind == "item_completed"
             and completed.get("type") == "mcp_tool_call"
@@ -237,15 +173,19 @@ def _item(row: dict[str, object], offset: int) -> ChatItem | None:
             and (cards := _owner_cards(tool, completed.get("result")))
         ):
             return ChatItem(
-                "tool", "Chamberlain needs your response", offset, timestamp, owner_cards=cards
+                "tool", "Chamberlain needs your response", offset, when, owner_cards=cards
             )
         if kind in ("task_complete", "turn_complete"):
-            return ChatItem("completion", "Turn completed", offset, timestamp, status="completed")
+            return ChatItem("completion", "Turn completed", offset, when, status="completed")
         if kind == "turn_aborted":
-            return ChatItem(
-                "completion", "Turn interrupted", offset, timestamp, status="interrupted"
-            )
+            return ChatItem("completion", "Turn interrupted", offset, when, status="interrupted")
     return None
+
+
+def _items(row: dict[str, object], offset: int) -> list[ChatItem]:
+    """A rollout record shows as one item at most."""
+    item = _item(row, offset)
+    return [] if item is None else [item]
 
 
 def has_opening_line(path: Path, marker: str) -> bool:
@@ -254,8 +194,8 @@ def has_opening_line(path: Path, marker: str) -> bool:
         return False
     try:
         with path.open("rb") as stream:
-            for row, _ in _records(stream, 0):
-                payload = _object(row.get("payload"))
+            for row, _ in records(stream, 0):
+                payload = json_object(row.get("payload"))
                 if (
                     row.get("type") == "response_item"
                     and payload.get("type") == "message"
@@ -280,7 +220,7 @@ def native_path(raw: str) -> Path:
 
 
 def _automation_setting_ids(payload: dict[str, object], automations: Path) -> set[str]:
-    roots = _object(payload.get("thread_settings")).get("runtime_workspace_roots")
+    roots = json_object(payload.get("thread_settings")).get("runtime_workspace_roots")
     if not isinstance(roots, list):
         return set()
     matches: set[str] = set()
@@ -293,8 +233,8 @@ def _automation_setting_ids(payload: dict[str, object], automations: Path) -> se
 
 
 def _scheduled_cron_turn(payload: dict[str, object]) -> str | None:
-    attribution = _object(payload.get("turn_attribution"))
-    turn = _string(payload.get("turn_id"))
+    attribution = json_object(payload.get("turn_attribution"))
+    turn = json_string(payload.get("turn_id"))
     if (
         not turn
         or payload.get("root_turn_id") != turn
@@ -314,8 +254,8 @@ def _prompt_result(payload: dict[str, object], turn: str) -> bool:
         and payload.get("name") == "automation_update"
         and payload.get("namespace") == "codex_app"
         and "call_id" not in payload
-        and bool(_string(payload.get("id")))
-        and _object(payload.get("internal_chat_message_metadata_passthrough")).get("turn_id")
+        and bool(json_string(payload.get("id")))
+        and json_object(payload.get("internal_chat_message_metadata_passthrough")).get("turn_id")
         == turn
     )
 
@@ -342,7 +282,7 @@ def _native_automation_match(
     header = next(records, None)
     if header is None:
         return False
-    meta = _object(header.get("payload"))
+    meta = json_object(header.get("payload"))
     if (
         header.get("type") != "session_meta"
         or meta.get("id") != thread
@@ -355,7 +295,7 @@ def _native_automation_match(
     automation_ids: set[str] = set()
     turn: str | None = None
     for row in records:
-        payload = _object(row.get("payload"))
+        payload = json_object(row.get("payload"))
         kind = payload.get("type")
         match row.get("type"):
             case "event_msg":
@@ -379,7 +319,7 @@ def _native_automation_match(
                     continue
                 if turn is None or len(automation_ids) != 1 or not _prompt_result(payload, turn):
                     return False
-                output = _string(payload.get("output"))
+                output = json_string(payload.get("output"))
                 if output is None or not _prompt_has_exact_line(
                     output, next(iter(automation_ids)), markers
                 ):
@@ -389,8 +329,8 @@ def _native_automation_match(
                 row = next(records, None)
                 if row is None:
                     return False
-                mirror = _object(row.get("payload"))
-                item = _object(mirror.get("item"))
+                mirror = json_object(row.get("payload"))
+                item = json_object(mirror.get("item"))
                 return (
                     row.get("type") == "event_msg"
                     and mirror.get("type") == "item_completed"
@@ -415,8 +355,8 @@ def has_automation_opening_line(
     """Match a native scheduled prompt without exposing developer text or tool results."""
     try:
         with path.open("rb") as stream:
-            records = (row for row, _ in _records(stream, 0))
-            return _native_automation_match(records, thread, home, markers)
+            rows = (row for row, _ in records(stream, 0))
+            return _native_automation_match(rows, thread, home, markers)
     except FileNotFoundError:
         return False
     except OSError:
@@ -426,7 +366,7 @@ def has_automation_opening_line(
 def _is_dispatch_start(payload: dict[str, object], thread: str, token: str, session: str) -> bool:
     if payload.get("thread_id") != thread:
         return False
-    item = _object(payload.get("item"))
+    item = json_object(payload.get("item"))
     if (
         item.get("type") not in ("McpToolCall", "mcp_tool_call")
         or item.get("server") not in ("chamberlain", "mcp__chamberlain")
@@ -434,16 +374,16 @@ def _is_dispatch_start(payload: dict[str, object], thread: str, token: str, sess
         or item.get("status") != "completed"
     ):
         return False
-    request = _object(item.get("arguments"))
-    result = _object(item.get("result"))
-    reply = _object(result.get("structuredContent") or result.get("structured_content"))
+    request = json_object(item.get("arguments"))
+    result = json_object(item.get("result"))
+    reply = json_object(result.get("structuredContent") or result.get("structured_content"))
     return (
         request.get("purpose") == "scheduled"
         and request.get("scheduled_dispatch") == token
         and result.get("isError") is not True
         and reply.get("ok", True) is True
         and "error" not in reply
-        and _object(reply.get("data")).get("session") == session
+        and json_object(reply.get("data")).get("session") == session
     )
 
 
@@ -455,12 +395,11 @@ def dispatch_turn_ended(path: Path, thread: str, token: str, session: str) -> bo
         with path.open("rb") as stream:
             size = stream.seek(0, 2)
             offset = max(0, size - _MAX_TURN_BYTES)
-            stream.seek(offset)
-            for row, _ in _records(stream, offset, size - offset):
+            for row, _ in records(stream, offset, size - offset):
                 if row.get("type") != "event_msg":
                     continue
-                payload = _object(row.get("payload"))
-                turn_id = _string(payload.get("turn_id"))
+                payload = json_object(row.get("payload"))
+                turn_id = json_string(payload.get("turn_id"))
                 if not turn_id:
                     continue
                 kind = payload.get("type")
@@ -473,40 +412,9 @@ def dispatch_turn_ended(path: Path, thread: str, token: str, session: str) -> bo
     return len(bound) == 1 and bound == ended
 
 
-def more_waiting(stream: BinaryIO, after_offset: int, offset: int, items: int) -> bool:
-    """Whether a page that read `after_offset` to `offset` stopped at its item or byte limit with
-    a whole record (or an oversized one that will be skipped) starting at `offset`. A page that
-    ran out of log needs no look, and a half-written last line does not count, so a caller that
-    polls again at once cannot spin."""
-    if items < MAX_PAGE_ITEMS and offset - after_offset < MAX_PAGE_BYTES - MAX_LINE_BYTES:
-        return False
-    stream.seek(offset)
-    line = stream.readline(MAX_LINE_BYTES + 1)
-    return line.endswith(b"\n") or len(line) > MAX_LINE_BYTES
-
-
 def read_page(path: Path, after_offset: int = 0) -> tuple[list[ChatItem], int, bool]:
-    """One page: display-only text, the next byte offset, and whether the page stopped at its
-    item or byte limit with a complete record already waiting. Render the text as text nodes."""
-    if after_offset < 0:
-        raise ChamberlainError(ErrorCode.REQUEST_BAD_CURSOR, "The chat offset cannot be negative.")
-    items: list[ChatItem] = []
-    offset = after_offset
-    try:
-        with path.open("rb") as stream:
-            if after_offset > stream.seek(0, 2):
-                raise ChamberlainError(ErrorCode.CURSOR_EXPIRED, "The chat log was replaced.")
-            stream.seek(0)
-            for row, next_offset in _records(stream, after_offset):
-                offset = next_offset
-                if (item := _item(row, offset)) is not None:
-                    items.append(item)
-                    if len(items) == MAX_PAGE_ITEMS:
-                        break
-            more = more_waiting(stream, after_offset, offset, len(items))
-    except OSError:
-        raise _unavailable() from None
-    return items, offset, more
+    """One page of the rollout (see `jsonl.read_page`). Render the text as text nodes."""
+    return jsonl.read_page(path, after_offset, _items, "Codex")
 
 
 def can_continue_quiet_day(path: Path) -> bool:
@@ -516,12 +424,11 @@ def can_continue_quiet_day(path: Path) -> bool:
             size = stream.seek(0, 2)
             if size > MAX_PAGE_BYTES:
                 return False
-            stream.seek(0)
             started = completed = consumed = 0
             spare_context = False
-            for row, offset in _records(stream, 0):
+            for row, offset in records(stream, 0):
                 consumed = offset
-                payload = _object(row.get("payload"))
+                payload = json_object(row.get("payload"))
                 kind = payload.get("type")
                 if row.get("type") == "compacted" or kind == "context_compacted":
                     return False
@@ -532,9 +439,9 @@ def can_continue_quiet_day(path: Path) -> bool:
                 elif kind in ("task_complete", "turn_aborted"):
                     completed += 1
                 elif kind == "token_count":
-                    info = _object(payload.get("info"))
+                    info = json_object(payload.get("info"))
                     if info:
-                        usage = _object(info.get("last_token_usage"))
+                        usage = json_object(info.get("last_token_usage"))
                         used, window = usage.get("input_tokens"), info.get("model_context_window")
                         spare_context = (
                             type(used) is int and type(window) is int and 0 < used < window // 2
@@ -545,4 +452,4 @@ def can_continue_quiet_day(path: Path) -> bool:
 
 
 def _unavailable() -> ChamberlainError:
-    return ChamberlainError(ErrorCode.SOURCE_UNAVAILABLE, "The Codex chat log is unavailable.")
+    return jsonl.unavailable("Codex")

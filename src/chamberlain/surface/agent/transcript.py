@@ -3,28 +3,24 @@
 The folder name is derived from the working folder by Claude Code (and shortened with a hash for
 a long path), so a session is found by its ID under every project folder, never by the name."""
 
-import json
-import re
 from collections.abc import Iterator
 from pathlib import Path
 from typing import cast
 from uuid import UUID
 
 from chamberlain.review.homes import agent_homes
-from chamberlain.schema.errors import ChamberlainError, ErrorCode
-from chamberlain.surface.agent.rollout import (
-    MAX_LINE_BYTES,
-    MAX_PAGE_BYTES,
-    MAX_PAGE_ITEMS,
+from chamberlain.surface.agent import jsonl
+from chamberlain.surface.agent.jsonl import (
+    TOOL_NAME,
     ChatItem,
+    decode,
     display_text,
-    more_waiting,
+    json_object,
+    timestamp,
 )
 
 START_TOOL = "mcp__chamberlain__start"
 _MAX_BYTES = 32 * 1024 * 1024
-NEWLINE = bytes([10])
-_TOOL_NAME = re.compile(r"[A-Za-z0-9_.-]{1,120}")
 _MARKUP = ("<system-reminder>", "<command-", "<local-command-")
 
 
@@ -46,26 +42,21 @@ def find(session_id: str) -> Path | None:
         return None
 
 
-def _object(value: object) -> dict[str, object]:
-    return cast(dict[str, object], value) if isinstance(value, dict) else {}
-
-
 def _rows(path: Path) -> Iterator[dict[str, object]]:
+    """Every record of a whole transcript, however long its lines (a line that is not JSON reads
+    as an empty record)."""
     if path.stat().st_size > _MAX_BYTES:
         return
     with path.open("rb") as stream:
         for line in stream:
-            try:
-                yield _object(json.loads(line))
-            except (ValueError, RecursionError):
-                continue
+            yield decode(line)
 
 
 def _blocks(row: dict[str, object]) -> list[dict[str, object]]:
-    content = _object(row.get("message")).get("content")
+    content = json_object(row.get("message")).get("content")
     if not isinstance(content, list):
         return []
-    return [_object(block) for block in cast(list[object], content)]
+    return [json_object(block) for block in cast(list[object], content)]
 
 
 def dispatch_turn_ended(session_id: str, token: str, session: str) -> bool:
@@ -88,7 +79,7 @@ def dispatch_turn_ended(session_id: str, token: str, session: str) -> bool:
                     if (
                         block.get("type") == "tool_use"
                         and block.get("name") == START_TOOL
-                        and _object(block.get("input")).get("scheduled_dispatch") == token
+                        and json_object(block.get("input")).get("scheduled_dispatch") == token
                     ):
                         started = True
     except OSError:
@@ -97,7 +88,7 @@ def dispatch_turn_ended(session_id: str, token: str, session: str) -> bool:
         started
         and last is not None
         and last.get("type") == "assistant"
-        and _object(last.get("message")).get("stop_reason") == "end_turn"
+        and json_object(last.get("message")).get("stop_reason") == "end_turn"
     )
 
 
@@ -107,9 +98,8 @@ def _items(row: dict[str, object], offset: int) -> list[ChatItem]:
     kind = row.get("type")
     if row.get("isSidechain") is True or kind not in ("user", "assistant"):
         return []
-    stamp = row.get("timestamp")
-    when = stamp if isinstance(stamp, str) and len(stamp) <= 40 else None
-    message = _object(row.get("message"))
+    when = timestamp(row)
+    message = json_object(row.get("message"))
     content = message.get("content")
     shown: list[ChatItem] = []
     if kind == "user":
@@ -129,7 +119,7 @@ def _items(row: dict[str, object], offset: int) -> list[ChatItem]:
             shown.append(ChatItem("assistant", display_text(text.strip()), offset, when))
         elif block.get("type") == "tool_use":
             tool = name.removeprefix("mcp__chamberlain__") if isinstance(name, str) else ""
-            label = f"Used {tool}" if _TOOL_NAME.fullmatch(tool) else "Used a tool"
+            label = f"Used {tool}" if TOOL_NAME.fullmatch(tool) else "Used a tool"
             shown.append(ChatItem("tool", label, offset, when))
     if message.get("stop_reason") == "end_turn":
         shown.append(ChatItem("completion", "Turn completed", offset, when, status="completed"))
@@ -137,31 +127,5 @@ def _items(row: dict[str, object], offset: int) -> list[ChatItem]:
 
 
 def read_page(path: Path, after_offset: int = 0) -> tuple[list[ChatItem], int, bool]:
-    """Display-only items, the next byte offset and whether a complete record is already waiting
-    past the page limit, like the Codex log reader: complete lines only, bounded pages. Render
-    the text as text nodes."""
-    if after_offset < 0:
-        raise ChamberlainError(ErrorCode.REQUEST_BAD_CURSOR, "The chat offset cannot be negative.")
-    items: list[ChatItem] = []
-    offset = after_offset
-    try:
-        with path.open("rb") as stream:
-            if after_offset > stream.seek(0, 2):
-                raise ChamberlainError(ErrorCode.CURSOR_EXPIRED, "The chat log was replaced.")
-            stream.seek(after_offset)
-            while offset - after_offset < MAX_PAGE_BYTES and len(items) < MAX_PAGE_ITEMS:
-                line = stream.readline(MAX_LINE_BYTES + 1)
-                if not line or not (line.endswith(NEWLINE) or len(line) > MAX_LINE_BYTES):
-                    break  # the end, or a record still being written
-                offset += len(line)
-                try:
-                    row = _object(json.loads(line))
-                except (ValueError, RecursionError):
-                    continue
-                items.extend(_items(row, offset))
-            more = more_waiting(stream, after_offset, offset, len(items))
-    except OSError:
-        raise ChamberlainError(
-            ErrorCode.SOURCE_UNAVAILABLE, "The Claude chat log is unavailable."
-        ) from None
-    return items, offset, more
+    """One page of the transcript (see `jsonl.read_page`). Render the text as text nodes."""
+    return jsonl.read_page(path, after_offset, _items, "Claude")
