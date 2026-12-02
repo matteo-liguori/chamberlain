@@ -407,7 +407,7 @@ stage; kinds are matched by their string value and an unplaced kind falls back t
 ### The agent that runs passes
 
 - **A-43** *Choice.* `tick.agent` is `codex` (default) or `claude`; `chamberlain agent [name]`
-  shows or sets it, editing the profile in place with a backup (comments kept). `claude` always
+  shows or sets it, editing the profile in place (comments kept). `claude` always
   dispatches from the tick (`TickConfig.dispatches`): Claude has no automations to hand the
   passes to. The setting is read when an app opens, so a running viewer keeps the old one until
   restarted. With `codex` nothing in A-34 to A-42 changes.

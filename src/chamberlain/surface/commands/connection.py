@@ -44,7 +44,7 @@ def _agent_arguments(parser: argparse.ArgumentParser) -> None:
 def _agent(root: Path, args: argparse.Namespace, out: TextIO) -> int:
     """`chamberlain agent [codex|claude]`: the setting takes effect at the next tick; a running
     viewer keeps the old one until it is restarted."""
-    changed = args.name is not None and set_agent(root, args.name) is not None
+    changed = args.name is not None and set_agent(root, args.name)
     released = None
     if changed:
         with closing(open_app(root)) as app, transaction(app.context.db):

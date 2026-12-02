@@ -315,7 +315,7 @@ class WriteRig:
 def make_rig(*, send_absence_provable: bool = False, policy: WritePolicy | None = None) -> WriteRig:
     clock = ManualClock()
     db = connect(MEMORY)
-    migrate(db, clock, backup_dir=None)
+    migrate(db, clock)
     fake = FakeProvider(clock, send_absence_provable=send_absence_provable)
     fake.mail.add_source(MAIL)
     fake.calendar.add_source(CALENDAR, OWNER)

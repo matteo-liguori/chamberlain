@@ -140,11 +140,6 @@ def test_start_in_tray_is_turned_on_once_only_where_the_add_on_is(tmp_path: Path
     assert 'user_pref("mail.closeToTray.startInTray", true);' in text
     assert "minimizeToTray" not in text, "the old setting is removed"
     assert 'user_pref("x.y", 1);' in text, "other settings stay"
-    backup = profile / "prefs.js.chamberlain-backup"
-    assert (
-        backup.read_text("utf-8")
-        == 'user_pref("mail.minimizeToTray", false);\nuser_pref("x.y", 1);\n'
-    )
     assert ensure_tray(home) == [], "already on: the file is left alone"
     assert "closeToTray" not in (other / "prefs.js").read_text("utf-8")
 

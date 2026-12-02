@@ -69,7 +69,7 @@ def test_the_migration_gives_existing_actions_for_owner_0(tmp_path: Path) -> Non
     before = [m for m in discover() if m.version < 290]
     connection = connect(tmp_path / DB_NAME)
     try:
-        migrate(connection, clock, backup_dir=tmp_path / "backups", migrations=before)
+        migrate(connection, clock, migrations=before)
         with transaction(connection):
             connection.execute(
                 "INSERT INTO cards (handle, title, created_at, updated_at) "
@@ -80,9 +80,7 @@ def test_the_migration_gives_existing_actions_for_owner_0(tmp_path: Path) -> Non
                 "('act_aaaaaaaa', 'card_aaaaaaaa', 'Old step', '2026-01-01T00:00:00Z', "
                 "'2026-01-01T00:00:00Z')"
             )
-        assert migrate(connection, clock, backup_dir=tmp_path / "backups") == [
-            m.version for m in discover() if m.version >= 290
-        ]
+        assert migrate(connection, clock) == [m.version for m in discover() if m.version >= 290]
         row = connection.execute("SELECT for_owner, permission_grant FROM actions").fetchone()
         assert tuple(row) == (0, None)
         card = connection.execute("SELECT title, recognise FROM cards").fetchone()

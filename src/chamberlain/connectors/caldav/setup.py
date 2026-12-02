@@ -162,7 +162,7 @@ def saved_password(store: SecretStore, username: str) -> str:
 
 
 def register_all(path: Path, username: str, calendars: list[tuple[str, Discovered]]) -> bool:
-    """Add calendars to the profile in one write with one backup. True when anything changed.
+    """Add calendars to the profile in one write. True when anything changed.
 
     Idempotent. The owner's comments and layout in the profile stay as they were.
     """

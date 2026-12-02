@@ -84,13 +84,6 @@ def test_windows_apply_registers_a_hidden_non_overlapping_task_and_verifies(
     assert not (tmp_path / "data" / "run" / "tick-task.xml").exists()
 
 
-def test_windows_apply_saves_the_task_it_replaces(tmp_path: Path) -> None:
-    runner = FakeRunner(existing=True)
-    install(target(tmp_path, "win32"), every_minutes=10, apply=True, runner=runner)
-    saved = list((tmp_path / "data" / "backups").iterdir())
-    assert [p.read_text(encoding="utf-8") for p in saved] == ["<old-task/>"]
-
-
 def test_the_interval_is_checked(tmp_path: Path) -> None:
     with pytest.raises(ChamberlainError):
         install(target(tmp_path, "win32"), every_minutes=0, apply=False, runner=FakeRunner())
@@ -117,8 +110,6 @@ def test_mac_writes_a_launch_agent_and_loads_it(tmp_path: Path) -> None:
     assert "<integer>300</integer>" in plist
     assert "<string>--quiet</string>" in plist
     assert ["launchctl", "bootstrap", "gui/501", str(t.plist_path)] in runner.calls
-    install(t, every_minutes=5, apply=True, runner=runner)  # again: the old file is saved
-    assert len(list((tmp_path / "data" / "backups").iterdir())) == 1
     assert "Unloaded" in uninstall(t, apply=True, runner=runner)[0]
     assert not t.plist_path.exists()
 

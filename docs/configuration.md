@@ -190,13 +190,12 @@ own mailbox address. `pairs`, `invitee_mail` and `invitee_calendar` may only nam
 listed here.
 
 Run `chamberlain config add-test-calendar calendar:work` to add an existing calendar
-source to `live_test.calendars`. The command validates the updated profile and prints the path
-to a byte-for-byte backup when it makes a change. Enrollment leaves the live-test and calendar
+source to `live_test.calendars`. The command validates the updated profile and prints whether it
+changed the profile. Enrollment leaves the live-test and calendar
 edit approval settings as configured.
 
 ## Upgrading a private report layout
 
 `chamberlain --data ROOT config report-guide` previews the move from a private slot
-layout to the version-2 daily guide. Add `--apply` to save an exact backup under
-`ROOT/backups` and install the guide. An existing version-2 guide is kept as written.
+layout to the version-2 daily guide. Add `--apply` to install the guide. An existing version-2 guide is kept as written.
 Without a private layout, Chamberlain uses the shipped guide.

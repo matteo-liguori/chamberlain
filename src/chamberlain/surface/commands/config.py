@@ -30,9 +30,7 @@ def _config_arguments(parser: argparse.ArgumentParser) -> None:
     actions.add_parser("validate", help="check the connection profile")
     actions.add_parser("show", help="print the connection profile")
     guide = actions.add_parser("report-guide", help="upgrade a private report layout")
-    guide.add_argument(
-        "--apply", action="store_true", help="back up and upgrade the private layout"
-    )
+    guide.add_argument("--apply", action="store_true", help="upgrade the private layout")
     migration = actions.add_parser("migrate", help="preview or apply the local store upgrade")
     migration.add_argument("--apply", action="store_true")
     enroll = actions.add_parser(
@@ -48,11 +46,8 @@ def _config(root: Path, args: argparse.Namespace, out: TextIO) -> int:
     if args.action == "report-guide":
         return report_guide(root, apply=args.apply, out=out)
     if args.action == "add-test-calendar":
-        backup = add_test_calendar(root, args.source)
-        result = {"ok": True, "source": args.source, "changed": backup is not None}
-        if backup is not None:
-            result["backup"] = str(backup)
-        print_json(out, result)
+        changed = add_test_calendar(root, args.source)
+        print_json(out, {"ok": True, "source": args.source, "changed": changed})
         return EXIT_OK
     connections = load_connections(root)
     if args.action == "show":

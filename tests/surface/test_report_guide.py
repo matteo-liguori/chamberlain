@@ -8,7 +8,7 @@ from chamberlain.runs.template import parse_template, private_path
 from chamberlain.surface.cli import main
 
 
-def test_a_private_layout_can_be_backed_up_and_upgraded(tmp_path: Path) -> None:
+def test_a_private_layout_can_be_upgraded(tmp_path: Path) -> None:
     root = tmp_path / "private"
     path = private_path(root)
     path.parent.mkdir(parents=True)
@@ -20,12 +20,9 @@ def test_a_private_layout_can_be_backed_up_and_upgraded(tmp_path: Path) -> None:
     assert main(command, out) == 0
     assert json.loads(out.getvalue())["would_upgrade"] is True
     assert path.read_bytes() == old
-    assert not (root / "backups").exists()
 
     out = StringIO()
     assert main([*command, "--apply"], out) == 0
-    result = json.loads(out.getvalue())
-    assert Path(result["backup"]).read_bytes() == old
     assert parse_template(path.read_text(encoding="utf-8")).version == 2
 
     custom = b"version: 2\ntitle: My report\nguide: Own wording.\n"

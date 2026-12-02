@@ -4,22 +4,18 @@ Contract: docs/contracts/09-storage.md (S-8 to S-15).
 """
 
 import hashlib
-import os
 import re
 import sqlite3
 from collections.abc import Sequence
-from contextlib import closing
 from dataclasses import dataclass
 from importlib import resources
-from itertools import count
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 from chamberlain.dataroot import refuse_inside_checkout
 from chamberlain.domain.timefmt import ts
 from chamberlain.ports.clock import Clock
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
-from chamberlain.store.db import DB_NAME, connect, integrity_ok, table_names, transaction
+from chamberlain.store.db import DB_NAME, connect, table_names, transaction
 
 _FILE_NAME = re.compile(r"^(\d{4})_([a-z0-9_]+)\.sql$")
 _TABLE = "schema_migrations"
@@ -123,21 +119,16 @@ def migrate(
     connection: sqlite3.Connection,
     clock: Clock,
     *,
-    backup_dir: Path | None,
     migrations: Sequence[Migration] | None = None,
 ) -> list[int]:
     """Apply pending migrations in order and return their versions.
 
-    Each runs in one transaction with its ledger row (S-8). A database that
-    already holds data is backed up first (S-10); pass `backup_dir=None` only
-    for an in-memory database.
+    Each runs in one transaction with its ledger row (S-8).
     """
     discovered = discover() if migrations is None else migrations
     todo = pending(connection, discovered)
     if not todo:
         return []
-    if applied_versions(connection) and backup_dir is not None:
-        _backup(connection, backup_dir / f"pre-migration-{todo[0].version:04d}.sqlite3")
     connection.execute(
         f"CREATE TABLE IF NOT EXISTS {_TABLE} ("
         "version INTEGER PRIMARY KEY, name TEXT NOT NULL, "
@@ -164,33 +155,6 @@ def migrate(
     return done
 
 
-def _backup(connection: sqlite3.Connection, target: Path) -> None:
-    """Publish a complete SQLite backup without replacing an earlier attempt's backup."""
-    try:
-        target.parent.mkdir(parents=True, exist_ok=True)
-        with TemporaryDirectory(prefix=".migration-", dir=target.parent) as work:
-            staged = Path(work) / target.name
-            with closing(sqlite3.connect(staged)) as copy:
-                connection.backup(copy)
-                if not integrity_ok(copy):
-                    raise _fail("The pre-migration backup did not pass SQLite's integrity check.")
-            # The staged copy is on the same filesystem. Link publishes it in one step
-            # and fails on collision, so another opener's complete backup stays in place.
-            for number in count(1):
-                name = target if number == 1 else target.with_stem(f"{target.stem}-{number}")
-                try:
-                    os.link(staged, name)
-                except FileExistsError:
-                    continue
-                return
-    except (OSError, sqlite3.Error) as error:
-        raise ChamberlainError(
-            ErrorCode.STORE_MIGRATION_FAILED,
-            "The pre-migration backup could not be saved. The next migration did not run.",
-            detail=str(error)[:300],
-        ) from error
-
-
 def stamp(clock: Clock) -> str:
     """The clock's time in the stored form (D-7)."""
     return ts(clock.now())
@@ -202,7 +166,7 @@ def open_store(data_root: Path, clock: Clock) -> sqlite3.Connection:
     data_root.mkdir(parents=True, exist_ok=True)
     connection = connect(data_root / DB_NAME)
     try:
-        migrate(connection, clock, backup_dir=data_root / "backups")
+        migrate(connection, clock)
     except BaseException:
         connection.close()
         raise

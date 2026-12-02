@@ -18,7 +18,7 @@ def test_config_migrate_previews_unless_apply_is_explicit(
     database = data_root / DB_NAME
     migrations = discover()
     with closing(connect(database)) as store:
-        migrate(store, clock, backup_dir=None, migrations=migrations[:1])
+        migrate(store, clock, migrations=migrations[:1])
     before = database.read_bytes()
     command = ["--data", str(data_root), "config", "migrate"]
 
@@ -30,7 +30,6 @@ def test_config_migrate_previews_unless_apply_is_explicit(
         "store_version": BASELINE_VERSION,
         "pending": [m.version for m in migrations[1:]],
         "applied": [],
-        "backup": None,
     }
     assert database.read_bytes() == before
     assert list(data_root.iterdir()) == [database]
@@ -40,4 +39,3 @@ def test_config_migrate_previews_unless_apply_is_explicit(
     result = json.loads(apply.getvalue())
     assert result["mode"] == "apply"
     assert result["applied"] == [m.version for m in migrations[1:]]
-    assert (Path(result["backup"]) / "pre-migration-0280.sqlite3").is_file()

@@ -4,7 +4,7 @@ The tick runs `chamberlain.surface.cli --data ROOT tick --quiet` every `tick.eve
 (profile, default 60) while the person is logged on, plus once `presync_minutes` before each
 scheduled pass, so the agent starts on freshly synced mail: a hidden Windows Task Scheduler task
 (overlapping runs ignored) or a macOS LaunchAgent. Nothing changes without `--apply`; whatever
-is replaced is first saved under `<data root>/backups/`. The runner and every path are injected,
+is replaced is overwritten. The runner and every path are injected,
 so tests touch no real system.
 """
 
@@ -274,14 +274,6 @@ def _check_minutes(every: int) -> None:
         )
 
 
-def _backup(root: Path, name: str, text: str, now: datetime) -> Path:
-    folder = root / "backups"
-    folder.mkdir(parents=True, exist_ok=True)
-    path = folder / f"{name}-{now.strftime('%Y%m%dT%H%M%S')}"
-    path.write_text(text, encoding="utf-8")
-    return path
-
-
 def install(
     target: Target,
     *,
@@ -316,12 +308,9 @@ def install(
             f"  runs: {command}",
         ]
         if existing.returncode == 0:
-            lines.append("  it replaces the task of that name that exists now (saved first).")
+            lines.append("  it replaces the task of that name that exists now.")
         if not apply:
             return [*lines, "Add --apply to do it."]
-        if existing.returncode == 0:
-            saved = _backup(target.root, "tick-task.xml", existing.stdout, target.now())
-            lines.append(f"  saved the old task to {saved}")
         target.work_dir.mkdir(parents=True, exist_ok=True)
         definition = target.work_dir / "tick-task.xml"
         definition.write_text(
@@ -355,11 +344,6 @@ def install(
         ]
         if not apply:
             return [*lines, "Add --apply to do it."]
-        if target.plist_path.is_file():
-            old = target.plist_path.read_text(encoding="utf-8")
-            lines.append(
-                f"  saved the old file to {_backup(target.root, 'tick.plist', old, target.now())}"
-            )
         (target.root / "logs").mkdir(parents=True, exist_ok=True)
         target.plist_path.parent.mkdir(parents=True, exist_ok=True)
         target.plist_path.write_text(

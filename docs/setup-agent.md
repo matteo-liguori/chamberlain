@@ -69,8 +69,7 @@ connection files.
    in the hidden prompt.
 2. Use `chamberlain setup icloud register --apple-id EMAIL`. If there is more
    than one candidate, ask which calendar to add and repeat with
-   `--calendar NAME` and the chosen `--source calendar:NAME`. The command
-   keeps a backup if it changes the profile.
+   `--calendar NAME` and the chosen `--source calendar:NAME`.
 
 ## Verify first use
 
@@ -110,8 +109,8 @@ and sandbox options. Keep the old installation available for rollback and keep o
 installation writing.
 
 For a profile version change, preview with `chamberlain config migrate`.
-Use `chamberlain config migrate --apply` after reviewing the plan, keep its
-backup and run `chamberlain config validate` before using the profile. Read
+Use `chamberlain config migrate --apply` after reviewing the plan, then run
+`chamberlain config validate` before using the profile. Read
 the notes for a published tag with `chamberlain updates notes TAG` before
 applying a release or restarting the add-on.
 
@@ -119,4 +118,4 @@ If setup is interrupted, reopen the same data root and run setup status again.
 For a bridge that does not answer, check Thunderbird, the installed add-on
 and native host registration. For expired consent, repeat the provider's
 sign-in and recheck it. For an invalid profile, use config validation to locate
-the field and repair it or restore the last backup before retrying.
+the field and repair it before retrying.
