@@ -413,8 +413,8 @@
     clearInterval(ticker);
     stopMeter();
     var noSound = endWatch();
-    if (!message && !heard && noSound) {
-      message = "The microphone picked up no sound.";
+    if (!message && !heard) {
+      message = noSound ? "The microphone picked up no sound." : "No speech was heard.";
       warn = true;
     }
     set("idle", message || (heard ? ADDED : ""), warn);
