@@ -291,22 +291,20 @@ def stamp_before(ctx: Context, span: timedelta) -> str:
 
 
 def collect(ctx: Context) -> Collected:
-    """Build the detector input. Store reads are plain SELECTs (A-8)."""
+    """Build the detector input. Store reads are plain SELECTs (A-8). The store-only part is
+    `waiting_data`, so a field added there reaches both the full pass and the waiting refresh."""
     now = stamp(ctx.clock)
     snapshots = _health(ctx)
     unreadable = _mail(ctx, snapshots)
     slots, unreadable_calendars = _calendars(ctx, snapshots)
-    scan, orphans = _orphan_batch(ctx.db)
     links = card_links(ctx.db)
-    data = DetectorInput(
-        now=ctx.clock.now(),
+    data = replace(
+        waiting_data(ctx),
         sources=snapshots,
         mail=tuple(repo.mail_batches(ctx.db)),
         mail_gaps=tuple(repo.mail_gaps(ctx.db)),
         sync_gaps=_sync_gaps(ctx),
         mail_held=tuple(repo.mail_held(ctx.db)),
-        actions=tuple(due_actions(ctx.db, now)),
-        cards=tuple(_cards_needing_review(ctx.db, now)),
         open_cards=tuple(
             memory_repo.card_rows(
                 ctx.db.execute(
@@ -314,25 +312,15 @@ def collect(ctx: Context) -> Collected:
                 )
             )
         ),
-        complex_decisions=tuple(_complex_decisions(ctx.db, stamp_before(ctx, NOTE_OPEN))),
         linked_ids=frozenset(links),
         linked_cards=links,
-        grants=tuple(writes_repo.grants_awaiting_human(ctx.db)),
         review_grants=(
             tuple(writes_repo.grants_for_review(ctx.db, now))
             if ctx.write_policy.grant_review is GrantReview.MONTHLY
             else ()
         ),
-        operations=tuple(
-            writes_repo.uncertain_operations(ctx.db, stamp_before(ctx, UNSETTLED_AFTER))
-        ),
-        sends=tuple(writes_repo.rechecked_sends(ctx.db)),
-        budgets=tuple(_over_budget(ctx.db)),
-        orphan_batch=scan,
-        orphan_count=orphans,
         runs_due=tuple(runs_repo.due_runs(ctx.db)),
         notes=tuple(runs_repo.open_notes(ctx.db, stamp_before(ctx, NOTE_OPEN))),
-        owner_answers=tuple(repo.owner_answers(ctx.db, stamp_before(ctx, NOTE_OPEN))),
         calendar_slots=slots,
         update_tag=runs_repo.update_tag(ctx.db),
         reviews=tuple(review_repo.open_rounds(ctx.db)),
