@@ -154,17 +154,13 @@ def _with_setting(text: str, section: str, name: str, value: str) -> str:
     return text[:start] + " " * mark.column + f"{name}: {value}" + newline + text[start:]
 
 
-def _replace_profile(
-    path: Path, before: bytes, changed: str, *, keep_backup: bool = True
-) -> Path | None:
-    """Swap in the edited text, keeping the old bytes beside it unless `keep_backup` is off.
-    Return that backup, if any.
+def _replace_profile(path: Path, before: bytes, changed: str) -> None:
+    """Swap in the edited text.
 
     `before` is what the edit was made from: the swap is refused if the file no longer holds
     exactly that, so a concurrent change is never overwritten.
     """
     bom = BOM_UTF8 if before.startswith(BOM_UTF8) else b""
-    backup: Path | None = None
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=path.parent) as staging:
@@ -172,12 +168,6 @@ def _replace_profile(
             pending.write_bytes(bom + changed.encode("utf-8"))
             if before:
                 shutil.copymode(path, pending)
-            if before and keep_backup:
-                with tempfile.NamedTemporaryFile(
-                    dir=path.parent, prefix=f"{path.name}.bak-", delete=False
-                ) as saved:
-                    saved.write(before)
-                backup = Path(saved.name)
             if (path.read_bytes() if path.is_file() else b"") != before:
                 raise _invalid("The connection profile changed while it was being edited.")
             os.replace(pending, path)
@@ -185,7 +175,6 @@ def _replace_profile(
         raise _invalid(
             "The connection profile could not be updated.", detail=str(error)[:300]
         ) from None
-    return backup
 
 
 def _read_bytes(path: Path, *, missing_ok: bool) -> tuple[bytes, str]:
@@ -197,20 +186,21 @@ def _read_bytes(path: Path, *, missing_ok: bool) -> tuple[bytes, str]:
         raise _invalid("The connection profile cannot be read.", detail=str(error)[:300]) from None
 
 
-def set_agent(data_root: Path, agent: str) -> Path | None:
-    """Choose `tick.agent` in the profile. Return the backup of the old file after a change."""
+def set_agent(data_root: Path, agent: str) -> bool:
+    """Choose `tick.agent` in the profile. True when the file changed."""
     refuse_inside_checkout(data_root)
     path = profile_path(data_root)
     before, text = _read_bytes(path, missing_ok=True)
     current = _parse_profile(text)
     if current.tick.agent == agent:
-        return None
+        return False
     changed = _with_setting(text, "tick", "agent", agent)
     expected = to_document(current)
     expected.setdefault("tick", {})["agent"] = agent
     if _parse_profile(changed) != parse_connections(expected):
         raise _invalid("Setting the agent would also change other settings.")
-    return _replace_profile(path, before, changed) or path
+    _replace_profile(path, before, changed)
+    return True
 
 
 VIEWER_PREFERENCES = ("voice", "theme")
@@ -221,7 +211,7 @@ def set_viewer_preferences(data_root: Path, choices: Mapping[str, str]) -> Path 
     """Choose `viewer.voice` and `viewer.theme`: the one write path for what the viewer remembers
     for the owner. All the choices are checked before any is written; a name or value the model
     refuses is `config.invalid` and the file stays as it was. Return the profile's path after a
-    change. No backup is kept: a theme toggle should not leave a file behind each time."""
+    change."""
     refuse_inside_checkout(data_root)
     unknown = sorted(set(choices) - set(VIEWER_PREFERENCES))
     if unknown:
@@ -240,12 +230,12 @@ def set_viewer_preferences(data_root: Path, choices: Mapping[str, str]) -> Path 
         return None
     if _parse_profile(changed) != wanted:
         raise _invalid("Setting the viewer preferences would also change other settings.")
-    _replace_profile(path, before, changed, keep_backup=False)
+    _replace_profile(path, before, changed)
     return path
 
 
-def add_test_calendar(data_root: Path, source: str) -> Path | None:
-    """Enroll an existing calendar. Return the exact-byte backup path after a change."""
+def add_test_calendar(data_root: Path, source: str) -> bool:
+    """Enroll an existing calendar. True when the file changed."""
     refuse_inside_checkout(data_root)
     path = profile_path(data_root)
     before, text = _read_bytes(path, missing_ok=False)
@@ -253,7 +243,7 @@ def add_test_calendar(data_root: Path, source: str) -> Path | None:
     if not source.startswith("calendar:") or source not in current.sources:
         raise _invalid("Choose a configured calendar source ID.", field="source")
     if source in current.live_test.calendars:
-        return None
+        return False
 
     changed = _insert_calendar(text, source)
     after = _parse_profile(changed)
@@ -262,7 +252,8 @@ def add_test_calendar(data_root: Path, source: str) -> Path | None:
     if after != parse_connections(expected):
         raise _invalid("Adding the test calendar would also change other settings.")
 
-    return _replace_profile(path, before, changed)
+    _replace_profile(path, before, changed)
+    return True
 
 
 def _last_end(node: Node) -> int:
@@ -317,7 +308,7 @@ def _with_sources(text: str, entries: dict[str, dict[str, Any]]) -> str:
 def write_sources(path: Path, entries: dict[str, dict[str, Any]]) -> bool:
     """Add or update source entries in the profile. True when the file changed.
 
-    The owner's comments and layout stay; the old file is kept as a backup.
+    The owner's comments and layout stay.
     """
     refuse_inside_checkout(path)
     try:

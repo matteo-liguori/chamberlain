@@ -69,7 +69,7 @@ Read the summary and `ROOT/import/report.json`. It is private: do not paste it i
 ## 7. Connect the agent and install the schedule
 
 - Agent: `chamberlain setup agent codex --apply` or `chamberlain setup agent claude --apply`
-  writes the MCP entry after a backup and checks that it answers. `chamberlain schedule install
+  writes the MCP entry and checks that it answers. `chamberlain schedule install
   --apply` registers the hidden hourly tick, plus one run before each pass. `chamberlain schedule prompts` prints the
   agent-app automation prompts for the profile's pass times.
 - Owner: create the agent-app automations from those prompts if the app gives the agent no way to
@@ -187,5 +187,4 @@ v2 store needs a schema upgrade, run `chamberlain --data <v2 root> config migrat
 
 The seed uses the importer's card identity first and falls back to an unambiguous exact title.
 It fills empty hints on open cards from archived aliases and match keys, up to 200 characters.
-The preview lists candidate handles and counts. Add `--apply` to save the SQLite backup under
-`backups/` and write the hints.
+The preview lists candidate handles and counts. Add `--apply` to write the hints.

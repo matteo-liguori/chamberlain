@@ -203,7 +203,7 @@ def test_a1_a3_random_sequences_never_duplicate_or_lose_a_true_condition(
 ):
     clock = ManualClock()
     db = connect(MEMORY)
-    migrate(db, clock, backup_dir=None)
+    migrate(db, clock)
     true_now: frozenset[int] = frozenset()
     handled_at_true: set[int] = set()
     try:
@@ -245,7 +245,7 @@ steps_strategy = st.lists(
 def test_a3_a4_quiet_periods_and_unhandleable_events_hold_in_random_runs(steps: list[str]):
     clock = ManualClock()
     db = connect(MEMORY)
-    migrate(db, clock, backup_dir=None)
+    migrate(db, clock)
     is_true = False
     handled_at_hours: float | None = None
     elapsed = 0.0

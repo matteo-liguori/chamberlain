@@ -2,7 +2,6 @@
 
 import argparse
 import json
-import tempfile
 from importlib import resources
 from pathlib import Path
 from typing import TextIO
@@ -22,7 +21,7 @@ def _error(out: TextIO, error: ChamberlainError) -> int:
 
 
 def config_migrate(data_root: Path, *, apply: bool, out: TextIO) -> int:
-    """Preview the numbered upgrade, or apply it with a backup."""
+    """Preview the numbered upgrade, or apply it."""
     try:
         result = migrate_config(data_root, apply=apply)
     except ChamberlainError as error:
@@ -35,7 +34,6 @@ def config_migrate(data_root: Path, *, apply: bool, out: TextIO) -> int:
                 "store_version": result.store_version,
                 "pending": result.pending,
                 "applied": result.applied,
-                "backup": str(result.backup) if result.backup else None,
             },
             indent=2,
         )
@@ -48,7 +46,6 @@ def report_guide(data_root: Path, *, apply: bool, out: TextIO) -> int:
     """Offer the shipped daily guide, explicitly replacing only a valid version-1 layout."""
     root = refuse_inside_checkout(data_root)
     path = private_path(root)
-    backup = None
     try:
         if path.is_file():
             old = path.read_bytes()
@@ -65,11 +62,6 @@ def report_guide(data_root: Path, *, apply: bool, out: TextIO) -> int:
             )
             if parse_template(guide).version != 2:
                 raise ValueError("The packaged daily guide is unavailable.")
-            backups = root / "backups"
-            backups.mkdir(exist_ok=True)
-            saved = Path(tempfile.mkdtemp(prefix="report-guide-", dir=backups))
-            backup = saved / path.name
-            backup.write_bytes(old)
             if path.read_bytes() != old:
                 raise ValueError("The report layout changed during preparation. Try again.")
             atomic_write(path, guide, newline="\n")
@@ -88,7 +80,6 @@ def report_guide(data_root: Path, *, apply: bool, out: TextIO) -> int:
                 "path": str(path),
                 "version": 2 if apply and change else version,
                 "would_upgrade": change and not apply,
-                "backup": str(backup) if backup else None,
             },
             indent=2,
         )

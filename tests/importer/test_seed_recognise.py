@@ -31,7 +31,7 @@ def _store(data_root: Path, clock: ManualClock) -> Path:
     data_root.mkdir()
     path = data_root / DB_NAME
     with closing(connect(path)) as db:
-        migrate(db, clock, backup_dir=None)
+        migrate(db, clock)
     return path
 
 
@@ -103,7 +103,6 @@ def test_seed_previews_maps_and_backs_up_before_writing(
     assert plan["dry_run"]
     assert (plan["matched_by_import"], plan["matched_by_title"]) == (2, 1)
     assert set(plan["candidates"]) == {imported, "card_fallback"}
-    assert plan["backup"] is None
     assert path.read_bytes() == before
     assert list(data_root.iterdir()) == [path]
 
@@ -111,7 +110,6 @@ def test_seed_previews_maps_and_backs_up_before_writing(
     assert main([*command, "--apply"], applied) == 0
     report = json.loads(applied.getvalue())
     assert report["updated"] == 2
-    assert _cards(Path(report["backup"])) == expected
     actual = _cards(path)
     hint = str(actual[imported]["recognise"])
     assert hint.startswith("REF-819235; Fictional Agency; ")
@@ -132,23 +130,4 @@ def test_seed_previews_maps_and_backs_up_before_writing(
     assert main([*command, "--apply"], repeated) == 0
     result = json.loads(repeated.getvalue())
     assert result["updated"] == 0
-    assert result["backup"] is None
     assert _cards(path) == actual
-
-
-def test_seed_cannot_write_when_a_backup_cannot_be_saved(
-    data_root: Path, tmp_path: Path, clock: ManualClock
-) -> None:
-    source = tmp_path / "monitor.db"
-    _old(source, [("imported", "Matter", {"aliases": ["A fictional alias"]})])
-    path = _store(data_root, clock)
-    handle = derive("card", "imported")
-    with closing(connect(path)) as db:
-        _card(db, handle, "Matter", ts(clock.now()))
-    (data_root / "backups").write_text("This file blocks the backup directory.")
-    before = _cards(path)
-    out = StringIO()
-    command = ["--data", str(data_root), "cards", "seed-recognise", "--from-v1", str(source)]
-    assert main([*command, "--apply"], out) == 1
-    assert json.loads(out.getvalue())["error"]["code"] == "store.migration_failed"
-    assert _cards(path) == before

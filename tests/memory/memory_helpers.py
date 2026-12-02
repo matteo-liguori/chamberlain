@@ -126,7 +126,7 @@ def ago(clock: ManualClock, **kw: float) -> str:
 def make_context(root: Path, clock: ManualClock) -> Context:
     """A fresh in-memory store over a data root, for tests that build their own."""
     db = connect(MEMORY)
-    migrate(db, clock, backup_dir=None)
+    migrate(db, clock)
     return Context(
         db=db,
         clock=clock,

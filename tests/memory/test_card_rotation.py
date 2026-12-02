@@ -23,12 +23,12 @@ def _checked(db: sqlite3.Connection, card: str) -> str:
 def test_migration_seeds_checked_at_from_updated_at(clock: ManualClock) -> None:
     db = connect(MEMORY)
     before = [m for m in discover() if m.version < 450]
-    migrate(db, clock, backup_dir=None, migrations=before)
+    migrate(db, clock, migrations=before)
     db.execute(
         "INSERT INTO cards (handle, title, created_at, updated_at) "
         "VALUES ('card_0000000000000001', 'Old', '2026-01-01T00:00:00Z', '2026-01-02T03:04:05Z')"
     )
-    migrate(db, clock, backup_dir=None)
+    migrate(db, clock)
     assert _checked(db, "card_0000000000000001") == "2026-01-02T03:04:05Z"
     db.close()
 

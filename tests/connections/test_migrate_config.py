@@ -1,4 +1,4 @@
-"""Config preview uses a consistent store copy and apply keeps recoverable backups."""
+"""Config preview uses a consistent store copy before apply."""
 
 from contextlib import closing
 from pathlib import Path
@@ -38,7 +38,6 @@ def _older_store(data_root: Path, clock: ManualClock) -> Path:
         migrate(
             installed,
             clock,
-            backup_dir=None,
             migrations=[m for m in discover() if m.version <= BASELINE_VERSION],
         )
         AuditChain(installed, clock).append(
@@ -47,7 +46,7 @@ def _older_store(data_root: Path, clock: ManualClock) -> Path:
     return path
 
 
-def test_config_migrate_proves_preview_and_retains_db_and_exact_yaml_backup(
+def test_config_migrate_proves_preview_and_keeps_the_audit_chain(
     data_root: Path, clock: ManualClock
 ) -> None:
     database = _older_store(data_root, clock)
@@ -59,28 +58,22 @@ def test_config_migrate_proves_preview_and_retains_db_and_exact_yaml_backup(
     current = discover()[-1].version
     assert preview.pending == tuple(m.version for m in discover() if m.version > BASELINE_VERSION)
     assert preview.applied == ()
-    assert preview.backup is None
     assert database.read_bytes() == original
     assert {p.name for p in data_root.iterdir()} == {"config", DB_NAME}
 
     result = migrate_config(data_root, apply=True, clock=clock)
     assert result.applied == preview.pending
-    assert result.backup is not None
-    assert (result.backup / profile.name).read_bytes() == PROFILE
-    archived = result.backup / "pre-migration-0280.sqlite3"
-    for path, version in ((archived, BASELINE_VERSION), (database, current)):
-        with closing(connect(path)) as store:
-            assert max(applied_versions(store)) == version
-            audit = verify(store)
-            assert audit.ok
-            assert audit.rows == 1
+    with closing(connect(database)) as store:
+        assert max(applied_versions(store)) == current
+        audit = verify(store)
+        assert audit.ok
+        assert audit.rows == 1
 
     current_bytes = database.read_bytes()
     current_contents = {p.relative_to(data_root) for p in data_root.rglob("*")}
     repeated = migrate_config(data_root, apply=True, clock=clock)
     assert repeated.store_version == current
     assert repeated.pending == repeated.applied == ()
-    assert repeated.backup is None
     assert database.read_bytes() == current_bytes
     assert profile.read_bytes() == PROFILE
     assert {p.relative_to(data_root) for p in data_root.rglob("*")} == current_contents
@@ -102,13 +95,11 @@ def test_config_migrate_reads_committed_wal_instead_of_stale_main_db(
         assert refused.value.code is ErrorCode.STORE_MIGRATION_FAILED
         assert database.read_bytes() == before
         assert max(applied_versions(active)) == 900
-        assert not (data_root / "backups").exists()
 
 
 def test_config_migrate_with_no_store_creates_nothing(data_root: Path) -> None:
     preview = migrate_config(data_root, apply=True)
     assert preview.store_version is None
-    assert preview.backup is None
     assert not data_root.exists()
 
 
@@ -128,7 +119,6 @@ def test_config_migrate_does_not_recreate_a_store_removed_after_preview(
         migrate_config(data_root, apply=True, clock=clock)
     assert refused.value.code is ErrorCode.STORE_MIGRATION_FAILED
     assert not original.exists()
-    assert not (data_root / "backups").exists()
 
 
 @pytest.mark.parametrize(

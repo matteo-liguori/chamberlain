@@ -143,20 +143,18 @@ def test_claude_is_not_asked_to_title_its_chat_and_codex_still_is() -> None:
     assert other.startswith("Do the scheduled morning")
 
 
-def test_setting_the_agent_keeps_the_owners_comments_and_backs_up(tmp_path: Path) -> None:
+def test_setting_the_agent_keeps_the_owners_comments(tmp_path: Path) -> None:
     profile = tmp_path / "config" / "connections.yaml"
     profile.parent.mkdir()
     original = "# mine\nversion: 1\ntick:\n  every_minutes: 30  # often\n"
     profile.write_text(original, encoding="utf-8", newline="\n")
-    backup = set_agent(tmp_path, "claude")
-    assert backup is not None
-    assert backup.read_text(encoding="utf-8") == original
+    assert set_agent(tmp_path, "claude")
     text = profile.read_text(encoding="utf-8")
     assert text.startswith("# mine\n")
     assert "# often" in text
     tick = load_connections(tmp_path).tick
     assert (tick.agent, tick.every_minutes, tick.dispatches) == ("claude", 30, True)
-    assert set_agent(tmp_path, "claude") is None
+    assert not set_agent(tmp_path, "claude")
     set_agent(tmp_path, "codex")
     assert load_connections(tmp_path).tick.agent == "codex"
 

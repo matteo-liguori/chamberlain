@@ -90,15 +90,13 @@ def test_migration_preserves_general_notes_and_their_existing_event_numbers(rig:
     db = connect(":memory:")
     try:
         migrations = discover()
-        migrate(
-            db, rig.clock, backup_dir=None, migrations=[m for m in migrations if m.version < 420]
-        )
+        migrate(db, rig.clock, migrations=[m for m in migrations if m.version < 420])
         db.execute(
             "INSERT INTO user_notes (id, text, state, created_at) VALUES "
             "(7, 'Still pending', 'open', '2026-01-01T09:00:00Z'), "
             "(9, 'Withdrawn', 'withdrawn', '2026-01-01T09:00:00Z')"
         )
-        migrate(db, rig.clock, backup_dir=None)
+        migrate(db, rig.clock)
         old = runs_repo.notes_since(db, "2026-01-01")
         assert [(note.id, note.state, note.card) for note in old] == [
             (9, "withdrawn", None),

@@ -5,7 +5,6 @@ from collections import Counter, defaultdict
 from contextlib import closing
 from dataclasses import dataclass, replace
 from pathlib import Path
-from tempfile import mkdtemp
 from typing import cast
 
 from chamberlain.dataroot import refuse_inside_checkout
@@ -19,7 +18,7 @@ from chamberlain.memory.caps import caps_for
 from chamberlain.memory.cards import CardService
 from chamberlain.ports.clock import Clock
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
-from chamberlain.store.db import DB_NAME, MEMORY, connect, integrity_ok, transaction
+from chamberlain.store.db import DB_NAME, MEMORY, connect, transaction
 from chamberlain.store.migrate import discover, pending
 from chamberlain.store.snapshot import SnapshotError, backup_readonly
 
@@ -34,7 +33,6 @@ class SeedReport:
     kept_existing: int
     candidates: tuple[str, ...]
     updated: int = 0
-    backup: str | None = None
 
 
 def _terms(value: object) -> list[str]:
@@ -109,26 +107,8 @@ def _plan(db: sqlite3.Connection, cases: list[OldCase]) -> tuple[SeedReport, dic
     ), changes
 
 
-def _backup(path: Path) -> Path:
-    parent = refuse_inside_checkout(path.parent / "backups")
-    parent.mkdir(exist_ok=True)
-    folder = Path(mkdtemp(prefix="seed-recognise-", dir=parent))
-    backup = folder / DB_NAME
-    staged = backup.with_suffix(".staged")
-    try:
-        with closing(sqlite3.connect(staged)) as copy:
-            backup_readonly(path, copy)
-            if not integrity_ok(copy):
-                raise SnapshotError("The pre-seed backup did not pass SQLite's integrity check.")
-        return staged.replace(backup)
-    except (OSError, sqlite3.Error, SnapshotError):
-        staged.unlink(missing_ok=True)
-        folder.rmdir()
-        raise
-
-
 def seed_recognise(data_root: Path, v1_path: Path, clock: Clock, *, apply: bool) -> SeedReport:
-    """Preview from a read-only snapshot, or lock, back up and update the selected store."""
+    """Preview from a read-only snapshot, or lock and update the selected store."""
     path = refuse_inside_checkout(data_root) / DB_NAME
     cases = read_case_database(v1_path)
     try:
@@ -141,7 +121,6 @@ def seed_recognise(data_root: Path, v1_path: Path, clock: Clock, *, apply: bool)
             report, changes = _plan(db, cases)
             if not changes:
                 return report
-            backup = _backup(path)
             now = ts(clock.now())
             service = CardService(db, clock)
             for handle, hint in changes.items():
@@ -154,10 +133,10 @@ def seed_recognise(data_root: Path, v1_path: Path, clock: Clock, *, apply: bool)
                         "A card became unavailable during the seed operation.",
                         fix="Run the seed preview again.",
                     )
-            return replace(report, updated=len(changes), backup=str(backup))
+            return replace(report, updated=len(changes))
     except (OSError, sqlite3.Error, SnapshotError) as error:
         raise ChamberlainError(
             ErrorCode.STORE_MIGRATION_FAILED,
-            "The card recognition seed could not access or back up the selected store.",
+            "The card recognition seed could not access the selected store.",
             detail=str(error)[:300],
         ) from error

@@ -27,7 +27,7 @@ def _cards_arguments(parser: argparse.ArgumentParser) -> None:
     actions = parser.add_subparsers(dest="action", required=True)
     seed = actions.add_parser("seed-recognise", help="backfill hints from archived v1 cases")
     seed.add_argument("--from-v1", required=True, type=Path, help="archived v1 monitor.db")
-    seed.add_argument("--apply", action="store_true", help="back up and write (default: preview)")
+    seed.add_argument("--apply", action="store_true", help="write (default: preview)")
 
 
 @rooted()

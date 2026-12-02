@@ -2,36 +2,32 @@
 
 Codex: a project MCP block and an explicit project-trust entry. Claude Code: a project
 `.mcp.json` (with `--project`) or the `claude mcp add` command to run. The server command is this
-checkout's Python and `--data ROOT`. Nothing is written without `--apply`; the file is saved
-first and only this block is replaced. After writing, the server is started and asked to
+checkout's Python and `--data ROOT`. Nothing is written without `--apply`; only this block is
+replaced. After writing, the server is started and asked to
 `initialize`, so a wrong path shows now rather than in the agent.
 """
 
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
 import threading
 import tomllib
 from collections.abc import Callable, Iterator, Sequence
-from datetime import datetime
 from io import StringIO
 from itertools import pairwise
 from pathlib import Path
 from typing import Any, Final, cast
 
 from chamberlain.dataroot import checkout_root
-from chamberlain.ports.clock import SystemClock
 from chamberlain.review.homes import agent_homes
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
 SERVER_NAME: Final = "chamberlain"
 MODULE: Final = "chamberlain.surface.mcp_server"
 PROBE_SECONDS: Final = 20.0
-_CLOCK: Final = SystemClock()
 
 Probe = Callable[[Sequence[str]], tuple[str, str]]
 """Start the command, send `initialize`, return the server's (name, version); raise on failure."""
@@ -121,12 +117,6 @@ def replace_block(text: str, block: str) -> str:
             out += "\n"
         out += ("\n" if out else "") + block
     return out
-
-
-def _backup(path: Path, now: datetime) -> Path:
-    saved = path.with_name(f"{path.name}.bak-{now.strftime('%Y%m%dT%H%M%S')}")
-    shutil.copy2(path, saved)
-    return saved
 
 
 def probe_server(command: Sequence[str]) -> tuple[str, str]:
@@ -259,13 +249,10 @@ def _write_bytes(path: Path, text: str) -> None:
         staged.unlink(missing_ok=True)
 
 
-def _save_codex_edits(edits: list[tuple[Path, str, str]], now: datetime) -> list[str]:
-    backups: list[str] = []
+def _save_codex_edits(edits: list[tuple[Path, str, str]]) -> None:
     for path, before, _ in edits:
         if _text(path) != before:
             raise ValueError(f"The config changed during setup: {path}")
-        if path.is_file():
-            backups.append(f"Saved the old file as {_backup(path, now)}")
     written: list[tuple[Path, str, str, bool]] = []
     try:
         for path, before, after in edits:
@@ -282,7 +269,6 @@ def _save_codex_edits(edits: list[tuple[Path, str, str]], now: datetime) -> list
                 else:
                     path.unlink()
         raise
-    return backups
 
 
 def _preview(shared_path: Path, local_path: Path, workspace: Path) -> list[str]:
@@ -309,7 +295,6 @@ def setup_codex(
     project: Path | None = None,
     python: Path | None = None,
     probe: Probe = probe_server,
-    now: Callable[[], datetime] = _CLOCK.now,
 ) -> list[str]:
     shared_path = config or codex_config_path()
     workspace = (project or checkout_root() or Path.cwd()).resolve()
@@ -337,7 +322,7 @@ def setup_codex(
         if apply:
             verified = _verify(command, probe)
             if edits:
-                lines.extend(_save_codex_edits(edits, now()))
+                _save_codex_edits(edits)
                 lines.append("Updated. Restart the Codex app once to load the project server.")
             lines.append(verified)
     except (AttributeError, OSError, TypeError, ValueError) as error:
@@ -356,7 +341,6 @@ def setup_claude(
     project: Path | None = None,
     python: Path | None = None,
     probe: Probe = probe_server,
-    now: Callable[[], datetime] = _CLOCK.now,
 ) -> list[str]:
     command = server_command(root, python)
     entry = {"command": command[0], "args": command[1:]}
@@ -387,12 +371,10 @@ def setup_claude(
     if servers.get(SERVER_NAME) == entry:
         lines.append("Already set; nothing to change.")
     elif not apply:
-        return [*lines, "Add --apply to write it (the file is saved first)."]
+        return [*lines, "Add --apply to write it."]
     else:
         servers[SERVER_NAME] = entry
         document["mcpServers"] = servers
-        if path.is_file():
-            lines.append(f"Saved the old file as {_backup(path, now())}")
         project.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
         lines.append("Written. Claude Code asks you to approve the project server on first use.")

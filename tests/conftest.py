@@ -36,7 +36,7 @@ def clock() -> ManualClock:
 def _migrated_store() -> bytes:
     """Every migration applied once, on the default clock; each test's `db` starts from a copy."""
     with closing(connect(MEMORY)) as connection:
-        migrate(connection, ManualClock(), backup_dir=None)
+        migrate(connection, ManualClock())
         return connection.serialize()
 
 

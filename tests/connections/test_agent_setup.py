@@ -3,7 +3,6 @@
 import json
 import tomllib
 from collections.abc import Sequence
-from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -19,7 +18,6 @@ from chamberlain.schema.errors import ChamberlainError
 
 ROOT = Path("C:/data/chamberlain-data")
 PYTHON = Path("C:/dev/chamberlain/.venv/Scripts/python.exe")
-NOW = datetime(2026, 1, 5, 17, 0, tzinfo=UTC)
 ARGS = 'args = ["-m", "chamberlain.surface.mcp_server", "--data", "C:/data/chamberlain-data"]'
 
 
@@ -40,7 +38,6 @@ def codex(config: Path, *, apply: bool, probe: Probe) -> list[str]:
         project=config.parent.parent / "workspace",
         python=PYTHON,
         probe=probe,
-        now=lambda: NOW,
     )
 
 
@@ -54,7 +51,7 @@ def test_codex_dry_run_shows_the_block_and_writes_nothing(tmp_path: Path) -> Non
     assert probe.commands == []
 
 
-def test_codex_apply_replaces_only_its_own_block_after_a_backup(tmp_path: Path) -> None:
+def test_codex_apply_replaces_only_its_own_block(tmp_path: Path) -> None:
     config = tmp_path / ".codex" / "config.toml"
     config.parent.mkdir()
     config.write_text(
@@ -81,13 +78,11 @@ def test_codex_apply_replaces_only_its_own_block_after_a_backup(tmp_path: Path) 
     assert server["startup_readiness"] == "catalog"
     assert server["startup_timeout_sec"] == 60
     assert server["default_tools_approval_mode"] == "approve"
-    assert len(list(config.parent.glob("config.toml.bak-*"))) == 1
     assert probe.commands[0][0] == PYTHON.as_posix()
     assert lines[-1] == "Verified: the server answered as chamberlain 1.0.0."
-    codex(config, apply=True, probe=probe)  # again: nothing to change, no second backup
+    codex(config, apply=True, probe=probe)  # again: nothing to change
     assert config.read_text(encoding="utf-8") == text
     assert local.read_text(encoding="utf-8") == contents
-    assert len(list(config.parent.glob("config.toml.bak-*"))) == 1
 
 
 def test_setup_restores_the_project_if_the_global_write_fails(
@@ -124,7 +119,7 @@ def test_claude_without_a_project_prints_the_command() -> None:
     assert "claude mcp add chamberlain --" in "\n".join(lines)
 
 
-def test_claude_project_file_is_merged_and_backed_up(tmp_path: Path) -> None:
+def test_claude_project_file_is_merged(tmp_path: Path) -> None:
     project = tmp_path / "proj"
     project.mkdir()
     (project / ".mcp.json").write_text(
@@ -133,13 +128,10 @@ def test_claude_project_file_is_merged_and_backed_up(tmp_path: Path) -> None:
     probe = Probe()
     setup_claude(ROOT, apply=False, project=project, python=PYTHON, probe=probe)
     assert "chamberlain" not in (project / ".mcp.json").read_text(encoding="utf-8")
-    lines = setup_claude(
-        ROOT, apply=True, project=project, python=PYTHON, probe=probe, now=lambda: NOW
-    )
+    lines = setup_claude(ROOT, apply=True, project=project, python=PYTHON, probe=probe)
     servers = json.loads((project / ".mcp.json").read_text(encoding="utf-8"))["mcpServers"]
     assert servers["other"] == {"command": "o"}
     assert servers["chamberlain"]["args"][-2:] == ["--data", "C:/data/chamberlain-data"]
-    assert len(list(project.glob(".mcp.json.bak-*"))) == 1
     assert lines[-1].startswith("Verified")
 
 
@@ -167,7 +159,6 @@ def test_codex_keeps_adjacent_comments_byte_for_byte(tmp_path: Path) -> None:
     codex(config, apply=True, probe=Probe())
 
     assert config.read_bytes().startswith(before_server + after_server)
-    assert next(config.parent.glob("config.toml.bak-*")).read_bytes() == original
 
 
 def test_codex_retains_multiline_values_and_removes_the_entire_old_block() -> None:
@@ -213,8 +204,6 @@ def test_codex_migrates_quoted_global_and_project_tables_through_safe_setup(
 
     codex(config, apply=True, probe=probe)
 
-    assert next(config.parent.glob("config.toml.bak-*")).read_bytes() == original_global
-    assert next(local.parent.glob("config.toml.bak-*")).read_bytes() == original_project
     assert tomllib.loads(config.read_bytes().decode())["mcp_servers"] == {
         "other": {"command": "keep"}
     }

@@ -4,12 +4,11 @@ import sqlite3
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
-from tempfile import mkdtemp
 from typing import Any
 
 import yaml
 
-from chamberlain.connections.load import CONFIG_FILE, parse_connections, profile_path
+from chamberlain.connections.load import parse_connections, profile_path
 from chamberlain.dataroot import refuse_inside_checkout
 from chamberlain.ports.clock import Clock, SystemClock
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
@@ -24,8 +23,6 @@ class ConfigMigration:
     store_version: int | None
     pending: tuple[int, ...] = ()
     applied: tuple[int, ...] = ()
-    backup: Path | None = None
-    """Directory containing both the pre-migration SQLite backup and the profile, if present."""
 
 
 def migrate_config(
@@ -61,23 +58,16 @@ def migrate_config(
             ErrorCode.CONFIG_INVALID,
             "The connection profile changed during preview. Run config migrate again.",
         )
-    parent = refuse_inside_checkout(root / "backups")
     try:
         with closing(connect(database, must_exist=True)) as store:
             if max(applied_versions(store), default=0) != previous:
                 raise _store_error(
                     "The store version changed during preview. Run config migrate again."
                 )
-            parent.mkdir(exist_ok=True)
-            backup = Path(mkdtemp(prefix="config-migration-", dir=parent))
-            if original is not None:
-                (backup / CONFIG_FILE).write_bytes(original)
-            done = tuple(migrate(store, the_clock, backup_dir=backup))
+            done = tuple(migrate(store, the_clock))
     except (OSError, sqlite3.Error) as error:
-        raise _store_error(
-            "The installed store could not be backed up or migrated.", error
-        ) from error
-    return ConfigMigration(present_profile, previous, pending, done, backup)
+        raise _store_error("The installed store could not be migrated.", error) from error
+    return ConfigMigration(present_profile, previous, pending, done)
 
 
 def _profile_bytes(profile: Path) -> bytes | None:
@@ -116,7 +106,7 @@ def _preview_store(path: Path, clock: Clock) -> tuple[int, tuple[int, ...]]:
                     "This store has no v2 migration ledger. Check the data path. "
                     "Use chamberlain migrate detect for a v1 installation."
                 )
-            return version, tuple(migrate(scratch, clock, backup_dir=None))
+            return version, tuple(migrate(scratch, clock))
     except SnapshotError as error:
         raise _store_error(str(error)) from error
     except (OSError, sqlite3.Error) as error:

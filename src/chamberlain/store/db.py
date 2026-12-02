@@ -165,7 +165,7 @@ def _key(key: Sequence[str]) -> str:
 
 
 def integrity_ok(connection: sqlite3.Connection) -> bool:
-    """SQLite's quick check: a copy that fails it is not worth keeping as a backup."""
+    """SQLite's quick check."""
     return connection.execute("PRAGMA quick_check(1)").fetchone()[0] == "ok"
 
 

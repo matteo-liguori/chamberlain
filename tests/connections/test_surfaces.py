@@ -81,7 +81,7 @@ def test_s16_config_commands_need_a_data_root(monkeypatch: pytest.MonkeyPatch) -
         ),
     ],
 )
-def test_s16_add_test_calendar_preserves_yaml_and_backs_up_original(
+def test_s16_add_test_calendar_preserves_yaml(
     data_root: Path, before_section: str, after_section: str
 ) -> None:
     profile = write_profile(data_root, full_profile())
@@ -95,9 +95,6 @@ def test_s16_add_test_calendar_preserves_yaml_and_backs_up_original(
 
     assert code == cli.EXIT_OK
     assert reply["changed"] is True
-    backup = Path(reply["backup"])
-    assert backup.parent == profile.parent
-    assert backup.read_bytes() == original
     expected = BOM_UTF8 + (comment + after_section + sources).replace("\n", "\r\n").encode()
     assert profile.read_bytes() == expected
     live = load_connections(data_root).live_test
@@ -110,14 +107,7 @@ def test_s16_add_test_calendar_preserves_yaml_and_backs_up_original(
         {"ok": True, "source": "calendar:work", "changed": False},
     )
     assert profile.read_bytes() == expected
-    assert sorted(profile.parent.glob("connections.yaml.bak-*")) == [backup]
-
-    code, next_reply = run_cli(*command[:-1], "calendar:icloud")
-    assert code == cli.EXIT_OK
-    next_backup = Path(next_reply["backup"])
-    assert next_backup != backup
-    assert next_backup.read_bytes() == expected
-    assert backup.read_bytes() == original
+    assert sorted(profile.parent.iterdir()) == [profile]
 
 
 @pytest.mark.parametrize("source", ["mail:work", "calendar:missing", "calendar:work"])

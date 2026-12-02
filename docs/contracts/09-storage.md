@@ -93,10 +93,8 @@ Column definitions are in `0270_baseline.sql`; that file is normative.
   checksums with the migration file or the retained pre-baseline checksum
   manifest and refuses a mismatch (`store.migration_failed`). Fix forward
   with a new migration.
-- **S-10** Before applying any pending migration to a database that already
-  has one applied, the runner writes a backup with SQLite's online backup
-  API to `backups/pre-migration-<NNNN>.sqlite3`. A failed migration rolls
-  back and leaves the database at the previous version.
+- **S-10** A failed migration rolls back and leaves the database at the
+  previous version.
 - **S-11** The runner refuses a database whose highest applied version is
   newer than the code knows, and refuses a pending migration numbered below
   the highest applied one (out of order). In development, delete the

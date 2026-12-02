@@ -191,9 +191,9 @@ chamberlain schedule prompts                              the agent-app automati
   `pythonw.exe -m chamberlain.surface.cli --data <data root> tick --quiet` at sign-in and every N minutes
   (default: the profile's `tick.every_minutes`) and once before each pass, only while you are
   logged on, and skips a run while the last is still going. A task of that name is
-  saved under `<data root>/backups/` and replaced.
+  replaced.
 - macOS: a LaunchAgent `~/Library/LaunchAgents/uk.chamberlain.tick.plist`, loaded with
-  `launchctl`. An existing file is saved first.
+  `launchctl`.
 
 `tick --quiet` prints nothing: under `pythonw` there is no console, and printing fails. Its exit
 status is unchanged (10 when events wait and no session is active, else 0).
