@@ -386,6 +386,7 @@ def test_m25_a_stray_inside_a_policed_folder_is_quarantined_and_an_allowed_file_
         "config/connections.yaml.bak-x1": True,
         "backups/daily-0.sqlite3": False,
         "backups/pre-migration-0290.sqlite3": True,
+        "backups/seed-recognise-x1/chamberlain.sqlite3": False,
         "run/viewer.json": False,
         "import/v1-backup/anything.txt": False,
     }
@@ -395,15 +396,23 @@ def test_m25_a_stray_inside_a_policed_folder_is_quarantined_and_an_allowed_file_
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("x")
         os.utime(path, (old, old))
+    stale_folder = ctx.data_root / "backups" / "config-migration-x1"
+    (stale_folder / "connections.yaml").parent.mkdir()
+    (stale_folder / "connections.yaml").write_text("x")
+    os.utime(stale_folder, (old, old))
     fresh = ctx.data_root / "agents" / "claude" / "in-progress.md"
     fresh.write_text("still being written")
+    fresh_folder = ctx.data_root / "agents" / "claude" / "work"
+    fresh_folder.mkdir()
     sweep(ctx, clock.now())
     moved = {
         Path(str(row["original_path"])).relative_to(ctx.data_root).as_posix() for row in held(ctx)
     }
-    assert moved == {name for name, stray in files.items() if stray}
-    assert all((ctx.data_root / name).exists() for name, stray in files.items() if not stray)
+    stray = {name for name, is_stray in files.items() if is_stray}
+    assert moved == {*stray, "backups/config-migration-x1"}
+    assert all((ctx.data_root / name).exists() for name in files if name not in stray)
     assert fresh.exists()
+    assert fresh_folder.exists()
 
 
 def test_m24_the_rolling_backup_is_taken_once_a_day_and_rotated(

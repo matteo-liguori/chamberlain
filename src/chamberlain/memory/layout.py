@@ -20,8 +20,8 @@ from chamberlain.memory.artifacts import ARTIFACTS_DIR, LEASES_DIR, RUN_DIR
 from chamberlain.store.db import DB_NAME
 
 YOUNG_FILE_MINUTES = 10
-"""Inside a policed sub-folder a file this fresh is left alone: a writer may be half-way through
-an atomic write (`*.tmp`, `*.partial`, `*.staged`), or the agent may still be at work."""
+"""Inside a policed sub-folder a file or folder this fresh is left alone: a writer may be half-way
+through an atomic write (`*.tmp`, `*.partial`, `*.staged`), or the agent may still be at work."""
 
 
 @dataclass(frozen=True)
@@ -55,6 +55,9 @@ CONFIG = Folder(
 )
 BACKUPS = Folder(
     files=("daily-*.sqlite3", "weekly-*.sqlite3"),  # memory/backups.py slots; `rotate` prunes
+    # importer/seed_recognise.py: the store before v1's hints were applied. Kept by the owner
+    # ruling that what the v1 to v2 migration records stays.
+    folders={"seed-recognise-*": KEPT},
 )
 LOGS = Folder(
     # surface/schedule_install.py writes tick.err (macOS launch agent); `rotate` ages them all
@@ -177,7 +180,8 @@ def _walk(folder: Path, rules: Folder, now: float, *, top: bool) -> Iterator[Pat
         if not link and entry.is_dir():
             ok, inner = rules.folder(entry.name)
             if not ok:
-                yield entry
+                if top or not _young(entry, now):
+                    yield entry
             elif inner is not None:
                 yield from _walk(entry, inner, now, top=False)
         elif link and rules.folder(entry.name)[0]:

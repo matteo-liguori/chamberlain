@@ -269,7 +269,7 @@ def sweep(ctx, now) -> SweepReport
   | --- | --- |
   | root | `chamberlain.sqlite3` (`-wal`, `-shm`), the rehearsal markers, and the folders below |
   | `config/` | `connections.yaml`, `owner-instructions.yaml`, `report-template.yaml`, v1's `*.as-imported-*` copies; `guidance/*.yaml` |
-  | `backups/` | the slots `daily-*.sqlite3`, `weekly-*.sqlite3` only |
+  | `backups/` | the slots `daily-*.sqlite3`, `weekly-*.sqlite3`; kept: `seed-recognise-*/` (the store before v1's hints were applied: owner ruling) |
   | `logs/` | `tick.err`, `*.log`; `live-test/*.json`, `*.md` |
   | `run/` | the viewer's `viewer.json`, `viewer.token`, `viewer-{page,requests,launch,restart}.json`, `*.tmp`, `thunderbird-closed`, `livetest-fault.json`, `tick-task.xml`, a rehearsal's `codex-running`, `transcript.jsonl`, `codex.stderr.log`; `owl-freshness/*.lock`; kept: `viewer-browser/`, `codex-fallback-*/` |
   | `bridge/` | `runtime.json`, `native-host(.cmd)`, `chamberlain-bridge-*.xpi`, the host manifest (also in `manifest/`); kept: `build/` |
@@ -280,7 +280,7 @@ def sweep(ctx, now) -> SweepReport
   | kept whole | `artifacts/` and `leases/` (their own rules below), `quarantine/`, `import/` (the importer's v1 snapshot, migration state and report: owner ruling) |
 
   Anything else is an orphan, as is any file in `artifacts/` with no live row. Inside a
-  sub-folder a file younger than 10 minutes is left for the next sweep (a writer may be mid
+  sub-folder a file or folder younger than 10 minutes is left for the next sweep (a writer may be mid
   atomic write, or the agent still at work). A link or junction is judged by its own name and
   never followed, so nothing outside the data root (such as a v1 installation) is ever named.
 - **M-26** The sweeper moves orphans to `quarantine/<date>/`, records them
