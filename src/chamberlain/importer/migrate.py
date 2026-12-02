@@ -504,6 +504,12 @@ class WindowsTaskSwitch:
     old_arguments: str = ""
     new_arguments: str = ""
 
+    def old_info(self) -> tuple[bool, bytes]:
+        return _task_info(self.old_name, self.old_command, self.old_arguments)
+
+    def new_info(self) -> tuple[bool, bytes]:
+        return _task_info(self.new_name, self.new_command, self.new_arguments)
+
 
 def _task_xml(name: str) -> ET.Element:
     result = subprocess.run(
@@ -586,8 +592,8 @@ def _switch_windows(target: WindowsTaskSwitch, expected: list[str] | None = None
         or target.old_name.lstrip("\\").casefold() == target.new_name.lstrip("\\").casefold()
     ):
         raise ValueError("Select two distinct scheduler tasks.")
-    old_enabled, old_spec = _task_info(target.old_name, target.old_command, target.old_arguments)
-    new_enabled, new_spec = _task_info(target.new_name, target.new_command, target.new_arguments)
+    old_enabled, old_spec = target.old_info()
+    new_enabled, new_spec = target.new_info()
     specs = [hashlib.sha256(old_spec).hexdigest(), hashlib.sha256(new_spec).hexdigest()]
     if expected is None:
         if not old_enabled or new_enabled:
@@ -601,36 +607,22 @@ def _switch_windows(target: WindowsTaskSwitch, expected: list[str] | None = None
     try:
         if old_enabled:
             _task_change(target.old_name, enabled=False)
-        if _task_info(target.old_name, target.old_command, target.old_arguments) != (
-            False,
-            old_spec,
-        ):
+        if target.old_info() != (False, old_spec):
             raise RuntimeError("The old task did not disable cleanly.")
         if _task_busy(target.old_name):
             raise RuntimeError("The old task is still running; retry after it finishes.")
         if not new_enabled:
             _task_change(target.new_name, enabled=True)
-        if _task_info(target.new_name, target.new_command, target.new_arguments) != (
-            True,
-            new_spec,
-        ):
+        if target.new_info() != (True, new_spec):
             raise RuntimeError("The new task did not enable cleanly.")
-        if _task_info(target.old_name, target.old_command, target.old_arguments) != (
-            False,
-            old_spec,
-        ):
+        if target.old_info() != (False, old_spec):
             raise RuntimeError("The old task changed during the switch.")
     except Exception as error:
         try:
             _task_change(target.new_name, enabled=False)
-            if _task_info(target.new_name, target.new_command, target.new_arguments) != (
-                False,
-                new_spec,
-            ):
+            if target.new_info() != (False, new_spec):
                 raise RuntimeError("Could not verify new task disabled.")
-            old_now, old_current = _task_info(
-                target.old_name, target.old_command, target.old_arguments
-            )
+            old_now, old_current = target.old_info()
             if old_current != old_spec:
                 raise RuntimeError("Old task settings changed.")
         except Exception as rollback:
@@ -655,10 +647,7 @@ def _switch_windows(target: WindowsTaskSwitch, expected: list[str] | None = None
         try:
             if not old_now:
                 _task_change(target.old_name, enabled=True)
-            if _task_info(target.old_name, target.old_command, target.old_arguments) != (
-                True,
-                old_spec,
-            ):
+            if target.old_info() != (True, old_spec):
                 raise RuntimeError("Could not verify old task restored.")
         except Exception as rollback:
             raise RuntimeError(
@@ -689,12 +678,8 @@ def switch_migration(
             if isinstance(switch, WindowsTaskSwitch):
                 if state.get("switch_target") != asdict(switch):
                     raise ValueError("The saved switch used different tasks.")
-                old_on, old_spec = _task_info(
-                    switch.old_name, switch.old_command, switch.old_arguments
-                )
-                new_on, new_spec = _task_info(
-                    switch.new_name, switch.new_command, switch.new_arguments
-                )
+                old_on, old_spec = switch.old_info()
+                new_on, new_spec = switch.new_info()
                 specs = [hashlib.sha256(old_spec).hexdigest(), hashlib.sha256(new_spec).hexdigest()]
                 if (
                     old_on
@@ -723,12 +708,8 @@ def switch_migration(
         if isinstance(switch, WindowsTaskSwitch):
             details = asdict(switch)
             if state["stage"] == "verified":
-                old_on, old_spec = _task_info(
-                    switch.old_name, switch.old_command, switch.old_arguments
-                )
-                new_on, new_spec = _task_info(
-                    switch.new_name, switch.new_command, switch.new_arguments
-                )
+                old_on, old_spec = switch.old_info()
+                new_on, new_spec = switch.new_info()
                 if (
                     not old_on
                     or new_on
