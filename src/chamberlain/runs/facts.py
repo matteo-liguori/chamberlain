@@ -10,6 +10,7 @@ from chamberlain.app.context import Context
 from chamberlain.attention import delivery_check
 from chamberlain.attention import repo as attention_repo
 from chamberlain.domain.operations import MAY_HAVE_HAPPENED_STATES, OUTSIDE_STATE_WORDS
+from chamberlain.domain.text import one_line
 from chamberlain.domain.timefmt import parse
 from chamberlain.memory import repo as memory_repo
 from chamberlain.review import findings as review_findings
@@ -60,8 +61,7 @@ def when(value: str | None, zone: ZoneInfo) -> str:
 
 
 def _one_line(text: str, cap: int = 200) -> str:
-    squeezed = " ".join(text.split())
-    return squeezed if len(squeezed) <= cap else squeezed[: cap - 1] + "…"
+    return one_line(text, cap)
 
 
 def mail_gap(source: repo.SourceFact) -> timedelta | None:

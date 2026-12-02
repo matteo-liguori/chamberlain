@@ -1,6 +1,7 @@
 """The compact open-card index for mail triage (T-7a)."""
 
 from chamberlain.app.context import Context
+from chamberlain.domain.text import one_line
 from chamberlain.limits import (
     OPEN_CARD_GOAL_CHARS,
     OPEN_CARD_RECOGNISE_CHARS,
@@ -18,15 +19,10 @@ def open_cards_index(ctx: Context) -> tuple[str, ...]:
         " | ".join(
             (
                 row["handle"],
-                _line(row["title"], OPEN_CARD_TITLE_CHARS),
-                _line(row["goal"], OPEN_CARD_GOAL_CHARS),
-                _line(row["recognise"], OPEN_CARD_RECOGNISE_CHARS),
+                one_line(row["title"], OPEN_CARD_TITLE_CHARS),
+                one_line(row["goal"], OPEN_CARD_GOAL_CHARS),
+                one_line(row["recognise"], OPEN_CARD_RECOGNISE_CHARS),
             )
         )
         for row in rows
     )
-
-
-def _line(text: str, limit: int) -> str:
-    line = " ".join(text.split())
-    return line if len(line) <= limit else line[: limit - 1] + "…"

@@ -12,6 +12,7 @@ from chamberlain.app.context import Context
 from chamberlain.attention import repo as attention_repo
 from chamberlain.domain.actors import agent_actor
 from chamberlain.domain.events import NOT_AGENT_HANDLEABLE
+from chamberlain.domain.text import one_line, shorten
 from chamberlain.limits import DIGEST_MAX_CHARS
 from chamberlain.runs import facts as run_facts
 from chamberlain.runs import report_repo as repo
@@ -27,8 +28,7 @@ _HEADER = "What this pass did, from the store (use it with the report guide; it 
 
 
 def _clip(text: str, cap: int = LINE_MAX) -> str:
-    squeezed = " ".join(text.split())
-    return squeezed if len(squeezed) <= cap else squeezed[: cap - 1] + "…"
+    return one_line(text, cap)
 
 
 def _named(items: list[str]) -> str:
@@ -134,4 +134,4 @@ def build(ctx: Context, session: str) -> str | None:
         *_waiting(ctx),
     ] or ["Nothing recorded yet in the store."]
     text = "\n".join([_HEADER, *(f"- {_clip(line)}" for line in lines)])
-    return text if len(text) <= DIGEST_MAX_CHARS else text[: DIGEST_MAX_CHARS - 1] + "…"
+    return shorten(text, DIGEST_MAX_CHARS)
