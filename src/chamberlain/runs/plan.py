@@ -24,7 +24,7 @@ from chamberlain.app.context import Context
 from chamberlain.attention.repo import end_session
 from chamberlain.attention.sessions import configured_zone
 from chamberlain.domain.handles import HandleKind, new_handle
-from chamberlain.domain.timefmt import parse, ts
+from chamberlain.domain.timefmt import local_date, parse, ts
 from chamberlain.limits import SESSION_IDLE_HOURS
 from chamberlain.runs import compose, dispatch_repo, repo
 from chamberlain.runs.dispatch_repo import Dispatch
@@ -50,7 +50,7 @@ INCOMPLETE_REPORT = (
 
 def local_day(ctx: Context, zone: str) -> str:
     """Today's date in `zone`."""
-    return ctx.clock.now().astimezone(ZoneInfo(zone)).date().isoformat()
+    return local_date(ctx.clock.now(), ZoneInfo(zone)).isoformat()
 
 
 def report_zone(ctx: Context) -> ZoneInfo:
@@ -60,11 +60,11 @@ def report_zone(ctx: Context) -> ZoneInfo:
 
 def _record_occurrences(ctx: Context, schedule: ScheduleRow, now: datetime, earliest: date) -> None:
     zone = ZoneInfo(schedule.zone)
-    today = now.astimezone(zone).date()
+    today = local_date(now, zone)
     # A newly recorded schedule or upgraded store has no basis for earlier history.
     observed = parse(schedule.last_planned_at) if schedule.last_planned_at else now
     created = parse(schedule.created_at) if schedule.created_at else None
-    first = min(today, max(earliest, observed.astimezone(zone).date()))
+    first = min(today, max(earliest, local_date(observed, zone)))
     for offset in range((today - first).days + 1):
         occurrence_day = first + timedelta(days=offset)
         if occurrence_day.isoweekday() not in schedule.weekdays:
@@ -169,7 +169,7 @@ def freeze_legacy(ctx: Context, run: RunRow) -> None:
 
 def _link_report(ctx: Context, run: RunRow, started_at: str) -> None:
     zone = report_zone(ctx)
-    day = parse(started_at).astimezone(zone).date().isoformat()
+    day = local_date(parse(started_at), zone).isoformat()
     prior = repo.live_run(ctx.db)
     owner = repo.daily_report_owner(ctx.db, day)
     if prior is not None and prior.report_day is not None and prior.report_day != day:

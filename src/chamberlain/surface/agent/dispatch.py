@@ -10,6 +10,7 @@ from chamberlain.agents import DEFAULT_AGENT, AgentId, agent_name
 from chamberlain.app.context import Context
 from chamberlain.attention.repo import scheduled_pass_in_progress
 from chamberlain.dataroot import checkout_root
+from chamberlain.domain.timefmt import local_date
 from chamberlain.runs import dispatch as policy
 from chamberlain.runs import dispatch_repo, dispatch_status, repo, stages, staging
 from chamberlain.runs.dispatch_repo import Dispatch
@@ -157,21 +158,22 @@ def _send(ctx: Context, days: DayChats, claimed: Claimed) -> dict[str, str]:
         if claimed.agent == "claude":
             days.claude.require_login()
             _run_claude(days.claude, ctx.data_root, claimed, prompts)
+            result = {"state": "started", "run": run.handle, "route": "claude"}
         elif claimed.private:
             days.adapter.require_login()
             _run_private(ctx, days, claimed, prompts)
-        elif (error := queue_all(days.adapter, claim.thread, prompts)) is not None:
-            raise error
+            result = {"state": "started", "run": run.handle, "route": "private"}
+        else:
+            if (error := queue_all(days.adapter, claim.thread, prompts)) is not None:
+                raise error
+            result = {"state": "queued", "run": run.handle}
     except ChamberlainError as error:
         finish_queue(ctx, claim.token, error)
         raise
-    if claimed.agent == "claude":
-        return {"state": "started", "run": run.handle, "route": "claude"}
-    if claimed.private:
-        return {"state": "started", "run": run.handle, "route": "private"}
-    finish_queue(ctx, claim.token, None)
-    open_thread(days, claim.thread)
-    return {"state": "queued", "run": run.handle}
+    if result["state"] == "queued":
+        finish_queue(ctx, claim.token, None)
+        open_thread(days, claim.thread)
+    return result
 
 
 def _run_private(ctx: Context, days: DayChats, claimed: Claimed, prompts: list[str]) -> None:
@@ -281,40 +283,41 @@ def _claim(
     schedule, _ = selected
     day = policy.today(ctx, schedule)
     zone = report_zone(ctx)
-    chat_day = ctx.clock.now().astimezone(zone).date()
-    claude = ctx.agent == "claude"
-    private = True if claude else probe()
-    thread = None if claude else days.resolve(ctx, chat_day, zone)
-    if thread is None and not claude:
-        # Dispatch mode only (`policy.enabled`). Creation runs here, on the caller's thread:
-        # the claim needs the chat's ID, and this happens once a day, on the first scheduled
-        # pass or an owner's Run now or Retry click, which may wait for the chat to start.
-        days.ensure(chat_day, zone)
+    chat_day = local_date(ctx.clock.now(), zone)
+    thread: Thread | None = None
+    private = True
+    if ctx.agent == "codex":
+        private = probe()
         thread = days.resolve(ctx, chat_day, zone)
-    if thread is None and not claude:
-        raise ChamberlainError(
-            ErrorCode.SOURCE_UNAVAILABLE,
-            "Today's Chamberlain chat is missing. Open it in Codex before running a pass.",
-        )
+        if thread is None:
+            # Dispatch mode only (`policy.enabled`). Creation runs here, on the caller's thread:
+            # the claim needs the chat's ID, and this happens once a day, on the first scheduled
+            # pass or an owner's Run now or Retry click, which may wait for the chat to start.
+            days.ensure(chat_day, zone)
+            thread = days.resolve(ctx, chat_day, zone)
+        if thread is None:
+            raise ChamberlainError(
+                ErrorCode.SOURCE_UNAVAILABLE,
+                "Today's Chamberlain chat is missing. Open it in Codex before running a pass.",
+            )
     with transaction(ctx.db):
         _check_available(ctx)
         current = _select(ctx, action, target)
         if (
             current != selected
             or day != policy.today(ctx, schedule)
-            or chat_day != ctx.clock.now().astimezone(zone).date()
+            or chat_day != local_date(ctx.clock.now(), zone)
         ):
             raise _blocked("The next pass changed. Reload the schedule.")
         _, run = selected
         if run is None:
             run = policy.get_or_create_run_now(ctx, schedule)
         plan = staging.plan_for(ctx)
-        if claude:
-            # The day's session is minted with the claim: no chat has to exist beforehand.
+        if thread is None:
+            # Claude: the day's session is minted with the claim, no chat has to exist beforehand.
             thread = claude_days.as_thread(
                 ctx, claude_days.session_for(ctx, chat_day), ctx.clock.now()
             )
-        assert thread is not None
         claimed = policy.reserve(ctx, run, thread.id, plan.dumps())
     return Claimed(run, schedule, claimed, thread, private, plan, ctx.agent)
 
