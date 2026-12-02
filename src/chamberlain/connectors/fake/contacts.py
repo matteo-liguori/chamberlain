@@ -43,24 +43,28 @@ class FakeContacts:
         return self._world.health(source)
 
     def read(self, source: str, locator: str) -> Contact:
-        self._world.require_source(self._world.contacts, source)
-        self._world.begin_read(source)
+        self._begin_read(source)
         for c in self._world.contacts[source]:
             if c.id == locator:
-                return Contact.model_validate(
-                    {"source": source, "locator": c.id, "name": c.name, "emails": c.emails}
-                )
+                return _contact(source, c)
         raise ChamberlainError(ErrorCode.REQUEST_UNKNOWN_HANDLE, "No such contact.")
 
     def search(self, source: str, query: ContactQuery, cursor: str | None = None) -> Page[Contact]:
-        self._world.require_source(self._world.contacts, source)
-        self._world.begin_read(source)
+        self._begin_read(source)
         needle = query.text.casefold()
         found = [
-            Contact.model_validate(
-                {"source": source, "locator": c.id, "name": c.name, "emails": c.emails}
-            )
+            _contact(source, c)
             for c in self._world.contacts[source]
             if needle in c.name.casefold() or any(needle in e.casefold() for e in c.emails)
         ]
         return self._world.page(Page[Contact], source, found, cursor, query.limit, "address book")
+
+    def _begin_read(self, source: str) -> None:
+        self._world.require_source(self._world.contacts, source)
+        self._world.begin_read(source)
+
+
+def _contact(source: str, stored: StoredContact) -> Contact:
+    return Contact.model_validate(
+        {"source": source, "locator": stored.id, "name": stored.name, "emails": stored.emails}
+    )

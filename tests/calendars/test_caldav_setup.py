@@ -93,11 +93,11 @@ def test_discovery_lists_the_event_calendars_of_a_real_server(radicale: Radicale
 def test_registering_is_idempotent_keeps_a_backup_and_holds_no_password(tmp_path: Path) -> None:
     path = setup.profile_path(tmp_path)
     home = setup.Discovered("Home", "https://p01-caldav.icloud.com/123/calendars/home/")
-    assert setup.register(path, "calendar:icloud", APPLE_ID, home)
-    assert not setup.register(path, "calendar:icloud", APPLE_ID, home)
+    assert setup.register_all(path, APPLE_ID, [("calendar:icloud", home)])
+    assert not setup.register_all(path, APPLE_ID, [("calendar:icloud", home)])
     assert not list(path.parent.glob("*.bak-*"))
     work = setup.Discovered("Work", "https://p01-caldav.icloud.com/123/calendars/work/")
-    assert setup.register(path, "calendar:work", APPLE_ID, work)
+    assert setup.register_all(path, APPLE_ID, [("calendar:work", work)])
     assert len(list(path.parent.glob("*.bak-*"))) == 1
     profile = yaml.safe_load(path.read_text(encoding="utf-8"))
     assert profile["version"] == 1
@@ -113,7 +113,7 @@ def test_registering_keeps_the_owners_comments_and_other_settings(tmp_path: Path
     )
     path.write_text(original, encoding="utf-8", newline="")
     home = setup.Discovered("Home", "https://p01-caldav.icloud.com/123/calendars/home/")
-    assert setup.register(path, "calendar:icloud", APPLE_ID, home)
+    assert setup.register_all(path, APPLE_ID, [("calendar:icloud", home)])
     text = path.read_text(encoding="utf-8")
     assert text.startswith('# mine\nversion: 1\nsources:\n  # first\n  "calendar:icloud":')
     assert text.endswith("calendar:a: {kind: fake}\ntick:\n  agent: x\n")

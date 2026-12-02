@@ -432,10 +432,9 @@ def _stamp(event: Any, now: datetime, sequence: int) -> None:
 
 
 def _override_for(overrides: list[Any], occurrence: str) -> Any | None:
-    for component in overrides:
-        if _recurrence_text(_prop(component, "RECURRENCE-ID")) == occurrence:
-            return component
-    return None
+    return next(
+        (c for c in overrides if _recurrence_text(_prop(c, "RECURRENCE-ID")) == occurrence), None
+    )
 
 
 def apply_occurrence(text: str, occurrence: str, fields: EventFields, now: datetime) -> str:
@@ -478,10 +477,7 @@ def cancel_occurrence(text: str, occurrence: str, now: datetime) -> str:
 
 def occurrence_of(text: str, occurrence: str) -> ParsedEvent | None:
     """The override component for one date, as written (None when that date is not changed)."""
-    for parsed in parse_events(text):
-        if parsed.recurrence_id == occurrence:
-            return parsed
-    return None
+    return next((p for p in parse_events(text) if p.recurrence_id == occurrence), None)
 
 
 def apply_answer(text: str, address: str, partstat: str, now: datetime) -> str:

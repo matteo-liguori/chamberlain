@@ -166,6 +166,7 @@ def build_app(
     check on (`runs.updates`); without it no tick ever touches the network.
     """
     the_clock = clock or SystemClock()
+    dispatching = dispatch_passes and rehearsal is None
     db = open_store(data_root, the_clock)
     configured_policy = policy if policy is not None else WritePolicy()
     services = Services.bind(db, the_clock, data_root, policy=configured_policy, budgets=budgets)
@@ -195,7 +196,7 @@ def build_app(
         ),
         rehearsal=rehearsal is not None,
         notify_owner_on_pass=notify_owner_on_pass,
-        dispatch_passes=dispatch_passes and rehearsal is None,
+        dispatch_passes=dispatching,
         agent=agent,
         dispatch_turn_ended=(
             (
@@ -203,7 +204,7 @@ def build_app(
                 if agent == "claude"
                 else CodexAdapter().dispatch_turn_ended
             )
-            if dispatch_passes and rehearsal is None
+            if dispatching
             else None
         ),
     )

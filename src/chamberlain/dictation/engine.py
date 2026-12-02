@@ -232,11 +232,11 @@ class LocalDictation:
         return self._runner, "cpu"
 
     def _gpu_usable(self) -> bool:
-        if self._gpu_failed:
-            return False
-        if self._gpu_provider not in self._providers():
-            return False
-        return self._recorded_failure() != self._runtime_tag()
+        return (
+            not self._gpu_failed
+            and self._gpu_provider in self._providers()
+            and self._recorded_failure() != self._runtime_tag()
+        )
 
     def _recorded_failure(self) -> str | None:
         """The runtime version on which the GPU last failed, so a new runtime tries it again."""

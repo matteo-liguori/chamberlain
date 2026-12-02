@@ -29,6 +29,10 @@ def _reply_size(reply: Reply[Model]) -> int:
     return len(reply.model_dump_json(exclude_none=True))
 
 
+def _harness_fault() -> Reply[Model]:
+    return error_reply(ChamberlainError(ErrorCode.INTERNAL_UNEXPECTED, "Harness fault."))
+
+
 REPLY_SIZE_PATTERN = r"^[a-z]+: \S+ \((\d+) chars\)$"
 """The audit summary of a `tool.call` row; `app/metrics.py` parses the size from it."""
 
@@ -77,7 +81,7 @@ class App:
             return error_reply(error)
         except Exception:
             log_failure(log, "rehearsal validation failed")
-            return error_reply(ChamberlainError(ErrorCode.INTERNAL_UNEXPECTED, "Harness fault."))
+            return _harness_fault()
         spec: ToolSpec | None = None
         on_reply: Callable[[], None] | None = None
         try:
@@ -88,7 +92,7 @@ class App:
             reply = error_reply(error)
         except Exception:
             log_failure(log, "unexpected failure in tool %s", tool)
-            reply = error_reply(ChamberlainError(ErrorCode.INTERNAL_UNEXPECTED, "Harness fault."))
+            reply = _harness_fault()
         size = _reply_size(reply)
         reply = self._bounded(reply, size)
         if reply.ok and on_reply is not None:
@@ -98,9 +102,7 @@ class App:
                 reply = error_reply(error)
             except Exception:
                 log_failure(log, "recording delivery for %s failed", tool)
-                reply = error_reply(
-                    ChamberlainError(ErrorCode.INTERNAL_UNEXPECTED, "Harness fault.")
-                )
+                reply = _harness_fault()
         self._audit(spec, raw, reply, size)
         return reply
 

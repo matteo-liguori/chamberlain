@@ -161,15 +161,10 @@ def saved_password(store: SecretStore, username: str) -> str:
     return password
 
 
-def register(path: Path, source: str, username: str, calendar: Discovered) -> bool:
-    """Add the calendar to the private connection profile, keeping a backup. Idempotent."""
-    return register_all(path, username, [(source, calendar)])
-
-
 def register_all(path: Path, username: str, calendars: list[tuple[str, Discovered]]) -> bool:
     """Add calendars to the profile in one write with one backup. True when anything changed.
 
-    The owner's comments and layout in the profile stay as they were.
+    Idempotent. The owner's comments and layout in the profile stay as they were.
     """
     entries: dict[str, dict[str, Any]] = {}
     for source, calendar in calendars:
@@ -310,7 +305,7 @@ def main(argv: list[str] | None = None, *, say: Say = print) -> int:
                 raise ChamberlainError(
                     ErrorCode.REQUEST_INVALID, f"Name one calendar with --calendar: {names}."
                 )
-            changed = register(profile_path(root), args.source, apple_id, chosen[0])
+            changed = register_all(profile_path(root), apple_id, [(args.source, chosen[0])])
             say("Added to the profile." if changed else "Already in the profile.")
         else:
             say(
