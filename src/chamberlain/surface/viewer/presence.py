@@ -125,11 +125,6 @@ def _awaiting_replacement(
     return False
 
 
-def window_python() -> str:
-    """The interpreter that runs a viewer: `pythonw` on Windows, so no console window appears."""
-    return _window_python()
-
-
 def mark_handing_over(data_root: Path) -> None:
     _write_json(data_root / "run" / RESTART_FILE, {"at": system_seconds()})
 
@@ -138,7 +133,7 @@ def replacement_command(data_root: Path, port: int) -> list[str]:
     """The viewer that takes over from this one: same interpreter, data folder and port, the
     same token (`--resume-token`), and no window of its own."""
     return [
-        _window_python(),
+        window_python(),
         "-m",
         "chamberlain.surface.cli",
         "--data",
@@ -151,18 +146,14 @@ def replacement_command(data_root: Path, port: int) -> list[str]:
     ]
 
 
-def spawn_detached(args: Sequence[str]) -> object:
-    return _spawn_detached(args)
-
-
-def _window_python() -> str:
+def window_python() -> str:
     """`pythonw` beside the current interpreter on Windows, so no console window appears."""
     here = Path(sys.executable)
     quiet = here.with_name("pythonw.exe")
     return str(quiet if sys.platform == "win32" and quiet.is_file() else here)
 
 
-def _spawn_detached(args: Sequence[str]) -> object:
+def spawn_detached(args: Sequence[str]) -> object:
     env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
     if sys.platform == "win32":
         flags = (
@@ -326,7 +317,7 @@ def window_opener(
                 data_root
             )  # over its cap, shed caches before Chrome starts
             try:
-                (spawn or _spawn_detached)(app_command(launcher, url, data_root))
+                (spawn or spawn_detached)(app_command(launcher, url, data_root))
                 _write_json(data_root / "run" / LAUNCH_FILE, {"at": now()})
                 return True
             except OSError:
@@ -376,7 +367,7 @@ def open_viewer(
     data_root: Path,
     *,
     opener: Opener | None = None,
-    spawn: Spawner = _spawn_detached,
+    spawn: Spawner = spawn_detached,
     answers: Callable[[int], bool] | None = None,
     grant: str | None = None,
     now: Now = system_seconds,
@@ -395,7 +386,7 @@ def open_viewer(
         return "reused"
     spawn(
         [
-            _window_python(),
+            window_python(),
             "-m",
             "chamberlain.surface.cli",
             "--data",
