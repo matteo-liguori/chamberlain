@@ -8,6 +8,7 @@ import sqlite3
 from dataclasses import dataclass
 
 from chamberlain.review.tuning import PATTERNS_MAX
+from chamberlain.store.db import exists, fetch_one, fetch_text, insert, scalar, upsert
 
 
 @dataclass(frozen=True)
@@ -45,21 +46,27 @@ class FindingRow:
 # --- transcript positions ------------------------------------------------------------------
 
 
+def _file(row: sqlite3.Row) -> FileRow:
+    return FileRow(row["byte_pos"], row["size"], bool(row["qualified"]))
+
+
 def get_file(db: sqlite3.Connection, key: str) -> FileRow | None:
-    row = db.execute(
-        "SELECT byte_pos, size, qualified FROM improv_files WHERE file_key = ?", (key,)
-    ).fetchone()
-    return None if row is None else FileRow(row["byte_pos"], row["size"], bool(row["qualified"]))
+    return fetch_one(
+        db,
+        "SELECT byte_pos, size, qualified FROM improv_files WHERE file_key = ?",
+        (key,),
+        _file,
+    )
 
 
 def put_file(
     db: sqlite3.Connection, key: str, pos: int, size: int, qualified: bool, now: str
 ) -> None:
-    db.execute(
-        "INSERT INTO improv_files (file_key, byte_pos, size, qualified, seen_at) "
-        "VALUES (?, ?, ?, ?, ?) ON CONFLICT (file_key) DO UPDATE SET byte_pos = excluded.byte_pos, "
-        "size = excluded.size, qualified = excluded.qualified, seen_at = excluded.seen_at",
-        (key, pos, size, int(qualified), now),
+    upsert(
+        db,
+        "improv_files",
+        {"file_key": key, "byte_pos": pos, "size": size, "qualified": qualified, "seen_at": now},
+        key=("file_key",),
     )
 
 
@@ -107,14 +114,13 @@ def patterns(db: sqlite3.Connection, added_since: str | None, limit: int) -> lis
 
 
 def count_patterns(db: sqlite3.Connection) -> int:
-    return int(db.execute("SELECT count(*) FROM improv_patterns").fetchone()[0])
+    return scalar(db, "SELECT count(*) FROM improv_patterns")
 
 
 def count_patterns_added_after(db: sqlite3.Connection, edge: str | None) -> int:
     if edge is None:
         return count_patterns(db)
-    row = db.execute("SELECT count(*) FROM improv_patterns WHERE added_at > ?", (edge,))
-    return int(row.fetchone()[0])
+    return scalar(db, "SELECT count(*) FROM improv_patterns WHERE added_at > ?", (edge,))
 
 
 def first_added(db: sqlite3.Connection) -> str | None:
@@ -133,15 +139,13 @@ def _round(row: sqlite3.Row) -> RoundRow:
 
 
 def latest_round(db: sqlite3.Connection) -> RoundRow | None:
-    row = db.execute(f"{_ROUNDS} ORDER BY id DESC LIMIT 1").fetchone()
-    return None if row is None else _round(row)
+    return fetch_one(db, f"{_ROUNDS} ORDER BY id DESC LIMIT 1", (), _round)
 
 
 def previous_round_opened(db: sqlite3.Connection, before: int) -> str | None:
-    row = db.execute(
-        "SELECT opened_at FROM review_rounds WHERE id < ? ORDER BY id DESC LIMIT 1", (before,)
-    ).fetchone()
-    return None if row is None else str(row["opened_at"])
+    return fetch_text(
+        db, "SELECT opened_at FROM review_rounds WHERE id < ? ORDER BY id DESC LIMIT 1", (before,)
+    )
 
 
 def open_rounds(db: sqlite3.Connection) -> list[RoundRow]:
@@ -150,14 +154,14 @@ def open_rounds(db: sqlite3.Connection) -> list[RoundRow]:
 
 
 def get_round(db: sqlite3.Connection, round_id: int) -> RoundRow | None:
-    row = db.execute(f"{_ROUNDS} WHERE id = ?", (round_id,)).fetchone()
-    return None if row is None else _round(row)
+    return fetch_one(db, f"{_ROUNDS} WHERE id = ?", (round_id,), _round)
 
 
 def insert_round(db: sqlite3.Connection, opened_at: str, new_patterns: int) -> int:
-    cursor = db.execute(
-        "INSERT INTO review_rounds (state, opened_at, new_patterns) VALUES ('open', ?, ?)",
-        (opened_at, new_patterns),
+    cursor = insert(
+        db,
+        "review_rounds",
+        {"state": "open", "opened_at": opened_at, "new_patterns": new_patterns},
     )
     assert cursor.lastrowid is not None
     return cursor.lastrowid
@@ -178,28 +182,33 @@ def delete_rounds_before(db: sqlite3.Connection, edge: str) -> int:
 
 def event_state(db: sqlite3.Connection, dedupe_key: str) -> str | None:
     """The newest `events` row for the round's key (a SELECT on attention's table)."""
-    row = db.execute(
+    return fetch_text(
+        db,
         "SELECT state FROM events WHERE dedupe_key = ? ORDER BY detected_at DESC LIMIT 1",
         (dedupe_key,),
-    ).fetchone()
-    return None if row is None else str(row["state"])
+    )
+
+
+def _event_identity(row: sqlite3.Row) -> tuple[str, str]:
+    return str(row["kind"]), str(row["dedupe_key"])
 
 
 def event_identity(db: sqlite3.Connection, handle: str) -> tuple[str, str] | None:
     """`(kind, dedupe_key)` of an event."""
-    row = db.execute("SELECT kind, dedupe_key FROM events WHERE handle = ?", (handle,)).fetchone()
-    return None if row is None else (str(row["kind"]), str(row["dedupe_key"]))
+    return fetch_one(
+        db, "SELECT kind, dedupe_key FROM events WHERE handle = ?", (handle,), _event_identity
+    )
 
 
 def count_findings(db: sqlite3.Connection, round_id: int) -> int:
-    row = db.execute("SELECT count(*) FROM review_findings WHERE round = ?", (round_id,))
-    return int(row.fetchone()[0])
+    return scalar(db, "SELECT count(*) FROM review_findings WHERE round = ?", (round_id,))
 
 
 def add_finding(db: sqlite3.Connection, round_id: int, kind: str, text: str, now: str) -> None:
-    db.execute(
-        "INSERT INTO review_findings (round, kind, text, created_at) VALUES (?, ?, ?, ?)",
-        (round_id, kind, text, now),
+    insert(
+        db,
+        "review_findings",
+        {"round": round_id, "kind": kind, "text": text, "created_at": now},
     )
 
 
@@ -223,8 +232,8 @@ def mark_reported(db: sqlite3.Connection, ids: list[int], now: str) -> None:
 
 
 def pass_finished_since(db: sqlite3.Connection, edge: str) -> bool:
-    row = db.execute(
+    return exists(
+        db,
         "SELECT 1 FROM runs WHERE state IN ('finished', 'incomplete') AND finished_at > ? LIMIT 1",
         (edge,),
-    ).fetchone()
-    return row is not None
+    )

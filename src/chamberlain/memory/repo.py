@@ -10,7 +10,18 @@ import sqlite3
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 
-from chamberlain.store.db import chunked, placeholders, scalar
+from chamberlain.store.db import (
+    chunked,
+    exists,
+    fetch_all,
+    fetch_one,
+    fetch_text,
+    insert,
+    insert_if_absent,
+    placeholders,
+    scalar,
+    upsert,
+)
 from chamberlain.store.schema import get_state
 
 Row = sqlite3.Row
@@ -66,8 +77,7 @@ def owner_is_live(db: sqlite3.Connection, kind: str, handle: str, edges: Edges) 
     if sql is None:
         return False
     params = {"handle": handle, "grace_edge": edges.grace_edge, "idle_edge": edges.idle_edge}
-    row = db.execute(f"SELECT 1 FROM ({sql}) WHERE handle = :handle", params).fetchone()
-    return row is not None
+    return exists(db, f"SELECT 1 FROM ({sql}) WHERE handle = :handle", params)
 
 
 def owner_exists(db: sqlite3.Connection, kind: str, handle: str) -> bool:
@@ -77,20 +87,6 @@ def owner_exists(db: sqlite3.Connection, kind: str, handle: str) -> bool:
 def opt[T](row: Row, column: str, convert: Callable[[str], T] = str) -> T | None:
     """`convert(str(row[column]))`, or None when the column is NULL."""
     return None if row[column] is None else convert(str(row[column]))
-
-
-def _one(db: sqlite3.Connection, sql: str, params: Iterable[object] = ()) -> Row | None:
-    row: Row | None = db.execute(sql, tuple(params)).fetchone()
-    return row
-
-
-def _all(db: sqlite3.Connection, sql: str, params: Iterable[object] = ()) -> list[Row]:
-    rows: list[Row] = db.execute(sql, tuple(params)).fetchall()
-    return rows
-
-
-def _exec(db: sqlite3.Connection, sql: str, params: Iterable[object] = ()) -> int:
-    return db.execute(sql, tuple(params)).rowcount
 
 
 _OWNER_TABLE = {
@@ -113,7 +109,7 @@ _KEY = {
 
 def get(db: sqlite3.Connection, table: str, handle: str) -> Row | None:
     """One row of a whitelisted table by its key column; an unlisted table is a `KeyError`."""
-    return _one(db, f"SELECT * FROM {table} WHERE {_KEY[table]} = ?", (handle,))
+    return fetch_one(db, f"SELECT * FROM {table} WHERE {_KEY[table]} = ?", (handle,))
 
 
 def get_card(db: sqlite3.Connection, handle: str) -> Row | None:
@@ -164,7 +160,7 @@ def search(
         assert table == "cards"
         where += "state = ? AND "
     sql = f"SELECT * FROM {table} WHERE {where}({like}) ORDER BY {order} LIMIT ?"
-    return _all(db, sql, (*params, *[pattern] * len(columns), limit))
+    return fetch_all(db, sql, (*params, *[pattern] * len(columns), limit))
 
 
 _DELETABLE = {
@@ -182,22 +178,24 @@ def delete(db: sqlite3.Connection, table: str, column: str, value: str) -> int:
     """Delete the rows of a whitelisted (table, column) that equal `value`."""
     if (table, column) not in _DELETABLE:
         raise KeyError((table, column))
-    return _exec(db, f"DELETE FROM {table} WHERE {column} = ?", (value,))
+    return db.execute(f"DELETE FROM {table} WHERE {column} = ?", (value,)).rowcount
 
 
 def release_hold(db: sqlite3.Connection, table: str, item: str, owner: str | None) -> int:
     """Drop one owner's hold on an evidence or artifact row, or every hold when `owner` is None."""
     sql = f"DELETE FROM {table} WHERE {_HOLD_ITEM[table]} = ?"
     if owner is None:
-        return _exec(db, sql, (item,))
-    return _exec(db, sql + " AND owner = ?", (item, owner))
+        return db.execute(sql, (item,)).rowcount
+    return db.execute(sql + " AND owner = ?", (item, owner)).rowcount
 
 
 def release_all_of(db: sqlite3.Connection, table: str, owners: Sequence[str]) -> int:
     """Drop every hold these owners have in `evidence_refs` or `artifact_owners`."""
     if table not in _HOLD_ITEM:
         raise KeyError(table)
-    return sum(_exec(db, f"DELETE FROM {table} WHERE owner = ?", (owner,)) for owner in owners)
+    return sum(
+        db.execute(f"DELETE FROM {table} WHERE owner = ?", (owner,)).rowcount for owner in owners
+    )
 
 
 # --- cards -----------------------------------------------------------------
@@ -205,7 +203,9 @@ def release_all_of(db: sqlite3.Connection, table: str, owners: Sequence[str]) ->
 
 def open_card_hints(db: sqlite3.Connection) -> list[tuple[str, str]]:
     """Card handles and nonempty recognition hints for open cards."""
-    rows = _all(db, "SELECT handle, recognise FROM cards WHERE state = 'open' AND recognise != ''")
+    rows = fetch_all(
+        db, "SELECT handle, recognise FROM cards WHERE state = 'open' AND recognise != ''"
+    )
     return [(row["handle"], row["recognise"]) for row in rows]
 
 
@@ -222,10 +222,22 @@ def insert_card(
     now: str,
     recognise: str = "",
 ) -> None:
-    db.execute(
-        "INSERT INTO cards (handle, title, goal, position, rules, recognise, over_cap, review_at, "
-        "created_at, updated_at, checked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (handle, title, goal, position, rules, recognise, int(over_cap), review_at, now, now, now),
+    insert(
+        db,
+        "cards",
+        {
+            "handle": handle,
+            "title": title,
+            "goal": goal,
+            "position": position,
+            "rules": rules,
+            "recognise": recognise,
+            "over_cap": over_cap,
+            "review_at": review_at,
+            "created_at": now,
+            "updated_at": now,
+            "checked_at": now,
+        },
     )
 
 
@@ -273,27 +285,22 @@ def bump_card_links(db: sqlite3.Connection, handle: str, now: str) -> None:
 
 def mark_card_checked(db: sqlite3.Connection, handle: str, now: str) -> bool:
     """Record that an open card was looked at and kept as it is. Version and content stay."""
-    return (
-        _exec(
-            db,
-            "UPDATE cards SET checked_at = ? WHERE handle = ? AND state = 'open'",
-            (now, handle),
-        )
-        > 0
-    )
+    changed = db.execute(
+        "UPDATE cards SET checked_at = ? WHERE handle = ? AND state = 'open'", (now, handle)
+    ).rowcount
+    return changed > 0
 
 
 def seed_card_recognise(
     db: sqlite3.Connection, handle: str, recognise: str, now: str, *, over_cap: bool
 ) -> bool:
     """Fill an open card's empty hint and flag it for review if newly over cap."""
-    changed = _exec(
-        db,
+    changed = db.execute(
         "UPDATE cards SET recognise = ?, version = version + 1, updated_at = ?, "
         "review_at = CASE WHEN ? AND NOT over_cap THEN ? ELSE review_at END, "
         "over_cap = MAX(over_cap, ?) WHERE handle = ? AND state = 'open' AND recognise = ''",
         (recognise, now, int(over_cap), now, int(over_cap), handle),
-    )
+    ).rowcount
     return changed > 0
 
 
@@ -327,19 +334,22 @@ def set_card_review(db: sqlite3.Connection, handle: str, review_at: str, over_ca
 
 
 def imported_item_done(db: sqlite3.Connection, kind: str, old_id: str) -> bool:
-    row = db.execute(
-        "SELECT 1 FROM imported_items WHERE kind = ? AND old_id = ?", (kind, old_id)
-    ).fetchone()
-    return row is not None
+    return exists(db, "SELECT 1 FROM imported_items WHERE kind = ? AND old_id = ?", (kind, old_id))
 
 
 def record_imported_item(
     db: sqlite3.Connection, kind: str, old_id: str, target: str, now: str
 ) -> None:
-    db.execute(
-        "INSERT OR IGNORE INTO imported_items (kind, old_id, target, imported_at) "
-        "VALUES (?, ?, ?, ?)",
-        (kind, old_id, target, now),
+    insert(
+        db,
+        "imported_items",
+        {
+            "kind": kind,
+            "old_id": old_id,
+            "target": target,
+            "imported_at": now,
+        },
+        or_ignore=True,
     )
 
 
@@ -347,37 +357,42 @@ def record_imported_item(
 
 
 def imported_context_done(db: sqlite3.Connection, case_id: str) -> bool:
-    row = db.execute("SELECT 1 FROM imported_context WHERE case_id = ?", (case_id,)).fetchone()
-    return row is not None
+    return exists(db, "SELECT 1 FROM imported_context WHERE case_id = ?", (case_id,))
 
 
 def record_imported_context(
     db: sqlite3.Connection, case_id: str, card: str, artifact: str, now: str
 ) -> None:
-    db.execute(
-        "INSERT OR IGNORE INTO imported_context (case_id, card, artifact, imported_at) "
-        "VALUES (?, ?, ?, ?)",
-        (case_id, card, artifact, now),
+    insert(
+        db,
+        "imported_context",
+        {
+            "case_id": case_id,
+            "card": card,
+            "artifact": artifact,
+            "imported_at": now,
+        },
+        or_ignore=True,
     )
 
 
 def card_context_artifact(db: sqlite3.Connection, card: str, now: str) -> str | None:
     """The live, unexpired imported-context item a card holds, if any."""
-    row = db.execute(
+    return fetch_text(
+        db,
         "SELECT a.handle FROM artifacts a JOIN artifact_owners o ON o.artifact = a.handle "
         "JOIN imported_context i ON i.artifact = a.handle "
         "WHERE o.owner_kind = 'card' AND o.owner = ? AND a.state = 'live' AND a.expires_at > ? "
         "ORDER BY a.created_at DESC, a.handle LIMIT 1",
         (card, now),
-    ).fetchone()
-    return None if row is None else str(row["handle"])
+    )
 
 
 # --- larger limits for complex cards (M-36) -------------------------------------------
 
 
 def complex_rows(db: sqlite3.Connection, state: str) -> list[Row]:
-    return _all(
+    return fetch_all(
         db,
         "SELECT x.*, c.title AS title FROM complex_cards x JOIN cards c ON c.handle = x.card "
         "WHERE x.state = ? AND c.state = 'open' ORDER BY x.requested_at, x.card",
@@ -395,12 +410,18 @@ def set_complex(
     decided_at: str | None,
     blocked_until: str | None,
 ) -> None:
-    db.execute(
-        "INSERT INTO complex_cards (card, state, reason, requested_at, decided_at, blocked_until) "
-        "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (card) DO UPDATE SET state = excluded.state, "
-        "reason = excluded.reason, requested_at = excluded.requested_at, "
-        "decided_at = excluded.decided_at, blocked_until = excluded.blocked_until",
-        (card, state, reason, requested_at, decided_at, blocked_until),
+    upsert(
+        db,
+        "complex_cards",
+        {
+            "card": card,
+            "state": state,
+            "reason": reason,
+            "requested_at": requested_at,
+            "decided_at": decided_at,
+            "blocked_until": blocked_until,
+        },
+        key=("card",),
     )
 
 
@@ -418,17 +439,25 @@ def link_card(
     *,
     event_id: str | None = None,
 ) -> bool:
-    cursor = db.execute(
-        "INSERT INTO card_links (card, ref, internet_message_id, created_at, event_id) "
-        "VALUES (?, ?, ?, ?, ?) "
-        "ON CONFLICT(card, ref) DO NOTHING",
-        (card, ref, internet_message_id, now, event_id),
+    cursor = insert_if_absent(
+        db,
+        "card_links",
+        {
+            "card": card,
+            "ref": ref,
+            "internet_message_id": internet_message_id,
+            "created_at": now,
+            "event_id": event_id,
+        },
+        key=("card", "ref"),
     )
     return cursor.rowcount == 1
 
 
 def unlink_card(db: sqlite3.Connection, card: str, ref: str) -> bool:
-    return _exec(db, "DELETE FROM card_links WHERE card = ? AND ref = ?", (card, ref)) == 1
+    return (
+        db.execute("DELETE FROM card_links WHERE card = ? AND ref = ?", (card, ref)).rowcount == 1
+    )
 
 
 def card_links_page(
@@ -437,7 +466,7 @@ def card_links_page(
     total = scalar(db, "SELECT COUNT(*) FROM card_links WHERE card = ?", (card,))
     if offset >= total:
         return [], total
-    rows = _all(
+    rows = fetch_all(
         db,
         "SELECT r.handle, r.kind FROM card_links l JOIN refs r ON r.handle = l.ref "
         "WHERE l.card = ? ORDER BY l.created_at DESC, l.ref LIMIT ? OFFSET ?",
@@ -470,28 +499,27 @@ def insert_action(
     permission_grant: str | None = None,
     owner_ask_run: str | None = None,
 ) -> None:
-    db.execute(
-        "INSERT INTO actions (handle, card, title, due_at, snooze_until, important, for_owner, "
-        "created_at, updated_at, permission_grant, owner_ask_run) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (
-            handle,
-            card,
-            title,
-            due_at,
-            snooze_until,
-            int(important),
-            int(for_owner),
-            now,
-            now,
-            permission_grant,
-            owner_ask_run if for_owner else None,
-        ),
+    insert(
+        db,
+        "actions",
+        {
+            "handle": handle,
+            "card": card,
+            "title": title,
+            "due_at": due_at,
+            "snooze_until": snooze_until,
+            "important": important,
+            "for_owner": for_owner,
+            "created_at": now,
+            "updated_at": now,
+            "permission_grant": permission_grant,
+            "owner_ask_run": owner_ask_run if for_owner else None,
+        },
     )
 
 
 def open_permission_actions(db: sqlite3.Connection) -> list[Row]:
-    return _all(
+    return fetch_all(
         db,
         "SELECT a.* FROM actions a JOIN cards c ON c.handle = a.card "
         "WHERE a.state = 'open' AND c.state = 'open' AND a.permission_grant IS NOT NULL "
@@ -501,9 +529,9 @@ def open_permission_actions(db: sqlite3.Connection) -> list[Row]:
 
 
 def action_for_permission(db: sqlite3.Connection, grant: str) -> Row | None:
-    return db.execute(
-        "SELECT * FROM actions WHERE state = 'open' AND permission_grant = ?", (grant,)
-    ).fetchone()
+    return fetch_one(
+        db, "SELECT * FROM actions WHERE state = 'open' AND permission_grant = ?", (grant,)
+    )
 
 
 def actions_created_since(db: sqlite3.Connection, at: str) -> int:
@@ -511,7 +539,7 @@ def actions_created_since(db: sqlite3.Connection, at: str) -> int:
 
 
 def open_actions(db: sqlite3.Connection, card: str) -> list[Row]:
-    return _all(
+    return fetch_all(
         db,
         "SELECT * FROM actions WHERE card = ? AND state = 'open' ORDER BY created_at, handle",
         (card,),
@@ -565,12 +593,12 @@ def move_action(db: sqlite3.Connection, handle: str, card: str, now: str) -> Non
 
 def live_grant_for_action(db: sqlite3.Connection, action: str) -> str | None:
     """A proposed, active or suspended grant (a held draft) that names this action."""
-    row = db.execute(
+    return fetch_text(
+        db,
         "SELECT handle FROM grants WHERE action = ? "
         "AND state IN ('proposed', 'active', 'suspended') LIMIT 1",
         (action,),
-    ).fetchone()
-    return None if row is None else str(row["handle"])
+    )
 
 
 def end_action(
@@ -592,14 +620,23 @@ def purge_ended_actions(db: sqlite3.Connection, now: str) -> int:
 
 
 def insert_note(db: sqlite3.Connection, handle: str, action: str, text: str, now: str) -> None:
-    db.execute(
-        "INSERT INTO notes (handle, action, text, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
-        (handle, action, text, now, now),
+    insert(
+        db,
+        "notes",
+        {
+            "handle": handle,
+            "action": action,
+            "text": text,
+            "created_at": now,
+            "updated_at": now,
+        },
     )
 
 
 def notes_of(db: sqlite3.Connection, action: str) -> list[Row]:
-    return _all(db, "SELECT * FROM notes WHERE action = ? ORDER BY created_at, handle", (action,))
+    return fetch_all(
+        db, "SELECT * FROM notes WHERE action = ? ORDER BY created_at, handle", (action,)
+    )
 
 
 def delete_idle_notes(db: sqlite3.Connection, idle_edge: str) -> int:
@@ -642,20 +679,33 @@ def insert_evidence(
     session: str | None,
     now: str,
 ) -> None:
-    db.execute(
-        "INSERT INTO evidence (handle, text, ref, subject_sha256, session, created_at) "
-        "VALUES (?, ?, ?, ?, ?, ?)",
-        (handle, text, ref, subject_sha256, session, now),
+    insert(
+        db,
+        "evidence",
+        {
+            "handle": handle,
+            "text": text,
+            "ref": ref,
+            "subject_sha256": subject_sha256,
+            "session": session,
+            "created_at": now,
+        },
     )
 
 
 def add_evidence_ref(
     db: sqlite3.Connection, evidence: str, owner_kind: str, owner: str, now: str
 ) -> None:
-    db.execute(
-        "INSERT OR IGNORE INTO evidence_refs (evidence, owner_kind, owner, created_at) "
-        "VALUES (?, ?, ?, ?)",
-        (evidence, owner_kind, owner, now),
+    insert(
+        db,
+        "evidence_refs",
+        {
+            "evidence": evidence,
+            "owner_kind": owner_kind,
+            "owner": owner,
+            "created_at": now,
+        },
+        or_ignore=True,
     )
 
 
@@ -671,7 +721,9 @@ def delete_unreferenced_evidence(db: sqlite3.Connection) -> int:
 
 def delete_dead_evidence_refs(db: sqlite3.Connection) -> int:
     """Referrers that are gone or compacted no longer hold evidence (M-15)."""
-    return _exec(db, f"DELETE FROM evidence_refs WHERE NOT ({_live_owner('', _EVIDENCE_LIVE)})")
+    return db.execute(
+        f"DELETE FROM evidence_refs WHERE NOT ({_live_owner('', _EVIDENCE_LIVE)})"
+    ).rowcount
 
 
 # --- artifacts and owners ------------------------------------------------------
@@ -690,25 +742,41 @@ def insert_artifact(
     now: str,
     expires_at: str,
 ) -> None:
-    db.execute(
-        "INSERT INTO artifacts (handle, kind, media_type, size, sha256, filename, reason, "
-        "created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (handle, kind, media_type, size, sha256, filename, reason, now, expires_at),
+    insert(
+        db,
+        "artifacts",
+        {
+            "handle": handle,
+            "kind": kind,
+            "media_type": media_type,
+            "size": size,
+            "sha256": sha256,
+            "filename": filename,
+            "reason": reason,
+            "created_at": now,
+            "expires_at": expires_at,
+        },
     )
 
 
 def add_artifact_owner(
     db: sqlite3.Connection, artifact: str, owner_kind: str, owner: str, now: str
 ) -> None:
-    db.execute(
-        "INSERT OR IGNORE INTO artifact_owners (artifact, owner_kind, owner, created_at) "
-        "VALUES (?, ?, ?, ?)",
-        (artifact, owner_kind, owner, now),
+    insert(
+        db,
+        "artifact_owners",
+        {
+            "artifact": artifact,
+            "owner_kind": owner_kind,
+            "owner": owner,
+            "created_at": now,
+        },
+        or_ignore=True,
     )
 
 
 def artifact_owners(db: sqlite3.Connection, artifact: str) -> list[Row]:
-    return _all(
+    return fetch_all(
         db,
         "SELECT * FROM artifact_owners WHERE artifact = ? ORDER BY created_at, owner",
         (artifact,),
@@ -716,7 +784,7 @@ def artifact_owners(db: sqlite3.Connection, artifact: str) -> list[Row]:
 
 
 def action_artifacts(db: sqlite3.Connection, action: str, now: str) -> list[str]:
-    rows = _all(
+    rows = fetch_all(
         db,
         "SELECT a.handle FROM artifacts a JOIN artifact_owners o ON o.artifact = a.handle "
         "WHERE o.owner_kind = 'action' AND o.owner = ? AND a.state = 'live' AND a.expires_at > ?",
@@ -738,7 +806,7 @@ def remove_holds_of(db: sqlite3.Connection, owners: Sequence[str]) -> list[str]:
 
 def release_if_unheld(db: sqlite3.Connection, artifact: str) -> bool:
     """A live artifact with no holds left becomes `released` (M-10)."""
-    if db.execute("SELECT 1 FROM artifact_owners WHERE artifact = ?", (artifact,)).fetchone():
+    if exists(db, "SELECT 1 FROM artifact_owners WHERE artifact = ?", (artifact,)):
         return False
     return (
         db.execute(
@@ -764,8 +832,7 @@ def _edge_params(edges: Edges) -> dict[str, str]:
 def dead_holds(db: sqlite3.Connection, edges: Edges) -> list[Row]:
     """Holds whose owner is no longer live (M-4)."""
     sql = f"SELECT artifact, owner FROM artifact_owners WHERE NOT ({_live_owner()})"
-    rows: list[Row] = db.execute(sql, _edge_params(edges)).fetchall()
-    return rows
+    return fetch_all(db, sql, _edge_params(edges))
 
 
 def count_artifacts_without_live_owner(db: sqlite3.Connection, edges: Edges) -> int:
@@ -819,10 +886,7 @@ def released_shas(db: sqlite3.Connection) -> list[str]:
 
 
 def sha_has_live_row(db: sqlite3.Connection, sha256: str) -> bool:
-    row = db.execute(
-        "SELECT 1 FROM artifacts WHERE sha256 = ? AND state = 'live'", (sha256,)
-    ).fetchone()
-    return row is not None
+    return exists(db, "SELECT 1 FROM artifacts WHERE sha256 = ? AND state = 'live'", (sha256,))
 
 
 def mark_sha_deleted(db: sqlite3.Connection, sha256: str, now: str) -> int:
@@ -834,8 +898,7 @@ def mark_sha_deleted(db: sqlite3.Connection, sha256: str, now: str) -> int:
 
 
 def live_artifacts(db: sqlite3.Connection) -> list[Row]:
-    rows: list[Row] = db.execute("SELECT * FROM artifacts WHERE state = 'live'").fetchall()
-    return rows
+    return fetch_all(db, "SELECT * FROM artifacts WHERE state = 'live'")
 
 
 def known_shas(db: sqlite3.Connection) -> set[str]:
@@ -873,8 +936,7 @@ def card_live_bytes(db: sqlite3.Connection, card: str) -> int:
 
 
 def card_of_action(db: sqlite3.Connection, action: str) -> str | None:
-    row = db.execute("SELECT card FROM actions WHERE handle = ?", (action,)).fetchone()
-    return None if row is None else str(row["card"])
+    return fetch_text(db, "SELECT card FROM actions WHERE handle = ?", (action,))
 
 
 def cards_over_artifact_budget(db: sqlite3.Connection, limit: int) -> list[tuple[str, int]]:
@@ -904,11 +966,11 @@ def largest_live(db: sqlite3.Connection, limit: int) -> list[tuple[str, int]]:
 
 
 def find_ref(db: sqlite3.Connection, source: str, kind: str, locator: str) -> Row | None:
-    row: Row | None = db.execute(
+    return fetch_one(
+        db,
         "SELECT * FROM refs WHERE source_id = ? AND kind = ? AND locator = ?",
         (source, kind, locator),
-    ).fetchone()
-    return row
+    )
 
 
 def ref_handles(
@@ -928,12 +990,10 @@ def ref_handles(
 
 def refs_by_locator(db: sqlite3.Connection, locator: str, source: str | None) -> list[Row]:
     if source is None:
-        rows: list[Row] = db.execute("SELECT * FROM refs WHERE locator = ?", (locator,)).fetchall()
-    else:
-        rows = db.execute(
-            "SELECT * FROM refs WHERE locator = ? AND source_id = ?", (locator, source)
-        ).fetchall()
-    return rows
+        return fetch_all(db, "SELECT * FROM refs WHERE locator = ?", (locator,))
+    return fetch_all(
+        db, "SELECT * FROM refs WHERE locator = ? AND source_id = ?", (locator, source)
+    )
 
 
 def insert_ref(
@@ -946,10 +1006,18 @@ def insert_ref(
     internet_message_id: str | None,
     now: str,
 ) -> None:
-    db.execute(
-        "INSERT INTO refs (handle, kind, source_id, locator, internet_message_id, "
-        "first_seen_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        (handle, kind, source, locator, internet_message_id, now, now),
+    insert(
+        db,
+        "refs",
+        {
+            "handle": handle,
+            "kind": kind,
+            "source_id": source,
+            "locator": locator,
+            "internet_message_id": internet_message_id,
+            "first_seen_at": now,
+            "last_seen_at": now,
+        },
     )
 
 
@@ -1015,10 +1083,18 @@ def insert_cursor(
     now: str,
     expires_at: str,
 ) -> None:
-    db.execute(
-        "INSERT INTO cursors (id, session, tool, query_sha256, payload_json, created_at, "
-        "expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        (cursor_id, session, tool, query_sha256, payload_json, now, expires_at),
+    insert(
+        db,
+        "cursors",
+        {
+            "id": cursor_id,
+            "session": session,
+            "tool": tool,
+            "query_sha256": query_sha256,
+            "payload_json": payload_json,
+            "created_at": now,
+            "expires_at": expires_at,
+        },
     )
 
 
@@ -1034,22 +1110,25 @@ def delete_expired_cursors(db: sqlite3.Connection, now: str, idle_edge: str) -> 
 def insert_lease(
     db: sqlite3.Connection, *, lease_id: str, artifact: str, path: str, now: str, expires_at: str
 ) -> None:
-    db.execute(
-        "INSERT INTO leases (id, artifact, path, created_at, expires_at) VALUES (?, ?, ?, ?, ?)",
-        (lease_id, artifact, path, now, expires_at),
+    insert(
+        db,
+        "leases",
+        {
+            "id": lease_id,
+            "artifact": artifact,
+            "path": path,
+            "created_at": now,
+            "expires_at": expires_at,
+        },
     )
 
 
 def expired_leases(db: sqlite3.Connection, now: str) -> list[Row]:
-    rows: list[Row] = db.execute(
-        "SELECT * FROM leases WHERE expires_at <= ? ORDER BY id", (now,)
-    ).fetchall()
-    return rows
+    return fetch_all(db, "SELECT * FROM leases WHERE expires_at <= ? ORDER BY id", (now,))
 
 
 def all_leases(db: sqlite3.Connection) -> list[Row]:
-    rows: list[Row] = db.execute("SELECT * FROM leases").fetchall()
-    return rows
+    return fetch_all(db, "SELECT * FROM leases")
 
 
 # --- quarantine ---------------------------------------------------------------------------
@@ -1064,18 +1143,25 @@ def insert_quarantine(
     found_at: str,
     delete_after: str,
 ) -> None:
-    db.execute(
-        "INSERT INTO quarantine (original_path, quarantined_path, size, found_at, delete_after) "
-        "VALUES (?, ?, ?, ?, ?)",
-        (original, quarantined, size, found_at, delete_after),
+    insert(
+        db,
+        "quarantine",
+        {
+            "original_path": original,
+            "quarantined_path": quarantined,
+            "size": size,
+            "found_at": found_at,
+            "delete_after": delete_after,
+        },
     )
 
 
 def due_quarantine(db: sqlite3.Connection, now: str) -> list[Row]:
-    rows: list[Row] = db.execute(
-        "SELECT * FROM quarantine WHERE state = 'held' AND delete_after <= ? ORDER BY id", (now,)
-    ).fetchall()
-    return rows
+    return fetch_all(
+        db,
+        "SELECT * FROM quarantine WHERE state = 'held' AND delete_after <= ? ORDER BY id",
+        (now,),
+    )
 
 
 def mark_quarantine_deleted(db: sqlite3.Connection, row_id: int) -> None:
@@ -1089,8 +1175,7 @@ def purge_quarantine_rows(db: sqlite3.Connection, edge: str) -> int:
 
 
 def held_quarantine(db: sqlite3.Connection) -> list[Row]:
-    rows: list[Row] = db.execute("SELECT * FROM quarantine WHERE state = 'held'").fetchall()
-    return rows
+    return fetch_all(db, "SELECT * FROM quarantine WHERE state = 'held'")
 
 
 # --- reading other tracks' tables, for views and metrics ----------------------------------
@@ -1114,20 +1199,25 @@ def upsert_event_label(
     last_day: str,
     now: str,
 ) -> None:
-    db.execute(
-        "INSERT INTO event_labels (identity, category, title, last_day, labelled_at) "
-        "VALUES (?, ?, ?, ?, ?) ON CONFLICT (identity) DO UPDATE SET category = excluded.category, "
-        "title = excluded.title, last_day = excluded.last_day, labelled_at = excluded.labelled_at",
-        (identity, category, title, last_day, now),
+    upsert(
+        db,
+        "event_labels",
+        {
+            "identity": identity,
+            "category": category,
+            "title": title,
+            "last_day": last_day,
+            "labelled_at": now,
+        },
+        key=("identity",),
     )
 
 
 def event_labels_since(db: sqlite3.Connection, day: str) -> list[Row]:
     """Labels of events that end on or after `day` (a civil date)."""
-    rows: list[Row] = db.execute(
-        "SELECT identity, category, title FROM event_labels WHERE last_day >= ?", (day,)
-    ).fetchall()
-    return rows
+    return fetch_all(
+        db, "SELECT identity, category, title FROM event_labels WHERE last_day >= ?", (day,)
+    )
 
 
 def delete_event_labels_before(db: sqlite3.Connection, day: str) -> int:
@@ -1204,7 +1294,7 @@ def action_lines(
 
 def fact_by_key(db: sqlite3.Connection, subject: str, field: str) -> Row | None:
     """The fact for this subject and field, whatever the case of either (the table's own key)."""
-    return _one(
+    return fetch_one(
         db,
         "SELECT * FROM facts WHERE subject = ? COLLATE NOCASE AND field = ? COLLATE NOCASE",
         (subject, field),
@@ -1225,10 +1315,17 @@ def insert_fact(
     now: str,
     by: str,
 ) -> None:
-    db.execute(
-        "INSERT INTO facts (handle, subject, field, value, updated_at, updated_by) "
-        "VALUES (?, ?, ?, ?, ?, ?)",
-        (handle, subject, field, value, now, by),
+    insert(
+        db,
+        "facts",
+        {
+            "handle": handle,
+            "subject": subject,
+            "field": field,
+            "value": value,
+            "updated_at": now,
+            "updated_by": by,
+        },
     )
 
 
@@ -1250,24 +1347,26 @@ def update_fact(
 
 
 def delete_fact(db: sqlite3.Connection, handle: str) -> int:
-    return _exec(db, "DELETE FROM facts WHERE handle = ?", (handle,))
+    return db.execute("DELETE FROM facts WHERE handle = ?", (handle,)).rowcount
 
 
 def all_facts(db: sqlite3.Connection) -> list[Row]:
     """Every fact, grouped by subject and field (the cap keeps this small)."""
-    return _all(
+    return fetch_all(
         db, "SELECT * FROM facts ORDER BY subject COLLATE NOCASE, field COLLATE NOCASE, handle"
     )
 
 
 def fact_subjects(db: sqlite3.Connection) -> list[tuple[str, str]]:
     """Each fact's handle and subject, newest update first (repeats are the caller's)."""
-    rows = _all(db, "SELECT handle, subject FROM facts ORDER BY updated_at DESC, subject, field")
+    rows = fetch_all(
+        db, "SELECT handle, subject FROM facts ORDER BY updated_at DESC, subject, field"
+    )
     return [(str(row["handle"]), str(row["subject"])) for row in rows]
 
 
 def open_card_count(db: sqlite3.Connection) -> int:
-    return int(db.execute("SELECT count(*) FROM cards WHERE state = 'open'").fetchone()[0])
+    return scalar(db, "SELECT count(*) FROM cards WHERE state = 'open'")
 
 
 def open_cards(db: sqlite3.Connection, limit: int) -> list[CardRow]:
