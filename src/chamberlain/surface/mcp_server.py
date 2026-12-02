@@ -152,6 +152,14 @@ class SessionMemory:
         return reply
 
 
+def _tool_result(envelope: Mapping[str, Any], *, is_error: bool) -> dict[str, Any]:
+    return {
+        "content": [{"type": "text", "text": json.dumps(envelope, ensure_ascii=False)}],
+        "structuredContent": envelope,
+        "isError": is_error,
+    }
+
+
 def handle(message: Mapping[str, Any], call_tool: ToolCaller | None) -> dict[str, Any] | None:
     """Answer one JSON-RPC message. Notifications get no answer."""
     if "id" not in message:
@@ -173,11 +181,7 @@ def handle(message: Mapping[str, Any], call_tool: ToolCaller | None) -> dict[str
         params: Mapping[str, Any] = message.get("params") or {}
         reply = call_tool(str(params.get("name", "")), params.get("arguments") or {})
         envelope = lean_envelope(reply.model_dump(mode="json", exclude_none=True))
-        result = {
-            "content": [{"type": "text", "text": json.dumps(envelope, ensure_ascii=False)}],
-            "structuredContent": envelope,
-            "isError": not reply.ok,
-        }
+        result = _tool_result(envelope, is_error=not reply.ok)
     else:
         error = {"code": _METHOD_NOT_FOUND, "message": "Method not found"}
         return {"jsonrpc": "2.0", "id": message["id"], "error": error}
@@ -246,12 +250,11 @@ Handover = Callable[[bytes, Mapping[str, Any], str | None], int | None]
 def _stale_answer(message: Mapping[str, Any]) -> dict[str, Any]:
     error = ChamberlainError(ErrorCode.INTERNAL_UNEXPECTED, _STALE_MESSAGE, fix=_STALE_FIX)
     envelope = lean_envelope(error_reply(error).model_dump(mode="json", exclude_none=True))
-    result = {
-        "content": [{"type": "text", "text": json.dumps(envelope, ensure_ascii=False)}],
-        "structuredContent": envelope,
-        "isError": True,
+    return {
+        "jsonrpc": "2.0",
+        "id": message["id"],
+        "result": _tool_result(envelope, is_error=True),
     }
-    return {"jsonrpc": "2.0", "id": message["id"], "result": result}
 
 
 def serve(
