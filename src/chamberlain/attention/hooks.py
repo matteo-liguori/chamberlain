@@ -25,6 +25,7 @@ from chamberlain.limits import (
     NOTICES_MAX,
     RULE_MAX_CHARS,
 )
+from chamberlain.memory import quarantine_notice
 from chamberlain.runs import dispatch_repo
 from chamberlain.runs.dispatch import guard_start, session_zone
 from chamberlain.runs.stages import OWNER_GROUP
@@ -51,6 +52,8 @@ class _Draft:
     pointers: list[Chosen]
     notices: list[tuple[EventRow, Notice]]
     next: tuple[NextStep, ...]
+    moved: quarantine_notice.Untold | None = None
+    """What the sweeper moved to quarantine and the agent has not been told (M-26)."""
 
 
 def _named_subjects(request: dict[str, object]) -> list[str]:
@@ -167,11 +170,16 @@ class AttentionHooks:
         ledger = repo.delivered_versions(db, session) if active and session is not None else {}
         picked = select(rules, situation, ledger)
         beginning = self._stage_group(request, rules, ledger, picked)
+        # Not an inbox item, so neither the pull route nor a staged pass holds it back.
+        moved = quarantine_notice.untold(db, ctx.data_root) if active else None
+        if moved is not None:
+            notice_events = notice_events[: NOTICES_MAX - 1]
         draft = _Draft(
             full=[*picked.full, *beginning.full],
             pointers=[*picked.pointers, *beginning.pointers],
             notices=[(e, notice(e)) for e in notice_events],
             next=reply.next,
+            moved=moved,
         )
         if not reply.next and draft.notices:
             draft.next = tuple(next_step(e) for e, _ in draft.notices)[:NEXT_STEPS_MAX]
@@ -219,7 +227,8 @@ class AttentionHooks:
             GuidanceItem(id=c.rule.id, version=c.rule.version, more=f"guide {c.rule.id}")
             for c in draft.pointers
         ]
-        shown = tuple(n for _, n in draft.notices) if notices else ()
+        moved = () if draft.moved is None else (draft.moved.notice,)
+        shown = (*moved, *(n for _, n in draft.notices)) if notices else ()
         steps = draft.next if (notices or reply.next) else ()
         return reply.model_copy(update={"guidance": tuple(items), "notices": shown, "next": steps})
 
@@ -237,6 +246,7 @@ class AttentionHooks:
             result = self._build(reply, draft, notices=True)
         if result.size() > MAX_REPLY_CHARS:
             draft.notices.clear()
+            draft.moved = None
             draft.next = reply.next
             result = self._build(reply, draft, notices=False)
         return result
@@ -261,6 +271,8 @@ class AttentionHooks:
                 shown = {n.event for n in result.notices}
                 events = [e for e, _ in draft.notices if e.handle in shown]
                 inbox.deliver(ctx.db, ctx.clock, session, events)
+                if draft.moved is not None and draft.moved.notice in result.notices:
+                    quarantine_notice.mark_told(ctx.db, ctx.clock, draft.moved)
         except Exception:
             log_failure(log, "recording deliveries failed")
 

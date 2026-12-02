@@ -25,7 +25,7 @@ from chamberlain.cleanup.run import daily_cleanup
 from chamberlain.dataroot import RehearsalInfo
 from chamberlain.memory import handlers as memory_handlers
 from chamberlain.memory.artifacts import Budgets
-from chamberlain.memory.sweeper import Compactor, sweep
+from chamberlain.memory.sweeper import Compactor, daily_backup, sweep
 from chamberlain.ports.clock import Clock, SystemClock
 from chamberlain.review import maintenance as review_maintenance
 from chamberlain.review.scan import ReviewSettings
@@ -93,6 +93,8 @@ def tick_steps(
 
     def sweep_everything(ctx: Context) -> None:
         sweep(ctx, ctx.clock.now(), compactors=(*COMPACTORS, *compactors))
+        if not ctx.rehearsal:
+            daily_backup(ctx)
 
     def maintain_writes(ctx: Context) -> None:
         write_maintenance.maintain(ctx)
