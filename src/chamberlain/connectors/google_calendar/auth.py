@@ -103,6 +103,13 @@ def save_refresh_token(store: SecretStore, email: str, refresh_token: str, scope
         store.set(SERVICE, ACCOUNTS_NAME, json.dumps([*known, email]))
 
 
+def relink_fix(email: str) -> str:
+    """The one fix text for a Google account that must sign in again."""
+    return (
+        f"Ask the owner to run `chamberlain setup google link {email}` and approve in the browser."
+    )
+
+
 def stored_refresh_token(store: SecretReader, email: str) -> str | None:
     """Read the saved refresh token without attempting Google sign-in or refreshing it."""
     raw = store.get(SERVICE, _token_name(email))
@@ -116,7 +123,7 @@ def stored_refresh_token(store: SecretReader, email: str) -> str | None:
         raise ChamberlainError(
             ErrorCode.SOURCE_SIGN_IN_NEEDED,
             "The saved Google sign-in is unreadable.",
-            fix="Link the account again in the Google calendar setup.",
+            fix=relink_fix(email),
         )
     return token
 
@@ -137,11 +144,14 @@ def post_form(
         partial(calendar_unavailable, message="Google did not answer."),
     )
     if 400 <= reply.status < 500:
+        answer = reply.body[:200].decode("utf-8", "replace")
         raise ChamberlainError(
             ErrorCode.SOURCE_SIGN_IN_NEEDED,
-            "Google refused the saved sign-in.",
+            "Google says the saved sign-in has expired or been revoked."
+            if '"invalid_grant"' in answer
+            else "Google refused the saved sign-in.",
             fix="Link the Google account again.",
-            detail=reply.body[:200].decode("utf-8", "replace"),
+            detail=answer,
         )
     if reply.status != 200:
         raise ChamberlainError(
@@ -260,18 +270,25 @@ class AccessTokens:
             raise ChamberlainError(
                 ErrorCode.SOURCE_SIGN_IN_NEEDED,
                 "This Google account is not linked.",
-                fix=f"Link {email} in the Google calendar setup.",
+                fix=relink_fix(email),
             )
         client_id, client_secret = load_client(self._store)
-        tokens = self._post(
-            TOKEN_URI,
-            {
-                "refresh_token": refresh,
-                "client_id": client_id,
-                "client_secret": client_secret,
-                "grant_type": "refresh_token",
-            },
-        )
+        try:
+            tokens = self._post(
+                TOKEN_URI,
+                {
+                    "refresh_token": refresh,
+                    "client_id": client_id,
+                    "client_secret": client_secret,
+                    "grant_type": "refresh_token",
+                },
+            )
+        except ChamberlainError as error:
+            if error.code is not ErrorCode.SOURCE_SIGN_IN_NEEDED:
+                raise
+            raise ChamberlainError(
+                error.code, error.message, fix=relink_fix(email), detail=error.detail
+            ) from None
         access = str(tokens["access_token"])
         lifetime = tokens.get("expires_in", 3600)
         expires = now + timedelta(

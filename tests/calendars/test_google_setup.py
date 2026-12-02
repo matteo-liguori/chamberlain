@@ -158,6 +158,16 @@ def test_p17_access_tokens_are_cached_until_a_minute_before_and_1_related_checks
     assert refused.value.code is ErrorCode.SOURCE_SIGN_IN_NEEDED
     assert CLIENT_SECRET not in refused.value.detail + refused.value.message
 
+    # an_expired_grant_names_the_relink_command_for_that_account
+    def expired(url: str, fields: Mapping[str, str]) -> dict[str, object]:
+        return auth.post_form(url, fields, Refusing())
+
+    auth.save_refresh_token(store, "me@example.test", REFRESH, "calendar")
+    with pytest.raises(ChamberlainError) as relink:
+        auth.AccessTokens(store, ManualClock(), expired)("Me@example.test")
+    assert "chamberlain setup google link me@example.test" in relink.value.fix
+    assert "expired or been revoked" in relink.value.message
+
 
 def test_link_prints_the_address_and_the_binding_ids_and_1_related_checks(
     store: SecretStore,
