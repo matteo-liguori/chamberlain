@@ -359,6 +359,17 @@ def report_handles(db: sqlite3.Connection, run: str) -> list[str]:
     return [str(row["handle"]) for row in _reports(db, run)]
 
 
+def runs_with_report_handles(db: sqlite3.Connection, runs: list[str]) -> set[str]:
+    """Which of these runs have kept a report of their own."""
+    rows = db.execute(
+        "SELECT DISTINCT o.owner FROM artifacts a JOIN artifact_owners o "
+        "ON o.artifact = a.handle WHERE o.owner_kind = 'run' AND a.state = 'live' "
+        "AND a.filename IS NOT ? AND o.owner IN (SELECT value FROM json_each(?))",
+        (REPORT_OUTLINE_FILENAME, json.dumps(runs)),
+    ).fetchall()
+    return {str(row["owner"]) for row in rows}
+
+
 def report_kept_at(db: sqlite3.Connection, run: str) -> str | None:
     """When this pass first kept its own report or daily report update."""
     row = get_run(db, run)

@@ -29,6 +29,7 @@ from chamberlain.surface.viewer.report_api import (
     due_appointments,
     report_day,
     report_days,
+    reported_runs,
     reports_for_day,
 )
 from chamberlain.surface.viewer.views import pick
@@ -294,6 +295,7 @@ def calendar(ctx: Context, zone: str, start: str | None, until: str | None) -> d
         )
         if a.due_at is not None
     ]
+    runs = runs_repo.recent_runs(ctx.db, RUN_WINDOW)
     return {
         "timezone": zone,
         "today": today.isoformat(),
@@ -305,7 +307,7 @@ def calendar(ctx: Context, zone: str, start: str | None, until: str | None) -> d
         "important": marks,
         "appointments_due": due_appointments(ctx),
         "dated": dated,
-        "report_days": report_days(ctx),
+        "report_days": report_days(runs, reported_runs(ctx, runs)),
     }
 
 
@@ -316,7 +318,7 @@ def reports_of_day(ctx: Context, day: str) -> dict[str, Any]:
     """Reports and pass status for one day, oldest first."""
     _parse_day(day, "day")
     runs = [r for r in runs_repo.recent_runs(ctx.db, RUN_WINDOW) if report_day(r) == day]
-    return reports_for_day(ctx, day, runs)
+    return reports_for_day(ctx, day, runs, reported_runs(ctx, runs))
 
 
 # --- card grid ----------------------------------------------------------------------------------
