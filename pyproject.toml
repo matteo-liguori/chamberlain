@@ -46,6 +46,7 @@ chamberlain = [
   "guidance/*.yaml",
   "runs/*.yaml",
   "surface/viewer/static/*",
+  "surface/viewer/static/vendor/*",
   "connectors/thunderbird/addon/build.mjs",
   "connectors/thunderbird/addon/manifest.json",
   "connectors/thunderbird/addon/experiment/*.js",

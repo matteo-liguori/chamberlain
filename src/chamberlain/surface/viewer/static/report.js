@@ -1,6 +1,6 @@
 "use strict";
 // The front page: the newest pass report, drawn from the blocks the server sends. Text is only ever
-// set with textContent (the markdown renderer in calendar.js builds nodes, never markup). The red
+// set with textContent (the markdown renderer in markdown.js builds nodes, never markup). The red
 // and orange callouts come from each block's `style`, which the server takes from the report
 // layout, so nothing in the assistant's text or in an email can pose as one.
 (function () {

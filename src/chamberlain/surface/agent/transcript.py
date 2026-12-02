@@ -12,14 +12,14 @@ from uuid import UUID
 
 from chamberlain.review.homes import agent_homes
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
-from chamberlain.surface.agent.rollout import ChatItem, display_text
+from chamberlain.surface.agent.rollout import ChatItem, complete_record_waiting, display_text
 
 START_TOOL = "mcp__chamberlain__start"
 _MAX_BYTES = 32 * 1024 * 1024
 NEWLINE = bytes([10])
 _MAX_LINE_BYTES = 256 * 1024
 _MAX_PAGE_BYTES = 1024 * 1024
-_MAX_PAGE_ITEMS = 32
+_MAX_PAGE_ITEMS = 200
 _TOOL_NAME = re.compile(r"[A-Za-z0-9_.-]{1,120}")
 _MARKUP = ("<system-reminder>", "<command-", "<local-command-")
 
@@ -132,9 +132,10 @@ def _items(row: dict[str, object], offset: int) -> list[ChatItem]:
     return shown
 
 
-def read(path: Path, after_offset: int = 0) -> tuple[list[ChatItem], int]:
-    """Display-only items and the next byte offset, like the Codex log reader: complete lines
-    only, bounded pages. Render the text as text nodes."""
+def read_page(path: Path, after_offset: int = 0) -> tuple[list[ChatItem], int, bool]:
+    """Display-only items, the next byte offset and whether a complete record is already waiting
+    past the page limit, like the Codex log reader: complete lines only, bounded pages. Render
+    the text as text nodes."""
     if after_offset < 0:
         raise ChamberlainError(ErrorCode.REQUEST_BAD_CURSOR, "The chat offset cannot be negative.")
     items: list[ChatItem] = []
@@ -154,8 +155,15 @@ def read(path: Path, after_offset: int = 0) -> tuple[list[ChatItem], int]:
                 except (ValueError, RecursionError):
                     continue
                 items.extend(_items(row, offset))
+            more = complete_record_waiting(stream, offset)
     except OSError:
         raise ChamberlainError(
             ErrorCode.SOURCE_UNAVAILABLE, "The Claude chat log is unavailable."
         ) from None
+    return items, offset, more
+
+
+def read(path: Path, after_offset: int = 0) -> tuple[list[ChatItem], int]:
+    """Display-only items and the next byte offset. Render the text as text nodes."""
+    items, offset, _ = read_page(path, after_offset)
     return items, offset

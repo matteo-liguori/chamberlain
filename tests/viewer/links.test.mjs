@@ -3,10 +3,10 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 const script = readFileSync(
-  new URL("../../src/chamberlain/surface/viewer/static/calendar.js", import.meta.url),
+  new URL("../../src/chamberlain/surface/viewer/static/markdown.js", import.meta.url),
   "utf8",
 );
-const source = script.slice(script.indexOf("function safeLink"), script.indexOf("function inline"));
+const source = script.slice(script.indexOf("function safeLink"), script.indexOf("// A bare URL"));
 
 const document = {
   createTextNode: (text) => ({ text }),

@@ -389,3 +389,42 @@ input[type="text"], input[type="password"] {
   .report-chat-layout { grid-template-columns: minmax(0, 1fr) minmax(19rem, 29%); align-items: start; }
   .chat-sidebar { position: sticky; top: 1rem; }
 }
+
+/* The agent's replies: markdown drawn as nodes (markdown.js), compact inside a bubble. */
+.chat-message .md { overflow-wrap: anywhere; line-height: 1.5; }
+.chat-message .md p { white-space: normal; margin: 0.35rem 0; }
+.chat-message .md > :first-child { margin-top: 0; }
+.chat-message .md > :last-child { margin-bottom: 0; }
+.md h1, .md h2, .md h3, .md h4, .md h5, .md h6 { margin: 0.7rem 0 0.25rem; line-height: 1.25; }
+.md h1 { font-size: 1.25rem; }
+.md h2 { font-size: 1.12rem; }
+.md h3, .md h4, .md h5, .md h6 { font-size: 1rem; }
+.md ul, .md ol { margin: 0.3rem 0; padding-inline-start: 1.4rem; }
+.md li { margin: 0.1rem 0; }
+.md li > ul, .md li > ol { margin: 0.1rem 0; }
+.md li.task { list-style: none; margin-inline-start: -1.1rem; }
+.md .task-box { margin-inline-end: 0.35rem; }
+.md blockquote { margin: 0.4rem 0; padding: 0.1rem 0.8rem; border-inline-start: 3px solid var(--line); color: var(--muted); }
+.md hr { border: 0; border-top: 1px solid var(--line); margin: 0.7rem 0; }
+.md code { padding: 0.05rem 0.3rem; background: var(--soft); border-radius: 4px; }
+.md pre.md-code {
+  position: relative;
+  margin: 0.45rem 0;
+  padding: 0.6rem 0.75rem;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow-x: auto;
+  white-space: pre;
+}
+.md pre.md-code code { padding: 0; background: none; }
+.md .md-lang { display: block; margin-bottom: 0.3rem; color: var(--muted); font-size: 0.72rem; }
+.md .md-table { max-width: 100%; margin: 0.45rem 0; overflow-x: auto; }
+.md table { width: auto; min-width: 0; }
+.md th, .md td { border: 1px solid var(--line); }
+.md th { background: var(--soft); }
+.md .align-left { text-align: left; }
+.md .align-center { text-align: center; }
+.md .align-right { text-align: right; }
+.md .math-display { display: block; margin: 0.5rem 0; text-align: center; overflow-x: auto; }
+.md pre.math-source { margin: 0.45rem 0; padding: 0.4rem 0.6rem; background: var(--soft); border-radius: 6px; overflow-x: auto; white-space: pre-wrap; }

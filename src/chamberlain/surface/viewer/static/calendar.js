@@ -1,7 +1,7 @@
 "use strict";
 // The front page calendar: colour ribbons per calendar, bands for multi-day events and the gold
-// border of an important date. Events and reports are drawn with textContent
-// only; a link is made only from https, http or mailto text in a report.
+// border of an important date. Events are drawn with textContent only; a link is made only from
+// https, http or mailto text (markdown.js).
 (function () {
   var V = window.ChamberlainViewer;
   if (!V) return;
@@ -21,72 +21,7 @@
     return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + (offset || 0), 1));
   }
 
-  function safeLink(title, raw) {
-    try {
-      var url = new URL(raw);
-      if (["https:", "http:", "mailto:"].indexOf(url.protocol) < 0) return document.createTextNode(title);
-      var a = el("a", { text: title, target: "_blank", rel: "noopener noreferrer" });
-      a.href = url.href;
-      // A label can say anything: show where an outside link really goes.
-      if (url.protocol === "mailto:") return a;
-      var host = url.hostname;
-      if (!host) return a;
-      var wrap = document.createDocumentFragment();
-      wrap.appendChild(a);
-      wrap.appendChild(document.createTextNode(" (" + host + ")"));
-      return wrap;
-    } catch (_) {
-      return document.createTextNode(title);
-    }
-  }
-
-  function inline(node, line) {
-    var pattern = /\[([^\]]+)\]\(([^)\s]+)\)|\*\*([^*]+)\*\*/g;
-    var start = 0;
-    var part;
-    while ((part = pattern.exec(line)) !== null) {
-      node.appendChild(document.createTextNode(line.slice(start, part.index)));
-      node.appendChild(part[1] ? safeLink(part[1], part[2]) : el("strong", { text: part[3] }));
-      start = part.index + part[0].length;
-    }
-    node.appendChild(document.createTextNode(line.slice(start)));
-    return node;
-  }
-
-  // A small markdown subset: headings, bullets, numbered lists, tables, bold and links.
-  function reportContents(body) {
-    var out = document.createDocumentFragment();
-    var list = null;
-    var table = null;
-    body.split(/\r?\n/).forEach(function (original) {
-      var line = original.trim();
-      if (!line) { list = table = null; return; }
-      if (line.charAt(0) === "|" && line.charAt(line.length - 1) === "|") {
-        if (/^\|[\s:|-]+\|$/.test(line)) return;
-        var first = !table;
-        if (!table) { table = el("table", {}); out.appendChild(table); }
-        var row = table.insertRow();
-        line.slice(1, -1).split("|").forEach(function (value) {
-          row.appendChild(inline(el(first ? "th" : "td", {}), value.trim()));
-        });
-        return;
-      }
-      table = null;
-      var bullet = line.match(/^([-*]|\d+\.)\s+(.*)$/);
-      if (bullet) {
-        var tag = /\d/.test(bullet[1]) ? "ol" : "ul";
-        if (!list || list.tagName.toLowerCase() !== tag) { list = el(tag, {}); out.appendChild(list); }
-        list.appendChild(inline(el("li", {}), bullet[2]));
-        return;
-      }
-      list = null;
-      var heading = line.match(/^(#{1,6})\s+(.*)$/);
-      out.appendChild(inline(el(heading ? "h" + heading[1].length : "p", {}), heading ? heading[2] : line));
-    });
-    return out;
-  }
-
-  V.markdown = reportContents;
+  var safeLink = V.safeLink; // markdown.js
 
   function normal(text) { return text.toLowerCase().replace(/\s+/g, " ").trim(); }
 
