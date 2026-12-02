@@ -14,6 +14,7 @@ from pathlib import Path
 
 from chamberlain.app.context import Context
 from chamberlain.domain.timefmt import minus, ts
+from chamberlain.procflags import NO_WINDOW
 from chamberlain.runs import repo
 from chamberlain.schema.safelog import log_failure
 from chamberlain.store.db import transaction
@@ -54,7 +55,7 @@ def _show_windows_toast(title: str, body: str) -> None:
         input=json.dumps({"title": title, "body": body}).encode("utf-8"),
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
-        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        creationflags=NO_WINDOW,
         timeout=10,
         check=True,
     )

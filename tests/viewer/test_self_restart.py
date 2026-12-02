@@ -100,8 +100,11 @@ def test_a_failing_preflight_keeps_the_old_viewer_serving_and_says_so(
         lambda: rig.app.context, token=rig.token, origin=ORIGIN, restart=restarter
     )
     assert _poll(restarter, rig.viewer.busy) is False
-    note = rig.call("GET", "/api/report").body["restart_needed"]
-    assert "could not be loaded, so the old viewer is still running" in note
+    report = rig.call("GET", "/api/report").body
+    assert "could not be loaded, so the old viewer is still running" in report["restart_needed"]
+    # No hand-over is coming, so a refused connection must read as a real failure.
+    assert report["restart_expected"] is False
+    assert "restart_expected" not in rig.call("POST", "/api/presence", {}).body
 
     for _ in range(3):  # checked again and again, but the new code is tried only now and then
         clock.now += restart.CHECK_SECONDS

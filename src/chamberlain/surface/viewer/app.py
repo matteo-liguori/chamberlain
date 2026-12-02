@@ -204,6 +204,11 @@ class ViewerApp:
             return self._restart.note()
         return codeprint.viewer_restart_note()
 
+    def restart_expected(self) -> bool:
+        """A hand-over is coming, so the page reads a refused connection as reconnecting. Not
+        after a failed update: the old viewer keeps serving and an outage is a real one."""
+        return self._restart is not None and self._restart.state == "waiting"
+
     def write_refusals(self) -> None:
         """Audit the refusals made off the serving thread. Call it from the serving thread."""
         while not self._refused.empty():
@@ -294,7 +299,7 @@ class ViewerApp:
                 pending := pending_owner_passes(ctx, standalone_asks=count_standalone_for_pass)
             ):
                 response["owner_passes"] = pending
-            if not closed and self._restart is not None and self._restart.state is not None:
+            if not closed and self.restart_expected():
                 response["restart_expected"] = True
             return 200, response
         tidy = _PERMISSION_TIDY.match(path)
@@ -337,6 +342,7 @@ class ViewerApp:
             data = route(ctx, self._zone, query)
             if path == "/api/report":
                 data["restart_needed"] = self.restart_note()
+                data["restart_expected"] = self.restart_expected()
             return data
         match = _RUN_REPORT.match(path)
         if match:

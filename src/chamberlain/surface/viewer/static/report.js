@@ -259,7 +259,7 @@
         shownPermissions = key;
         showEmpty();
       }
-      if (V.update) V.update.expectRestart(!!data.restart_needed);
+      if (V.update) V.update.expectRestart(!!data.restart_expected);
       restart.textContent = data.restart_needed || "";
       restart.hidden = !data.restart_needed;
       upkeep.textContent = data.upkeep ? data.upkeep.line : "";
