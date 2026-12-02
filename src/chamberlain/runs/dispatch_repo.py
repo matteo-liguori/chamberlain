@@ -5,7 +5,7 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Literal
 
-from chamberlain.store.db import fetch_all, fetch_one, insert
+from chamberlain.store.db import fetch_all, fetch_one, fetch_text, insert
 
 
 @dataclass(frozen=True)
@@ -81,14 +81,13 @@ def expire(db: sqlite3.Connection, token: str) -> None:
 
 
 def started_session_zone(db: sqlite3.Connection, session: str) -> str | None:
-    return fetch_one(
+    return fetch_text(
         db,
         "SELECT schedules.zone FROM pass_dispatches "
         "JOIN runs ON runs.handle = pass_dispatches.run "
         "JOIN schedules ON schedules.name = runs.schedule "
         "WHERE pass_dispatches.state = 'started' AND pass_dispatches.session = ?",
         (session,),
-        lambda row: str(row[0]),
     )
 
 

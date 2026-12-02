@@ -196,13 +196,14 @@ def card_state(db: sqlite3.Connection, card: str) -> str | None:
     return fetch_text(db, "SELECT state FROM cards WHERE handle = ?", (card,))
 
 
+def _evidence_facts(row: sqlite3.Row) -> tuple[str | None, str | None]:
+    return row["session"], row["ref"]
+
+
 def evidence_facts(db: sqlite3.Connection, handle: str) -> tuple[str | None, str | None] | None:
     """`(session, ref)` of an evidence row, or None if it does not exist (G-13)."""
     return fetch_one(
-        db,
-        "SELECT session, ref FROM evidence WHERE handle = ?",
-        (handle,),
-        lambda row: (row["session"], row["ref"]),
+        db, "SELECT session, ref FROM evidence WHERE handle = ?", (handle,), _evidence_facts
     )
 
 

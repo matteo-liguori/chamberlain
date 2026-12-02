@@ -859,13 +859,17 @@ def set_catchup(
     )
 
 
+def _sync_state(row: sqlite3.Row) -> tuple[str | None, str]:
+    return row["complete_at"], row["attempted_at"]
+
+
 def sync_state(db: sqlite3.Connection, source: str) -> tuple[str | None, str] | None:
     """`(complete_at, attempted_at)`: the last time every folder was in sync, and the last try."""
     return fetch_one(
         db,
         "SELECT complete_at, attempted_at FROM mail_sync WHERE source_id = ?",
         (source,),
-        lambda row: (row["complete_at"], row["attempted_at"]),
+        _sync_state,
     )
 
 

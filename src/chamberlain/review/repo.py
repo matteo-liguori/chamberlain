@@ -8,7 +8,7 @@ import sqlite3
 from dataclasses import dataclass
 
 from chamberlain.review.tuning import PATTERNS_MAX
-from chamberlain.store.db import exists, fetch_one, insert, scalar, upsert
+from chamberlain.store.db import exists, fetch_one, fetch_text, insert, scalar, upsert
 
 
 @dataclass(frozen=True)
@@ -143,11 +143,8 @@ def latest_round(db: sqlite3.Connection) -> RoundRow | None:
 
 
 def previous_round_opened(db: sqlite3.Connection, before: int) -> str | None:
-    return fetch_one(
-        db,
-        "SELECT opened_at FROM review_rounds WHERE id < ? ORDER BY id DESC LIMIT 1",
-        (before,),
-        lambda row: str(row["opened_at"]),
+    return fetch_text(
+        db, "SELECT opened_at FROM review_rounds WHERE id < ? ORDER BY id DESC LIMIT 1", (before,)
     )
 
 
@@ -185,21 +182,21 @@ def delete_rounds_before(db: sqlite3.Connection, edge: str) -> int:
 
 def event_state(db: sqlite3.Connection, dedupe_key: str) -> str | None:
     """The newest `events` row for the round's key (a SELECT on attention's table)."""
-    return fetch_one(
+    return fetch_text(
         db,
         "SELECT state FROM events WHERE dedupe_key = ? ORDER BY detected_at DESC LIMIT 1",
         (dedupe_key,),
-        lambda row: str(row["state"]),
     )
+
+
+def _event_identity(row: sqlite3.Row) -> tuple[str, str]:
+    return str(row["kind"]), str(row["dedupe_key"])
 
 
 def event_identity(db: sqlite3.Connection, handle: str) -> tuple[str, str] | None:
     """`(kind, dedupe_key)` of an event."""
     return fetch_one(
-        db,
-        "SELECT kind, dedupe_key FROM events WHERE handle = ?",
-        (handle,),
-        lambda row: (str(row["kind"]), str(row["dedupe_key"])),
+        db, "SELECT kind, dedupe_key FROM events WHERE handle = ?", (handle,), _event_identity
     )
 
 
