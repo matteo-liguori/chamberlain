@@ -64,38 +64,28 @@ from chamberlain.writes.models import WritePolicy
 
 REJECT_ACTOR = "system:viewer"
 STATIC_DIR = Path(__file__).parent / "static"
-_CONTENT_TYPES = {
-    ".html": "text/html; charset=utf-8",
-    ".js": "text/javascript; charset=utf-8",
-    ".css": "text/css; charset=utf-8",
-    ".svg": "image/svg+xml",
-    ".json": "application/manifest+json",
-}
-_ASSETS = [
-    "page.js",
-    "chat.js",
-    "update.js",
-    "dictation.js",
-    "page.css",
-    "vendor/temml.min.js",
-    "markdown.js",
-    "calendar.js",
-    "calendar.css",
-    "complex.js",
-    "livetest.js",
-    "report.js",
-    "owner.js",
-    "owner.css",
-    "appointments.js",
-    "report.css",
-    "theme.js",
-]
-STATIC_FILES = {
-    "/": "index.html",
-    "/index.html": "index.html",
-    "/icon.svg": "icon.svg",
-    "/manifest.json": "manifest.json",
-    **{f"/static/{name}": name for name in _ASSETS},
+STATIC_FILES: dict[str, tuple[str, str]] = {
+    "/": ("index.html", "text/html; charset=utf-8"),
+    "/index.html": ("index.html", "text/html; charset=utf-8"),
+    "/static/page.js": ("page.js", "text/javascript; charset=utf-8"),
+    "/static/chat.js": ("chat.js", "text/javascript; charset=utf-8"),
+    "/static/update.js": ("update.js", "text/javascript; charset=utf-8"),
+    "/static/dictation.js": ("dictation.js", "text/javascript; charset=utf-8"),
+    "/static/page.css": ("page.css", "text/css; charset=utf-8"),
+    "/static/vendor/temml.min.js": ("vendor/temml.min.js", "text/javascript; charset=utf-8"),
+    "/static/markdown.js": ("markdown.js", "text/javascript; charset=utf-8"),
+    "/static/calendar.js": ("calendar.js", "text/javascript; charset=utf-8"),
+    "/static/calendar.css": ("calendar.css", "text/css; charset=utf-8"),
+    "/static/complex.js": ("complex.js", "text/javascript; charset=utf-8"),
+    "/static/livetest.js": ("livetest.js", "text/javascript; charset=utf-8"),
+    "/static/report.js": ("report.js", "text/javascript; charset=utf-8"),
+    "/static/owner.js": ("owner.js", "text/javascript; charset=utf-8"),
+    "/static/owner.css": ("owner.css", "text/css; charset=utf-8"),
+    "/static/appointments.js": ("appointments.js", "text/javascript; charset=utf-8"),
+    "/static/report.css": ("report.css", "text/css; charset=utf-8"),
+    "/static/theme.js": ("theme.js", "text/javascript; charset=utf-8"),
+    "/icon.svg": ("icon.svg", "image/svg+xml"),
+    "/manifest.json": ("manifest.json", "application/manifest+json"),
 }
 _SAFE_PATH = re.compile(r"^/api/[A-Za-z0-9_/.-]{0,70}$")
 _RUN_REPORT = re.compile(r"^/api/runs/(run_[a-z0-9]{8,32})/reports$")
@@ -242,15 +232,11 @@ class ViewerApp:
     ) -> Iterable[bytes]:
         if environ.get("REQUEST_METHOD") != "GET":
             return self._reply(start_response, 405, _error("method", "Use GET."))
-        name = STATIC_FILES[path]
+        name, content_type = STATIC_FILES[path]
         body = (STATIC_DIR / name).read_bytes()
         start_response(
             "200 OK",
-            [
-                ("Content-Type", _CONTENT_TYPES[Path(name).suffix]),
-                ("Content-Length", str(len(body))),
-                *SECURITY_HEADERS,
-            ],
+            [("Content-Type", content_type), ("Content-Length", str(len(body))), *SECURITY_HEADERS],
         )
         return [body]
 
