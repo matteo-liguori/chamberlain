@@ -569,30 +569,29 @@ def seen_keys(db: sqlite3.Connection, source: str, keys: list[str]) -> set[str]:
 def add_seen(
     db: sqlite3.Connection,
     source: str,
-    key: str,
-    locator: str,
-    handle: str,
-    received: str,
     now: str,
-    suggested: str | None,
-    *,
-    sent: bool,
+    rows: Iterable[tuple[str, str, str, str, str | None, bool]],
 ) -> None:
-    """One row per message. Sent mail with no suggested card needs no triage."""
-    db.execute(
+    """One row per message, as (key, locator, handle, received, suggested card, sent).
+
+    Sent mail with no suggested card needs no triage."""
+    db.executemany(
         "INSERT OR IGNORE INTO mail_seen (source_id, locator, handle, received_at, "
         "first_seen_at, suggested_card, message_key, sent, triaged) "
         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
-            source,
-            locator,
-            handle,
-            received,
-            now,
-            suggested,
-            key,
-            int(sent),
-            int(sent and suggested is None),
+            (
+                source,
+                locator,
+                handle,
+                received,
+                now,
+                suggested,
+                key,
+                int(sent),
+                int(sent and suggested is None),
+            )
+            for key, locator, handle, received, suggested, sent in rows
         ),
     )
 

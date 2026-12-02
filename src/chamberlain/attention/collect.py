@@ -100,7 +100,7 @@ def _health(ctx: Context) -> tuple[SourceSnapshot, ...]:
     for source in sources:
         health = healths[source]
         state = HealthState.UNAVAILABLE if health is None else health.state
-        fresh = None if health is None or health.fresh_as_of is None else health.fresh_as_of
+        fresh = None if health is None else health.fresh_as_of
         repo.write_health(
             ctx.db,
             source,
