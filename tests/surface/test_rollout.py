@@ -107,7 +107,7 @@ def test_bounded_pages_make_progress_past_an_oversized_record(tmp_path: Path) ->
     while offset < log.stat().st_size and pages < 10:
         items, current = rollout.read(log, offset)
         assert 0 < current - offset <= 1024 * 1024
-        assert len(items) <= 32
+        assert len(items) <= 200
         seen.extend(items)
         offset = current
         pages += 1
@@ -115,6 +115,23 @@ def test_bounded_pages_make_progress_past_an_oversized_record(tmp_path: Path) ->
     assert [item.text for item in seen] == ["actual next message"] * 40
     assert len({item.offset for item in seen}) == 40
     assert offset == log.stat().st_size
+
+
+def test_a_long_log_is_read_to_the_end_through_more_and_offsets(tmp_path: Path) -> None:
+    log = tmp_path / "rollout.jsonl"
+    total = 450
+    body = b"".join(_message("assistant", f"reply {n}") for n in range(total))
+    log.write_bytes(body + b'{"type": "response_item", "payl')  # a record still being written
+
+    offset, texts, pages, more = 0, [], 0, True
+    while more:
+        items, offset, more = rollout.read_page(log, offset)
+        texts.extend(item.text for item in items)
+        pages += 1
+        assert pages < 10  # a half-written tail must not keep the page asking for more
+    assert texts == [f"reply {n}" for n in range(total)]
+    assert pages == 3
+    assert offset == len(body)
 
 
 def test_exact_marker_requires_the_opening_user_message(tmp_path: Path) -> None:

@@ -17,6 +17,7 @@ def test_viewer_scripts_parse_and_acknowledgement_requires_a_continuous_hold() -
     assert node is not None
     for name in [
         "page.js",
+        "markdown.js",
         "calendar.js",
         "report.js",
         "chat.js",

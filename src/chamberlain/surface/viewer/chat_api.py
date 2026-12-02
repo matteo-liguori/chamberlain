@@ -85,9 +85,9 @@ class ChatAPI:
         offset = _offset(raw_offset)
         claude = ctx.agent == "claude"
         thread = _claude_thread(ctx, day) if claude else self.days.resolve(ctx, day, timezone)
-        reader = transcript.read if claude else rollout.read
-        items, next_offset = (
-            reader(thread.path, offset) if thread and thread.path.is_file() else ([], 0)
+        reader = transcript.read_page if claude else rollout.read_page
+        items, next_offset, more = (
+            reader(thread.path, offset) if thread and thread.path.is_file() else ([], 0, False)
         )
         dispatch_problem = dispatch_status.read(ctx) if day == today else None
         with self._lock:
@@ -106,6 +106,7 @@ class ChatAPI:
             "days": _claude_days(ctx, today) if claude else self.days.history(ctx, timezone),
             "thread": thread.id if thread else None,
             "after": next_offset,
+            "more": more,
             "items": [_item(ctx, item) for item in items],
             "fallback": fallback,
             "delivery": None if delivery is None else asdict(delivery),

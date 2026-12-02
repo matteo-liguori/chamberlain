@@ -53,6 +53,7 @@
     var generation = 0;
     var pending = false;
     var timer;
+    var more = false; // the server has another full page already waiting
 
     var dates = el("select", { "aria-label": "Conversation date" });
     var heading = el("h2", { text: sidebar ? "Today’s chat" : "Chat" });
@@ -205,7 +206,7 @@
       } else if (item.kind === "user" || item.kind === "assistant") {
         messages.appendChild(el("article", { class: "chat-message chat-" + item.kind },
           el("h3", { text: item.kind === "user" ? "You" : "Chamberlain" }),
-          el("p", { text: item.text })));
+          item.kind === "assistant" ? el("div", { class: "chat-text md" }, V.markdown(item.text)) : el("p", { text: item.text })));
       }
     }
 
@@ -243,6 +244,7 @@
       pending = true;
       var ticket = generation;
       var refresh = false;
+      more = false;
       var query = new URLSearchParams({ after: String(after) });
       if (selection) query.set("day", selection);
 
@@ -250,6 +252,7 @@
         if (!live() || ticket !== generation) return;
         readError = "";
         refresh = receive(data);
+        more = !refresh && data.more === true;
       }, function (error) {
         if (!live() || ticket !== generation) return;
         sendingAllowed = false;
@@ -264,7 +267,7 @@
         if (!live()) return;
         updateStatus();
         updateComposer();
-        if (!document.hidden) timer = setTimeout(poll, refresh || ticket !== generation ? 0 : 1500);
+        if (!document.hidden) timer = setTimeout(poll, refresh || more || ticket !== generation ? 0 : 1500);
       });
     }
 

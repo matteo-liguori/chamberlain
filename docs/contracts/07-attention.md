@@ -414,7 +414,11 @@ stage; kinds are matched by their string value and an unplaced kind falls back t
   the names of the tools it used, never tool results (also written as `user` records) or thinking.
   A message from the chat box is one `--resume` turn with A-45's arguments, run in a background
   worker, and is refused while a pass is queued or running or another message is being worked on:
-  two turns must not share a session. The page's Codex links are hidden.
+  two turns must not share a session. The page's Codex links are hidden. `GET /api/chat?after=N`
+  returns one page (at most 200 items and 1 MiB) with the next `after` offset and `more`: true
+  when the page stopped at that limit with a complete record already waiting (never for a record
+  still being written), so the page asks again at once; otherwise it polls at its usual pace.
+  The agent's replies are shown as formatted text built from DOM nodes, never markup.
 - **A-49** *Switching.* Changing `tick.agent` expires a pass still queued or uncertain in the old
   agent's chat (`release_for_switch`): the new agent cannot run it, it would block every later
   claim, and a late `start` with its code in the old chat is refused. The next tick claims the

@@ -14,7 +14,7 @@ from chamberlain.schema.errors import ChamberlainError, ErrorCode
 _MAX_LINE_BYTES = 256 * 1024
 _MAX_PAGE_BYTES = 1024 * 1024
 _MAX_TURN_BYTES = 4 * _MAX_PAGE_BYTES
-_MAX_PAGE_ITEMS = 32
+_MAX_PAGE_ITEMS = 200
 _MAX_TEXT = 12_000
 _QUIET_TURNS = 3
 _AUTOMATION_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
@@ -473,8 +473,17 @@ def dispatch_turn_ended(path: Path, thread: str, token: str, session: str) -> bo
     return len(bound) == 1 and bound == ended
 
 
-def read(path: Path, after_offset: int = 0) -> tuple[list[ChatItem], int]:
-    """Return display-only text and the next byte offset. Render the text as text nodes."""
+def complete_record_waiting(stream: BinaryIO, offset: int) -> bool:
+    """Whether a whole record (or an oversized one that will be skipped) starts at `offset`.
+    A half-written last line does not count, so a caller that polls again at once cannot spin."""
+    stream.seek(offset)
+    line = stream.readline(_MAX_LINE_BYTES + 1)
+    return line.endswith(b"\n") or len(line) > _MAX_LINE_BYTES
+
+
+def read_page(path: Path, after_offset: int = 0) -> tuple[list[ChatItem], int, bool]:
+    """One page: display-only text, the next byte offset, and whether the page stopped at its
+    item or byte limit with a complete record already waiting. Render the text as text nodes."""
     if after_offset < 0:
         raise ChamberlainError(ErrorCode.REQUEST_BAD_CURSOR, "The chat offset cannot be negative.")
     items: list[ChatItem] = []
@@ -490,8 +499,15 @@ def read(path: Path, after_offset: int = 0) -> tuple[list[ChatItem], int]:
                     items.append(item)
                     if len(items) == _MAX_PAGE_ITEMS:
                         break
+            more = complete_record_waiting(stream, offset)
     except OSError:
         raise _unavailable() from None
+    return items, offset, more
+
+
+def read(path: Path, after_offset: int = 0) -> tuple[list[ChatItem], int]:
+    """Return display-only text and the next byte offset. Render the text as text nodes."""
+    items, offset, _ = read_page(path, after_offset)
     return items, offset
 
 
