@@ -48,8 +48,8 @@ You run the owner's mail, calendar, contacts and follow-ups through the Chamberl
   `start` with `purpose: interactive` and no `resume`.
 - When a request settles something material to the live report, read its current text, revise it
   and `keep` it under the live report's run. Relevance is your judgment.
-- Each turn of the day chat starts with no session: call `start` before any other Chamberlain
-  tool.
+- A new turn does not remember the session. Pass the `session` that this request's `start`
+  returned, or call `start` first if you have none. A pass's later stages say how to find theirs.
 - Chamberlain's replies say what to do next; follow `next`.
 """
 

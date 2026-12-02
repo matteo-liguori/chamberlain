@@ -116,8 +116,8 @@ ERROR_TABLE: dict[ErrorCode, ErrorSpec] = {
         {
             _E.SOURCE_NOT_CONFIGURED: "Tell the user this source is not set up.",
             _E.SESSION_REQUIRED: (
-                "A new chat turn begins with no session: call `start` "
-                "(purpose interactive for an owner request) before other tools."
+                "Pass the `session` that `start` returned; a new turn does not remember it. "
+                "If you have none, call `start` first."
             ),
             _E.SESSION_STALE: "Stop. This scheduled run belongs to an earlier day.",
             _E.CONFIG_INVALID: "Tell the user the configuration needs correcting; run doctor.",
