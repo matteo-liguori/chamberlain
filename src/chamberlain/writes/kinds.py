@@ -185,8 +185,8 @@ def complete(
     card: str | None = None,
 ) -> WriteIntent:
     # Whatever the agent put in a harness-completed field is dropped before hashing (W-1, W-2).
-    harness_fields = HARNESS_COMPLETED_FIELDS & type(intent).model_fields.keys()
-    completed: dict[str, object] = dict.fromkeys(harness_fields)
+    completed: dict[str, object] = {}
+    completed.update(dict.fromkeys(HARNESS_COMPLETED_FIELDS & type(intent).model_fields.keys()))
     if isinstance(intent, MailMove | MailTrash):
         port = ctx.sources.mail_port(intent.source)
         folders = {port.folder_of(intent.source, located.refs[h]) for h in intent.messages}
