@@ -50,8 +50,7 @@ def message_key(internet_message_id: str, locator: str) -> str:
 
     A message with no Message-ID falls back to its locator, so it is still counted once.
     """
-    bare = folded_message_id(internet_message_id)
-    return bare if bare else f"loc:{locator}"
+    return folded_message_id(internet_message_id) or f"loc:{locator}"
 
 
 class Folder(Model):

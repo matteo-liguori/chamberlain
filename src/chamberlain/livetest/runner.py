@@ -269,23 +269,27 @@ def _skipped(item: Planned, reason: str = "") -> ScenarioResult:
 
 def leftover_items(lab: Lab, plan: Sequence[Planned]) -> list[str]:
     """Handles of this run's marked items that are not in the trash or cancelled."""
-    found: list[str] = []
     marker = lab.marker
     sources = {
         p.target.source for p in plan if p.spec.scope is not Scope.CALENDAR and p.target.source
     }
     sources |= {p.target.other for p in plan if p.target.other}
     sources |= {m for p in plan if (m := _invitee_mail(p, lab.config))}
-    for source in sorted(sources):
-        for copy in lab.copies(source, marker):
-            if copy.folder_role.value != "trash":
-                found.append(lab.handle_of(copy))
+    found = {
+        lab.handle_of(copy)
+        for source in sources
+        for copy in lab.copies(source, marker)
+        if copy.folder_role.value != "trash"
+    }
     start, end = lab.calendar_window()
-    for calendar in sorted({p.target.source for p in plan if p.spec.scope is Scope.CALENDAR}):
-        for event in lab.env.probe.events(calendar, marker, start, end):
-            if event.status != "cancelled":
-                found.append(lab.event_handle(event))
-    return sorted(set(found))
+    calendars = {p.target.source for p in plan if p.spec.scope is Scope.CALENDAR}
+    found |= {
+        lab.event_handle(event)
+        for calendar in sorted(calendars)
+        for event in lab.env.probe.events(calendar, marker, start, end)
+        if event.status != "cancelled"
+    }
+    return sorted(found)
 
 
 def _second_chance(lab: Lab, plan: Sequence[Planned]) -> None:
