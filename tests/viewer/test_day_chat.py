@@ -10,7 +10,7 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 import pytest
-from viewer_rig import ORIGIN, Rig
+from viewer_rig import Rig
 
 from chamberlain.memory.cards import CardService
 from chamberlain.ports.clock import Clock
@@ -18,7 +18,6 @@ from chamberlain.surface.agent import app_server
 from chamberlain.surface.agent.codex import CodexAdapter, Thread
 from chamberlain.surface.agent.days import DayChats, manual_marker, morning_marker, registry
 from chamberlain.surface.viewer import chat_api, owner_api, views
-from chamberlain.surface.viewer.app import ViewerApp
 from chamberlain.surface.viewer.chat_api import ChatAPI
 from chamberlain.surface.viewer.restart import Activity
 from support.rollout import message as _message
@@ -108,13 +107,7 @@ def test_chat_round_trip_uses_owned_day_exactly(rig: Rig, tmp_path: Path) -> Non
     _rollout(home, checkout, day, 2, source="user")
     _rollout(home, tmp_path / "other", day, 3)
     _rollout(home, checkout, day, 4, originator="codex_cli_rs")
-    rig.viewer = ViewerApp(
-        lambda: rig.app.context,
-        token=rig.token,
-        origin=ORIGIN,
-        policy=rig.policy,
-        chat=_chat(DayChats(checkout, desktop)),
-    )
+    rig.serve(policy=rig.policy, chat=_chat(DayChats(checkout, desktop)))
     assert rig.call("GET", "/api/chat", token=None).status == 403
     opened = rig.call("GET", "/api/chat")
     assert opened.status == 200
@@ -226,7 +219,7 @@ def test_two_chats_on_one_day_use_the_busiest_and_say_so(rig: Rig, tmp_path: Pat
     os.utime(older, (1_000, 1_000))
     os.utime(newer, (2_000, 2_000))
     api = _chat(DayChats(checkout, desktop))
-    rig.viewer = ViewerApp(lambda: rig.app.context, token=rig.token, origin=ORIGIN, chat=api)
+    rig.serve(chat=api)
     opened = rig.call("GET", "/api/chat")
     assert opened.status == 200
     assert opened.body["thread"] == newer_id
@@ -277,12 +270,7 @@ def test_a_message_is_accepted_at_once_and_delivered_in_the_background(
     desktop = Desktop(home)
     ident, _ = _rollout(home, checkout, rig.clock.now().date(), 1)
     held: list[Callable[[], None]] = []
-    rig.viewer = ViewerApp(
-        lambda: rig.app.context,
-        token=rig.token,
-        origin=ORIGIN,
-        chat=_chat(DayChats(checkout, desktop), spawn=held.append),
-    )
+    rig.serve(chat=_chat(DayChats(checkout, desktop), spawn=held.append))
     posted = rig.call("POST", "/api/chat", {"text": "Hello"})
     assert posted.body == {"queued": False, "pending": True, "thread": ident}
     assert desktop.sent == []
@@ -307,7 +295,7 @@ def test_a_queued_message_codex_never_opens_shows_the_waiting_notice(
                     stream.write(json.dumps(_message("user", text)).encode() + b"\n")
 
     api = _chat(DayChats(checkout, Opens(home)))
-    rig.viewer = ViewerApp(lambda: rig.app.context, token=rig.token, origin=ORIGIN, chat=api)
+    rig.serve(chat=api)
     assert rig.call("POST", "/api/chat", {"text": "Seen"}).status == 200
     assert rig.call("GET", "/api/chat").body["delivery"]["state"] == "seen"
     assert rig.call("POST", "/api/chat", {"text": "Ignored"}).status == 200
@@ -416,7 +404,7 @@ def test_known_history_and_explicit_manual_handoff(rig: Rig, tmp_path: Path) -> 
     assert registry(ctx) == {yesterday: automatic}
 
     enabled = replace(ctx, dispatch_passes=True)
-    rig.viewer = ViewerApp(lambda: enabled, token=rig.token, origin=ORIGIN, chat=_chat(days))
+    rig.serve(lambda: enabled, chat=_chat(days))
     opened = rig.call("GET", "/api/chat")
     assert opened.body["thread"] == manual
     assert opened.body["days"] == [today.isoformat(), yesterday.isoformat()]
@@ -516,13 +504,7 @@ def test_day_chat_recognises_a_native_scheduled_prompt_without_showing_it(
     day = rig.clock.now().date()
     thread, _ = _native_rollout(home, checkout, day)
     days = DayChats(checkout, Desktop(home))
-    rig.viewer = ViewerApp(
-        lambda: rig.app.context,
-        token=rig.token,
-        origin=ORIGIN,
-        policy=rig.policy,
-        chat=_chat(days),
-    )
+    rig.serve(policy=rig.policy, chat=_chat(days))
 
     opened = rig.call("GET", "/api/chat")
     assert opened.status == 200
@@ -584,9 +566,9 @@ class Creating(Desktop):
         return ident
 
 
-def _first_message_viewer(rig: Rig, days: DayChats) -> ViewerApp:
+def _first_message_viewer(rig: Rig, days: DayChats) -> None:
     enabled = replace(rig.app.context, dispatch_passes=True)
-    return ViewerApp(lambda: enabled, token=rig.token, origin=ORIGIN, chat=_chat(days))
+    rig.serve(lambda: enabled, chat=_chat(days))
 
 
 def test_first_chat_message_creates_the_day_chat_once_and_queues_into_it(
@@ -594,7 +576,7 @@ def test_first_chat_message_creates_the_day_chat_once_and_queues_into_it(
 ) -> None:
     checkout = tmp_path / "checkout"
     desktop = Creating(tmp_path / "codex", rig.clock)
-    rig.viewer = _first_message_viewer(rig, DayChats(checkout, desktop))
+    _first_message_viewer(rig, DayChats(checkout, desktop))
     today = rig.clock.now().date()
     assert rig.call("GET", "/api/chat").body["thread"] is None
     assert rig.call("POST", "/api/chat", {"text": "Hello"}).body["pending"] is True
@@ -612,7 +594,7 @@ def test_first_chat_message_creates_the_day_chat_once_and_queues_into_it(
 def test_a_created_chat_the_day_cannot_find_queues_nothing(rig: Rig, tmp_path: Path) -> None:
     checkout = tmp_path / "checkout"
     desktop = Creating(tmp_path / "codex", rig.clock, opener="Some other opening line")
-    rig.viewer = _first_message_viewer(rig, DayChats(checkout, desktop))
+    _first_message_viewer(rig, DayChats(checkout, desktop))
     rig.call("POST", "/api/chat", {"text": "Hello"})
     shown = rig.call("GET", "/api/chat").body
     assert shown["thread"] is None

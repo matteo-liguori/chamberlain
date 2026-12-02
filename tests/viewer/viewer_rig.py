@@ -2,11 +2,12 @@
 
 import io
 import json
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from chamberlain.app.context import SourceRouter
+from chamberlain.app.context import Context, SourceRouter
 from chamberlain.app.core import App
 from chamberlain.app.wiring import build_app
 from chamberlain.connectors.fake import FakeProvider
@@ -38,9 +39,14 @@ class Rig:
             ),
         )
         self.token = create_token(root)
+        self.viewer = self.serve(policy=self.policy)
+
+    def serve(self, context: Callable[[], Context] | None = None, **options: Any) -> ViewerApp:
+        """A viewer on this rig's token and origin, which `call` then reaches."""
         self.viewer = ViewerApp(
-            lambda: self.app.context, token=self.token, origin=ORIGIN, policy=self.policy
+            context or (lambda: self.app.context), token=self.token, origin=ORIGIN, **options
         )
+        return self.viewer
 
     @property
     def ctx(self) -> Any:

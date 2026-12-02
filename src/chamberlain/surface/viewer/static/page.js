@@ -189,6 +189,11 @@
       }
       box.appendChild(el("p", { class: "muted" }, "Content fingerprint: ", el("code", { text: grant.content_sha256 })));
       var buttons = el("p", {});
+      function decision(style, label, verb) {
+        return el("button", { class: style, text: label, onclick: function () {
+          post("/api/grants/" + handle + "/" + verb, {}, render);
+        } });
+      }
       if (grant.state === "proposed" && grant.rendered) {
         buttons.appendChild(
           el("button", {
@@ -205,19 +210,13 @@
             },
           })
         );
-        buttons.appendChild(
-          el("button", { class: "act", text: "Decline", onclick: function () { post("/api/grants/" + handle + "/decline", {}, function () { render(); }); } })
-        );
+        buttons.appendChild(decision("act", "Decline", "decline"));
       }
       if (grant.state === "active" || grant.state === "suspended") {
-        if (grant.can_review) buttons.appendChild(
-          el("button", { class: "act", text: "Keep (reviewed)", onclick: function () { post("/api/grants/" + handle + "/keep", {}, function () { render(); }); } })
-        );
-        buttons.appendChild(
-          el("button", { class: "act danger", text: "Revoke", onclick: function () { post("/api/grants/" + handle + "/revoke", {}, function () { render(); }); } })
-        );
+        if (grant.can_review) buttons.appendChild(decision("act", "Keep (reviewed)", "keep"));
+        buttons.appendChild(decision("act danger", "Revoke", "revoke"));
       }
-      buttons.appendChild(el("button", { class: "act", text: "Back", onclick: function () { render(); } }));
+      buttons.appendChild(el("button", { class: "act", text: "Back", onclick: render }));
       box.appendChild(buttons);
       show(box);
     }, function (error) { show(problem(error)); });
