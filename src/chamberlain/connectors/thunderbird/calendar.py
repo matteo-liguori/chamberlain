@@ -66,7 +66,6 @@ from chamberlain.schema.base import Model
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
 _CLIENT_ONLY = Verification(client_verified=True, server_verified=False)
-_SCAN_CAP = 5000
 
 Json = dict[str, JsonValue]
 
@@ -147,7 +146,7 @@ class ThunderbirdCalendar(CalendarWritePort):
     ) -> Page[CalendarEvent]:
         binding = self._binding(source)
         offset = offset_cursor(cursor, "o1")
-        wanted = min(offset + query.limit + 1, _SCAN_CAP)
+        wanted = min(offset + query.limit + 1, wire.SCAN_CAP)
         try:
             result = self._query(binding, query.start, query.end, wanted)
         except BridgeFailure as error:
@@ -169,10 +168,10 @@ class ThunderbirdCalendar(CalendarWritePort):
         returned = len(result.items)
         # `complete: false` at exactly the requested limit only means "there is more" (paging);
         # it is a coverage gap when the add-on stopped short of the limit or the limit is the cap.
-        paging = returned >= wanted and wanted < _SCAN_CAP
+        paging = returned >= wanted and wanted < wire.SCAN_CAP
         if not result.complete and not gaps and not paging:
             gaps.append(Gap(source=source, reason="The calendar did not report a complete scan."))
-        if returned >= wanted and wanted >= _SCAN_CAP:
+        if returned >= wanted and wanted >= wire.SCAN_CAP:
             gaps.append(Gap(source=source, reason="The scan stopped at its limit."))
         return offset_page(found, gaps, offset, query.limit, "o1")
 

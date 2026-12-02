@@ -3,8 +3,6 @@
 // event back, and says `mutation: possible` only once that call has begun (section 7).
 // Guest lists and invitations are never written. Owl can supply the owner's organiser on a private appointment.
 
-const CALENDAR_SCAN_CAP = 5000;
-
 function calendarApi(): HarnessCalendarApi {
   let api: HarnessCalendarApi | undefined;
   try {
@@ -25,7 +23,7 @@ function calendarSupported(): boolean {
 }
 
 function calendarItem(found: RawCalendarItem): CalendarItem {
-  return { id: found.id, recurrence_id: found.recurrence_id, icalendar: clip(found.icalendar, 200_000), own_appointment: found.own_appointment ? true : undefined };
+  return { id: found.id, recurrence_id: found.recurrence_id, icalendar: clip(found.icalendar, TEXT_LIMIT), own_appointment: found.own_appointment ? true : undefined };
 }
 
 async function usableCalendar(api: HarnessCalendarApi, id: string, forWrite: boolean): Promise<RawCalendar> {
@@ -42,7 +40,7 @@ async function cmdCalendarList(): Promise<CalendarListResult> {
   const api = calendarApi();
   const calendars = await api.listCalendars();
   return {
-    calendars: calendars.map((c) => ({ id: c.id, name: clip(c.name, 2000), type: clip(c.type, 100), read_only: c.read_only, disabled: c.disabled })),
+    calendars: calendars.map((c) => ({ id: c.id, name: clip(c.name, SHORT_LIMIT), type: clip(c.type, 100), read_only: c.read_only, disabled: c.disabled })),
   };
 }
 
@@ -52,7 +50,7 @@ async function cmdCalendarQuery(a: CalendarQueryArgs): Promise<CalendarQueryResu
   const start = Date.parse(a.start);
   const end = Date.parse(a.end);
   check(Number.isFinite(start) && Number.isFinite(end) && start < end, "bad_request", "A bounded window is required.");
-  const limit = Math.min(a.limit, CALENDAR_SCAN_CAP);
+  const limit = Math.min(a.limit, SCAN_CAP);
   const found = await api.queryEvents(a.calendar_id, start, end, limit);
   const gaps: string[] = [];
   if (await api.isOffline()) gaps.push("Thunderbird is offline; the calendar may be out of date.");

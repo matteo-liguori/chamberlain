@@ -59,8 +59,7 @@ async function moveBatch(a: ChangeArgs, group: ChangeGroup, destination: string,
   }
   const ids = [...moving.values()].map((h) => h.id);
   if (ids.length === 0) return fail("ambiguous", "Every message is already at the destination.");
-  const helper = messenger.chamberlainMail;
-  check(typeof helper?.setReadFlags === "function", "unsupported", "The bulk read flag helper is not installed.");
+  const helper = mailHelper("setReadFlags", "bulk read flag");
   markMutation(ctx);
   await messenger.messages.move(ids, destination);
   const giveUpAt = Date.now() + TUNING.batchCheckMs;
@@ -221,8 +220,9 @@ async function verifyFlagGroups(a: Bound, groups: FlagGroup[], read: boolean, ct
     if (!refreshed) {
       refreshed = true;
       const folders = pending.map(({ group }) => group.folder_id);
-      for (let index = 0; index < folders.length && !ctx.cancelled; index += 8) {
-        await refreshForChange(a, folders.slice(index, index + 8), deadline);
+      for (const batch of refreshBatches(folders)) {
+        if (ctx.cancelled) break;
+        await refreshForChange(a, batch, deadline);
       }
     } else {
       await sleep(TUNING.movePollMs);
@@ -231,8 +231,7 @@ async function verifyFlagGroups(a: Bound, groups: FlagGroup[], read: boolean, ct
 }
 
 async function markGroups(a: ChangeArgs, read: boolean, ctx: Ctx): Promise<ChangeResult> {
-  const helper = messenger.chamberlainMail;
-  check(typeof helper?.setReadFlags === "function", "unsupported", "The bulk read flag helper is not installed.");
+  const helper = mailHelper("setReadFlags", "bulk read flag");
   const items: ChangeItem[] = [];
   const pending: FlagGroup[] = [];
   for (const group of a.items) {
@@ -364,8 +363,7 @@ async function closeQuietly(tabId: number, a: Bound): Promise<void> {
 async function cmdCompose(a: ComposeArgs, ctx: Ctx): Promise<ComposeResult> {
   const account = await accountOf(a);
   const identity = uniqueIdentity(account, a.mailbox);
-  const helper = messenger.chamberlainMail;
-  check(helper, "unsupported", "The composer helper is not installed.");
+  const helper = mailHelper("openDraft", "composer");
   const sentFolder = await folderOf(a, a.sent_folder_id);
   await folderOf(a, a.draft_folder_id);
   let existing: TbHeader | null = null;
@@ -432,8 +430,7 @@ async function cmdCompose(a: ComposeArgs, ctx: Ctx): Promise<ComposeResult> {
 async function composeHeadless(
   a: ComposeArgs, ctx: Ctx, existing: TbHeader | null, original: TbHeader | null, files: File[],
 ): Promise<ComposeResult> {
-  const helper = messenger.chamberlainMail;
-  check(typeof helper?.composeHeadless === "function", "unsupported", "The headless composer helper is not installed.");
+  const helper = mailHelper("composeHeadless", "headless composer");
   const spec: HeadlessSpec = {
     mode: a.mode === "send" ? "send" : "draft",
     to: [...a.to],
@@ -544,8 +541,7 @@ async function indexedDraft(a: ComposeArgs, saved: TbHeader): Promise<TbHeader> 
 
 async function cmdDraftDiscard(a: DraftDiscardArgs, ctx: Ctx): Promise<DiscardResult> {
   await accountOf(a);
-  const helper = messenger.chamberlainMail;
-  check(helper, "unsupported", "The composer helper is not installed.");
+  const helper = mailHelper("findComposers", "composer");
   const draft = await locateOne(a, a.draft);
   check((await rawHash(draft.id)) === a.expected_raw_sha256, "changed", "The draft changed since it was read.");
   const found = await helper.findComposers(a.account_id, a.mailbox, draft.id, draft.headerMessageId);
@@ -604,8 +600,7 @@ async function copyFact(a: Bound, scope: CopyScope, h: TbHeader, head: Header): 
   const raw = await rawHash(h.id);
   let composersOpen: number | undefined;
   if (scope.ids != null) {
-    const helper = messenger.chamberlainMail;
-    check(helper, "unsupported", "The composer helper is not installed.");
+    const helper = mailHelper("findComposers", "composer");
     const open = await helper.findComposers(a.account_id, a.mailbox, h.id, h.headerMessageId);
     composersOpen = open.tab_ids.length;
   }
@@ -640,8 +635,7 @@ async function cmdCopies(a: CopiesArgs): Promise<CopiesResult> {
   for (const folderId of boundFolders) await folderOf(a, folderId);
   let refreshVerified = a.refresh && boundFolders.length > 0;
   if (a.refresh) {
-    for (let offset = 0; offset < boundFolders.length; offset += 8) {
-      const folderIds = boundFolders.slice(offset, offset + 8);
+    for (const folderIds of refreshBatches(boundFolders)) {
       try {
         const result = await cmdRefresh({ account_id: a.account_id, mailbox: a.mailbox, folder_ids: folderIds, timeout_ms: 8000 });
         refreshVerified &&= result.provider_callback_verified;

@@ -33,9 +33,9 @@ function respondError(id: string, cmd: string, error: BridgeError): void {
 function toBridgeError(error: unknown, ctx: Ctx | null): BridgeError {
   const issued = ctx?.mutationIssued === true;
   if (error instanceof BridgeFailure) {
-    return { code: error.code, message: clip(error.message, 500), mutation: issued || error.mutation === "possible" ? "possible" : "none" };
+    return { code: error.code, message: clip(error.message, MESSAGE_LIMIT), mutation: issued || error.mutation === "possible" ? "possible" : "none" };
   }
-  const text = clip((error as Error)?.message ?? error, 500);
+  const text = clip((error as Error)?.message ?? error, MESSAGE_LIMIT);
   const helper = helperFailure(text);
   if (helper) {
     return { code: helper.code, message: helper.message, mutation: issued ? "possible" : "none" };
@@ -71,9 +71,7 @@ const HANDLERS: { [K in keyof CommandArgs]: (args: CommandArgs[K], ctx: Ctx) => 
 
 /** Quit Thunderbird normally (File > Quit): it still asks about unsaved composers. */
 async function cmdQuit(): Promise<{ quitting: boolean }> {
-  const helper = messenger.chamberlainMail;
-  check(typeof helper?.quitApp === "function", "unsupported", "The quit helper is not installed.");
-  return await helper.quitApp();
+  return await mailHelper("quitApp", "quit").quitApp();
 }
 
 function runCommand<K extends keyof CommandArgs>(cmd: K, args: CommandArgs[K], ctx: Ctx): Promise<CommandReply<K>> {

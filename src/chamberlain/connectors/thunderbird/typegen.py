@@ -124,6 +124,8 @@ def render() -> str:
         out.append(f"interface {name} {{\n{rows}\n}}\n")
     out.append(f"const PROTOCOL_VERSION = {protocol.PROTOCOL_VERSION};")
     out.append(f"const CHUNK_BYTES = {frames.CHUNK_BYTES};")
+    for limit in ("TEXT_LIMIT", "SHORT_LIMIT", "MESSAGE_LIMIT", "SCAN_CAP", "REFRESH_BATCH"):
+        out.append(f"const {limit} = {getattr(protocol, limit):_};")
     out.append(f"const TO_ADDON_LIMIT = {frames.TO_ADDON_LIMIT};")
     out.append(
         "const COMMANDS: readonly string[] = "
