@@ -13,7 +13,7 @@ from chamberlain.app.context import Context
 from chamberlain.attention.repo import scheduled_pass_in_progress
 from chamberlain.runs import dispatch as policy
 from chamberlain.runs import dispatch_repo, dispatch_status, repo
-from chamberlain.runs.models import RunRow, ScheduleRow
+from chamberlain.runs.models import RunRow, RunState, ScheduleRow
 from chamberlain.runs.plan import report_zone
 from chamberlain.runs.tuning import VIEWER_ACTOR
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
@@ -173,11 +173,15 @@ def schedule_state(ctx: Context, schedule: ScheduleRow, busy: bool) -> dict[str,
     }
 
 
-def retry_state(ctx: Context, run: RunRow, *, busy: bool = False) -> bool:
+def retry_state(
+    ctx: Context, run: RunRow, *, busy: bool = False, schedule: ScheduleRow | None = None
+) -> bool:
+    """Whether Run again is offered. `schedule` is the run's, when the caller already holds it."""
     return (
         policy.enabled(ctx)
         and not busy
-        and policy.retryable(ctx, policy.schedule_named(ctx, run.schedule), run)
+        and run.state is RunState.INCOMPLETE
+        and policy.retryable(ctx, schedule or policy.schedule_named(ctx, run.schedule), run)
         and _busy(ctx) is None
     )
 

@@ -561,3 +561,15 @@ def open_notes(db: sqlite3.Connection, since: str) -> list[NoteRow]:
 
 def update_tag(db: sqlite3.Connection) -> str | None:
     return get_state(db, "runs.update_tag") or None
+
+
+def report_counts(db: sqlite3.Connection, runs: list[str]) -> dict[str, int]:
+    """How many reports each of these runs has kept (runs with none are absent)."""
+    rows = db.execute(
+        "SELECT o.owner, count(*) AS n FROM artifacts a JOIN artifact_owners o "
+        "ON o.artifact = a.handle WHERE o.owner_kind = 'run' AND a.state = 'live' "
+        "AND a.filename IS NOT ? AND o.owner IN (SELECT value FROM json_each(?)) "
+        "GROUP BY o.owner",
+        (REPORT_OUTLINE_FILENAME, json.dumps(runs)),
+    ).fetchall()
+    return {str(row["owner"]): int(row["n"]) for row in rows}

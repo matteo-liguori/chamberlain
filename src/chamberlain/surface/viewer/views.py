@@ -185,6 +185,11 @@ def runs(
     kinds = {s.name: s.kind.value for s in schedules}
     dispatch = schedule_api.state(ctx, days, passes)
     busy = bool(dispatch.get("busy"))
+    listed = runs_repo.recent_runs(ctx.db, 30)
+    handles = [r.handle for r in listed]
+    report_counts = runs_repo.report_counts(ctx.db, handles)
+    attempts = dispatch_repo.previous_attempts(ctx.db, handles)
+    by_name = {s.name: s for s in schedules}
     return {
         "dispatch": dispatch,
         "schedules": [
@@ -201,11 +206,13 @@ def runs(
                 **pick(r, "handle", "schedule", "day", "report_day", "started_at", "finished_at"),
                 "kind": kinds.get(r.schedule, ""),
                 "state": r.state.value,
-                "reports": len(runs_repo.report_handles(ctx.db, r.handle)),
-                "run_again": schedule_api.retry_state(ctx, r, busy=busy),
-                "previous_attempts": dispatch_repo.previous_attempts(ctx.db, r.handle),
+                "reports": report_counts.get(r.handle, 0),
+                "run_again": schedule_api.retry_state(
+                    ctx, r, busy=busy, schedule=by_name.get(r.schedule)
+                ),
+                "previous_attempts": attempts.get(r.handle, []),
             }
-            for r in runs_repo.recent_runs(ctx.db, 30)
+            for r in listed
         ],
     }
 
