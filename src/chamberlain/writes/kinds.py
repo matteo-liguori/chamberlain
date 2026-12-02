@@ -10,6 +10,7 @@ from chamberlain.domain.calendar import CalendarEvent
 from chamberlain.domain.capabilities import Capability, CapabilityName, CapabilitySet
 from chamberlain.domain.handles import HandleKind
 from chamberlain.domain.intents import (
+    HARNESS_COMPLETED_FIELDS,
     CalendarCreate,
     CalendarDelete,
     CalendarRespond,
@@ -183,10 +184,9 @@ def complete(
     located: Located,
     card: str | None = None,
 ) -> WriteIntent:
-    spec = KINDS[intent.kind]
-    completed: dict[str, object] = {}
-    if spec.token is not None:
-        completed[spec.token] = None
+    # Whatever the agent put in a harness-completed field is dropped before hashing (W-1, W-2).
+    harness_fields = HARNESS_COMPLETED_FIELDS & type(intent).model_fields.keys()
+    completed: dict[str, object] = dict.fromkeys(harness_fields)
     if isinstance(intent, MailMove | MailTrash):
         port = ctx.sources.mail_port(intent.source)
         folders = {port.folder_of(intent.source, located.refs[h]) for h in intent.messages}
