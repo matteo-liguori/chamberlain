@@ -8,6 +8,7 @@ from chamberlain.app.context import Context, Result
 from chamberlain.domain.canonical import sha256_text
 from chamberlain.domain.events import EventKind
 from chamberlain.domain.handles import HandleKind, handle_kind
+from chamberlain.domain.markdown_text import plain_markdown
 from chamberlain.review import repo
 from chamberlain.review.tuning import FINDING_MAX, FINDINGS_PER_ROUND
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
@@ -73,14 +74,8 @@ def keep_finding(ctx: Context, request: KeepRequest) -> Result:
     )
 
 
-def _plain(text: str) -> str:
-    """Made safe for a line of markdown: no bar, link, emphasis or code can come out of it."""
-    cleaned = text.translate({ord(c): " " for c in "|[]()*`_<>#"})
-    return " ".join(cleaned.split())
-
-
 def pending_concerns(ctx: Context) -> list[tuple[int, str]]:
-    return [(f.id, _plain(f.text)) for f in repo.unreported_worrying(ctx.db)]
+    return [(f.id, plain_markdown(f.text)) for f in repo.unreported_worrying(ctx.db)]
 
 
 def report_lines(ctx: Context) -> tuple[str, list[int]]:

@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 from chamberlain.app.context import Context
 from chamberlain.attention import delivery_check
 from chamberlain.attention import repo as attention_repo
+from chamberlain.domain.markdown_text import plain_markdown
 from chamberlain.domain.operations import MAY_HAVE_HAPPENED_STATES, OUTSIDE_STATE_WORDS
 from chamberlain.domain.timefmt import parse
 from chamberlain.memory import repo as memory_repo
@@ -112,8 +113,7 @@ class Facts:
         }
 
     def name(self, source: repo.SourceFact) -> str:
-        plain = (source.label or source.id).translate({ord(c): " " for c in "|[]()*`_<>#"})
-        return " ".join(plain.split())
+        return plain_markdown(source.label or source.id)
 
     def failed_check(self, source: repo.SourceFact) -> str:
         record = self.checks.get(source.id)

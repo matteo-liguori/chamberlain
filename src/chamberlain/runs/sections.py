@@ -12,6 +12,7 @@ from collections import defaultdict
 from datetime import timedelta
 
 from chamberlain.domain.grants import GrantReview, GrantState
+from chamberlain.domain.markdown_text import plain_markdown as plain
 from chamberlain.domain.operations import OUTSIDE_STATE_WORDS
 from chamberlain.domain.timefmt import parse
 from chamberlain.runs import appointments
@@ -24,20 +25,6 @@ UNSETTLED = frozenset(
     {"proposed", "authorised", "prepared", "dispatched", "uncertain", "reconciling"}
 )
 BAD_END = frozenset({"failed_clean", "confirmed_absent", "cancelled", "abandoned"})
-
-
-def _cell(text: str) -> str:
-    """Text from cards, grants or sources, made safe to put in a table or a line of markdown:
-    no bar, link, emphasis or code can come out of it."""
-    plain = text.translate({ord(c): " " for c in "|[]()*`_<>#"})
-    return " ".join(plain.split())
-
-
-def _ask(text: str) -> str:
-    """An ask, made safe like `_cell` but keeping its parentheses ("Sam (landlord) asks"):
-    without square brackets no link can come out of them."""
-    plain = text.translate({ord(c): " " for c in "|[]*`_<>#"})
-    return " ".join(plain.split())
 
 
 def access_problems(facts: Facts) -> str:
@@ -74,7 +61,7 @@ def access_problems(facts: Facts) -> str:
         if folders:
             lines.append(
                 f"- {who}: {len(folders)} folder(s) did not sync, so mail in them may be late or "
-                f"missing: {', '.join(_cell(name) for name in folders)}. They are tried again "
+                f"missing: {', '.join(plain(name) for name in folders)}. They are tried again "
                 "at every check."
             )
             facts.gaps.append(f"{source.id} had folders that did not sync")
@@ -84,7 +71,7 @@ def access_problems(facts: Facts) -> str:
 def waiting_for_you(facts: Facts) -> str:
     """Every open action waiting for the owner, oldest first: the ask, its card, since when."""
     return "\n".join(
-        f"- **{_ask(ask.title)}** - Card: {_cell(ask.card_title)}. "
+        f"- **{plain(ask.title, keep_parens=True)}** - Card: {plain(ask.card_title)}. "
         f"Waiting since {when(ask.since, facts.zone)}."
         for ask in repo.waiting_for_owner(facts.ctx.db, facts.now)
     )
@@ -100,8 +87,8 @@ def important_appointments(facts: Facts) -> str:
         days = (start.date() - today).days
         away = "today" if days == 0 else "tomorrow" if days == 1 else f"in {days} days"
         lines.append(
-            f"- **{_cell(item.title)}** - {start.strftime('%a %d %b %H:%M')} ({away}). "
-            f"Card: {_cell(item.card_title)}. "
+            f"- **{plain(item.title)}** - {start.strftime('%a %d %b %H:%M')} ({away}). "
+            f"Card: {plain(item.card_title)}. "
             "Acknowledgement needed: open the viewer and hold the button."
         )
     later = [d for d in found if not d.due and d.next_reminder]
@@ -110,7 +97,7 @@ def important_appointments(facts: Facts) -> str:
         nxt = min(later, key=lambda d: d.next_reminder or d.start)
         lines.append(
             f"- {len(later)} more important date(s) coming up; the next reminder shows "
-            f"{when(nxt.next_reminder, facts.zone)}: {_cell(nxt.title)}."
+            f"{when(nxt.next_reminder, facts.zone)}: {plain(nxt.title)}."
         )
     return "\n".join(lines)
 
@@ -119,7 +106,7 @@ def permission_reviews(facts: Facts) -> str:
     lines: list[str] = []
     if facts.ctx.write_policy.grant_review is GrantReview.MONTHLY:
         lines.extend(
-            f"- **{_cell(g.title)}** ({g.handle}, {g.source}): review due since "
+            f"- **{plain(g.title)}** ({g.handle}, {g.source}): review due since "
             f"{when(g.review_at, facts.zone)}. "
             "Keep, change or revoke it in the viewer under Grants."
             for g in repo.grants_due_for_review(facts.ctx.db, facts.now)
@@ -195,10 +182,10 @@ def verification(facts: Facts) -> str:
     if facts.outside:
         lines += ["", "**Outside actions during this pass**", ""]
         for item in facts.outside:
-            card = f" Card: {_cell(item.card_title)}." if item.card_title else ""
-            said = f" It said: {_cell(item.reported)}." if item.reported else ""
+            card = f" Card: {plain(item.card_title)}." if item.card_title else ""
+            said = f" It said: {plain(item.reported)}." if item.reported else ""
             lines.append(
-                f"- {_cell(item.where)}: {_cell(item.what)} - "
+                f"- {plain(item.where)}: {plain(item.what)} - "
                 f"{OUTSIDE_STATE_WORDS.get(item.state, item.state)}.{said}{card}"
             )
         lines.append(
