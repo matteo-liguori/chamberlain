@@ -17,10 +17,15 @@
   function unsent() {
     if (V.chat && V.chat.unsent && V.chat.unsent()) return true;
     if (V.dictation && V.dictation.busy && V.dictation.busy()) return true;
-    var focused = document.activeElement;
-    var texty = !!focused && (focused.tagName === "TEXTAREA" ||
-      (focused.tagName === "INPUT" && ["text", "search", "url", "email", "tel"].indexOf(focused.type) >= 0));
-    return texty && !!(focused.value || "").trim();
+    // Any text box holding typed words, focused or not: an answer half-written on a card counts.
+    var fields = document.querySelectorAll("textarea, input");
+    for (var i = 0; i < fields.length; i++) {
+      var field = fields[i];
+      var texty = field.tagName === "TEXTAREA" ||
+        ["text", "search", "url", "email", "tel"].indexOf(field.type) >= 0;
+      if (texty && (field.value || "").trim() && field.value !== field.defaultValue) return true;
+    }
+    return false;
   }
 
   function check() {

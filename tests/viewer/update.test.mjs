@@ -6,7 +6,7 @@ import vm from "node:vm";
 const script = readFileSync(new URL("../../src/chamberlain/surface/viewer/static/update.js", import.meta.url), "utf8");
 
 function setup() {
-  const page = { reloads: 0, notes: [], intervals: [], draft: false, recording: false, focused: null };
+  const page = { reloads: 0, notes: [], intervals: [], draft: false, recording: false, fields: [] };
   const V = {
     el: (tag, attrs) => ({ tag, text: attrs.text }),
     chat: { unsent: () => page.draft },
@@ -18,7 +18,7 @@ function setup() {
     setInterval: fn => { page.intervals.push(fn); return page.intervals.length; },
     clearInterval: () => { page.intervals.length = 0; },
   };
-  const document = { body: { prepend: node => page.notes.push(node.text) }, get activeElement() { return page.focused; } };
+  const document = { body: { prepend: node => page.notes.push(node.text) }, querySelectorAll: () => page.fields };
   vm.runInNewContext(script, { window, document, Date });
   page.update = V.update;
   page.tick = () => page.intervals.forEach(fn => fn());
@@ -43,11 +43,13 @@ test("the page reloads for new code only when nothing the owner typed is unsent"
   page.tick();
   assert.equal(page.reloads, 0, "a recording holds it");
   page.recording = false;
-  page.focused = { tagName: "TEXTAREA", type: "textarea", value: "half a note" };
+  // An answer typed on a card holds it even after the owner clicks away from the box.
+  page.fields = [{ tagName: "TEXTAREA", type: "textarea", value: "half a note", defaultValue: "" }];
   page.tick();
-  assert.equal(page.reloads, 0, "typed text in a focused field holds it");
+  assert.equal(page.reloads, 0, "typed text in any field holds it");
 
-  page.focused = { tagName: "TEXTAREA", type: "textarea", value: "  " };
+  page.fields = [{ tagName: "TEXTAREA", type: "textarea", value: "  ", defaultValue: "" },
+    { tagName: "INPUT", type: "text", value: "preset", defaultValue: "preset" }];
   page.tick();
   assert.equal(page.reloads, 1, "reloads as soon as it is clear");
   assert.equal(page.notes.length, 1, "the note was shown once");
