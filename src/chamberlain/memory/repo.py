@@ -10,9 +10,13 @@ import sqlite3
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 
+from chamberlain.store.db import chunked, placeholders
 from chamberlain.store.schema import get_state
 
 Row = sqlite3.Row
+
+# Reference locators looked up per query: more than the default chunk, they are short strings.
+REF_CHUNK = 500
 
 # --- liveness of owners, read from the owning tracks' tables (M-4, M-5) -------
 
@@ -614,9 +618,8 @@ def delete_notes_of_ended_actions(db: sqlite3.Connection) -> int:
 def mail_tracking(db: sqlite3.Connection, source: str, keys: list[str]) -> dict[str, sqlite3.Row]:
     """Read the known disposition and possible suggestion for each message identity."""
     found: dict[str, sqlite3.Row] = {}
-    for start in range(0, len(keys), 200):
-        chunk = keys[start : start + 200]
-        marks = ",".join("?" * len(chunk))
+    for chunk in chunked(keys):
+        marks = placeholders(chunk)
         rows = db.execute(
             "SELECT s.message_key AS message, s.disposition, s.triaged, "
             "c.handle AS card, c.title AS title FROM mail_seen s "
@@ -914,9 +917,8 @@ def ref_handles(
     db: sqlite3.Connection, source: str, kind: str, locators: list[str]
 ) -> dict[str, str]:
     handles: dict[str, str] = {}
-    for offset in range(0, len(locators), 500):
-        group = locators[offset : offset + 500]
-        marks = ",".join("?" for _ in group)
+    for group in chunked(locators, REF_CHUNK):
+        marks = placeholders(group)
         rows = db.execute(
             "SELECT locator, handle FROM refs WHERE source_id = ? AND kind = ? "
             f"AND locator IN ({marks})",

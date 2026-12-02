@@ -4,12 +4,28 @@ Contract: docs/contracts/09-storage.md (S-1, S-5, S-18).
 """
 
 import sqlite3
-from collections.abc import Generator
+from collections.abc import Generator, Iterator, Sized
 from contextlib import contextmanager
 from pathlib import Path
 
 DB_NAME = "chamberlain.sqlite3"
 MEMORY = ":memory:"
+
+# SQLite refuses a statement with too many `?` variables (999 in older builds), so a long
+# `IN (...)` list is read in chunks of at most this many.
+QUERY_CHUNK = 200
+
+
+def placeholders(count_or_items: int | Sized) -> str:
+    """`?, ?, ?` for an `IN (...)` list: one mark per item, or `n` marks."""
+    count = count_or_items if isinstance(count_or_items, int) else len(count_or_items)
+    return ", ".join("?" * count)
+
+
+def chunked[T](items: list[T], size: int = QUERY_CHUNK) -> Iterator[list[T]]:
+    """Slices of at most `size`, to keep each `IN (...)` under SQLite's variable limit."""
+    for start in range(0, len(items), size):
+        yield items[start : start + size]
 
 
 def connect(path: Path | str, *, must_exist: bool = False) -> sqlite3.Connection:
