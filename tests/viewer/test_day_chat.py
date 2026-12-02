@@ -357,9 +357,9 @@ def test_an_owner_answer_reaches_the_chat_with_the_question_and_the_answer(
     )  # fmt: skip
     action = added.actions[0].handle
     long_answer = "Monday " + "x" * 200
-    path = f"/api/owner/{action}/answer"
-    done = owner_api.post(ctx, path, {"answer": long_answer, "version": added.version}, None)
-    assert done is not None
+    owner_api.record_response(
+        ctx, action, "answer", {"answer": long_answer, "version": added.version}
+    )
     api.send_owner_answer(ctx, action)
     api.post(ctx, {"text": "flush"})  # the queue is only inspected, never started
     sent = next(text for _, text in desktop.sent if text != "flush")

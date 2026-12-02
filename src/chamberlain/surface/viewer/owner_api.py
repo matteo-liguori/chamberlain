@@ -1,6 +1,5 @@
 """The viewer's pending owner actions and exact held drafts."""
 
-import re
 from dataclasses import asdict
 from typing import Any
 
@@ -14,25 +13,18 @@ from chamberlain.runs.report_repo import waiting_for_owner
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
+from chamberlain.surface.viewer.routes import Request
 from chamberlain.writes import confirm, held, repo
 from chamberlain.writes.control import release_holds
 from chamberlain.writes.core import Engine
-from chamberlain.writes.models import GrantRow, OperationRow, WritePolicy
+from chamberlain.writes.models import GrantRow, OperationRow
 from chamberlain.writes.render import describe_intent
 
-_OWNER = r"(?P<handle>(?:grant|act)_[a-z0-9]{8,32})"
-_ONE = re.compile(rf"^/api/owner/{_OWNER}$")
-_RESPONSE = re.compile(rf"^/api/owner/{_OWNER}/(?P<response>answer|done|decline|send|discard)$")
 MAX_DRAFT_REQUEST = MAIL_BODY_MAX * 6 + 1024  # JSON escape per character, plus envelope
 
 
 OWNER_OUTCOMES = {"done": "Done by the owner.", "decline": "The owner is not doing it."}
 """The outcome line recorded for the two buttons; any other outcome is the owner's typed answer."""
-
-
-def draft_send_path(path: str) -> bool:
-    match = _RESPONSE.fullmatch(path)
-    return bool(match and match["handle"].startswith("grant_") and match["response"] == "send")
 
 
 def _action(ctx: Context, handle: str) -> tuple[memory_repo.Row, memory_repo.Row] | None:
@@ -90,7 +82,9 @@ def _draft_card(ctx: Context, grant: GrantRow, op: OperationRow) -> dict[str, An
     }
 
 
-def listing(ctx: Context) -> dict[str, Any]:
+def listing(request: Request) -> dict[str, Any]:
+    """`GET /api/owner`: every held draft and open owner action, the important ones first."""
+    ctx = request.ctx
     drafts = _active_drafts(ctx)
     linked = {grant.action for grant, _ in drafts}
     cards = [_draft_card(ctx, grant, op) for grant, op in drafts]
@@ -126,13 +120,9 @@ def recorded_answer(ctx: Context, handle: str) -> tuple[str, str, str] | None:
     return str(action["title"]), str(card["title"]), str(action["outcome"])
 
 
-def read(ctx: Context, path: str) -> dict[str, Any] | None:
-    if path == "/api/owner":
-        return listing(ctx)
-    match = _ONE.fullmatch(path)
-    if not match:
-        return None
-    handle = match["handle"]
+def show(request: Request) -> dict[str, Any]:
+    """`GET /api/owner/<handle>`: one open owner card, or the held draft of an action."""
+    ctx, handle = request.ctx, request.match["handle"]
     if handle.startswith("act_"):
         pair = _action(ctx, handle)
         if pair is not None:
@@ -175,9 +165,9 @@ def _edited_body(data: dict[str, Any]) -> str | None:
     )
 
 
-def _send(
-    ctx: Context, handle: str, data: dict[str, Any], policy: WritePolicy | None
-) -> dict[str, Any]:
+def send(request: Request) -> dict[str, Any]:
+    """`POST /api/owner/<grant>/send`: approve a held draft, perhaps with an edited body."""
+    ctx, handle, data, policy = request.ctx, request.match["handle"], request.json, request.policy
     grant, op = _pending(ctx, handle)
     confirm.check_content(ctx, grant, data.get("content_sha256"))
     body = _edited_body(data)
@@ -204,9 +194,9 @@ def _send(
     return {"grant": approved.handle, "send": asdict(sent)}
 
 
-def _discard(
-    ctx: Context, handle: str, data: dict[str, Any], policy: WritePolicy | None
-) -> dict[str, Any]:
+def discard(request: Request) -> dict[str, Any]:
+    """`POST /api/owner/<grant>/discard`: decline a held draft."""
+    ctx, handle, data, policy = request.ctx, request.match["handle"], request.json, request.policy
     grant, _ = _pending(ctx, handle)
     confirm.check_content(ctx, grant, data.get("content_sha256"))
     with transaction(ctx.db):
@@ -220,7 +210,15 @@ def _discard(
     return {"message": "Draft discarded."}
 
 
-def _respond(ctx: Context, handle: str, response: str, data: dict[str, Any]) -> dict[str, Any]:
+def respond(request: Request) -> dict[str, Any]:
+    """`POST /api/owner/<action>/answer|done|decline`: the owner finishes an open action."""
+    match = request.match
+    return record_response(request.ctx, match["handle"], match["response"], request.json)
+
+
+def record_response(
+    ctx: Context, handle: str, response: str, data: dict[str, Any]
+) -> dict[str, Any]:
     outcome = OWNER_OUTCOMES.get(response)
     if outcome is None:
         answer = data.get("answer")
@@ -251,20 +249,3 @@ def _respond(ctx: Context, handle: str, response: str, data: dict[str, Any]) -> 
 
 def _has_held_draft(ctx: Context, action: str) -> bool:
     return any(grant.action == action for grant, _ in _active_drafts(ctx))
-
-
-def post(
-    ctx: Context, path: str, data: dict[str, Any], policy: WritePolicy | None
-) -> dict[str, Any] | None:
-    match = _RESPONSE.fullmatch(path)
-    if not match:
-        return None
-    handle, response = match["handle"], match["response"]
-    if handle.startswith("grant_"):
-        if response == "send":
-            return _send(ctx, handle, data, policy)
-        if response == "discard":
-            return _discard(ctx, handle, data, policy)
-    elif response in {"answer", "done", "decline"}:
-        return _respond(ctx, handle, response, data)
-    return None

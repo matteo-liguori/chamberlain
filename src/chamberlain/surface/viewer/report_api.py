@@ -23,14 +23,13 @@ from chamberlain.runs.models import RunRow, RunState
 from chamberlain.runs.plan import report_zone
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.surface.viewer import schedule_api
+from chamberlain.surface.viewer.routes import Request
 from chamberlain.surface.viewer.views import pick
 from chamberlain.writes import permission_tidy
 from chamberlain.writes import repo as writes_repo
 
 EARLIER_LIMIT = 40
 RUN_WINDOW = 200
-_ACK = re.compile(r"^/api/appointments/(act_[a-z0-9]{8,32})/acknowledge$")
-_LOCAL_REMOVE = re.compile(r"^/api/local-events/(local_[a-z0-9]{8,32})/remove$")
 _RUN = re.compile(r"^run_[a-z0-9]{8,32}$")
 
 
@@ -190,16 +189,20 @@ def local_event_line(row: Any) -> dict[str, Any]:
     }
 
 
-def post(ctx: Context, path: str, body: dict[str, Any], zone: str) -> dict[str, Any] | None:
-    """Handle the owner's POSTs of this module. None when the path is not one of them."""
-    if path == "/api/local-events":
-        return {"event": local_event_line(local_events.add(ctx, body, zone))}
-    removal = _LOCAL_REMOVE.match(path)
-    if removal:
-        local_events.remove(ctx, removal.group(1))
-        return {"removed": removal.group(1)}
-    ack = _ACK.match(path)
-    if ack:
-        appointments.acknowledge(ctx, ack.group(1))
-        return {"acknowledged": ack.group(1)}
-    return None
+def add_local_event(request: Request) -> dict[str, Any]:
+    """`POST /api/local-events`: an event only the viewer keeps."""
+    return {"event": local_event_line(local_events.add(request.ctx, request.json, request.zone))}
+
+
+def remove_local_event(request: Request) -> dict[str, Any]:
+    """`POST /api/local-events/<id>/remove`."""
+    handle = request.match["event"]
+    local_events.remove(request.ctx, handle)
+    return {"removed": handle}
+
+
+def acknowledge(request: Request) -> dict[str, Any]:
+    """`POST /api/appointments/<action>/acknowledge`: the owner holds the button."""
+    handle = request.match["action"]
+    appointments.acknowledge(request.ctx, handle)
+    return {"acknowledged": handle}
