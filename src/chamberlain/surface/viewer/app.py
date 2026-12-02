@@ -57,7 +57,7 @@ from chamberlain.surface.viewer import (
     views,
 )
 from chamberlain.surface.viewer.gate import SECURITY_HEADERS, Refusal, check_api, check_basics
-from chamberlain.surface.viewer.restart import RestartState, SelfRestart
+from chamberlain.surface.viewer.restart import Activity, RestartState, SelfRestart
 from chamberlain.writes import permission_tidy
 from chamberlain.writes.confirm import MAX_BODY, ConfirmationApp
 from chamberlain.writes.held import count_standalone_for_pass
@@ -121,6 +121,7 @@ class ViewerApp:
         passes: schedule_api.ManualPasses | None = None,
         dictation: dictation_api.DictationAPI | None = None,
         restart: SelfRestart | None = None,
+        activity: Activity | None = None,
     ) -> None:
         self._context = context
         self._now = now
@@ -128,10 +129,11 @@ class ViewerApp:
         self._origin = origin
         self._host = origin.split("://", 1)[-1]
         self._zone = "UTC" if policy is None else policy.zone
+        self.activity = activity or Activity()
         self._chat = chat or chat_api.ChatAPI(
-            DayChats(checkout_root(), CodexAdapter(), opener=open_link)
+            DayChats(checkout_root(), CodexAdapter(), opener=open_link), activity=self.activity
         )
-        self._passes = passes or schedule_api.ManualPasses(self._chat.days)
+        self._passes = passes or schedule_api.ManualPasses(self._chat.days, activity=self.activity)
         self._dictation = dictation or dictation_api.DictationAPI(None)
         self._home = threading.get_ident()
         self._refused: queue.SimpleQueue[tuple[str, str]] = queue.SimpleQueue()
@@ -188,15 +190,13 @@ class ViewerApp:
     def busy(self) -> bool:
         """True while anything runs in this process outside a request: the one answer the
         restart waits on (a chat or pass delivery, a transcription or a model download, a
-        refusal not yet audited). Call it from the serving thread."""
-        with contextlib.suppress(ChamberlainError):  # a finished delivery needs its claim closed
+        refusal not yet audited)."""
+        return self.activity.active() or not self._refused.empty()
+
+    def settle(self) -> None:
+        """Close the claims of finished manual passes. Call it from the serving thread."""
+        with contextlib.suppress(ChamberlainError):
             self._passes.settle(self._context())
-        return (
-            self._chat.busy()
-            or self._passes.starting()
-            or self._dictation.busy()
-            or not self._refused.empty()
-        )
 
     def restart_state(self) -> RestartState | None:
         """What a self-restarting viewer on old code is doing. Between checks it is waiting."""

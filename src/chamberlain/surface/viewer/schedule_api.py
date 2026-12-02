@@ -20,6 +20,7 @@ from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import transaction
 from chamberlain.surface.agent import dispatch, rollout
 from chamberlain.surface.agent.days import DayChats, manual_marker
+from chamberlain.surface.viewer.restart import Activity
 
 STARTING = "Starting the pass..."
 _OUTCOME_SHOWN = timedelta(minutes=10)
@@ -45,8 +46,11 @@ class ManualPasses:
     database connection: the claim is reserved first, and the worker's outcome is applied to it
     on the serving thread by `settle`, at the next read or request."""
 
-    def __init__(self, days: DayChats, *, spawn: Spawn = _in_background) -> None:
+    def __init__(
+        self, days: DayChats, *, spawn: Spawn = _in_background, activity: Activity | None = None
+    ) -> None:
         self.days = days
+        self._activity = activity or Activity()
         self._spawn = spawn
         self._lock = Lock()
         self._deliveries: list[_Delivery] = []
@@ -78,7 +82,7 @@ class ManualPasses:
                 with self._lock:
                     delivery.error, delivery.finished = error, True
 
-        self._spawn(work)
+        self._spawn(self._activity.wrap(work))
         self.settle(ctx)
         return {"pending": True, "run": claimed.run.handle}
 

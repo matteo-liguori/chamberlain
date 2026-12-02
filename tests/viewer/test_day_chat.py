@@ -20,6 +20,7 @@ from chamberlain.surface.agent.days import DayChats, manual_marker, morning_mark
 from chamberlain.surface.viewer import chat_api, owner_api, views
 from chamberlain.surface.viewer.app import ViewerApp
 from chamberlain.surface.viewer.chat_api import ChatAPI
+from chamberlain.surface.viewer.restart import Activity
 
 
 class Desktop(CodexAdapter):
@@ -51,9 +52,20 @@ class Ticks:
         return self.now
 
 
-def _chat(days: DayChats, *, spawn: Callable[[Callable[[], None]], None] | None = None) -> ChatAPI:
+def _chat(
+    days: DayChats,
+    *,
+    spawn: Callable[[Callable[[], None]], None] | None = None,
+    activity: Activity | None = None,
+) -> ChatAPI:
     ticks = Ticks()
-    return ChatAPI(days, spawn=spawn or (lambda work: work()), sleep=ticks.sleep, elapsed=ticks)
+    return ChatAPI(
+        days,
+        spawn=spawn or (lambda work: work()),
+        sleep=ticks.sleep,
+        elapsed=ticks,
+        activity=activity,
+    )
 
 
 def _rollout(

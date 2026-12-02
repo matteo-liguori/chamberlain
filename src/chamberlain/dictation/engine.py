@@ -62,6 +62,7 @@ class LocalDictation:
         gpu_provider: str | None = DEFAULT_GPU_PROVIDER,
         providers: Callable[[], list[str]] = available_providers,
         runtime_tag: Callable[[], str] = runtime_version,
+        wrap: Callable[[Callable[[], None]], Callable[[], None]] = lambda work: work,
     ) -> None:
         self._directory = model_dir(data_root)
         self._files = files
@@ -74,6 +75,7 @@ class LocalDictation:
         self._lock = threading.Lock()
         self._state_lock = threading.Lock()
         self._progress = Progress()
+        self._wrap = wrap
         self._thread: threading.Thread | None = None
         self._failure: str | None = None
         self._runner: Runner | None = None
@@ -124,7 +126,7 @@ class LocalDictation:
                 self._failure = None
                 self._progress.reset()
                 self._thread = threading.Thread(
-                    target=self._download, name="dictation-download", daemon=True
+                    target=self._wrap(self._download), name="dictation-download", daemon=True
                 )
                 self._thread.start()
         return self.status()

@@ -28,6 +28,7 @@ from chamberlain.surface.agent.codex import (
 from chamberlain.surface.agent.days import RETENTION, DayChats, registry
 from chamberlain.surface.agent.dispatch import open_thread
 from chamberlain.surface.viewer.owner_api import OWNER_OUTCOMES, link_title, recorded_answer
+from chamberlain.surface.viewer.restart import Activity
 
 PICKUP_WAIT = 10.0
 """Seconds after queueing before the page is told that Codex has not opened the chat."""
@@ -69,34 +70,19 @@ class ChatAPI:
         spawn: Spawn = _in_background,
         sleep: Callable[[float], None] = time.sleep,
         elapsed: Callable[[], float] = time.monotonic,
+        activity: Activity | None = None,
     ) -> None:
         self.days = days
+        self._activity = activity or Activity()
         self._spawn = spawn
         self._sleep = sleep
         self._elapsed = elapsed
         self._lock = Lock()
         self._fallback: dict[str, str] = {}
         self._delivery: dict[str, _Delivery] = {}
-        self._workers = 0
-
-    def busy(self) -> bool:
-        """True while a delivery worker (a Claude turn, a queue into Codex, its fallback turn)
-        is running, counted when it starts and when it ends, not guessed from its state."""
-        with self._lock:
-            return self._workers > 0
 
     def _start(self, work: Callable[[], None]) -> None:
-        with self._lock:
-            self._workers += 1
-
-        def counted() -> None:
-            try:
-                work()
-            finally:
-                with self._lock:
-                    self._workers -= 1
-
-        self._spawn(counted)
+        self._spawn(self._activity.wrap(work))
 
     def read(self, ctx: Context, raw_day: str | None, raw_offset: str | None) -> dict[str, Any]:
         timezone = report_zone(ctx)

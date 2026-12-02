@@ -17,7 +17,7 @@ import time
 import webbrowser
 from collections.abc import Callable
 from pathlib import Path
-from threading import Lock, Thread, Timer
+from threading import Thread, Timer
 from typing import Any, TextIO
 from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 
@@ -31,7 +31,7 @@ from chamberlain.surface.agent.runtime import show_desktop
 from chamberlain.surface.viewer import presence
 from chamberlain.surface.viewer.app import ViewerApp
 from chamberlain.surface.viewer.dictation_api import TRANSCRIBE_PATH, DictationAPI, local_engine
-from chamberlain.surface.viewer.restart import SelfRestart
+from chamberlain.surface.viewer.restart import Activity, SelfRestart
 from chamberlain.writes.confirm import create_token, resume_token
 from chamberlain.writes.models import WritePolicy
 
@@ -47,11 +47,10 @@ Opener = Callable[[str], object]
 
 
 class _Server(WSGIServer):
-    on_idle: Callable[[], None] | None = None
-    _apart = 0
-    _apart_lock = Lock()
-
     """Binds without the reverse-DNS lookup `HTTPServer.server_bind` does (slow on Windows)."""
+
+    on_idle: Callable[[], None] | None = None
+    activity: Activity | None = None
 
     def server_bind(self) -> None:
         socketserver.TCPServer.server_bind(self)
@@ -65,11 +64,6 @@ class _Server(WSGIServer):
         if self.on_idle is not None:
             self.on_idle()
 
-    def apart_busy(self) -> bool:
-        """True while a transcription is being read or run on its own thread."""
-        with self._apart_lock:
-            return self._apart > 0
-
     def process_request(self, request: Any, client_address: Any) -> None:
         """Serve a recording on its own thread; everything else, in turn, on the serving one.
 
@@ -78,9 +72,13 @@ class _Server(WSGIServer):
         chat polling. If the request line cannot be read in time, serve it in turn as before.
         """
         if _is_transcribe(request):
-            with self._apart_lock:
-                self._apart += 1
-            Thread(target=self._serve_apart, args=(request, client_address), daemon=True).start()
+
+            def serve() -> None:
+                self._serve_apart(request, client_address)
+
+            if self.activity is not None:
+                serve = self.activity.wrap(serve)
+            Thread(target=serve, daemon=True).start()
         else:
             super().process_request(request, client_address)
 
@@ -91,8 +89,6 @@ class _Server(WSGIServer):
             self.handle_error(request, client_address)
         finally:
             self.shutdown_request(request)
-            with self._apart_lock:
-                self._apart -= 1
 
 
 def _is_transcribe(request: Any) -> bool:
@@ -160,17 +156,20 @@ class Viewer:
 
         try:
             info = rehearsal_info(self._data_root, clock=app.context.clock)
+            activity = Activity()
             viewer_app = ViewerApp(
                 current_context,
                 token=self._token,
                 origin=self.origin,
                 policy=self._policy,
-                dictation=DictationAPI(local_engine(self._data_root)),
+                dictation=DictationAPI(local_engine(self._data_root, activity.wrap)),
                 restart=self._restart,
+                activity=activity,
             )
             self._server.set_app(viewer_app)
             if isinstance(self._server, _Server):
                 self._server.on_idle = lambda: self._idle(viewer_app)
+                self._server.activity = activity
             if info is not None:
                 seconds = (info.expires_at - app.context.clock.now()).total_seconds()
                 expiry = Timer(max(0.0, seconds), self.shutdown)
@@ -189,7 +188,8 @@ class Viewer:
         server = self._server
         if self._restart is None or self._handing_over or not isinstance(server, _Server):
             return
-        if self._restart.poll(lambda: viewer_app.busy() or server.apart_busy()):
+        if self._restart.poll(viewer_app.busy):
+            viewer_app.settle()  # nothing runs now, so every finished pass can close its claim
             self._handing_over = True
             # `shutdown` waits for the serving loop, which is this thread: ask from another.
             Thread(target=self.shutdown, daemon=True).start()

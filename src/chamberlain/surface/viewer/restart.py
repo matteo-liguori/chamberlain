@@ -12,6 +12,7 @@ import subprocess
 import time
 from collections.abc import Callable
 from pathlib import Path
+from threading import Lock
 from typing import Final, Literal
 
 from chamberlain import codeprint
@@ -26,6 +27,35 @@ PREFLIGHT_SECONDS: Final = 20.0
 
 RestartState = Literal["waiting", "failed"]
 Preflight = Callable[[], bool]
+Work = Callable[[], None]
+
+
+class Activity:
+    """What is running in this process outside a request: the one thing the restart waits on.
+
+    A background job is counted from `wrap`, on the thread that starts it, until it ends, so
+    there is no moment between starting and running when it goes unseen."""
+
+    def __init__(self) -> None:
+        self._lock = Lock()
+        self._running = 0
+
+    def wrap(self, work: Work) -> Work:
+        with self._lock:
+            self._running += 1
+
+        def counted() -> None:
+            try:
+                work()
+            finally:
+                with self._lock:
+                    self._running -= 1
+
+        return counted
+
+    def active(self) -> bool:
+        with self._lock:
+            return self._running > 0
 
 
 def preflight(command: list[str] | None = None, *, timeout: float = PREFLIGHT_SECONDS) -> bool:
