@@ -10,7 +10,7 @@ import operator
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
-from functools import cache
+from functools import cache, cached_property
 from importlib import resources
 from typing import Any, Literal, Self, cast, get_args
 
@@ -86,7 +86,7 @@ class Rule(Model):
             raise ValueError(f"text is {len(self.text)} characters, over max_chars")
         return self
 
-    @property
+    @cached_property
     def trigger(self) -> Trigger | None:
         """The trigger, or None for a rule only fetched with `guide` (A-13)."""
         return parse_when(self.when)
