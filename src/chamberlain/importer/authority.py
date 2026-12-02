@@ -26,11 +26,12 @@ from datetime import UTC
 from typing import Any, cast
 from zoneinfo import ZoneInfo
 
+from chamberlain.domain.canonical import sha256_text
 from chamberlain.domain.grants import GrantKind, GrantState, Requirement
 from chamberlain.domain.intents import IntentKind
 from chamberlain.domain.operations import OperationState, Receipt, Verification
-from chamberlain.domain.timefmt import parse
-from chamberlain.importer.convert import add_days, derive, is_sha256, norm_ts, sha256_text, shorten
+from chamberlain.domain.timefmt import parse, plus
+from chamberlain.importer.convert import derive, is_sha256, norm_ts, shorten
 from chamberlain.importer.old import Json, OldApproval, OldInstallation, OldJournal
 from chamberlain.importer.profile_map import MappedProfile
 from chamberlain.importer.records import Imported, add_evidence, text_of
@@ -178,10 +179,10 @@ def _insert_grant(
         if granted is None:
             expires = ctx.now
         else:
-            horizon = add_days(granted, ONE_OFF_DAYS)
+            horizon = plus(parse(granted), days=ONE_OFF_DAYS)
             expires = min(expires, horizon) if expires else horizon
     elif granted is not None:
-        cap = add_days(granted, STANDING_DAYS)
+        cap = plus(parse(granted), days=STANDING_DAYS)
         expires = min(expires, cap) if expires else cap
     content = details.get("message_hash") if not standing else details.get("scope_hash")
     card = ctx.imported.cards.get(text_of(approval.case_id)) if approval.case_id else None

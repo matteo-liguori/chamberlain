@@ -5,24 +5,20 @@ them: that is the whole idempotency mechanism, with no ledger table.
 """
 
 import hashlib
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Any, TypeGuard
 from zoneinfo import ZoneInfo
 
-from chamberlain.domain.timefmt import parse, ts
+from chamberlain.domain.text import ELLIPSIS
+from chamberlain.domain.timefmt import ts
 
 NAMESPACE = "chamberlain-import-v1"
-ELLIPSIS = "…"
 
 
 def derive(prefix: str, *parts: str) -> str:
     """`<prefix>_<16 hex>` from the old identity. Stable across runs and machines."""
     digest = hashlib.sha256("\n".join((NAMESPACE, prefix, *parts)).encode("utf-8")).hexdigest()
     return f"{prefix}_{digest[:16]}"
-
-
-def sha256_text(text: str) -> str:
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def is_sha256(value: object) -> TypeGuard[str]:
@@ -42,10 +38,6 @@ def norm_ts(value: Any, zone: ZoneInfo) -> str | None:
     if moment.tzinfo is None:
         moment = moment.replace(tzinfo=zone)
     return ts(moment.astimezone(UTC))
-
-
-def add_days(stamp: str, days: float) -> str:
-    return ts(parse(stamp) + timedelta(days=days))
 
 
 def shorten(text: str, limit: int) -> str:
