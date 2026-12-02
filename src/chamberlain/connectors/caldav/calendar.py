@@ -17,7 +17,7 @@ from urllib.parse import quote, urlsplit
 from pydantic import JsonValue
 
 from chamberlain.connectors.caldav import dav
-from chamberlain.connectors.caldav.config import CalDavBinding
+from chamberlain.connectors.caldav.config import CalDavBinding, relink_fix
 from chamberlain.connectors.calendar_support import ics
 from chamberlain.connectors.calendar_support.fields import (
     attendees_match,
@@ -136,6 +136,7 @@ class CalDavCalendar(CalendarWritePort):
                 binding, "PROPFIND", self._collection(binding), dav.PROPFIND_HEALTH, {"Depth": "0"}
             ),
             207,
+            relink_fix(binding.username),
         )
 
     def events(

@@ -71,12 +71,14 @@ class SourceFact:
     gap_from: str | None
     gap_to: str | None
     newest_mail: str | None
+    fix: str | None = None
+    """What the owner does to sign in again, when the source needs it."""
 
 
 def source_facts(db: sqlite3.Connection, skip: frozenset[str] = frozenset()) -> list[SourceFact]:
     """Enabled mail and calendar sources, except `skip` (the live test's own)."""
     rows = db.execute(
-        "SELECT s.id, s.kind, s.label, h.state AS health, h.checked_at, h.fresh_as_of, "
+        "SELECT s.id, s.kind, s.label, h.state AS health, h.checked_at, h.fresh_as_of, h.fix, "
         "w.covered_through, w.gap_from, w.gap_to, "
         "(SELECT max(m.received_at) FROM mail_seen m WHERE m.source_id = s.id) AS newest_mail "
         "FROM sources s LEFT JOIN source_health h ON h.source_id = s.id "
@@ -95,6 +97,7 @@ def source_facts(db: sqlite3.Connection, skip: frozenset[str] = frozenset()) -> 
             r["gap_from"],
             r["gap_to"],
             r["newest_mail"],
+            r["fix"],
         )
         for r in rows
         if r["id"] not in skip

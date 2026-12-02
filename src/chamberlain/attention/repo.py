@@ -5,6 +5,7 @@ Only `sessions`, `events`, `guidance_deliveries`, `source_health`, `mail_waterma
 `mail_sync_folders` and `mail_seen` are written.
 """
 
+import json
 import sqlite3
 from collections.abc import Iterable
 from dataclasses import asdict, astuple, dataclass
@@ -467,15 +468,19 @@ def write_health(
     state: HealthState,
     checked_at: str,
     fresh_as_of: str | None,
+    fix: str | None = None,
 ) -> bool:
-    """Record health for a source that has a `sources` row; False when it has none."""
+    """Record health for a source that has a `sources` row; False when it has none. `fix` is
+    kept only with `sign_in_needed`: any other state clears it."""
+    fix = fix if state is HealthState.SIGN_IN_NEEDED else None
     return bool(
         db.execute(
-            "INSERT INTO source_health (source_id, state, checked_at, fresh_as_of) "
-            "SELECT id, ?, ?, ? FROM sources WHERE id = ? "
+            "INSERT INTO source_health (source_id, state, checked_at, fresh_as_of, fix) "
+            "SELECT id, ?, ?, ?, ? FROM sources WHERE id = ? "
             "ON CONFLICT (source_id) DO UPDATE SET state = excluded.state, "
-            "checked_at = excluded.checked_at, fresh_as_of = excluded.fresh_as_of",
-            (state.value, checked_at, fresh_as_of, source),
+            "checked_at = excluded.checked_at, fresh_as_of = excluded.fresh_as_of, "
+            "fix = excluded.fix",
+            (state.value, checked_at, fresh_as_of, fix, source),
         ).rowcount
     )
 
@@ -485,14 +490,45 @@ class Health:
     state: HealthState
     checked_at: str
     fresh_as_of: str | None
+    fix: str | None = None
 
 
 def health_rows(db: sqlite3.Connection) -> dict[str, Health]:
-    rows = db.execute("SELECT source_id, state, checked_at, fresh_as_of FROM source_health")
+    rows = db.execute("SELECT source_id, state, checked_at, fresh_as_of, fix FROM source_health")
     return {
-        r["source_id"]: Health(HealthState(r["state"]), r["checked_at"], r["fresh_as_of"])
+        r["source_id"]: Health(HealthState(r["state"]), r["checked_at"], r["fresh_as_of"], r["fix"])
         for r in rows
     }
+
+
+@dataclass(frozen=True)
+class SignInNeeded:
+    source: str
+    label: str
+    kind: str
+    """The binding's kind: `google`, `caldav`, ..."""
+    account: str
+    """The Google account or the CalDAV user name; empty when the binding names none."""
+    fix: str | None
+
+
+def sign_in_needed(db: sqlite3.Connection) -> list[SignInNeeded]:
+    """Enabled sources whose last check said the owner must sign in again, with their fix."""
+    rows = db.execute(
+        "SELECT s.id, s.label, s.binding_json, h.fix FROM source_health h "
+        "JOIN sources s ON s.id = h.source_id "
+        "WHERE h.state = 'sign_in_needed' AND s.state = 'enabled' ORDER BY s.id"
+    )
+    found: list[SignInNeeded] = []
+    for r in rows:
+        binding = json.loads(r["binding_json"] or "{}")
+        account = binding.get("account") or binding.get("username") or ""
+        found.append(
+            SignInNeeded(
+                r["id"], r["label"] or r["id"], str(binding.get("kind", "")), account, r["fix"]
+            )
+        )
+    return found
 
 
 def untriaged_mail(db: sqlite3.Connection) -> int:
@@ -503,11 +539,6 @@ def untriaged_mail(db: sqlite3.Connection) -> int:
 def pending_mail(db: sqlite3.Connection) -> int:
     """Messages waiting for a decision and not deferred to the next pass."""
     return scalar(db, "SELECT COUNT(*) FROM mail_seen WHERE triaged = 0 AND deferred = 0")
-
-
-def read_health(db: sqlite3.Connection) -> dict[str, HealthState]:
-    rows = db.execute("SELECT source_id, state FROM source_health")
-    return {r["source_id"]: HealthState(r["state"]) for r in rows}
 
 
 # --- mail watermark and the batch awaiting triage (0060, 0120) ----------------------------

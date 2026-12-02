@@ -44,6 +44,7 @@ from chamberlain.connectors.calendar_support.port import (
     select_unique,
 )
 from chamberlain.connectors.google_calendar import mapping
+from chamberlain.connectors.google_calendar.auth import relink_fix
 from chamberlain.connectors.google_calendar.config import GoogleBinding
 from chamberlain.connectors.google_calendar.mapping import Resource
 from chamberlain.domain.calendar import CalendarEvent, CalendarQuery
@@ -108,6 +109,7 @@ class GoogleCalendar(CalendarWritePort):
             self._clock.now(),
             lambda: self._send(binding, "GET", f"/calendars/{_quote(binding.calendar_id)}"),
             200,
+            relink_fix(binding.account),
         )
 
     def events(

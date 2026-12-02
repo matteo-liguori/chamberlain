@@ -64,9 +64,11 @@ or recorded transport only), `known_broken`.
   newest first, so a long-range search may take a while. It stops after about 90 seconds with a
   gap that names the date reached and a cursor that continues from there.
 - **P-5** `health` returns `{state: ok | stale | sign_in_needed |
-  unavailable, checked_at, fresh_as_of?}`. `fresh_as_of` is the time up to
+  unavailable, checked_at, fresh_as_of?, fix?}`. `fresh_as_of` is the time up to
   which the connector can vouch for completeness; a connector that cannot
-  vouch returns `stale`, never a guess.
+  vouch returns `stale`, never a guess. With `sign_in_needed`, `fix` says
+  exactly how the owner signs in again; it is stored with the health and shown
+  by `doctor --check sources`, the `start` reply, the pass report and the viewer.
 - **P-6** Every item carries a `Locator`: a stable string that resolves to
   the same remote item after the client restarts, re-indexes or renumbers
   its session IDs. `resolve(source, locator)` returns the current item or

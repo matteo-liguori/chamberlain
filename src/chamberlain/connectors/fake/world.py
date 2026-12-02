@@ -27,6 +27,9 @@ from chamberlain.ports.clock import ManualClock
 from chamberlain.ports.page import Gap, Page
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
+FAKE_SIGN_IN_FIX = "Ask the owner to run `chamberlain setup fake link` to sign in again."
+"""What a fake source that needs sign-in says to do, like a real connector's fix."""
+
 
 def text(data: Mapping[str, JsonValue], key: str) -> str:
     value = data[key]
@@ -329,8 +332,9 @@ class FakeWorld:
         if state is None:
             state = HealthState.STALE if self.armed(Fault.STALE) else HealthState.OK
         fresh = now if state is HealthState.OK else None
+        fix = FAKE_SIGN_IN_FIX if state is HealthState.SIGN_IN_NEEDED else None
         return SourceHealth.model_validate(
-            {"source": source, "state": state, "checked_at": now, "fresh_as_of": fresh}
+            {"source": source, "state": state, "checked_at": now, "fresh_as_of": fresh, "fix": fix}
         )
 
     def require_source(self, known: Mapping[str, object], source: str) -> None:

@@ -72,3 +72,5 @@ class SourceHealth(Model):
     checked_at: Timestamp
     fresh_as_of: Timestamp | None = None
     """Up to when the connector vouches for completeness; never a guess (P-5)."""
+    fix: str | None = None
+    """For `sign_in_needed`: what the owner runs or does to sign in again."""

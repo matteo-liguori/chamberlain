@@ -22,3 +22,12 @@ class CalDavBinding(Model):
     """The calendar user address invitations are sent from and answered as (iCloud: the
     Apple ID address). Without it, a username that is an address is used; with neither, the
     calendar declines invitations rather than guess."""
+
+
+def relink_fix(username: str) -> str:
+    """The one fix text for a CalDAV calendar whose password no longer works. There is no
+    browser sign-in: the owner makes a new app-specific password and saves it."""
+    return (
+        "Ask the owner to make a new app-specific password at account.apple.com, then run "
+        f"`chamberlain setup icloud credential --apple-id {username}`."
+    )

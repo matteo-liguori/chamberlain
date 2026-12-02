@@ -45,6 +45,7 @@ from chamberlain.surface.viewer import (
     read_api,
     report_api,
     schedule_api,
+    signin_api,
     views,
 )
 from chamberlain.surface.viewer.gate import (
@@ -126,6 +127,7 @@ class ViewerApp:
         dictation: dictation_api.DictationAPI | None = None,
         restart: SelfRestart | None = None,
         activity: Activity | None = None,
+        sign_ins: signin_api.SignIns | None = None,
     ) -> None:
         self._context = context
         self._now = now
@@ -139,6 +141,7 @@ class ViewerApp:
         )
         self._passes = passes or schedule_api.ManualPasses(self._chat.days, activity=self.activity)
         self._dictation = dictation or dictation_api.DictationAPI(None)
+        self._sign_ins = sign_ins or signin_api.SignIns(activity=self.activity)
         self._home = threading.get_ident()
         self._refused: queue.SimpleQueue[tuple[str, str]] = queue.SimpleQueue()
         self._policy = policy
@@ -161,6 +164,8 @@ class ViewerApp:
             route("GET", "/api/chat", self._chat_read),
             route("POST", "/api/chat", self._chat_post),
             route("POST", "/api/presence", self._presence),
+            # signing a source in again
+            route("POST", signin_api.SIGN_IN_PATH, self._sign_ins.start),
             # read-only views
             route("GET", "/api/overview", read_api.overview),
             route("GET", "/api/work", read_api.work),
@@ -283,6 +288,7 @@ class ViewerApp:
         data = report_api.front(request.ctx, request.arg("run"), request.zone)
         data["restart_needed"] = self.restart_note()
         data["restart_expected"] = self.restart_expected()
+        data["sign_in"] = self._sign_ins.listing(request.ctx)
         return data
 
     def _chat_read(self, request: Request) -> dict[str, Any]:

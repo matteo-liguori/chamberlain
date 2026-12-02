@@ -66,18 +66,25 @@ def check_read_status(
 
 
 def http_health(
-    source: str, now: datetime, send: Callable[[], HttpReply], accepted: int
+    source: str,
+    now: datetime,
+    send: Callable[[], HttpReply],
+    accepted: int,
+    sign_in_fix: str | None = None,
 ) -> SourceHealth:
+    """One read that proves the source answers. A refused sign-in carries the error's own fix,
+    else `sign_in_fix`, so the owner is told exactly how to sign in again."""
     state = HealthState.UNAVAILABLE
+    fix = None
     try:
         status = send().status
         if status == accepted:
             state = HealthState.OK
         elif status in (401, 403):
-            state = HealthState.SIGN_IN_NEEDED
+            state, fix = HealthState.SIGN_IN_NEEDED, sign_in_fix
     except ChamberlainError as error:
         if error.code is ErrorCode.SOURCE_SIGN_IN_NEEDED:
-            state = HealthState.SIGN_IN_NEEDED
+            state, fix = HealthState.SIGN_IN_NEEDED, error.fix or sign_in_fix
     except TransportFailure:
         pass
     return SourceHealth(
@@ -85,6 +92,7 @@ def http_health(
         state=state,
         checked_at=now,
         fresh_as_of=now if state is HealthState.OK else None,
+        fix=fix,
     )
 
 

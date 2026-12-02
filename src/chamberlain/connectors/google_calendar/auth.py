@@ -106,7 +106,8 @@ def save_refresh_token(store: SecretStore, email: str, refresh_token: str, scope
 def relink_fix(email: str) -> str:
     """The one fix text for a Google account that must sign in again."""
     return (
-        f"Ask the owner to run `chamberlain setup google link {email}` and approve in the browser."
+        "Ask the owner to press Sign in again on the viewer's front page, or to run "
+        f"`chamberlain setup google link {email}`, and approve in the browser."
     )
 
 

@@ -164,7 +164,8 @@ def _coverage(facts: Facts) -> list[str]:
             check = facts.failed_check(source)
             if check:
                 problems.append(check.strip().removesuffix("."))
-            lines.append(f"Explain first — {label}: {', '.join(problems)}.")
+            fix = f" {source.fix}" if source.health == "sign_in_needed" and source.fix else ""
+            lines.append(f"Explain first — {label}: {', '.join(problems)}.{fix}")
     return lines
 
 
