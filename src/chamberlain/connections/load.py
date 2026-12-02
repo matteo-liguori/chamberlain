@@ -154,8 +154,11 @@ def _with_setting(text: str, section: str, name: str, value: str) -> str:
     return text[:start] + " " * mark.column + f"{name}: {value}" + newline + text[start:]
 
 
-def _replace_profile(path: Path, before: bytes, changed: str) -> Path | None:
-    """Swap in the edited text, keeping the old bytes beside it. Return that backup, if any.
+def _replace_profile(
+    path: Path, before: bytes, changed: str, *, keep_backup: bool = True
+) -> Path | None:
+    """Swap in the edited text, keeping the old bytes beside it unless `keep_backup` is off.
+    Return that backup, if any.
 
     `before` is what the edit was made from: the swap is refused if the file no longer holds
     exactly that, so a concurrent change is never overwritten.
@@ -169,6 +172,7 @@ def _replace_profile(path: Path, before: bytes, changed: str) -> Path | None:
             pending.write_bytes(bom + changed.encode("utf-8"))
             if before:
                 shutil.copymode(path, pending)
+            if before and keep_backup:
                 with tempfile.NamedTemporaryFile(
                     dir=path.parent, prefix=f"{path.name}.bak-", delete=False
                 ) as saved:
@@ -216,8 +220,8 @@ VIEWER_PREFERENCES = ("voice", "theme")
 def set_viewer_preferences(data_root: Path, choices: Mapping[str, str]) -> Path | None:
     """Choose `viewer.voice` and `viewer.theme`: the one write path for what the viewer remembers
     for the owner. All the choices are checked before any is written; a name or value the model
-    refuses is `config.invalid` and the file stays as it was. Return the backup of the old file
-    after a change."""
+    refuses is `config.invalid` and the file stays as it was. Return the profile's path after a
+    change. No backup is kept: a theme toggle should not leave a file behind each time."""
     refuse_inside_checkout(data_root)
     unknown = sorted(set(choices) - set(VIEWER_PREFERENCES))
     if unknown:
@@ -236,7 +240,8 @@ def set_viewer_preferences(data_root: Path, choices: Mapping[str, str]) -> Path 
         return None
     if _parse_profile(changed) != wanted:
         raise _invalid("Setting the viewer preferences would also change other settings.")
-    return _replace_profile(path, before, changed) or path
+    _replace_profile(path, before, changed, keep_backup=False)
+    return path
 
 
 def add_test_calendar(data_root: Path, source: str) -> Path | None:
