@@ -59,6 +59,5 @@
     },
     // A failed request is a restart in progress while one is expected, or if the viewer answered a moment ago.
     reconnecting: function () { return Date.now() < expectUntil || Date.now() - lastAnswer < GAP_MS; },
-    check: check,
   };
 })();
