@@ -11,7 +11,6 @@ from chamberlain.connectors.calendar_support.port import payload
 from chamberlain.connectors.fake.world import Fault
 from chamberlain.connectors.thunderbird.calendar import (
     OwlBinding,
-    OwlCalendarConfig,
     ThunderbirdCalendar,
 )
 from chamberlain.connectors.thunderbird.client import BridgeFailure
@@ -30,7 +29,7 @@ START = datetime(2027, 3, 1, 10, 0, tzinfo=UTC)
 def build(**bridge_args: Any) -> tuple[ThunderbirdCalendar, FakeCalendarBridge, ManualClock]:
     clock = ManualClock()
     bridge = FakeCalendarBridge(clock, **bridge_args)
-    config = OwlCalendarConfig(bindings={SOURCE: OwlBinding(calendar_id=bridge.calendar_id)})
+    config = {SOURCE: OwlBinding(calendar_id=bridge.calendar_id)}
     return ThunderbirdCalendar(config, bridge, clock), bridge, clock
 
 

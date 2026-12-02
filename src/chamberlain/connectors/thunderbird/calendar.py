@@ -11,6 +11,7 @@ EXDATE handling through the add-on and Exchange cannot be checked here), and abs
 proven (the client calendar is a cache, so `server_verified` is always False).
 """
 
+from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Literal, Protocol, cast
 
@@ -57,7 +58,7 @@ from chamberlain.domain.operations import (
 from chamberlain.domain.recurrence import parse_occurrence_id
 from chamberlain.ports.clock import Clock
 from chamberlain.ports.page import Gap, Page
-from chamberlain.schema.base import Model, SourceId
+from chamberlain.schema.base import Model
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
 _CLIENT_ONLY = Verification(client_verified=True, server_verified=False)
@@ -82,22 +83,18 @@ class OwlBinding(Model):
     """The Thunderbird calendar id."""
 
 
-class OwlCalendarConfig(Model):
-    bindings: dict[SourceId, OwlBinding]
-
-
 class ThunderbirdCalendar(CalendarWritePort):
     """Implements `chamberlain.ports.CalendarPort` over the Thunderbird calendar bridge."""
 
     def __init__(
         self,
-        config: OwlCalendarConfig,
+        bindings: Mapping[str, OwlBinding],
         bridge: BridgeClient,
         clock: Clock,
         *,
         freshness_store: FreshnessStore | None = None,
     ) -> None:
-        self._config = config
+        self._bindings = bindings
         self._bridge = bridge
         self._clock = clock
         self._freshness_store = freshness_store
@@ -393,7 +390,7 @@ class ThunderbirdCalendar(CalendarWritePort):
         return removed and (cleanup_only or event.fields.visibility == "private")
 
     def _binding(self, source: str) -> OwlBinding:
-        return binding_for(self._config.bindings, source)
+        return binding_for(self._bindings, source)
 
     @staticmethod
     def _compatible(hello: wire.Welcome) -> bool:

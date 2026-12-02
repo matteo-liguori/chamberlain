@@ -8,7 +8,7 @@ from typing import Literal
 
 from pydantic import Field
 
-from chamberlain.schema.base import Model, SourceId
+from chamberlain.schema.base import Model
 
 
 class GoogleBinding(Model):
@@ -16,9 +16,3 @@ class GoogleBinding(Model):
     account: str = Field(min_length=3)
     calendar_id: str = Field(min_length=1)
     """`primary` for the account's main calendar."""
-
-
-class GoogleCalendarConfig(Model):
-    bindings: dict[SourceId, GoogleBinding]
-    deadline_seconds: float = Field(default=30.0, gt=0)
-    """Every call gives up after this long (P-17)."""

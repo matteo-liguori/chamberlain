@@ -153,6 +153,10 @@ def fields(prepared: Prepared) -> EventFields:
     return EventFields.model_validate(prepared.data.get("fields"))
 
 
+DEADLINE_SECONDS = 30.0
+"""Every call to a calendar server gives up after this long (P-17)."""
+
+
 def binding_for[T](bindings: Mapping[str, T], source: str) -> T:
     binding = bindings.get(source)
     if binding is None:

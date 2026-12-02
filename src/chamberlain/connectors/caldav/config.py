@@ -8,7 +8,7 @@ from typing import Literal
 
 from pydantic import Field
 
-from chamberlain.schema.base import Model, SourceId
+from chamberlain.schema.base import Model
 
 
 class CalDavBinding(Model):
@@ -22,9 +22,3 @@ class CalDavBinding(Model):
     """The calendar user address invitations are sent from and answered as (iCloud: the
     Apple ID address). Without it, a username that is an address is used; with neither, the
     calendar declines invitations rather than guess."""
-
-
-class CalDavConfig(Model):
-    bindings: dict[SourceId, CalDavBinding]
-    deadline_seconds: float = Field(default=30.0, gt=0)
-    """Every call gives up after this long (P-17)."""

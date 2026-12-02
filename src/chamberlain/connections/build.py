@@ -19,14 +19,11 @@ from chamberlain.connections.model import (
 )
 from chamberlain.connections.owl_freshness import OwlFreshnessStore
 from chamberlain.connectors.caldav.calendar import CalDavCalendar
-from chamberlain.connectors.caldav.config import CalDavConfig
 from chamberlain.connectors.caldav.credentials import password_source
 from chamberlain.connectors.calendar_support.secrets import SecretStore, default_store
 from chamberlain.connectors.google_calendar.auth import AccessTokens
 from chamberlain.connectors.google_calendar.calendar import GoogleCalendar
-from chamberlain.connectors.google_calendar.config import GoogleCalendarConfig
 from chamberlain.connectors.thunderbird.calendar import (
-    OwlCalendarConfig,
     ThunderbirdCalendar,
 )
 from chamberlain.connectors.thunderbird.client import BridgeClient, RuntimeConnector
@@ -91,7 +88,7 @@ def build_router(
 
     if owl_sources:
         owl = ThunderbirdCalendar(
-            OwlCalendarConfig(bindings={**owl_sources}),
+            {**owl_sources},
             client,
             clock,
             freshness_store=None if cache_only else OwlFreshnessStore(data_root / DB_NAME, clock),
@@ -103,14 +100,14 @@ def build_router(
         store = default_store(runtime_root)
     if google_sources and store is not None:
         google = GoogleCalendar(
-            GoogleCalendarConfig(bindings={**google_sources}),
+            {**google_sources},
             AccessTokens(store, clock),
             clock,
         )
         calendar.update(dict.fromkeys(google_sources, google))
     if caldav_sources and store is not None:
         dav = CalDavCalendar(
-            CalDavConfig(bindings={**caldav_sources}),
+            {**caldav_sources},
             password_source(store),
             clock,
         )

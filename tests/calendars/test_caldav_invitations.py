@@ -16,7 +16,7 @@ from cal_rigs import CALDAV_ADDRESS, CalDavRig
 from test_caldav_contract import basic, build
 
 from chamberlain.connectors.caldav.calendar import CalDavCalendar, own_address
-from chamberlain.connectors.caldav.config import CalDavBinding, CalDavConfig
+from chamberlain.connectors.caldav.config import CalDavBinding
 from chamberlain.connectors.calendar_support.http import UrllibTransport
 from chamberlain.connectors.fake.world import Fault
 from chamberlain.domain.calendar import EventFields, Response
@@ -133,7 +133,7 @@ def test_w34_without_an_address_the_calendar_does_not_declare_invitations(
     clock = ManualClock()
     collection = radicale.new_calendar()
     binding = CalDavBinding(url=collection, username="alice", credential="c")
-    config = CalDavConfig(bindings={SOURCE: binding})
+    config = {SOURCE: binding}
     port = CalDavCalendar(config, lambda b: "radicale-test-password", clock, UrllibTransport())
     assert own_address(binding) is None
     assert port.capabilities(SOURCE).get(CapabilityName.CALENDAR_INVITE) is None
