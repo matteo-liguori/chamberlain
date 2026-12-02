@@ -5,7 +5,7 @@ import time
 from datetime import UTC, datetime, timedelta
 
 from chamberlain.connectors.thunderbird import protocol
-from chamberlain.connectors.thunderbird.client import Reply
+from chamberlain.connectors.thunderbird.client import Reply, typed
 from chamberlain.connectors.thunderbird.mail import ThunderbirdMail
 from chamberlain.connectors.thunderbird.mail_reads import (
     MailLimits,
@@ -15,6 +15,7 @@ from chamberlain.connectors.thunderbird.mail_reads import (
 from chamberlain.domain.mail import MailQuery, MessageSummary
 from chamberlain.ports.clock import ManualClock
 from chamberlain.ports.page import Page
+from chamberlain.schema.base import Model
 
 SOURCE = "mail:deep"
 NOW = datetime(2026, 11, 28, 12, 0, tzinfo=UTC)
@@ -83,6 +84,9 @@ class FakeBridge:
                 else None,
             )
         )
+
+    def request[M: Model](self, command: protocol.Command, args: Model, result_type: type[M]) -> M:
+        return typed(self.call(command, args), result_type)
 
 
 class Ticker:

@@ -36,7 +36,7 @@ from chamberlain.connectors.calendar_support.port import (
     require_event,
 )
 from chamberlain.connectors.thunderbird import protocol as wire
-from chamberlain.connectors.thunderbird.client import UPDATE_FIX, BridgeClient, BridgeFailure, typed
+from chamberlain.connectors.thunderbird.client import UPDATE_FIX, BridgeClient, BridgeFailure
 from chamberlain.domain.calendar import (
     CalendarEvent,
     CalendarQuery,
@@ -122,8 +122,11 @@ class ThunderbirdCalendar(CalendarWritePort):
         try:
             if not self._compatible(self._bridge.hello()):
                 return down
-            listing = self._call(
-                wire.CalendarListResult, wire.Command.CALENDAR_LIST, wire.StatusArgs()
+            listing = self._bridge.request(
+                wire.Command.CALENDAR_LIST,
+                wire.StatusArgs(),
+                wire.CalendarListResult,
+                calendar=True,
             )
         except BridgeFailure:
             return down
@@ -314,8 +317,8 @@ class ThunderbirdCalendar(CalendarWritePort):
         if len(token) != 32 or any(char not in "0123456789abcdef" for char in token):
             raise ValueError("Invalid Owl freshness token")
         binding = self._binding(source)
-        calendars = self._call(
-            wire.CalendarListResult, wire.Command.CALENDAR_LIST, wire.StatusArgs()
+        calendars = self._bridge.request(
+            wire.Command.CALENDAR_LIST, wire.StatusArgs(), wire.CalendarListResult, calendar=True
         )
         calendar = next((c for c in calendars.calendars if c.id == binding.calendar_id), None)
         if calendar is None or calendar.type != "owl" or calendar.disabled or calendar.read_only:
@@ -324,7 +327,9 @@ class ThunderbirdCalendar(CalendarWritePort):
         title = f"Chamberlain calendar check {token}"
         if (
             cleanup_only
-            and self._call(wire.StatusResult, wire.Command.STATUS, wire.StatusArgs()).write_busy
+            and self._bridge.request(
+                wire.Command.STATUS, wire.StatusArgs(), wire.StatusResult, calendar=True
+            ).write_busy
         ):
             return False
         start = datetime.fromtimestamp(int(token[:8], 16), UTC).replace(second=0)
@@ -351,8 +356,7 @@ class ThunderbirdCalendar(CalendarWritePort):
         else:
             if self._item(binding, uid) is not None:
                 return False
-            created = self._call(
-                wire.CalendarWriteResult,
+            created = self._bridge.request(
                 wire.Command.CALENDAR_WRITE,
                 wire.CalendarWriteArgs(
                     calendar_id=binding.calendar_id,
@@ -360,6 +364,8 @@ class ThunderbirdCalendar(CalendarWritePort):
                     kind="create",
                     icalendar=ics.build_new(uid, fields, self._clock.now()),
                 ),
+                wire.CalendarWriteResult,
+                calendar=True,
             )
             item = created.item
             if item is None:
@@ -380,8 +386,7 @@ class ThunderbirdCalendar(CalendarWritePort):
             or event.fields.attendees
         ):
             return False
-        self._call(
-            wire.CalendarWriteResult,
+        self._bridge.request(
             wire.Command.CALENDAR_WRITE,
             wire.CalendarWriteArgs(
                 calendar_id=binding.calendar_id,
@@ -389,6 +394,8 @@ class ThunderbirdCalendar(CalendarWritePort):
                 kind="delete",
                 expected_icalendar=text,
             ),
+            wire.CalendarWriteResult,
+            calendar=True,
         )
         removed = self._item(binding, actual_uid) is None
         return removed and (cleanup_only or event.fields.visibility == "private")
@@ -400,14 +407,10 @@ class ThunderbirdCalendar(CalendarWritePort):
     def _compatible(hello: wire.Welcome) -> bool:
         return hello.v == wire.PROTOCOL_VERSION and hello.calendar_available
 
-    def _call[M: Model](self, result: type[M], command: wire.Command, args: Model) -> M:
-        return typed(self._bridge.call(command, args, calendar=True), result)
-
     def _query(
         self, binding: OwlBinding, start: datetime, end: datetime, limit: int
     ) -> wire.CalendarQueryResult:
-        return self._call(
-            wire.CalendarQueryResult,
+        return self._bridge.request(
             wire.Command.CALENDAR_QUERY,
             wire.CalendarQueryArgs(
                 calendar_id=binding.calendar_id,
@@ -415,6 +418,8 @@ class ThunderbirdCalendar(CalendarWritePort):
                 end=end.isoformat(),
                 limit=limit,
             ),
+            wire.CalendarQueryResult,
+            calendar=True,
         )
 
     def _read_item(self, binding: OwlBinding, event_id: str) -> wire.CalendarItem:
@@ -424,13 +429,14 @@ class ThunderbirdCalendar(CalendarWritePort):
             raise _read_unavailable(error) from error
 
     def _item(self, binding: OwlBinding, event_id: str) -> wire.CalendarItem | None:
-        result = self._call(
-            wire.CalendarReadResult,
+        result = self._bridge.request(
             wire.Command.CALENDAR_READ,
             wire.CalendarReadArgs(
                 calendar_id=binding.calendar_id,
                 event_id=event_id,
             ),
+            wire.CalendarReadResult,
+            calendar=True,
         )
         return result.item
 

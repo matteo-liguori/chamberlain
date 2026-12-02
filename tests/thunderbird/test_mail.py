@@ -151,10 +151,10 @@ def test_p4_a_search_that_hit_the_scan_limit_says_a_smaller_window_would_finish(
     stack: Stack, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     stopped = protocol.QueryResult(messages=(), more=False, complete=False, scanned=2000)
-    call = stack.mail.call
+    call = stack.mail.client.request
     monkeypatch.setattr(
-        stack.mail,
-        "call",
+        stack.mail.client,
+        "request",
         lambda command, *args: (
             stopped if command is protocol.Command.QUERY else call(command, *args)
         ),
