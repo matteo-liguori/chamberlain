@@ -10,6 +10,7 @@ import os
 import shutil
 import tempfile
 from codecs import BOM_UTF8
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, cast
 from uuid import uuid4
@@ -125,31 +126,32 @@ def _insert_calendar(text: str, source: str) -> str:
     return text[:start] + insert + text[start:]
 
 
-def _with_agent(text: str, agent: str) -> str:
-    """Set `tick.agent` by node position, so the owner's comments and layout stay."""
+def _with_setting(text: str, section: str, name: str, value: str) -> str:
+    """Set `section.name` by node position, so the owner's comments and layout stay."""
     top = yaml.compose(text, Loader=yaml.SafeLoader)  # pyright: ignore[reportUnknownMemberType]
     newline = "\r\n" if "\r\n" in text else "\n"
     if top is None:
-        return f"version: 1{newline}tick:{newline}  agent: {agent}{newline}"
+        return f"version: 1{newline}{section}:{newline}  {name}: {value}{newline}"
     if not isinstance(top, MappingNode):
         raise _invalid("The connection profile must be a mapping.")
-    tick = _member(top, "tick")
-    if tick is None:
+    found = _member(top, section)
+    if found is None:
         gap = "" if text.endswith(("\n", "\r")) or not text else newline
-        return f"{text}{gap}tick:{newline}  agent: {agent}{newline}"
-    for key, value in reversed(tick.value):
-        if isinstance(key, ScalarNode) and key.value == "agent":
-            return text[: value.start_mark.index] + agent + text[value.end_mark.index :]
-    if tick.flow_style:
-        start = text.index("{", tick.start_mark.index, tick.end_mark.index) + 1
-        return text[:start] + f"agent: {agent}" + (", " if tick.value else "") + text[start:]
-    if not tick.value:
-        raise _invalid("The agent could not be set in this YAML layout.")
-    mark = tick.value[0][0].start_mark
+        return f"{text}{gap}{section}:{newline}  {name}: {value}{newline}"
+    for key, node in reversed(found.value):
+        if isinstance(key, ScalarNode) and key.value == name:
+            return text[: node.start_mark.index] + value + text[node.end_mark.index :]
+    unsupported = f"The {name} could not be set in this YAML layout."
+    if found.flow_style:
+        start = text.index("{", found.start_mark.index, found.end_mark.index) + 1
+        return text[:start] + f"{name}: {value}" + (", " if found.value else "") + text[start:]
+    if not found.value:
+        raise _invalid(unsupported)
+    mark = found.value[0][0].start_mark
     start = mark.index - mark.column
     if text[start : mark.index].strip():
-        raise _invalid("The agent could not be set in this YAML layout.")
-    return text[:start] + " " * mark.column + f"agent: {agent}" + newline + text[start:]
+        raise _invalid(unsupported)
+    return text[:start] + " " * mark.column + f"{name}: {value}" + newline + text[start:]
 
 
 def _replace_profile(path: Path, before: bytes, changed: str) -> Path | None:
@@ -199,11 +201,41 @@ def set_agent(data_root: Path, agent: str) -> Path | None:
     current = _parse_profile(text)
     if current.tick.agent == agent:
         return None
-    changed = _with_agent(text, agent)
+    changed = _with_setting(text, "tick", "agent", agent)
     expected = to_document(current)
     expected.setdefault("tick", {})["agent"] = agent
     if _parse_profile(changed) != parse_connections(expected):
         raise _invalid("Setting the agent would also change other settings.")
+    return _replace_profile(path, before, changed) or path
+
+
+VIEWER_PREFERENCES = ("voice", "theme")
+"""The only `viewer:` settings the viewer page may change; the others are the owner's to edit."""
+
+
+def set_viewer_preferences(data_root: Path, choices: Mapping[str, str]) -> Path | None:
+    """Choose `viewer.voice` and `viewer.theme`: the one write path for what the viewer remembers
+    for the owner. All the choices are checked before any is written; a name or value the model
+    refuses is `config.invalid` and the file stays as it was. Return the backup of the old file
+    after a change."""
+    refuse_inside_checkout(data_root)
+    unknown = sorted(set(choices) - set(VIEWER_PREFERENCES))
+    if unknown:
+        raise _invalid(f"{unknown[0]} is not a viewer preference.", field=f"viewer.{unknown[0]}")
+    path = profile_path(data_root)
+    before, text = _read_bytes(path, missing_ok=True)
+    current = _parse_profile(text)
+    expected = to_document(current)
+    expected.setdefault("viewer", {}).update(choices)
+    wanted = parse_connections(expected)
+    changed = text
+    for name, value in choices.items():
+        if getattr(current.viewer, name) != value:
+            changed = _with_setting(changed, "viewer", name, value)
+    if changed == text:
+        return None
+    if _parse_profile(changed) != wanted:
+        raise _invalid("Setting the viewer preferences would also change other settings.")
     return _replace_profile(path, before, changed) or path
 
 

@@ -128,6 +128,7 @@ test("dictated text lands at the cursor in the draft and is never sent", async (
   const V = {
     el,
     rehearsal: false,
+    preferences: { voice: "browser" },
     register: () => {},
     openView: () => {},
     api: (method, path, body) => {
@@ -135,7 +136,7 @@ test("dictated text lands at the cursor in the draft and is never sent", async (
       return Promise.resolve({ day: "2026-11-30", today: "2026-11-30", thread: "t", fallback: null, items: [], after: 0, days: [] });
     },
   };
-  const storage = { getItem: () => "browser", setItem: () => {} };
+  const storage = { getItem: () => "local", setItem: () => {} }; // the profile's choice wins over this copy
   const context = {
     window: { ChamberlainViewer: V, localStorage: storage, SpeechRecognition: Recognition }, document,
     navigator: { language: "en-GB" }, queueMicrotask, setTimeout: () => 1, clearTimeout() {},

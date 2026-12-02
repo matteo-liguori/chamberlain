@@ -73,6 +73,7 @@ def test_startup_labels_only_the_rehearsal_viewer(
         "agent": "codex",
         "agent_name": "Codex",
         "model": CODEX_MODEL,
+        "preferences": {"voice": None, "theme": None},
     }
     assert rig.call("GET", "/api/startup", token="wrong").status == 403
     ctx = replace(rig.app.context, rehearsal=True)
@@ -82,6 +83,7 @@ def test_startup_labels_only_the_rehearsal_viewer(
         "agent": "codex",
         "agent_name": "Codex",
         "model": CODEX_MODEL,
+        "preferences": {"voice": None, "theme": None},
     }
 
 

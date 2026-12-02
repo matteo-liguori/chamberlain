@@ -40,6 +40,7 @@ from chamberlain.surface.viewer import (
     complex_api,
     dictation_api,
     owner_api,
+    preferences_api,
     presence,
     read_api,
     report_api,
@@ -154,6 +155,8 @@ class ViewerApp:
         return [
             # start-up, the front page, the day's chat and the page's heartbeat
             route("GET", "/api/startup", read_api.startup),
+            route("GET", "/api/preferences", preferences_api.read),
+            route("POST", "/api/preferences", preferences_api.save),
             route("GET", "/api/report", self._report),
             route("GET", "/api/chat", self._chat_read),
             route("POST", "/api/chat", self._chat_post),
