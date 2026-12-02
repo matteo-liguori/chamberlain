@@ -15,6 +15,7 @@ TOKEN_HEADER = "X-Chamberlain-Token"
 LOOPBACK = frozenset({"127.0.0.1", "::1"})
 SAME_SITE_OK = frozenset({"same-origin", "none"})
 ALLOWED_METHODS = frozenset({"GET", "POST"})
+JSON_TYPES = frozenset({"application/json"})
 
 CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; "
@@ -65,7 +66,7 @@ def check_api(
     environ: Mapping[str, object],
     token: str,
     origin: str,
-    body_types: frozenset[str] = frozenset({"application/json"}),
+    body_types: frozenset[str] = JSON_TYPES,
 ) -> Refusal | None:
     """Checks the data routes add: the token, then Origin and a known body type for a POST."""
     supplied = header(environ, TOKEN_HEADER)

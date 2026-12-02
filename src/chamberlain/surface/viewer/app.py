@@ -1,26 +1,19 @@
 """The viewer's WSGI application: one gate in front of the shell, the views and the confirmations.
 
-Contract: docs/contracts/05-grants.md (G-14, G-17 to G-19). Routes:
+Contract: docs/contracts/05-grants.md (G-14, G-17 to G-19). A request is one of three things:
 
-- `GET /`, `/icon.svg`, `/manifest.json` and `GET /static/*.js|*.css`: the shell. They hold no
-  records, so they need no token, but they still need a loopback peer and the viewer's own
-  Host (a rebinding page gets 403).
-- `/api/grants...`: handed to the writes track's `ConfirmationApp` for listing,
-  exact content, confirmation, decline, revocation and review.
-- `/api/complex...`: the owner's answers on larger card limits (`complex_api.py`).
-- `/api/owner...`: the owner's open actions and held drafts (`owner_api.py`).
-- `/api/report`, `/api/local-events...`, `/api/appointments/...`: the report front page and the
-  owner's own calendar actions (`report_api.py`).
-- `GET /api/chat`, `POST /api/chat`: read and send in the day's scheduled Codex chat.
-- `GET /api/dictation`, `POST /api/dictation/download`, `POST /api/dictation/transcribe`: voice
-  input on this computer (`dictation_api.py`). The transcribe body is `audio/wav`, not JSON.
-- `GET /api/runs`, `POST /api/runs`: show schedules and operate the opt-in dispatcher.
-- `POST /api/presence`: the page's 15-second heartbeat (`presence.py`). The reply may carry a
-  `grant` handle the page should open and recent passes with pending owner requests.
-- every other `/api/...` route is a read-only view, plus the person's notes.
+- the shell: `GET /`, `/icon.svg`, `/manifest.json` and `GET /static/*.js|*.css`
+  (`STATIC_FILES`). They hold no records, so they need no token, but they still need a loopback
+  peer and the viewer's own Host (a rebinding page gets 403).
+- `/api/grants...`: handed whole to the writes track's `ConfirmationApp` for listing, exact
+  content, confirmation, decline, revocation and review.
+- every other `/api/...` request: a row of `ViewerApp._routes`, the index of the viewer's API.
+  To add a route, write a handler `handler(request) -> dict` (see `routes.py`) in the module that
+  owns the feature and add one row there. A path with no row is a 404.
 
 Every API request carries the token in `X-Chamberlain-Token`; a POST also needs the viewer's own
-Origin and a JSON body. A failure is a 403 (or 405 or 415) and, for the API, an audit row.
+Origin and a JSON body (a row may name other body types). A failure is a 403 (or 405 or 415) and,
+for the API, an audit row.
 """
 
 import contextlib
@@ -34,31 +27,45 @@ from typing import Any
 from urllib.parse import parse_qs
 
 from chamberlain import codeprint
-from chamberlain.agents import agent_model, agent_name
 from chamberlain.app.context import Context
 from chamberlain.dataroot import checkout_root
 from chamberlain.domain.canonical import sha256_text
-from chamberlain.livetest.viewer import recent_runs
-from chamberlain.runs.notes import add_note, withdraw_note
 from chamberlain.runs.notifications import pending_owner_passes
 from chamberlain.schema.errors import ChamberlainError, ErrorCategory, ErrorCode
 from chamberlain.surface.agent.codex import CodexAdapter, open_link
 from chamberlain.surface.agent.days import DayChats
 from chamberlain.surface.viewer import (
+    actions_api,
     chat_api,
     complex_api,
     dictation_api,
     owner_api,
-    pages,
     presence,
+    read_api,
     report_api,
     schedule_api,
     views,
 )
-from chamberlain.surface.viewer.gate import SECURITY_HEADERS, Refusal, check_api, check_basics
+from chamberlain.surface.viewer.gate import (
+    JSON_TYPES,
+    SECURITY_HEADERS,
+    Refusal,
+    check_api,
+    check_basics,
+)
 from chamberlain.surface.viewer.restart import Activity, SelfRestart
-from chamberlain.writes import permission_tidy
-from chamberlain.writes.confirm import MAX_BODY, ConfirmationApp, json_body
+from chamberlain.surface.viewer.routes import (
+    ACTION,
+    CARD,
+    GRANT,
+    LOCAL_EVENT,
+    RUN,
+    Request,
+    Route,
+    find,
+    route,
+)
+from chamberlain.writes.confirm import MAX_BODY, ConfirmationApp
 from chamberlain.writes.held import count_standalone_for_pass
 from chamberlain.writes.models import WritePolicy
 
@@ -88,9 +95,6 @@ STATIC_FILES: dict[str, tuple[str, str]] = {
     "/manifest.json": ("manifest.json", "application/manifest+json"),
 }
 _SAFE_PATH = re.compile(r"^/api/[A-Za-z0-9_/.-]{0,70}$")
-_RUN_REPORT = re.compile(r"^/api/runs/(run_[a-z0-9]{8,32})/reports$")
-_PERMISSION_TIDY = re.compile(r"^/api/permission-tidy/(act_[a-z0-9]{8,32})/(remove|keep)$")
-_NOTE_WITHDRAW = re.compile(r"^/api/notes/(\d{1,9})/withdraw$")
 _REASONS = {
     200: "OK",
     400: "Bad Request",
@@ -139,6 +143,185 @@ class ViewerApp:
         self._policy = policy
         self._restart = restart
         self._confirm = ConfirmationApp(context, token=token, origin=origin, policy=policy)
+        self._table = self._routes()
+
+    # --- the API ----------------------------------------------------------------------
+
+    def _routes(self) -> list[Route]:
+        """The viewer's API: one row per method and path, handled by the module of its feature.
+        A handler that needs the viewer's own state is a method of this class."""
+        owner = rf"/api/owner/(?P<handle>{ACTION}|{GRANT})"
+        return [
+            # start-up, the front page, the day's chat and the page's heartbeat
+            route("GET", "/api/startup", read_api.startup),
+            route("GET", "/api/report", self._report),
+            route("GET", "/api/chat", self._chat_read),
+            route("POST", "/api/chat", self._chat_post),
+            route("POST", "/api/presence", self._presence),
+            # read-only views
+            route("GET", "/api/overview", read_api.overview),
+            route("GET", "/api/work", read_api.work),
+            route("GET", "/api/uncertain", read_api.uncertain),
+            route("GET", "/api/calendar", read_api.calendar),
+            route("GET", "/api/reports", read_api.reports_of_day),
+            route("GET", "/api/cards", read_api.cards),
+            route("GET", "/api/timeline", read_api.timeline),
+            route("GET", "/api/activity", read_api.activity),
+            route("GET", "/api/live-test", read_api.live_test),
+            route("GET", "/api/storage", read_api.storage),
+            # scheduled passes: show them, operate the opt-in dispatcher
+            route("GET", "/api/runs", self._runs),
+            route("POST", "/api/runs", self._runs_control),
+            route("GET", rf"/api/runs/(?P<run>{RUN})/reports", read_api.run_reports),
+            # the owner's open actions and held drafts
+            route("GET", "/api/owner", owner_api.listing),
+            route("GET", owner, owner_api.show),
+            route(
+                "POST",
+                rf"/api/owner/(?P<handle>{GRANT})/send",
+                owner_api.send,
+                body_limit=owner_api.MAX_DRAFT_REQUEST,
+            ),
+            route("POST", rf"/api/owner/(?P<handle>{GRANT})/discard", owner_api.discard),
+            route(
+                "POST", rf"/api/owner/(?P<handle>{ACTION})/(?P<response>answer)", self._owner_answer
+            ),
+            route(
+                "POST",
+                rf"/api/owner/(?P<handle>{ACTION})/(?P<response>done|decline)",
+                owner_api.respond,
+            ),
+            # larger card limits
+            route("GET", "/api/complex", complex_api.overview),
+            route(
+                "POST",
+                rf"/api/complex/(?P<card>{CARD})/(?P<action>approve|decline|revoke)",
+                complex_api.decide,
+            ),
+            # the owner's own calendar actions
+            route("POST", "/api/local-events", report_api.add_local_event),
+            route(
+                "POST",
+                rf"/api/local-events/(?P<event>{LOCAL_EVENT})/remove",
+                report_api.remove_local_event,
+            ),
+            route(
+                "POST",
+                rf"/api/appointments/(?P<action>{ACTION})/acknowledge",
+                report_api.acknowledge,
+            ),
+            # notes and the permission tidy
+            route("GET", "/api/notes", read_api.notes),
+            route("POST", "/api/notes", actions_api.post_note),
+            route("POST", r"/api/notes/(?P<note>\d{1,9})/withdraw", actions_api.withdraw),
+            route("GET", "/api/permission-tidy", read_api.pending_permission_tidy),
+            route(
+                "POST",
+                rf"/api/permission-tidy/(?P<action>{ACTION})/(?P<choice>remove|keep)",
+                actions_api.decide_permission_tidy,
+            ),
+            # voice input never touches the store; `transcribe` takes a WAV body, not JSON
+            route("GET", "/api/dictation", self._dictation_status),
+            route("POST", "/api/dictation/download", self._dictation_download),
+            route(
+                "POST",
+                dictation_api.TRANSCRIBE_PATH,
+                self._dictation_transcribe,
+                body_limit=None,
+                body_types=dictation_api.WAV_TYPES,
+            ),
+        ]
+
+    def _api(
+        self,
+        environ: Mapping[str, Any],
+        start_response: StartResponse,
+        method: str,
+        found: tuple[Route, re.Match[str]] | None,
+    ) -> Iterable[bytes]:
+        """What every API row shares: the body limit, the request, the reply, the error reply."""
+        try:
+            if found is None:
+                # Nothing answers here. A POST body is still bounded before it is refused.
+                if method != "POST":
+                    raise ChamberlainError(ErrorCode.REQUEST_UNKNOWN_HANDLE, "No such endpoint.")
+                self._body(environ)
+                return self._reply(start_response, 404, _error("not_found", "No such endpoint."))
+            row, match = found
+            body = b""
+            if method == "POST" and row.body_limit is not None:
+                body = self._body(environ, row.body_limit)
+            request = Request(
+                match=match,
+                query=parse_qs(str(environ.get("QUERY_STRING", ""))),
+                environ=environ,
+                body=body,
+                zone=self._zone,
+                policy=self._policy,
+                context=self._context,
+            )
+            data = row.handler(request)
+        except ChamberlainError as error:
+            return self._reply(
+                start_response, _status(error), _error(error.code.value, error.message)
+            )
+        return self._reply(start_response, 200, data)
+
+    @staticmethod
+    def _body(environ: Mapping[str, Any], maximum: int = MAX_BODY) -> bytes:
+        length = int(environ.get("CONTENT_LENGTH") or 0)
+        if length > maximum:
+            raise ChamberlainError(ErrorCode.REQUEST_TOO_LARGE, "Request too large.")
+        return environ["wsgi.input"].read(length) if length else b""
+
+    # --- handlers that need the viewer's own state ------------------------------------
+
+    def _report(self, request: Request) -> dict[str, Any]:
+        data = report_api.front(request.ctx, request.arg("run"), request.zone)
+        data["restart_needed"] = self.restart_note()
+        data["restart_expected"] = self.restart_expected()
+        return data
+
+    def _chat_read(self, request: Request) -> dict[str, Any]:
+        return self._chat.read(request.ctx, request.arg("day"), request.arg("after"))
+
+    def _chat_post(self, request: Request) -> dict[str, Any]:
+        return self._chat.post(request.ctx, request.json)
+
+    def _runs(self, request: Request) -> dict[str, Any]:
+        return views.runs(request.ctx, self._chat.days, self._passes)
+
+    def _runs_control(self, request: Request) -> dict[str, Any]:
+        return schedule_api.control(request.ctx, request.json, self._passes)
+
+    def _presence(self, request: Request) -> dict[str, Any]:
+        ctx = request.ctx
+        closed = request.json.get("closed") is True
+        response = presence.heartbeat(ctx.data_root, now=self._now, closed=closed)
+        if not closed and (
+            pending := pending_owner_passes(ctx, standalone_asks=count_standalone_for_pass)
+        ):
+            response["owner_passes"] = pending
+        if not closed and self.restart_expected():
+            response["restart_expected"] = True
+        return response
+
+    def _owner_answer(self, request: Request) -> dict[str, Any]:
+        """The owner's typed answer, then a pointer to it in today's chat."""
+        response = owner_api.respond(request)
+        if isinstance(action := response.get("action"), str):
+            response["chat"] = self._chat.send_owner_answer(request.ctx, action)
+        return response
+
+    def _dictation_status(self, request: Request) -> dict[str, Any]:
+        return self._dictation.status()
+
+    def _dictation_download(self, request: Request) -> dict[str, Any]:
+        return self._dictation.download()
+
+    def _dictation_transcribe(self, request: Request) -> dict[str, Any]:
+        length = dictation_api.body_length(request.environ)
+        return self._dictation.transcribe(request.environ["wsgi.input"].read(length))
 
     # --- WSGI -------------------------------------------------------------------------
 
@@ -146,21 +329,19 @@ class ViewerApp:
         self, environ: Mapping[str, Any], start_response: StartResponse
     ) -> Iterable[bytes]:
         path = str(environ.get("PATH_INFO", "/"))
+        method = str(environ.get("REQUEST_METHOD", ""))
         start_response = _with_code(start_response)
+        found = find(self._table, method, path)
         refusal = check_basics(environ, self._host)
         if refusal is None and path.startswith("/api/"):
-            if path == dictation_api.TRANSCRIBE_PATH:
-                refusal = check_api(environ, self._token, self._origin, dictation_api.WAV_TYPES)
-            else:
-                refusal = check_api(environ, self._token, self._origin)
+            types = JSON_TYPES if found is None else found[0].body_types
+            refusal = check_api(environ, self._token, self._origin, types)
         if refusal is not None:
             if path.startswith("/api/"):
                 self._audit_refusal(environ, path, refusal)
             return self._reply(start_response, refusal.status, _error("forbidden", "Refused."))
         if path in STATIC_FILES:
             return self._static(environ, start_response, path)
-        if path.startswith("/api/dictation"):
-            return self._voice(environ, start_response, path)
         if path == "/api/grants" or path.startswith("/api/grants/"):
             try:
                 return self._confirm(environ, _with_headers(start_response))
@@ -169,7 +350,7 @@ class ViewerApp:
                     start_response, _status(error), _error(error.code.value, error.message)
                 )
         if path.startswith("/api/"):
-            return self._api(environ, start_response, path)
+            return self._api(environ, start_response, method, found)
         return self._reply(start_response, 404, _error("not_found", "No such page."))
 
     # --- pieces -----------------------------------------------------------------------
@@ -240,115 +421,6 @@ class ViewerApp:
         )
         return [body]
 
-    def _voice(
-        self, environ: Mapping[str, Any], start_response: StartResponse, path: str
-    ) -> Iterable[bytes]:
-        """Voice input. Never touches the store, so `transcribe` can run off the server thread."""
-        method = str(environ.get("REQUEST_METHOD"))
-        try:
-            if path == "/api/dictation" and method == "GET":
-                return self._reply(start_response, 200, self._dictation.status())
-            if path == "/api/dictation/download" and method == "POST":
-                return self._reply(start_response, 200, self._dictation.download())
-            if path == dictation_api.TRANSCRIBE_PATH and method == "POST":
-                length = dictation_api.body_length(environ)
-                wav = environ["wsgi.input"].read(length)
-                return self._reply(start_response, 200, self._dictation.transcribe(wav))
-            status, data = 404, _error("not_found", "No such endpoint.")
-        except ChamberlainError as error:
-            status, data = _status(error), _error(error.code.value, error.message)
-        return self._reply(start_response, status, data)
-
-    def _api(
-        self, environ: Mapping[str, Any], start_response: StartResponse, path: str
-    ) -> Iterable[bytes]:
-        method = str(environ.get("REQUEST_METHOD"))
-        try:
-            maximum = owner_api.MAX_DRAFT_REQUEST if owner_api.draft_send_path(path) else MAX_BODY
-            body = self._body(environ, maximum) if method == "POST" else b""
-            status, data = self._route(self._context(), method, path, environ, body)
-        except ChamberlainError as error:
-            status, data = _status(error), _error(error.code.value, error.message)
-        return self._reply(start_response, status, data)
-
-    @staticmethod
-    def _body(environ: Mapping[str, Any], maximum: int = MAX_BODY) -> bytes:
-        length = int(environ.get("CONTENT_LENGTH") or 0)
-        if length > maximum:
-            raise ChamberlainError(ErrorCode.REQUEST_TOO_LARGE, "Request too large.")
-        return environ["wsgi.input"].read(length) if length else b""
-
-    def _route(
-        self, ctx: Context, method: str, path: str, environ: Mapping[str, Any], body: bytes
-    ) -> tuple[int, dict[str, Any]]:
-        query = parse_qs(str(environ.get("QUERY_STRING", "")))
-        if path == "/api/chat":
-            if method == "GET":
-                return 200, self._chat.read(ctx, _arg(query, "day"), _arg(query, "after"))
-            return 200, self._chat.post(ctx, json_body(body))
-        if path == "/api/runs" and method == "POST":
-            return 200, schedule_api.control(ctx, json_body(body), self._passes)
-        if method == "GET":
-            return 200, self._read(ctx, path, query)
-        if path.startswith("/api/complex/"):
-            return 200, complex_api.decide(ctx, path)
-        if path == "/api/presence":
-            closed = json_body(body).get("closed") is True
-            response = presence.heartbeat(ctx.data_root, now=self._now, closed=closed)
-            if not closed and (
-                pending := pending_owner_passes(ctx, standalone_asks=count_standalone_for_pass)
-            ):
-                response["owner_passes"] = pending
-            if not closed and self.restart_expected():
-                response["restart_expected"] = True
-            return 200, response
-        tidy = _PERMISSION_TIDY.match(path)
-        if tidy:
-            json_body(body)
-            permission_tidy.decide(ctx, tidy.group(1), remove=tidy.group(2) == "remove")
-            return 200, {"resolved": tidy.group(1)}
-        if path.startswith("/api/owner/"):
-            response = owner_api.post(ctx, path, json_body(body), self._policy)
-            if response is not None:
-                if path.endswith("/answer") and isinstance(action := response.get("action"), str):
-                    response["chat"] = self._chat.send_owner_answer(ctx, action)
-                return 200, response
-        done = report_api.post(ctx, path, json_body(body), self._zone)
-        if done is not None:
-            return 200, done
-        if path == "/api/notes":
-            request = json_body(body)
-            text, card = request.get("text"), request.get("card")
-            if not isinstance(text, str):
-                raise ChamberlainError(ErrorCode.REQUEST_INVALID, "Give the note text.")
-            if "card" in request and not isinstance(card, str):
-                raise ChamberlainError(ErrorCode.REQUEST_INVALID, "Choose an open card.")
-            return 200, {"id": add_note(ctx, text, card=card)}
-        match = _NOTE_WITHDRAW.match(path)
-        if match:
-            withdraw_note(ctx, int(match.group(1)))
-            return 200, {"withdrawn": int(match.group(1))}
-        return 404, _error("not_found", "No such endpoint.")
-
-    def _read(self, ctx: Context, path: str, query: dict[str, list[str]]) -> dict[str, Any]:
-        if path == "/api/runs":
-            return views.runs(ctx, self._chat.days, self._passes)
-        if path.startswith("/api/owner"):
-            owner = owner_api.read(ctx, path)
-            if owner is not None:
-                return owner
-        route = _READS.get(path)
-        if route is not None:
-            data = route(ctx, self._zone, query)
-            if path == "/api/report":
-                data["restart_needed"] = self.restart_note()
-                data["restart_expected"] = self.restart_expected()
-            return data
-        match = _RUN_REPORT.match(path)
-        if match:
-            return views.run_reports(ctx, match.group(1))
-        raise ChamberlainError(ErrorCode.REQUEST_UNKNOWN_HANDLE, "No such endpoint.")
-
     @staticmethod
     def _reply(start_response: StartResponse, status: int, data: dict[str, Any]) -> list[bytes]:
         payload = json.dumps(data).encode("utf-8")
@@ -397,45 +469,3 @@ def _status(error: ChamberlainError) -> int:
     if error.category in (ErrorCategory.CONFLICT, ErrorCategory.NOT_AUTHORISED):
         return 409
     return 400
-
-
-def _count(query: dict[str, list[str]], name: str, default: int) -> int:
-    text = (query.get(name) or [str(default)])[0]
-    if not text.isdigit() or len(text) > 3:
-        raise ChamberlainError(ErrorCode.REQUEST_INVALID, f"{name} is a whole number.", field=name)
-    return int(text)
-
-
-_Query = dict[str, list[str]]
-
-
-def _arg(query: _Query, name: str, default: str | None = None) -> str | None:
-    return (query.get(name) or [default])[0]
-
-
-def _agent_model(ctx: Context) -> dict[str, str]:
-    """The agent that runs the passes and its model: the page names them to the owner."""
-    return {
-        "agent": ctx.agent,
-        "agent_name": agent_name(ctx.agent),
-        "model": agent_model(ctx.agent),
-    }
-
-
-_READS: dict[str, Callable[[Context, str, _Query], dict[str, Any]]] = {
-    "/api/report": lambda c, z, q: report_api.front(c, _arg(q, "run"), z),
-    "/api/startup": lambda c, z, q: {"rehearsal": c.rehearsal, **_agent_model(c)},
-    "/api/overview": lambda c, z, q: views.overview(c),
-    "/api/work": lambda c, z, q: views.work(c),
-    "/api/uncertain": lambda c, z, q: views.uncertain(c),
-    "/api/calendar": lambda c, z, q: pages.calendar(c, z, _arg(q, "start"), _arg(q, "until")),
-    "/api/permission-tidy": lambda c, z, q: {"permission_tidy": permission_tidy.pending(c)},
-    "/api/reports": lambda c, z, q: pages.reports_of_day(c, _arg(q, "day", "") or ""),
-    "/api/cards": lambda c, z, q: complex_api.with_complex(c, pages.cards(c, _arg(q, "card"))),
-    "/api/complex": lambda c, z, q: complex_api.overview(c),
-    "/api/timeline": lambda c, z, q: pages.timeline(c, z, _arg(q, "until"), _count(q, "days", 7)),
-    "/api/activity": lambda c, z, q: views.activity(c, z, _arg(q, "day")),
-    "/api/live-test": lambda c, z, q: recent_runs(c.data_root),
-    "/api/storage": lambda c, z, q: views.storage(c),
-    "/api/notes": lambda c, z, q: views.notes(c),
-}

@@ -10,16 +10,13 @@ They sit behind the viewer's usual gate (token, Origin, JSON body). The agent's 
 this module: only the viewer's WSGI app calls it, so the agent cannot approve its own request.
 """
 
-import re
 from typing import Any
 
 from chamberlain.app.context import Context
 from chamberlain.limits import COMPLEX_CARD_MAX_CHARS, COMPLEX_POSITION_MAX
 from chamberlain.memory import repo as memory
 from chamberlain.memory.complex_cards import ComplexCards
-from chamberlain.schema.errors import ChamberlainError, ErrorCode
-
-ROUTE = re.compile(r"^/api/complex/(card_[a-z0-9]{8,32})/(approve|decline|revoke)$")
+from chamberlain.surface.viewer.routes import Request
 
 
 def _line(row: Any) -> dict[str, Any]:
@@ -32,11 +29,12 @@ def _line(row: Any) -> dict[str, Any]:
     }
 
 
-def overview(ctx: Context) -> dict[str, Any]:
+def overview(request: Request) -> dict[str, Any]:
     """Waiting requests first, then the cards that now hold a larger limit."""
+    db = request.ctx.db
     return {
-        "pending": [_line(r) for r in memory.complex_rows(ctx.db, "pending")],
-        "approved": [_line(r) for r in memory.complex_rows(ctx.db, "approved")],
+        "pending": [_line(r) for r in memory.complex_rows(db, "pending")],
+        "approved": [_line(r) for r in memory.complex_rows(db, "approved")],
         "position_max": COMPLEX_POSITION_MAX,
         "card_max": COMPLEX_CARD_MAX_CHARS,
     }
@@ -55,12 +53,10 @@ def with_complex(ctx: Context, page: dict[str, Any]) -> dict[str, Any]:
     return page
 
 
-def decide(ctx: Context, path: str) -> dict[str, Any]:
+def decide(request: Request) -> dict[str, Any]:
     """Apply one answer. The audit row is written by the service, in the same transaction."""
-    match = ROUTE.match(path)
-    if match is None:
-        raise ChamberlainError(ErrorCode.REQUEST_UNKNOWN_HANDLE, "No such endpoint.")
-    card, action = match.group(1), match.group(2)
+    ctx = request.ctx
+    card, action = request.match["card"], request.match["action"]
     service = ComplexCards(ctx.db, ctx.clock, ctx.services.audit)
     if action == "approve":
         service.approve(card)
