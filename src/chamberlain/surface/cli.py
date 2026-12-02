@@ -727,6 +727,7 @@ def _viewer(root: Path, args: argparse.Namespace, out: TextIO) -> int:
         print_url=print_url,
         out=out,
         resume=args.resume_token,
+        restarts_itself=True,
     )
     try:
         viewer.serve_forever()
