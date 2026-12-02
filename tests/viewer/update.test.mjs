@@ -54,3 +54,15 @@ test("the page reloads for new code only when nothing the owner typed is unsent"
   assert.equal(page.reloads, 1, "reloads as soon as it is clear");
   assert.equal(page.notes.length, 1, "the note was shown once");
 });
+
+test("only an announced restart reads as Reconnecting; a plain outage is an error", () => {
+  const page = setup();
+  page.update.seen("aaa");
+  assert.equal(page.update.reconnecting(), false, "an answer a moment ago is not a restart");
+  page.update.expectRestart(true);
+  assert.equal(page.update.reconnecting(), true, "the server said a restart is coming");
+  page.update.expectRestart(false);
+  assert.equal(page.update.reconnecting(), false);
+  page.update.seen("bbb");
+  assert.equal(page.update.reconnecting(), true, "just after the code changed");
+});

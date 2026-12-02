@@ -1,16 +1,17 @@
 "use strict";
 // When the viewer restarts on new code (A-41) this page picks up the new files by itself. Every
 // response carries X-Chamberlain-Code; when it changes the page reloads, but never while the owner
-// has something unsent. While a restart is expected, a failed request is "Reconnecting…".
+// has something unsent. While a restart is expected (the server says so) or has just happened, a
+// failed request is "Reconnecting…"; any other failure is an outage and is reported as one.
 (function () {
   var V = window.ChamberlainViewer;
   var CHECK_MS = 2000;
   var EXPECT_MS = 120000;
-  var GAP_MS = 30000;
+  var GRACE_MS = 30000;
   var known = "";
   var changed = false;
   var expectUntil = 0;
-  var lastAnswer = 0;
+  var changedAt = 0;
   var timer = null;
   var note = null;
 
@@ -44,10 +45,10 @@
   V.update = {
     // Called with the X-Chamberlain-Code of each response.
     seen: function (code) {
-      lastAnswer = Date.now();
       if (!code) return;
       if (known && code !== known && !changed) {
         changed = true;
+        changedAt = Date.now();
         timer = window.setInterval(check, CHECK_MS);
         check();
       }
@@ -57,7 +58,9 @@
     expectRestart: function (expected) {
       expectUntil = expected ? Date.now() + EXPECT_MS : 0;
     },
-    // A failed request is a restart in progress while one is expected, or if the viewer answered a moment ago.
-    reconnecting: function () { return Date.now() < expectUntil || Date.now() - lastAnswer < GAP_MS; },
+    // A failed request is a restart in progress while one is expected, or just after the code changed.
+    reconnecting: function () {
+      return Date.now() < expectUntil || (changed && Date.now() - changedAt < GRACE_MS);
+    },
   };
 })();

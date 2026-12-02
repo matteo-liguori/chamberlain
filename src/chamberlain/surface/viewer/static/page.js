@@ -109,6 +109,11 @@
     main.appendChild(node);
   }
 
+  // What to show for a failed request: a restart in progress says only so, anything else gets `lead`.
+  function failureText(error, lead) {
+    return error.reconnecting ? error.message : lead + " " + error.message;
+  }
+
   function problem(error) {
     return el("p", { class: "warn", text: error.message });
   }
@@ -661,6 +666,7 @@
   window.ChamberlainViewer = {
     el: el,
     api: api,
+    failureText: failureText,
     post: post,
     render: function () { render(); },
     sections: sections,

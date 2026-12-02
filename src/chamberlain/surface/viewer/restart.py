@@ -24,6 +24,9 @@ CHECK_SECONDS: Final = 30.0
 RETRY_SECONDS: Final = 300.0
 """A new code that did not load is tried again no sooner than this."""
 PREFLIGHT_SECONDS: Final = 20.0
+ANNOUNCE_SECONDS: Final = 20.0
+"""The viewer hands over no sooner than this after it first knew it was out of date: every page
+has then had a heartbeat (15 s) that says a restart is expected, so none sees the gap unannounced."""
 
 RestartState = Literal["waiting", "failed"]
 """What a viewer on old code is doing: waiting for idle, or unable to load the new code."""
@@ -99,6 +102,7 @@ class SelfRestart:
         self._next_check = 0.0
         self._retry_at = 0.0
         self._probe: Thread | None = None
+        self._since: float | None = None
         self._loads: bool | None = None
         self.state: RestartState | None = "waiting" if stale() else None
 
@@ -135,7 +139,7 @@ class SelfRestart:
                 self.state = "failed"
                 self._retry_at = self._clock() + RETRY_SECONDS
                 return False
-            if not busy():
+            if not busy() and self._clock() - (self._since or 0.0) >= ANNOUNCE_SECONDS:
                 return True
             # It loads but work is running: keep the answer, and look again at the next check.
         now = self._clock()
@@ -145,8 +149,11 @@ class SelfRestart:
         if not self._stale():
             self.state = None
             self._loads = None
+            self._since = None
             return False
         self.state = "waiting"
+        if self._since is None:
+            self._since = now
         if busy():
             return False
         if now < self._retry_at:

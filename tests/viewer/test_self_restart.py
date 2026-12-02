@@ -25,6 +25,14 @@ class Clock:
         return self.now
 
 
+class Passing(Clock):
+    """Time that passes between looks, as it does for a viewer left running."""
+
+    def __call__(self) -> float:
+        self.now += restart.CHECK_SECONDS
+        return self.now
+
+
 def _restarter(
     root: Path, clock: Clock, *, loads: bool = True, spawned: list[list[str]] | None = None
 ) -> tuple[SelfRestart, list[str]]:
@@ -105,9 +113,9 @@ def test_a_failing_preflight_keeps_the_old_viewer_serving_and_says_so(
 
 
 def test_a_slow_preflight_does_not_hold_up_the_serving_thread(tmp_path: Path) -> None:
-    release = threading.Event()
+    release, clock = threading.Event(), Clock()
     restarter = SelfRestart(
-        tmp_path, stale=lambda: True, preflight=lambda: release.wait(10), clock=Clock()
+        tmp_path, stale=lambda: True, preflight=lambda: release.wait(10), clock=clock
     )
     assert restarter.poll(lambda: False) is False  # returns at once, the check runs apart
     assert restarter.poll(lambda: False) is False, "still checking"
@@ -115,6 +123,8 @@ def test_a_slow_preflight_does_not_hold_up_the_serving_thread(tmp_path: Path) ->
     assert restarter._probe is not None
     restarter._probe.join(10)
     assert restarter.poll(lambda: True) is False, "loads, but work started meanwhile"
+    assert restarter.poll(lambda: False) is False, "every page has not yet been told"
+    clock.now += restart.ANNOUNCE_SECONDS
     assert restarter.poll(lambda: False) is True
 
 
@@ -130,7 +140,7 @@ def test_the_replacement_keeps_the_port_and_token_and_opens_no_window(tmp_path: 
     root = tmp_path / "data"
     spawned: list[list[str]] = []
     old = server.launch(
-        root, opener=lambda url: True, restart=_restarter(root, Clock(), spawned=spawned)[0]
+        root, opener=lambda url: True, restart=_restarter(root, Passing(), spawned=spawned)[0]
     )
     token = (root / "run" / "viewer.token").read_text(encoding="utf-8")
     port = old.port
