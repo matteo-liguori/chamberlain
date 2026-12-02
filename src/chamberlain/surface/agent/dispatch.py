@@ -85,6 +85,11 @@ def _select(
     return schedule, run
 
 
+Route = Literal["claude", "private", "desktop"]
+"""How a pass reaches its agent: Claude turns in the day's session, private Codex turns on the
+app server, or prompts queued in the Codex Desktop chat."""
+
+
 @dataclass(frozen=True)
 class Claimed:
     """A reserved pass, resolved on the serving thread so that delivery touches no database."""
@@ -93,7 +98,7 @@ class Claimed:
     schedule: ScheduleRow
     claim: Dispatch
     thread: Thread
-    private: bool
+    route: Route
     plan: stages.Plan
     agent: AgentId = DEFAULT_AGENT
 
@@ -151,58 +156,70 @@ def queue_all(adapter: CodexAdapter, thread: str, prompts: list[str]) -> Chamber
     return None
 
 
-def _send(ctx: Context, days: DayChats, claimed: Claimed) -> dict[str, str]:
-    run, claim = claimed.run, claimed.claim
-    prompts = _prompts(claimed)
+def deliver(
+    days: DayChats, data_root: Path, claimed: Claimed, prompts: list[str], *, check_desktop: bool
+) -> ChamberlainError | None:
+    """Every prompt of a claimed pass, by its route. Touches no database connection of the
+    caller's, so a manual pass runs it in a worker: `finish_queue` applies the result.
+
+    `check_desktop` is for a manual pass, whose claim does not wait for Codex Desktop to start;
+    the tick's claim has already probed it to choose between the Desktop and private routes."""
+    thread = claimed.thread.id
     try:
-        if claimed.agent == "claude":
-            days.claude.require_login()
-            _run_claude(days.claude, ctx.data_root, claimed, prompts)
-            result = {"state": "started", "run": run.handle, "route": "claude"}
-        elif claimed.private:
-            days.adapter.require_login()
-            _run_private(ctx, days, claimed, prompts)
-            result = {"state": "started", "run": run.handle, "route": "private"}
-        else:
-            if (error := queue_all(days.adapter, claim.thread, prompts)) is not None:
-                raise error
-            result = {"state": "queued", "run": run.handle}
+        match claimed.route:
+            case "claude":
+                days.claude.require_login()
+                _run_claude(days.claude, data_root, claimed, prompts)
+            case "private":
+                days.adapter.require_login()
+                _run_private(days.adapter, data_root, claimed, prompts)
+            case "desktop":
+                if check_desktop and not days.adapter.ensure_app():
+                    raise ChamberlainError(ErrorCode.SOURCE_UNAVAILABLE, NEEDS_DESKTOP)
+                if (error := queue_all(days.adapter, thread, prompts)) is not None:
+                    return error
+                open_thread(days, thread)
     except ChamberlainError as error:
-        finish_queue(ctx, claim.token, error)
-        raise
-    if result["state"] == "queued":
-        finish_queue(ctx, claim.token, None)
-        open_thread(days, claim.thread)
-    return result
+        return error
+    return None
 
 
-def _run_private(ctx: Context, days: DayChats, claimed: Claimed, prompts: list[str]) -> None:
-    """One private turn per stage, in order. The first must start the pass; a later turn that
-    fails is logged and the next one still runs, so the report stage is attempted."""
-    claim = claimed.claim
+def _send(ctx: Context, days: DayChats, claimed: Claimed) -> dict[str, str]:
+    """The tick's delivery, settled at once on its own connection."""
+    error = deliver(days, ctx.data_root, claimed, _prompts(claimed), check_desktop=False)
+    finish_queue(ctx, claimed.claim.token, error)
+    if error is not None:
+        raise error
+    if claimed.route == "desktop":
+        return {"state": "queued", "run": claimed.run.handle}
+    return {"state": "started", "run": claimed.run.handle, "route": claimed.route}
+
+
+def _run_private(
+    adapter: CodexAdapter, data_root: Path, claimed: Claimed, prompts: list[str]
+) -> None:
+    """The private route with Codex: one app-server turn per stage in the day's chat."""
 
     def turn(prompt: str) -> None:
         app_server.run_remote(
-            days.adapter.executable,
+            adapter.executable,
             claimed.thread.cwd,
-            ctx.data_root / "run",
+            data_root / "run",
             prompt,
-            thread_id=claim.thread,
-            codex_home=days.adapter.home,
+            thread_id=claimed.thread.id,
+            codex_home=adapter.home,
         )
 
-    def started() -> bool:
-        delivered = dispatch_repo.find(ctx.db, claim.token)
-        return delivered is not None and delivered.state == "started"
-
-    _stages(prompts, turn, started, "Codex")
+    _stages(prompts, turn, data_root, claimed.claim.token, "Codex")
 
 
 def _stages(
-    prompts: list[str], turn: Callable[[str], None], started: Callable[[], bool], agent: str
+    prompts: list[str], turn: Callable[[str], None], data_root: Path, token: str, agent: str
 ) -> None:
+    """One private turn per stage, in order. The first must start the pass; a later turn that
+    fails is logged and the next one still runs, so the report stage is attempted."""
     turn(prompts[0])
-    if not started():
+    if not _pass_started(data_root, token):
         raise ChamberlainError(
             ErrorCode.OPERATION_UNCERTAIN,
             f"The private {agent} turn ended without starting the scheduled pass. "
@@ -217,7 +234,8 @@ def _stages(
 
 def _pass_started(data_root: Path, token: str) -> bool:
     """Whether this pass's claim is `started`, read on a connection of its own: a manual pass
-    runs in a worker, which must not use the serving thread's connection."""
+    runs in a worker, which must not use the serving thread's connection, and the agent's own
+    tool server records the start from another process."""
     db = connect(data_root / DB_NAME, must_exist=True)
     try:
         attempt = dispatch_repo.find(db, token)
@@ -240,7 +258,7 @@ def _run_claude(
         runner.run_turn(data_root, session, prompt, first=first, name=name if first else None)
         first = False
 
-    _stages(prompts, turn, lambda: _pass_started(data_root, claimed.claim.token), "Claude")
+    _stages(prompts, turn, data_root, claimed.claim.token, "Claude")
 
 
 def open_thread(days: DayChats, thread: str) -> None:
@@ -261,7 +279,8 @@ def _claim(
     target: str,
     probe: Callable[[], bool],
 ) -> Claimed | Quiet | None:
-    """Everything that needs the database, in order. `probe` says whether the route is private.
+    """Everything that needs the database, in order. `probe` says whether a Codex pass takes
+    the private route rather than the Desktop queue.
     Today's chat is started when there is none, for the tick and manual passes alike. A failed
     creation raises before `policy.reserve`, so no claim is left behind.
 
@@ -285,9 +304,9 @@ def _claim(
     zone = report_zone(ctx)
     chat_day = local_date(ctx.clock.now(), zone)
     thread: Thread | None = None
-    private = True
+    route: Route = "claude"
     if ctx.agent == "codex":
-        private = probe()
+        route = "private" if probe() else "desktop"
         thread = days.resolve(ctx, chat_day, zone)
         if thread is None:
             # Dispatch mode only (`policy.enabled`). Creation runs here, on the caller's thread:
@@ -319,7 +338,7 @@ def _claim(
                 ctx, claude_days.session_for(ctx, chat_day), ctx.clock.now()
             )
         claimed = policy.reserve(ctx, run, thread.id, plan.dumps())
-    return Claimed(run, schedule, claimed, thread, private, plan, ctx.agent)
+    return Claimed(run, schedule, claimed, thread, route, plan, ctx.agent)
 
 
 def dispatch(
@@ -353,39 +372,13 @@ def dispatch(
 def claim_manual(
     ctx: Context, days: DayChats, action: Literal["run_now", "retry"], target: str
 ) -> tuple[Claimed, list[str]]:
-    """A manual pass, claimed without touching Codex. Hand the prompts to `deliver` in a worker."""
+    """A manual pass, claimed without touching Codex: a Codex pass takes the Desktop route.
+    Hand the prompts to `deliver` (with `check_desktop`) in a worker."""
     if not policy.enabled(ctx):
         raise _blocked("Codex automations manage passes in this profile.")
     claimed = _claim(ctx, days, action, target, lambda: False)
     assert isinstance(claimed, Claimed)
     return claimed, _prompts(claimed)
-
-
-def deliver(days: DayChats, thread: str, prompts: list[str]) -> ChamberlainError | None:
-    """The Codex half of a manual pass: every prompt queued in order, then the chat opened once.
-    Touches no database: `finish_queue` applies the result."""
-    try:
-        if not days.adapter.ensure_app():
-            raise ChamberlainError(ErrorCode.SOURCE_UNAVAILABLE, NEEDS_DESKTOP)
-    except ChamberlainError as error:
-        return error
-    if (error := queue_all(days.adapter, thread, prompts)) is not None:
-        return error
-    open_thread(days, thread)
-    return None
-
-
-def deliver_claude(
-    runner: ClaudeRunner, data_root: Path, claimed: Claimed, prompts: list[str]
-) -> ChamberlainError | None:
-    """The Claude half of a manual pass: every stage as a turn, in order, in a worker. Touches
-    no database connection of the caller's: `finish_queue` applies the result."""
-    try:
-        runner.require_login()
-        _run_claude(runner, data_root, claimed, prompts)
-    except ChamberlainError as error:
-        return error
-    return None
 
 
 def _never_started(ctx: Context) -> ChamberlainError | None:

@@ -69,12 +69,9 @@ class ManualPasses:
         def work() -> None:
             error = None
             try:
-                if claimed.agent == "claude":
-                    error = dispatch.deliver_claude(
-                        self.days.claude, ctx.data_root, claimed, prompts
-                    )
-                else:
-                    error = dispatch.deliver(self.days, claimed.thread.id, prompts)
+                error = dispatch.deliver(
+                    self.days, ctx.data_root, claimed, prompts, check_desktop=True
+                )
             except Exception:
                 error = ChamberlainError(ErrorCode.OPERATION_UNCERTAIN, "The pass may be queued.")
                 raise
