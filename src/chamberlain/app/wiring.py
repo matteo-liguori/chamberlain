@@ -122,7 +122,10 @@ def tick_steps(
             if agent == LIVE_TEST_AGENT:
                 return False  # a test run must not open browser tabs
             try:
-                viewer_presence.open_viewer(ctx.data_root, grant=grant)
+                if grant is None:
+                    viewer_presence.open_viewer(ctx.data_root)
+                else:
+                    viewer_presence.open_viewer(ctx.data_root, grant=grant)
             except Exception:
                 when = "at session start" if grant is None else "on a held reply"
                 log_failure(log, f"opening the viewer {when} failed")
