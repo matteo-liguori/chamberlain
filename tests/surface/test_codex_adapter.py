@@ -11,6 +11,7 @@ import pytest
 
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.surface.agent import app_server, codex
+from support.rollout import write_rollout
 
 
 def test_discovers_newest_complete_windows_package_before_path(
@@ -106,32 +107,16 @@ def _rollout(
     when: str = "2026-11-28T09:00:01.000Z",
 ) -> Path:
     thread = str(uuid4())
-    folder = home / "sessions" / "2026/11/28"
-    folder.mkdir(parents=True, exist_ok=True)
-    path = folder / f"rollout-2026-11-28T09-00-01-{thread}.jsonl"
-    rows = [
-        {
-            "type": "session_meta",
-            "payload": {
-                "id": thread,
-                "cwd": str(checkout),
-                "timestamp": when,
-                "source": source,
-                "originator": originator,
-                "thread_source": thread_source,
-            },
-        },
-        {
-            "type": "response_item",
-            "payload": {
-                "type": "message",
-                "role": "user",
-                "content": [{"type": "input_text", "text": "Chamberlain morning prompt"}],
-            },
-        },
-    ]
-    path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
-    return path
+    return write_rollout(
+        home / "sessions" / "2026/11/28" / f"rollout-2026-11-28T09-00-01-{thread}.jsonl",
+        thread=thread,
+        cwd=checkout,
+        timestamp=when,
+        source=source,
+        originator=originator,
+        thread_source=thread_source,
+        messages=[("user", "Chamberlain morning prompt")],
+    )
 
 
 def test_project_and_creation_time_with_native_automation_provenance(tmp_path: Path) -> None:
