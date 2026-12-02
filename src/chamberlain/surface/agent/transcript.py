@@ -12,14 +12,18 @@ from uuid import UUID
 
 from chamberlain.review.homes import agent_homes
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
-from chamberlain.surface.agent.rollout import ChatItem, complete_record_waiting, display_text
+from chamberlain.surface.agent.rollout import (
+    MAX_LINE_BYTES,
+    MAX_PAGE_BYTES,
+    MAX_PAGE_ITEMS,
+    ChatItem,
+    display_text,
+    more_waiting,
+)
 
 START_TOOL = "mcp__chamberlain__start"
 _MAX_BYTES = 32 * 1024 * 1024
 NEWLINE = bytes([10])
-_MAX_LINE_BYTES = 256 * 1024
-_MAX_PAGE_BYTES = 1024 * 1024
-_MAX_PAGE_ITEMS = 200
 _TOOL_NAME = re.compile(r"[A-Za-z0-9_.-]{1,120}")
 _MARKUP = ("<system-reminder>", "<command-", "<local-command-")
 
@@ -145,9 +149,9 @@ def read_page(path: Path, after_offset: int = 0) -> tuple[list[ChatItem], int, b
             if after_offset > stream.seek(0, 2):
                 raise ChamberlainError(ErrorCode.CURSOR_EXPIRED, "The chat log was replaced.")
             stream.seek(after_offset)
-            while offset - after_offset < _MAX_PAGE_BYTES and len(items) < _MAX_PAGE_ITEMS:
-                line = stream.readline(_MAX_LINE_BYTES + 1)
-                if not line or not (line.endswith(NEWLINE) or len(line) > _MAX_LINE_BYTES):
+            while offset - after_offset < MAX_PAGE_BYTES and len(items) < MAX_PAGE_ITEMS:
+                line = stream.readline(MAX_LINE_BYTES + 1)
+                if not line or not (line.endswith(NEWLINE) or len(line) > MAX_LINE_BYTES):
                     break  # the end, or a record still being written
                 offset += len(line)
                 try:
@@ -155,15 +159,9 @@ def read_page(path: Path, after_offset: int = 0) -> tuple[list[ChatItem], int, b
                 except (ValueError, RecursionError):
                     continue
                 items.extend(_items(row, offset))
-            more = complete_record_waiting(stream, offset)
+            more = more_waiting(stream, after_offset, offset, len(items))
     except OSError:
         raise ChamberlainError(
             ErrorCode.SOURCE_UNAVAILABLE, "The Claude chat log is unavailable."
         ) from None
     return items, offset, more
-
-
-def read(path: Path, after_offset: int = 0) -> tuple[list[ChatItem], int]:
-    """Display-only items and the next byte offset. Render the text as text nodes."""
-    items, offset, _ = read_page(path, after_offset)
-    return items, offset

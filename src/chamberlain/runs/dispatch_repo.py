@@ -1,5 +1,6 @@
 """SQL for durable Desktop pass dispatches. Writes join the caller's transaction."""
 
+import json
 import sqlite3
 from dataclasses import dataclass
 from typing import Literal
@@ -73,17 +74,6 @@ def expire(db: sqlite3.Connection, token: str) -> None:
     db.execute("UPDATE pass_dispatches SET state = 'expired' WHERE token = ?", (token,))
 
 
-def previous_attempts(db: sqlite3.Connection, run: str) -> list[dict[str, str]]:
-    rows = db.execute(
-        "SELECT previous_started_at AS started_at, previous_finished_at AS finished_at "
-        "FROM pass_dispatches WHERE run = ? AND state = 'started' "
-        "AND previous_started_at IS NOT NULL AND previous_finished_at IS NOT NULL "
-        "ORDER BY previous_started_at",
-        (run,),
-    )
-    return [dict(row) for row in rows]
-
-
 def started_session_zone(db: sqlite3.Connection, session: str) -> str | None:
     row = db.execute(
         "SELECT schedules.zone FROM pass_dispatches "
@@ -116,3 +106,20 @@ def started_by_token(db: sqlite3.Connection, token: str) -> Dispatch | None:
         "SELECT * FROM pass_dispatches WHERE token = ? AND state = 'started'", (token,)
     ).fetchone()
     return None if row is None else Dispatch(*row)
+
+
+def previous_attempts(db: sqlite3.Connection, runs: list[str]) -> dict[str, list[dict[str, str]]]:
+    """The earlier attempts of each of these runs, in one query (runs with none are absent)."""
+    rows = db.execute(
+        "SELECT run, previous_started_at AS started_at, previous_finished_at AS finished_at "
+        "FROM pass_dispatches WHERE run IN (SELECT value FROM json_each(?)) AND state = 'started' "
+        "AND previous_started_at IS NOT NULL AND previous_finished_at IS NOT NULL "
+        "ORDER BY previous_started_at",
+        (json.dumps(runs),),
+    )
+    found: dict[str, list[dict[str, str]]] = {}
+    for row in rows:
+        found.setdefault(row["run"], []).append(
+            {"started_at": row["started_at"], "finished_at": row["finished_at"]}
+        )
+    return found

@@ -57,7 +57,7 @@ from chamberlain.surface.viewer import (
     views,
 )
 from chamberlain.surface.viewer.gate import SECURITY_HEADERS, Refusal, check_api, check_basics
-from chamberlain.surface.viewer.restart import RestartState, SelfRestart
+from chamberlain.surface.viewer.restart import Activity, SelfRestart
 from chamberlain.writes import permission_tidy
 from chamberlain.writes.confirm import MAX_BODY, ConfirmationApp
 from chamberlain.writes.held import count_standalone_for_pass
@@ -121,6 +121,7 @@ class ViewerApp:
         passes: schedule_api.ManualPasses | None = None,
         dictation: dictation_api.DictationAPI | None = None,
         restart: SelfRestart | None = None,
+        activity: Activity | None = None,
     ) -> None:
         self._context = context
         self._now = now
@@ -128,10 +129,11 @@ class ViewerApp:
         self._origin = origin
         self._host = origin.split("://", 1)[-1]
         self._zone = "UTC" if policy is None else policy.zone
+        self.activity = activity or Activity()
         self._chat = chat or chat_api.ChatAPI(
-            DayChats(checkout_root(), CodexAdapter(), opener=open_link)
+            DayChats(checkout_root(), CodexAdapter(), opener=open_link), activity=self.activity
         )
-        self._passes = passes or schedule_api.ManualPasses(self._chat.days)
+        self._passes = passes or schedule_api.ManualPasses(self._chat.days, activity=self.activity)
         self._dictation = dictation or dictation_api.DictationAPI(None)
         self._home = threading.get_ident()
         self._refused: queue.SimpleQueue[tuple[str, str]] = queue.SimpleQueue()
@@ -188,23 +190,20 @@ class ViewerApp:
     def busy(self) -> bool:
         """True while anything runs in this process outside a request: the one answer the
         restart waits on (a chat or pass delivery, a transcription or a model download, a
-        refusal not yet audited). Call it from the serving thread."""
-        with contextlib.suppress(ChamberlainError):  # a finished delivery needs its claim closed
-            self._passes.settle(self._context())
-        return (
-            self._chat.busy()
-            or self._passes.starting()
-            or self._dictation.busy()
-            or not self._refused.empty()
-        )
+        refusal not yet audited)."""
+        return self.activity.active() or not self._refused.empty()
 
-    def restart_state(self) -> RestartState | None:
-        """What a self-restarting viewer on old code is doing. Between checks it is waiting."""
-        if self._restart is None:
-            return None
-        if self._restart.state is None and codeprint.out_of_date():
-            return "waiting"
-        return self._restart.state
+    def settle(self) -> None:
+        """Close the claims of finished manual passes. Call it from the serving thread."""
+        with contextlib.suppress(ChamberlainError):
+            self._passes.settle(self._context())
+
+    def restart_note(self) -> str | None:
+        """What the owner is told about old code: the restarter's note, or for a viewer that
+        cannot restart itself, to close it and start it again."""
+        if self._restart is not None:
+            return self._restart.note()
+        return codeprint.viewer_restart_note()
 
     def write_refusals(self) -> None:
         """Audit the refusals made off the serving thread. Call it from the serving thread."""
@@ -283,8 +282,6 @@ class ViewerApp:
             if method == "GET":
                 return 200, self._chat.read(ctx, _arg(query, "day"), _arg(query, "after"))
             return 200, self._chat.post(ctx, _json(body))
-        if path == "/api/report" and method == "GET":
-            return 200, report_api.front(ctx, _arg(query, "run"), self._zone, self.restart_state())
         if path == "/api/runs" and method == "POST":
             return 200, schedule_api.control(ctx, _json(body), self._passes)
         if method == "GET":
@@ -298,7 +295,7 @@ class ViewerApp:
                 pending := pending_owner_passes(ctx, standalone_asks=count_standalone_for_pass)
             ):
                 response["owner_passes"] = pending
-            if not closed and self.restart_state() is not None:
+            if not closed and self._restart is not None and self._restart.state is not None:
                 response["restart_expected"] = True
             return 200, response
         tidy = _PERMISSION_TIDY.match(path)
@@ -338,7 +335,10 @@ class ViewerApp:
                 return owner
         route = _READS.get(path)
         if route is not None:
-            return route(ctx, self._zone, query)
+            data = route(ctx, self._zone, query)
+            if path == "/api/report":
+                data["restart_needed"] = self.restart_note()
+            return data
         match = _RUN_REPORT.match(path)
         if match:
             return views.run_reports(ctx, match.group(1))
@@ -415,6 +415,7 @@ def _agent_model(ctx: Context) -> dict[str, str]:
 
 
 _READS: dict[str, Callable[[Context, str, _Query], dict[str, Any]]] = {
+    "/api/report": lambda c, z, q: report_api.front(c, _arg(q, "run"), z),
     "/api/startup": lambda c, z, q: {"rehearsal": c.rehearsal, **_agent_model(c)},
     "/api/overview": lambda c, z, q: views.overview(c),
     "/api/work": lambda c, z, q: views.work(c),

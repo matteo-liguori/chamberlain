@@ -291,7 +291,7 @@ def test_the_chat_shows_what_was_said_not_tool_results_or_thinking(tmp_path: Pat
     path = tmp_path / "s.jsonl"
     body = "".join(json.dumps(r) + chr(10) for r in rows)
     path.write_bytes((body + '{"type": "us').encode())
-    items, offset = transcript.read(path)
+    items, offset, _ = transcript.read_page(path)
     assert [(i.kind, i.text) for i in items] == [
         ("user", "Hello there"),
         ("tool", "Used start"),

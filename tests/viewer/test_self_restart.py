@@ -14,7 +14,7 @@ from chamberlain import codeprint
 from chamberlain.surface.agent.days import DayChats
 from chamberlain.surface.viewer import presence, restart, server
 from chamberlain.surface.viewer.app import ViewerApp
-from chamberlain.surface.viewer.restart import SelfRestart
+from chamberlain.surface.viewer.restart import Activity, SelfRestart
 
 
 class Clock:
@@ -47,18 +47,18 @@ def _restarter(
 def test_the_restart_waits_for_a_running_delivery_and_happens_once_idle(
     rig: Rig, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(codeprint, "out_of_date", lambda: True)
     checkout, home = tmp_path / "checkout", tmp_path / "codex"
     _rollout(home, checkout, rig.clock.now().date(), 1)
     held: list[Callable[[], None]] = []
-    clock = Clock()
+    clock, activity = Clock(), Activity()
     restarter, tried = _restarter(rig.app.context.data_root, clock)
     rig.viewer = ViewerApp(
         lambda: rig.app.context,
         token=rig.token,
         origin=ORIGIN,
-        chat=_chat(DayChats(checkout, Desktop(home)), spawn=held.append),
+        chat=_chat(DayChats(checkout, Desktop(home)), spawn=held.append, activity=activity),
         restart=restarter,
+        activity=activity,
     )
     assert rig.call("POST", "/api/chat", {"text": "Hello"}).status == 200
 
@@ -76,7 +76,6 @@ def test_the_restart_waits_for_a_running_delivery_and_happens_once_idle(
 def test_a_failing_preflight_keeps_the_old_viewer_serving_and_says_so(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(codeprint, "out_of_date", lambda: True)
     clock = Clock()
     restarter, tried = _restarter(rig.app.context.data_root, clock, loads=False)
     rig.viewer = ViewerApp(

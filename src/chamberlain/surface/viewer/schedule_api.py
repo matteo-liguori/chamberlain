@@ -1,10 +1,8 @@
 """The authenticated viewer's local schedule controls."""
 
-from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from threading import Lock
-from threading import Thread as Worker
 from typing import Any, Literal
 from urllib.parse import urlencode
 
@@ -13,23 +11,22 @@ from chamberlain.app.context import Context
 from chamberlain.attention.repo import scheduled_pass_in_progress
 from chamberlain.runs import dispatch as policy
 from chamberlain.runs import dispatch_repo, dispatch_status, repo
-from chamberlain.runs.models import RunRow, ScheduleRow
+from chamberlain.runs.models import RunRow, RunState, ScheduleRow
 from chamberlain.runs.plan import report_zone
 from chamberlain.runs.tuning import VIEWER_ACTOR
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import transaction
 from chamberlain.surface.agent import dispatch, rollout
 from chamberlain.surface.agent.days import DayChats, manual_marker
+from chamberlain.surface.viewer.background import Spawn, in_background
+from chamberlain.surface.viewer.restart import Activity
 
 STARTING = "Starting the pass..."
 _OUTCOME_SHOWN = timedelta(minutes=10)
 """A failed start is shown this long, so an old failure is not shown for the whole day."""
 
-Spawn = Callable[[Callable[[], None]], None]
 
-
-def _in_background(work: Callable[[], None]) -> None:
-    Worker(target=work, name="chamberlain-pass-delivery", daemon=True).start()
+_IN_BACKGROUND = in_background("chamberlain-pass-delivery")
 
 
 @dataclass
@@ -45,8 +42,15 @@ class ManualPasses:
     database connection: the claim is reserved first, and the worker's outcome is applied to it
     on the serving thread by `settle`, at the next read or request."""
 
-    def __init__(self, days: DayChats, *, spawn: Spawn = _in_background) -> None:
+    def __init__(
+        self,
+        days: DayChats,
+        *,
+        spawn: Spawn = _IN_BACKGROUND,
+        activity: Activity | None = None,
+    ) -> None:
         self.days = days
+        self._activity = activity or Activity()
         self._spawn = spawn
         self._lock = Lock()
         self._deliveries: list[_Delivery] = []
@@ -78,7 +82,7 @@ class ManualPasses:
                 with self._lock:
                     delivery.error, delivery.finished = error, True
 
-        self._spawn(work)
+        self._spawn(self._activity.wrap(work))
         self.settle(ctx)
         return {"pending": True, "run": claimed.run.handle}
 
@@ -169,11 +173,15 @@ def schedule_state(ctx: Context, schedule: ScheduleRow, busy: bool) -> dict[str,
     }
 
 
-def retry_state(ctx: Context, run: RunRow, *, busy: bool = False) -> bool:
+def retry_state(
+    ctx: Context, run: RunRow, *, busy: bool = False, schedule: ScheduleRow | None = None
+) -> bool:
+    """Whether Run again is offered. `schedule` is the run's, when the caller already holds it."""
     return (
         policy.enabled(ctx)
         and not busy
-        and policy.retryable(ctx, policy.schedule_named(ctx, run.schedule), run)
+        and run.state is RunState.INCOMPLETE
+        and policy.retryable(ctx, schedule or policy.schedule_named(ctx, run.schedule), run)
         and _busy(ctx) is None
     )
 

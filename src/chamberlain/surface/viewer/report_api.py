@@ -13,7 +13,6 @@ behind the viewer's token and Origin checks). Routes:
 import re
 from typing import Any
 
-from chamberlain import codeprint
 from chamberlain.app.context import Context
 from chamberlain.domain.grants import GrantState
 from chamberlain.domain.timefmt import ts
@@ -24,7 +23,6 @@ from chamberlain.runs.models import RunRow, RunState
 from chamberlain.runs.plan import report_zone
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.surface.viewer import schedule_api
-from chamberlain.surface.viewer.restart import RestartState
 from chamberlain.surface.viewer.views import pick
 from chamberlain.writes import permission_tidy
 from chamberlain.writes import repo as writes_repo
@@ -63,26 +61,32 @@ def _needs_you(ctx: Context) -> list[dict[str, Any]]:
     ]
 
 
-def _has_report(ctx: Context, run: RunRow) -> bool:
-    if run.report_owner is not None and run.report_owner != run.handle:
-        return False
-    return bool(runs_repo.report_handles(ctx.db, run.handle)) or (
-        run.report_owner is None and compose.stored_snapshot(ctx, run.handle) is not None
-    )
+def reported_runs(ctx: Context, runs: list[RunRow]) -> set[str]:
+    """The handles of these runs that have a report, from two queries however many runs there are.
+    A run that another run's report covers has none of its own."""
+    handles = [r.handle for r in runs]
+    kept = runs_repo.runs_with_report_handles(ctx.db, handles)
+    stored = report_repo.runs_with_stored_report(ctx.db, handles)
+    return {
+        r.handle
+        for r in runs
+        if r.report_owner in (None, r.handle)
+        and (r.handle in kept or (r.report_owner is None and r.handle in stored))
+    }
 
 
 def report_day(run: RunRow) -> str:
     return run.report_day or run.day
 
 
-def report_days(ctx: Context, runs: list[RunRow] | None = None) -> list[str]:
-    if runs is None:
-        runs = runs_repo.recent_runs(ctx.db, RUN_WINDOW)
+def report_days(runs: list[RunRow], reported: set[str]) -> list[str]:
     return sorted(
         {
             report_day(run)
             for run in runs
-            if run.state is RunState.MISSED or run.report_owner is not None or _has_report(ctx, run)
+            if run.state is RunState.MISSED
+            or run.report_owner is not None
+            or run.handle in reported
         },
         reverse=True,
     )
@@ -96,14 +100,16 @@ def _entry(run: RunRow) -> dict[str, Any]:
     }
 
 
-def reports_for_day(ctx: Context, day: str, runs: list[RunRow]) -> dict[str, Any]:
+def reports_for_day(
+    ctx: Context, day: str, runs: list[RunRow], reported: set[str]
+) -> dict[str, Any]:
     """Day history and factual pass status from the same read used by the front page."""
     kinds = {schedule.name: schedule.kind.value for schedule in runs_repo.schedules(ctx.db)}
     entries: list[dict[str, Any]] = []
     statuses: list[dict[str, Any]] = []
     for run in sorted(runs, key=lambda r: (r.started_at or r.due_at, r.handle)):
         owner = run.report_owner == run.handle
-        report = compose.read_composed(ctx, run) if _has_report(ctx, run) else None
+        report = compose.read_composed(ctx, run) if run.handle in reported else None
         entries.append(
             pick(run, "handle", "schedule", "started_at")
             | {"kind": kinds.get(run.schedule, ""), "state": run.state.value, "report": report}
@@ -137,14 +143,13 @@ def reports_for_day(ctx: Context, day: str, runs: list[RunRow]) -> dict[str, Any
     return {"day": day, "runs": entries, "passes": statuses}
 
 
-def front(
-    ctx: Context, chosen: str | None, zone: str, restart: RestartState | None = None
-) -> dict[str, Any]:
-    """Everything the front page draws. `restart` is what a self-restarting viewer is doing."""
+def front(ctx: Context, chosen: str | None, zone: str) -> dict[str, Any]:
+    """Everything the front page draws, but the viewer's own restart line (the app adds it)."""
     if chosen is not None and _RUN.match(chosen) is None:
         raise ChamberlainError(ErrorCode.REQUEST_INVALID, "That is not a run.", field="run")
     runs = runs_repo.recent_runs(ctx.db, RUN_WINDOW)
-    with_report = [r for r in runs if _has_report(ctx, r)]
+    reported = reported_runs(ctx, runs)
+    with_report = [r for r in runs if r.handle in reported]
     requested = next((r for r in runs if r.handle == chosen), None)
     target = (requested.report_owner or requested.handle) if requested else None
     shown = next((r for r in with_report if r.handle == target), None)
@@ -157,12 +162,12 @@ def front(
     now = ctx.clock.now()
     today = now.astimezone(report_zone(ctx)).date().isoformat()
     day = report_day(shown) if chosen is not None and shown is not None else today
-    daily = reports_for_day(ctx, day, [r for r in runs if report_day(r) == day])
+    daily = reports_for_day(ctx, day, [r for r in runs if report_day(r) == day], reported)
     return {
         **daily,
         "timezone": zone,
         "today": today,
-        "report_days": report_days(ctx, runs),
+        "report_days": report_days(runs, reported),
         "report": None if shown is None else compose.read_composed(ctx, shown),
         "earlier": [_entry(r) for r in with_report if r is not shown][:EARLIER_LIMIT],
         "waiting": waiting,
@@ -170,7 +175,6 @@ def front(
         "appointments_due": due_appointments(ctx),
         "permission_tidy": permission_tidy.pending(ctx),
         "upkeep": upkeep.cached_line(ctx),
-        "restart_needed": codeprint.viewer_restart_note(restart),
         "now": ts(now),
     }
 

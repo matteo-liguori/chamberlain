@@ -110,7 +110,7 @@ def test_g23_a_running_transcription_does_not_stop_the_viewer_answering(
 ) -> None:
     release = threading.Event()
     engine = FakeEngine(release)
-    monkeypatch.setattr(server, "local_engine", lambda root: engine)
+    monkeypatch.setattr(server, "local_engine", lambda root, wrap: engine)
     with serving(tmp_path / "data", []) as (viewer, _):
         token = (tmp_path / "data" / "run" / "viewer.token").read_text(encoding="utf-8")
         base = {"Host": f"127.0.0.1:{viewer.port}", "X-Chamberlain-Token": token}

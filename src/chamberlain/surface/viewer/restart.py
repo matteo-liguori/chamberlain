@@ -12,6 +12,7 @@ import subprocess
 import time
 from collections.abc import Callable
 from pathlib import Path
+from threading import Lock
 from typing import Final, Literal
 
 from chamberlain import codeprint
@@ -25,7 +26,37 @@ RETRY_SECONDS: Final = 300.0
 PREFLIGHT_SECONDS: Final = 20.0
 
 RestartState = Literal["waiting", "failed"]
+"""What a viewer on old code is doing: waiting for idle, or unable to load the new code."""
 Preflight = Callable[[], bool]
+Work = Callable[[], None]
+
+
+class Activity:
+    """What is running in this process outside a request: the one thing the restart waits on.
+
+    A background job is counted from `wrap`, on the thread that starts it, until it ends, so
+    there is no moment between starting and running when it goes unseen."""
+
+    def __init__(self) -> None:
+        self._lock = Lock()
+        self._running = 0
+
+    def wrap(self, work: Work) -> Work:
+        with self._lock:
+            self._running += 1
+
+        def counted() -> None:
+            try:
+                work()
+            finally:
+                with self._lock:
+                    self._running -= 1
+
+        return counted
+
+    def active(self) -> bool:
+        with self._lock:
+            return self._running > 0
 
 
 def preflight(command: list[str] | None = None, *, timeout: float = PREFLIGHT_SECONDS) -> bool:
@@ -67,7 +98,22 @@ class SelfRestart:
         self._clock = clock
         self._next_check = 0.0
         self._retry_at = 0.0
-        self.state: RestartState | None = None
+        self.state: RestartState | None = "waiting" if stale() else None
+
+    def note(self) -> str | None:
+        """For the owner: what the viewer says about its restart, or None when code is current."""
+        if self.state == "waiting":
+            return (
+                "Chamberlain was updated after the viewer started. The viewer will restart "
+                "itself once the work it is doing has finished."
+            )
+        if self.state == "failed":
+            return (
+                "Chamberlain was updated, but the new code could not be loaded, so the old "
+                "viewer is still running. Close the viewer and start it again "
+                "(`chamberlain viewer`) once the update is fixed."
+            )
+        return None
 
     def poll(self, busy: Callable[[], bool]) -> bool:
         """True when the viewer should hand over now. Cheap between checks."""
@@ -78,8 +124,8 @@ class SelfRestart:
         if not self._stale():
             self.state = None
             return False
+        self.state = "waiting"
         if busy():
-            self.state = "waiting"
             return False
         if now < self._retry_at:
             self.state = "failed"

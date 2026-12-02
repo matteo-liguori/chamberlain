@@ -7,6 +7,7 @@ a long transcription must not stop the report page and chat polling.
 """
 
 import importlib
+from collections.abc import Callable
 from dataclasses import asdict
 from pathlib import Path
 from threading import Lock
@@ -23,13 +24,15 @@ UNAVAILABLE = (
 )
 
 
-def local_engine(data_root: Path) -> DictationEngine | None:
+def local_engine(
+    data_root: Path, wrap: Callable[[Callable[[], None]], Callable[[], None]]
+) -> DictationEngine | None:
     """The speech engine for this data root, or None when its module is not installed."""
     try:
         module = importlib.import_module("chamberlain.dictation.engine")
     except ImportError:
         return None
-    return cast(DictationEngine, module.LocalDictation(data_root))
+    return cast(DictationEngine, module.LocalDictation(data_root, wrap=wrap))
 
 
 def _unavailable() -> dict[str, Any]:
@@ -50,12 +53,6 @@ class DictationAPI:
     def __init__(self, engine: DictationEngine | None) -> None:
         self._engine = engine
         self._busy = Lock()
-
-    def busy(self) -> bool:
-        """A recording is being transcribed, or the speech model is being downloaded."""
-        if self._engine is None:
-            return False
-        return self._busy.locked() or self._engine.status().model == "downloading"
 
     def status(self) -> dict[str, Any]:
         if self._engine is None:

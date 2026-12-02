@@ -5,6 +5,7 @@ else is read only (S-3): sources, source health, mail watermarks, operations, gr
 actions belong to other tracks. Callers wrap writes in `store.db.transaction`.
 """
 
+import json
 import sqlite3
 from dataclasses import dataclass
 
@@ -43,6 +44,15 @@ def freeze_run_report(db: sqlite3.Connection, run: str, frozen_at: str, report_j
 def get_run_report(db: sqlite3.Connection, run: str) -> str | None:
     row = db.execute("SELECT report_json FROM run_reports WHERE run = ?", (run,)).fetchone()
     return None if row is None else str(row["report_json"])
+
+
+def runs_with_stored_report(db: sqlite3.Connection, runs: list[str]) -> set[str]:
+    """Which of these runs have a stored snapshot (one query, nothing parsed)."""
+    rows = db.execute(
+        "SELECT run FROM run_reports WHERE run IN (SELECT value FROM json_each(?))",
+        (json.dumps(runs),),
+    ).fetchall()
+    return {str(row["run"]) for row in rows}
 
 
 # --- what the harness writes about a pass: other tracks' tables, read only -----------------------

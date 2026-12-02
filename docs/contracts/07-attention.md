@@ -363,14 +363,15 @@ stage; kinds are matched by their string value and an unplaced kind falls back t
   `restart_needed`, one plain line saying Chamberlain was updated since the tool server started
   and that the app of the configured agent (`tick.agent`, named from `agents.py`: Codex or Claude)
   needs restarting; the agent tells the owner. The viewer's `/api/report` carries its own line, as
-  the stale process there is the viewer; both lines are written in `codeprint.py`. The viewer
+  the stale process there is the viewer; the agent's line is written in `codeprint.py`, the viewer's by `SelfRestart.note` (a viewer that cannot restart itself says to close it and start it again). The viewer
   restarts itself (`surface/viewer/restart.py`), with no click and no new window:
   - *Detection.* From the idle hook on the serving thread, at most every 30 seconds, never in a
     rehearsal. A viewer made with an injected opener or app (a test's) does so only when given a
     `SelfRestart`.
-  - *Idle.* It waits until `ViewerApp.busy()` is false, the one answer: a chat or pass delivery
-    worker running (counted when it starts and ends, so a Claude turn, a Codex queue and its
-    fallback turn all hold it), a transcription or a model download, a refusal not yet audited.
+  - *Idle.* It waits until `ViewerApp.busy()` is false, the one answer: any background job
+    running (each is counted from the moment it is started until it ends, in one `Activity`: a
+    chat delivery, so a Claude turn, a Codex queue and its fallback turn; a manual pass start; a
+    transcription; a model download), or a refusal not yet audited.
     The report's line then says the viewer will restart itself once its work has finished.
   - *Preflight.* A child process with the same interpreter imports the new code (the command line
     and the viewer server) within 60 seconds. If it fails, the viewer keeps serving, logs, and

@@ -7,7 +7,6 @@ from dataclasses import asdict, dataclass
 from datetime import date, timedelta
 from pathlib import Path
 from threading import Lock
-from threading import Thread as Worker
 from typing import Any, cast
 from zoneinfo import ZoneInfo
 
@@ -27,7 +26,9 @@ from chamberlain.surface.agent.codex import (
 )
 from chamberlain.surface.agent.days import RETENTION, DayChats, registry
 from chamberlain.surface.agent.dispatch import open_thread
+from chamberlain.surface.viewer.background import Spawn, in_background
 from chamberlain.surface.viewer.owner_api import OWNER_OUTCOMES, link_title, recorded_answer
+from chamberlain.surface.viewer.restart import Activity
 
 PICKUP_WAIT = 10.0
 """Seconds after queueing before the page is told that Codex has not opened the chat."""
@@ -41,11 +42,8 @@ _SETTLED = frozenset({"seen", "saved", "failed"})
 _SETTLED_SHOWN = 600.0
 """A finished delivery is shown this long, so an old failure is not shown for the whole day."""
 
-Spawn = Callable[[Callable[[], None]], None]
 
-
-def _in_background(work: Callable[[], None]) -> None:
-    Worker(target=work, name="chamberlain-codex-delivery", daemon=True).start()
+_IN_BACKGROUND = in_background("chamberlain-codex-delivery")
 
 
 @dataclass
@@ -66,37 +64,22 @@ class ChatAPI:
         self,
         days: DayChats,
         *,
-        spawn: Spawn = _in_background,
+        spawn: Spawn = _IN_BACKGROUND,
         sleep: Callable[[float], None] = time.sleep,
         elapsed: Callable[[], float] = time.monotonic,
+        activity: Activity | None = None,
     ) -> None:
         self.days = days
+        self._activity = activity or Activity()
         self._spawn = spawn
         self._sleep = sleep
         self._elapsed = elapsed
         self._lock = Lock()
         self._fallback: dict[str, str] = {}
         self._delivery: dict[str, _Delivery] = {}
-        self._workers = 0
-
-    def busy(self) -> bool:
-        """True while a delivery worker (a Claude turn, a queue into Codex, its fallback turn)
-        is running, counted when it starts and when it ends, not guessed from its state."""
-        with self._lock:
-            return self._workers > 0
 
     def _start(self, work: Callable[[], None]) -> None:
-        with self._lock:
-            self._workers += 1
-
-        def counted() -> None:
-            try:
-                work()
-            finally:
-                with self._lock:
-                    self._workers -= 1
-
-        self._spawn(counted)
+        self._spawn(self._activity.wrap(work))
 
     def read(self, ctx: Context, raw_day: str | None, raw_offset: str | None) -> dict[str, Any]:
         timezone = report_zone(ctx)
@@ -346,7 +329,7 @@ def _size(path: Path) -> int:
 
 def _user_item_after(path: Path, offset: int) -> bool:
     try:
-        items, _ = rollout.read(path, offset)
+        items, _, _ = rollout.read_page(path, offset)
     except ChamberlainError:
         return False
     return any(item.kind == "user" for item in items)

@@ -109,7 +109,10 @@ def link_title(ctx: Context, handle: str) -> str | None:
     grant = repo.get_grant(ctx.db, handle)
     if grant is None or (op := held.pending_draft(ctx, grant)) is None:
         return None
-    return str(_draft_card(ctx, grant, op)["title"])
+    intent = op.intent()
+    assert isinstance(intent, MailSend)
+    parent = _action(ctx, grant.action) if grant.action else None
+    return str(parent[0]["title"]) if parent else intent.subject
 
 
 def recorded_answer(ctx: Context, handle: str) -> tuple[str, str, str] | None:

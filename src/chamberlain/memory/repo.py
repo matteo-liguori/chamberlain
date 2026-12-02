@@ -1264,3 +1264,53 @@ def fact_subjects(db: sqlite3.Connection) -> list[tuple[str, str]]:
     """Each fact's handle and subject, newest update first (repeats are the caller's)."""
     rows = _all(db, "SELECT handle, subject FROM facts ORDER BY updated_at DESC, subject, field")
     return [(str(row["handle"]), str(row["subject"])) for row in rows]
+
+
+def open_card_count(db: sqlite3.Connection) -> int:
+    return int(db.execute("SELECT count(*) FROM cards WHERE state = 'open'").fetchone()[0])
+
+
+def open_cards(db: sqlite3.Connection, limit: int) -> list[CardRow]:
+    """Open cards, most recently updated first, each with its count of open actions."""
+    return card_rows(
+        db.execute(
+            "SELECT c.handle, c.title, c.review_at, c.over_cap, (SELECT count(*) FROM actions a "
+            "WHERE a.card = c.handle AND a.state = 'open') AS open_actions "
+            "FROM cards c WHERE c.state = 'open' ORDER BY c.updated_at DESC, c.handle LIMIT ?",
+            (limit,),
+        )
+    )
+
+
+def open_card_details(db: sqlite3.Connection, handle: str | None, limit: int) -> list[CardRow]:
+    """Open cards with goal and position, most recently updated first; just `handle` if given."""
+    return card_rows(
+        db.execute(
+            "SELECT handle, title, goal, position, review_at, over_cap, updated_at FROM cards "
+            "WHERE state = 'open' AND (? IS NULL OR handle = ?) "
+            "ORDER BY updated_at DESC, handle LIMIT ?",
+            (handle, handle, limit),
+        )
+    )
+
+
+@dataclass(frozen=True)
+class ClosedAction:
+    title: str
+    state: str
+    outcome: str | None
+    closed_at: str
+    card_title: str
+
+
+def closed_actions_between(
+    db: sqlite3.Connection, start: str, end: str, limit: int
+) -> list[ClosedAction]:
+    """Actions done or dropped in `[start, end)`, newest first, with their card's title."""
+    rows = db.execute(
+        "SELECT a.title, a.state, a.outcome, a.closed_at, c.title AS card_title FROM actions a "
+        "JOIN cards c ON c.handle = a.card WHERE a.state IN ('done', 'dropped') "
+        "AND a.closed_at >= ? AND a.closed_at < ? ORDER BY a.closed_at DESC, a.handle LIMIT ?",
+        (start, end, limit),
+    )
+    return [ClosedAction(*row) for row in rows]
