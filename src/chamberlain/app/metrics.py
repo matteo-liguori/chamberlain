@@ -9,8 +9,7 @@ from datetime import timedelta
 
 from chamberlain.app.context import Context
 from chamberlain.app.core import REPLY_SIZE_PATTERN
-from chamberlain.attention.overrides import apply_overrides
-from chamberlain.attention.rules import load_rules
+from chamberlain.attention.overrides import effective_rules
 from chamberlain.domain.timefmt import ts
 from chamberlain.memory.metrics import memory_metrics
 from chamberlain.schema.tools import Metrics
@@ -33,8 +32,7 @@ def largest_reply_chars(ctx: Context) -> int:
 
 def guidance_total_chars(ctx: Context) -> int:
     """The text of every rule in force, owner patches applied."""
-    applied = apply_overrides(load_rules(), ctx.data_root)
-    return sum(len(rule.text) for rule in applied.rules)
+    return sum(len(rule.text) for rule in effective_rules(ctx))
 
 
 def collect_metrics(ctx: Context) -> Metrics:

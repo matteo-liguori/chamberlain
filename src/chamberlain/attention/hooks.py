@@ -12,9 +12,9 @@ from typing import cast
 from chamberlain.app.context import Context
 from chamberlain.attention import inbox, repo, sessions, tick
 from chamberlain.attention.models import EventRow
-from chamberlain.attention.overrides import apply_overrides
+from chamberlain.attention.overrides import effective_rules
 from chamberlain.attention.owner_rules import INLINE_MAX
-from chamberlain.attention.rules import Rule, load_rules
+from chamberlain.attention.rules import Rule
 from chamberlain.attention.selection import Chosen, Selected, Situation, select
 from chamberlain.attention.triage import TRIAGE_RULE_IDS, parts_of
 from chamberlain.attention.work import next_step, notice
@@ -167,11 +167,7 @@ class AttentionHooks:
             error_category=None if reply.error is None else reply.error.category.value,
             events=tuple(events.values()),
         )
-        rules = tuple(
-            rule
-            for rule in apply_overrides(load_rules(), ctx.data_root).rules
-            if rule.id not in TRIAGE_RULE_IDS
-        )
+        rules = tuple(rule for rule in effective_rules(ctx) if rule.id not in TRIAGE_RULE_IDS)
         ledger = repo.delivered_versions(db, session) if active and session is not None else {}
         picked = select(rules, situation, ledger)
         beginning = self._stage_group(request, rules, ledger, picked)

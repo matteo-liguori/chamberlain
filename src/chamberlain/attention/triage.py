@@ -9,9 +9,8 @@ from pydantic import ValidationError
 
 from chamberlain.app.context import Context, Result
 from chamberlain.attention import repo
-from chamberlain.attention.overrides import apply_overrides
 from chamberlain.attention.owner_rules import INLINE_MAX, OUTSIDE_BUDGET, WHERE_WHEN
-from chamberlain.attention.rules import load_rules
+from chamberlain.attention.rules import Rule
 from chamberlain.domain.canonical import sha256_text
 from chamberlain.domain.mail import FolderRole
 from chamberlain.domain.timefmt import parse, ts
@@ -79,8 +78,8 @@ def parts_of(text: str, size: int = _RULE_PART_CHARS) -> list[str]:
     return result
 
 
-def _rules(ctx: Context) -> tuple[TriageRule, ...]:
-    effective = {r.id: r for r in apply_overrides(load_rules(), ctx.data_root).rules}
+def _rules(effective_rules: tuple[Rule, ...]) -> tuple[TriageRule, ...]:
+    effective = {r.id: r for r in effective_rules}
     lines: list[TriageRule] = []
     for rule_id in _RULE_ORDER:
         rule = effective.get(rule_id)
@@ -94,7 +93,7 @@ def _rules(ctx: Context) -> tuple[TriageRule, ...]:
     return tuple(lines)
 
 
-def reserve(ctx: Context, tool: str, kinds: Collection[str]) -> int:
+def reserve(effective: tuple[Rule, ...], tool: str, kinds: Collection[str]) -> int:
     """Characters to leave free for the owner's groups that ride in the guidance of this reply.
 
     A group rides only where `WHERE_WHEN` says: on its tool, or with its event among the work."""
@@ -103,7 +102,6 @@ def reserve(ctx: Context, tool: str, kinds: Collection[str]) -> int:
         when = WHERE_WHEN[rule_id.removeprefix("owner.")]
         return when.get("event") in kinds or when.get("tool") == tool
 
-    effective = apply_overrides(load_rules(), ctx.data_root).rules
     return sum(
         len(r.text) + 40 * (len(r.text) // 500 + 1)
         for r in effective
@@ -111,7 +109,7 @@ def reserve(ctx: Context, tool: str, kinds: Collection[str]) -> int:
     )
 
 
-def gather(ctx: Context) -> TriageSnapshot:
+def gather(ctx: Context, effective: tuple[Rule, ...]) -> TriageSnapshot:
     folders: list[FilingFolder] = []
     gaps: list[CoverageGap] = []
     for source in ctx.sources.daily_mail():
@@ -144,7 +142,7 @@ def gather(ctx: Context) -> TriageSnapshot:
             folders.append(line)
     cards = open_cards_index(ctx)
     return TriageSnapshot(
-        rules=_rules(ctx),
+        rules=_rules(effective),
         cards=cards,
         folders=tuple(folders),
         gaps=tuple(gaps),

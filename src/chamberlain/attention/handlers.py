@@ -15,8 +15,8 @@ from chamberlain.app.context import Context, DoctorCheckFn, Handler, Hooks, Resu
 from chamberlain.attention import inbox, older, repo, sessions, stage_work, sync, tick, triage
 from chamberlain.attention.collect import source_healths
 from chamberlain.attention.hooks import HOOKS as _HOOKS
-from chamberlain.attention.overrides import apply_overrides
-from chamberlain.attention.rules import Rule, load_rules, rule_problems
+from chamberlain.attention.overrides import apply_overrides, effective_rules
+from chamberlain.attention.rules import load_rules, rule_problems
 from chamberlain.attention.sent_copies import sent_copy_checks
 from chamberlain.attention.tuning import GUIDE_PAGE
 from chamberlain.attention.work import work_item
@@ -103,12 +103,11 @@ def _offer(
         events, total = everything[:limit], len(everything)
     start_reply = isinstance(response, StartResponse)
     more_field = "more_work" if start_reply else "remaining"
-    snapshot = (
-        triage.gather(ctx)
-        if any(e.kind is EventKind.MAIL_NEW_UNMATCHED for e in events)
-        and not repo.has_delivered_mail(ctx.db, session)
-        else None
-    )
+    wants_index = any(
+        e.kind is EventKind.MAIL_NEW_UNMATCHED for e in events
+    ) and not repo.has_delivered_mail(ctx.db, session)
+    rules = effective_rules(ctx) if wants_index else ()
+    snapshot = triage.gather(ctx, rules) if wants_index else None
     if snapshot is not None and not full_index:
         snapshot = triage.unchanged_since(ctx, session, snapshot)
     with transaction(ctx.db):
@@ -126,7 +125,7 @@ def _offer(
                     data,
                     steps,
                     snapshot,
-                    triage.reserve(ctx, "start" if start_reply else "next", kinds),
+                    triage.reserve(rules, "start" if start_reply else "next", kinds),
                 )
                 if page is None:
                     continue
@@ -306,7 +305,7 @@ def next_work(ctx: Context, request: NextRequest) -> Result:
             ctx,
             NextResponse(remaining=repo.count_candidates(ctx.db, session)),
             (),
-            triage.gather(ctx),
+            triage.gather(ctx, effective_rules(ctx)),
         )
     if request.handled or request.older_mail or request.mail_decisions:
         with transaction(ctx.db):
@@ -390,11 +389,6 @@ def _decode(cursor: str | None) -> int:
         "That page cursor is not valid.",
         fix="Call guide again without a cursor.",
     )
-
-
-def effective_rules(ctx: Context) -> tuple[Rule, ...]:
-    """The shared rules with the owner's private patches applied (A-18)."""
-    return apply_overrides(load_rules(), ctx.data_root).rules
 
 
 def guide(ctx: Context, request: GuideRequest) -> Result:
