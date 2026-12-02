@@ -25,6 +25,7 @@ from chamberlain.connectors.calendar_support.paging import (
     offset_page,
 )
 from chamberlain.connectors.calendar_support.port import (
+    CLIENT_ONLY,
     CalendarWritePort,
     Current,
     Observation,
@@ -57,15 +58,12 @@ from chamberlain.domain.intents import (
 from chamberlain.domain.operations import (
     Prepared,
     ProviderReceipt,
-    Verification,
 )
 from chamberlain.domain.recurrence import parse_occurrence_id
 from chamberlain.ports.clock import Clock
 from chamberlain.ports.page import Gap, Page
 from chamberlain.schema.base import Model
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
-
-_CLIENT_ONLY = Verification(client_verified=True, server_verified=False)
 
 Json = dict[str, JsonValue]
 
@@ -494,4 +492,4 @@ def _verified_text(item: wire.CalendarItem, event_id: str, wanted: EventFields) 
 
 
 def _receipt(event_id: str, text: str) -> ProviderReceipt:
-    return ProviderReceipt(locator=event_id, etag=ics.text_etag(text), verification=_CLIENT_ONLY)
+    return ProviderReceipt(locator=event_id, etag=ics.text_etag(text), verification=CLIENT_ONLY)

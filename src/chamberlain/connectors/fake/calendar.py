@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 from pydantic import JsonValue
 
 from chamberlain.connectors.calendar_support.ics import split_locator
-from chamberlain.connectors.calendar_support.port import calendar_capabilities
+from chamberlain.connectors.calendar_support.port import SERVER_VERIFIED, calendar_capabilities
 from chamberlain.connectors.fake.world import FakeWorld, StoredEvent, text
 from chamberlain.domain.calendar import (
     CalendarEvent,
@@ -42,14 +42,12 @@ from chamberlain.domain.operations import (
     ProviderReceipt,
     ReconcileResult,
     ReconcileStatus,
-    Verification,
 )
 from chamberlain.domain.recurrence import expand, occurrence_id, parse_occurrence_id
 from chamberlain.ports.page import Page
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
 _K = IntentKind
-_VERIFIED = Verification(client_verified=True, server_verified=True)
 _ANSWERS = {
     "accepted": Response.ACCEPTED,
     "tentative": Response.TENTATIVE,
@@ -275,7 +273,9 @@ class FakeCalendar:
                 raise ChamberlainError(ErrorCode.REMOTE_CHANGED, "An event with this uid exists.")
             stored = self._create(source, EventFields.model_validate(data["fields"]), uid)
             self._invite(source, stored)
-            return ProviderReceipt(locator=stored.id, etag=stored.etag, verification=_VERIFIED)
+            return ProviderReceipt(
+                locator=stored.id, etag=stored.etag, verification=SERVER_VERIFIED
+            )
         locator = text(data, "locator")
         base, occurrence = split_locator(locator)
         stored = self._current(source, base, text(data, "expected_etag"))
@@ -299,7 +299,7 @@ class FakeCalendar:
                 self._reinvite(source, stored, before)
         stored.sequence += 1
         stored.updated = self._world.clock.now()
-        return ProviderReceipt(locator=locator, etag=stored.etag, verification=_VERIFIED)
+        return ProviderReceipt(locator=locator, etag=stored.etag, verification=SERVER_VERIFIED)
 
     def _create(self, source: str, fields: EventFields, uid: str | None) -> StoredEvent:
         event_id = self._world.next_event_id()
@@ -441,7 +441,7 @@ class FakeCalendar:
 
     def _present(self, stored: StoredEvent, locator: str | None = None) -> ReconcileResult:
         receipt = ProviderReceipt(
-            locator=locator or stored.id, etag=stored.etag, verification=_VERIFIED
+            locator=locator or stored.id, etag=stored.etag, verification=SERVER_VERIFIED
         )
         return ReconcileResult(status=ReconcileStatus.PRESENT, receipt=receipt)
 

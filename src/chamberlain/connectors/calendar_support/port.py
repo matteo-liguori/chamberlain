@@ -41,6 +41,10 @@ from chamberlain.domain.operations import (
 )
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
+SERVER_VERIFIED = Verification(client_verified=True, server_verified=True)
+CLIENT_ONLY = Verification(client_verified=True, server_verified=False)
+"""What a calendar write's receipt proves: read back from the server, or only on the client."""
+
 
 @dataclass(frozen=True)
 class Current:

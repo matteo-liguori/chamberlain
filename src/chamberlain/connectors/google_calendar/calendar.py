@@ -26,6 +26,7 @@ from chamberlain.connectors.calendar_support.http import (
 from chamberlain.connectors.calendar_support.paging import decode_token, encode_token
 from chamberlain.connectors.calendar_support.port import (
     DEADLINE_SECONDS,
+    SERVER_VERIFIED,
     CalendarWritePort,
     Current,
     Observation,
@@ -58,13 +59,12 @@ from chamberlain.domain.intents import (
     CalendarUpdate,
     IntentKind,
 )
-from chamberlain.domain.operations import Prepared, ProviderReceipt, Verification
+from chamberlain.domain.operations import Prepared, ProviderReceipt
 from chamberlain.ports.clock import Clock
 from chamberlain.ports.page import Page
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
 BASE: Final = "https://www.googleapis.com/calendar/v3"
-_VERIFIED = Verification(client_verified=True, server_verified=True)
 _EDIT_METHODS = {
     IntentKind.CALENDAR_UPDATE: "PUT",
     IntentKind.CALENDAR_DELETE: "DELETE",
@@ -246,7 +246,7 @@ class GoogleCalendar(CalendarWritePort):
         if item.get("status") == "cancelled":
             deleting = kind is IntentKind.CALENDAR_DELETE
             if deleting and reply is not None:
-                receipt = ProviderReceipt(locator=target, verification=_VERIFIED)
+                receipt = ProviderReceipt(locator=target, verification=SERVER_VERIFIED)
             return Observation(
                 present=True,
                 delete_confirmed=deleting,
@@ -377,5 +377,5 @@ def _own_answer(item: Resource) -> str | None:
 
 def _receipt(item: Resource) -> ProviderReceipt:
     return ProviderReceipt(
-        locator=str(item["id"]), etag=str(item.get("etag") or ""), verification=_VERIFIED
+        locator=str(item["id"]), etag=str(item.get("etag") or ""), verification=SERVER_VERIFIED
     )

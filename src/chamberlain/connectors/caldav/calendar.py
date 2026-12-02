@@ -40,6 +40,7 @@ from chamberlain.connectors.calendar_support.paging import (
 )
 from chamberlain.connectors.calendar_support.port import (
     DEADLINE_SECONDS,
+    SERVER_VERIFIED,
     CalendarWritePort,
     Current,
     Observation,
@@ -76,13 +77,12 @@ from chamberlain.domain.intents import (
     CalendarUpdate,
     IntentKind,
 )
-from chamberlain.domain.operations import Prepared, ProviderReceipt, Verification
+from chamberlain.domain.operations import Prepared, ProviderReceipt
 from chamberlain.domain.recurrence import parse_occurrence_id
 from chamberlain.ports.clock import Clock
 from chamberlain.ports.page import Gap, Page
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
-_VERIFIED = Verification(client_verified=True, server_verified=True)
 _PARTSTAT = {"accepted": "ACCEPTED", "tentative": "TENTATIVE", "declined": "DECLINED"}
 _CALENDAR_TYPE = {"Content-Type": 'text/calendar; charset="utf-8"'}
 _XML_TYPE = {"Content-Type": "application/xml; charset=utf-8"}
@@ -518,4 +518,4 @@ def _event(
 
 
 def _receipt(name: str, etag: str | None) -> ProviderReceipt:
-    return ProviderReceipt(locator=name, etag=etag or None, verification=_VERIFIED)
+    return ProviderReceipt(locator=name, etag=etag or None, verification=SERVER_VERIFIED)
