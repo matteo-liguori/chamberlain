@@ -464,8 +464,7 @@ def acknowledge_card_note(db: sqlite3.Connection, note: int, card: str) -> bool:
 
 def card_notes(db: sqlite3.Connection, card: str) -> list[NoteRow]:
     rows = db.execute(
-        f"SELECT {_NOTE_COLUMNS} FROM user_notes "
-        "WHERE card = ? AND state = 'open' ORDER BY id",
+        f"SELECT {_NOTE_COLUMNS} FROM user_notes WHERE card = ? AND state = 'open' ORDER BY id",
         (card,),
     )
     return [NoteRow(*r) for r in rows]
