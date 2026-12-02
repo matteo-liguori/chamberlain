@@ -83,6 +83,38 @@
   }
   // ENCODER END
 
+  // METER START
+  // How loud the microphone is, so the owner can see whether their voice arrives.
+  var SOUND_RMS = 0.006; // above room noise, below quiet speech
+  var DEAD_RMS = 0.002; // a recording that never rose above this carried no sound at all
+  var QUIET_MS = 5000;
+
+  function rms(samples) {
+    var sum = 0;
+    for (var i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
+    return samples.length ? Math.sqrt(sum / samples.length) : 0;
+  }
+
+  // 0..1 for the meter; the square root makes ordinary speech move it visibly.
+  function meterLevel(value) {
+    return Math.min(1, Math.sqrt(value) * 3);
+  }
+
+  // Follows one recording: has sound arrived lately, and did any arrive at all?
+  function levelWatch(now) {
+    var peak = 0;
+    var lastSound = now;
+    return {
+      feed: function (value, at) {
+        if (value > peak) peak = value;
+        if (value >= SOUND_RMS) lastSound = at;
+      },
+      quiet: function (at) { return at - lastSound >= QUIET_MS; },
+      silent: function () { return peak < DEAD_RMS; },
+    };
+  }
+  // METER END
+
   // Where `text` goes in `value`: over the selection, with a space on a side that needs one.
   function splice(value, start, end, text) {
     var before = value.slice(0, start);
@@ -125,13 +157,18 @@
   }
 
   // --- the one recording, shared by every chat panel ---------------------------------------
-  var state = { mode: "idle", elapsed: 0, message: "", warn: false, interim: "" };
+  var state = { mode: "idle", elapsed: 0, message: "", warn: false, interim: "", level: 0 };
   var controls = [];
   var sink = null;
   var ticker = null;
   var local = null;
   var speech = null;
   var heard = false;
+  var watch = null; // the level watch of the recording in progress
+  var meter = null; // the browser engine's own microphone tap, which only measures
+  var quiet = false;
+  var inputName = "";
+  var recordingNote = "";
 
   function notify() {
     controls = controls.filter(function (c) { return !c.wasConnected || c.root.isConnected; });
@@ -142,7 +179,10 @@
     state.mode = mode;
     state.message = message || "";
     state.warn = !!warn;
-    if (mode !== "recording") state.interim = "";
+    if (mode !== "recording") {
+      state.interim = "";
+      state.level = 0;
+    }
     notify();
   }
 
@@ -154,6 +194,77 @@
       state.elapsed = (Date.now() - began) / 1000;
       notify();
     }, 250);
+  }
+
+  function beginWatch(note, name) {
+    watch = levelWatch(Date.now());
+    quiet = false;
+    inputName = name || "";
+    recordingNote = note;
+    state.level = 0;
+  }
+
+  // Called with each loudness reading: moves the meter and raises or clears the silence warning.
+  function heardLevel(value) {
+    if (!watch || state.mode !== "recording") return;
+    var now = Date.now();
+    watch.feed(value, now);
+    var level = meterLevel(value);
+    state.level = Math.max(level, state.level * 0.8);
+    var isQuiet = watch.quiet(now);
+    if (isQuiet === quiet) {
+      notify();
+      return;
+    }
+    quiet = isQuiet;
+    set("recording", quiet ? "I’m not hearing anything — check the microphone." +
+      (inputName ? " Using: " + inputName + "." : "") : recordingNote, quiet);
+  }
+
+  // Ends the watch and says whether the microphone carried any sound.
+  function endWatch() {
+    var none = !!watch && watch.silent();
+    watch = null;
+    quiet = false;
+    return none;
+  }
+
+  // The browser recogniser gives no samples, so a second tap on the microphone measures them.
+  function startMeter() {
+    var Context = window.AudioContext || window.webkitAudioContext;
+    if (!Context || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
+    var mine = { stopped: false, stream: null, ctx: null, timer: null };
+    meter = mine;
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      if (mine.stopped) {
+        stream.getTracks().forEach(function (track) { track.stop(); });
+        return;
+      }
+      var ctx = new Context();
+      var analyser = ctx.createAnalyser();
+      analyser.fftSize = 2048;
+      var samples = new Float32Array(analyser.fftSize);
+      ctx.createMediaStreamSource(stream).connect(analyser);
+      mine.stream = stream;
+      mine.ctx = ctx;
+      var track = stream.getAudioTracks()[0];
+      inputName = track && track.label ? track.label : "";
+      if (ctx.state === "suspended") ctx.resume();
+      mine.timer = setInterval(function () {
+        analyser.getFloatTimeDomainData(samples);
+        heardLevel(rms(samples));
+      }, 100);
+    }, function () { /* no meter; the recogniser reports its own microphone trouble */ });
+  }
+
+  function stopMeter() {
+    var mine = meter;
+    meter = null;
+    if (!mine) return;
+    mine.stopped = true;
+    clearInterval(mine.timer);
+    if (mine.stream) mine.stream.getTracks().forEach(function (track) { track.stop(); });
+    if (mine.ctx) mine.ctx.close();
   }
 
   function deliver(text) {
@@ -193,15 +304,19 @@
         var input = event.inputBuffer;
         var channels = [];
         for (var c = 0; c < input.numberOfChannels; c++) channels.push(input.getChannelData(c));
-        recording.chunks.push(downmix(channels));
+        var mono = downmix(channels);
+        recording.chunks.push(mono);
         recording.frames += input.length;
+        heardLevel(rms(mono));
         if (recording.frames >= MAX_SECONDS * recording.rate) finishLocal(true);
       };
       source.connect(processor);
       processor.connect(ctx.destination); // silent: the processor writes no output
       local = recording;
       if (ctx.state === "suspended") ctx.resume();
-      set("recording", "Recording. Click Dictate again to stop.");
+      var track = stream.getAudioTracks()[0];
+      beginWatch("Recording. Click Dictate again to stop.", track && track.label);
+      set("recording", recordingNote);
       startClock();
     }, function (error) {
       set("idle", micProblem(error), true);
@@ -218,6 +333,7 @@
     recording.processor.disconnect();
     recording.stream.getTracks().forEach(function (track) { track.stop(); });
     recording.ctx.close();
+    var noSound = endWatch();
     if (!recording.frames) {
       set("idle", "Nothing was recorded.", true);
       return;
@@ -229,7 +345,7 @@
     V.api("POST", "/api/dictation/transcribe", new Blob([wav], { type: "audio/wav" }),
       { type: "audio/wav", timeout: TRANSCRIBE_TIMEOUT_MS }).then(function (result) {
       var added = deliver(result.text);
-      set("idle", added ? note + ADDED : note + "No speech was heard.", !added);
+      set("idle", added ? note + ADDED : note + (noSound ? "The microphone picked up no sound." : "No speech was heard."), !added);
     }, function (error) {
       set("idle", note + "Couldn’t turn the recording into text. " + (error.status ? error.message : "The viewer did not answer."), true);
     });
@@ -285,14 +401,22 @@
       set("idle", "Couldn’t start browser speech. " + error.message, true);
       return;
     }
-    set("recording", "Listening. Click Dictate again to stop.");
+    beginWatch("Listening. Click Dictate again to stop.", "");
+    set("recording", recordingNote);
     startClock();
+    startMeter();
   }
 
   function finishBrowser(message, warn) {
     if (!speech) return;
     speech = null;
     clearInterval(ticker);
+    stopMeter();
+    var noSound = endWatch();
+    if (!message && !heard) {
+      message = noSound ? "The microphone picked up no sound." : "No speech was heard.";
+      warn = true;
+    }
     set("idle", message || (heard ? ADDED : ""), warn);
   }
 
@@ -415,7 +539,8 @@
     var change = el("button", { type: "button", class: "voice-change", text: "Voice input", onclick: choose });
     var interim = el("span", { class: "voice-interim muted", "aria-hidden": "true" });
     var status = el("p", { class: "voice-status muted", role: "status" });
-    var root = el("div", { class: "chat-voice" }, button, change);
+    var level = el("meter", { class: "voice-meter", min: "0", max: "1", value: "0", "aria-hidden": "true", hidden: "" });
+    var root = el("div", { class: "chat-voice" }, button, level, change);
     var line = el("div", { class: "chat-voice-line" }, status, interim);
     var self = {
       root: root,
@@ -428,6 +553,8 @@
         button.className = "act chat-mic" + (recording ? " recording" : "");
         button.disabled = state.mode === "transcribing";
         label.textContent = recording ? "Stop" : state.mode === "transcribing" ? "Transcribing…" : "Dictate";
+        level.hidden = !recording;
+        level.setAttribute("value", String(state.level));
         time.textContent = recording && state.elapsed ? clock(state.elapsed) : "";
         change.disabled = state.mode !== "idle";
         if (status.textContent !== state.message) status.textContent = state.message;

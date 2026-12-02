@@ -370,6 +370,8 @@ input[type="text"], input[type="password"] {
 .voice-dot { width: 0.6rem; height: 0.6rem; border-radius: 50%; border: 2px solid currentColor; }
 .chat-mic.recording { border-color: var(--red); color: var(--red); font-weight: 600; }
 .chat-mic.recording .voice-dot { background: var(--red); border-color: var(--red); animation: voice-pulse 1.2s ease-in-out infinite; }
+.voice-meter { width: 4rem; height: 0.7rem; flex: 0 0 auto; }
+.voice-meter[hidden] { display: none; }
 .voice-time { font-variant-numeric: tabular-nums; }
 .voice-change { background: none; border: 0; padding: 0.2rem; color: var(--muted); font: inherit; font-size: 0.85rem; text-decoration: underline; cursor: pointer; }
 .voice-change:disabled { opacity: 0.55; cursor: default; }
