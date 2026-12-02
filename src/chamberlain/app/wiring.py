@@ -10,6 +10,7 @@ from chamberlain.app.context import (
     Context,
     Handler,
     Services,
+    ShowHeld,
     SourceRouter,
     StartStep,
     SyncBudget,
@@ -114,33 +115,29 @@ def tick_steps(
             return [] if report is None else report.summary()
 
         on_start.append(clean_up_mail)
+    show_held: ShowHeld | None = None
     if open_viewer:
 
-        def show_the_viewer(ctx: Context, agent: str) -> list[str]:
-            if agent == LIVE_TEST_AGENT:
-                return []  # a test run must not open browser tabs
-            try:
-                viewer_presence.open_viewer(ctx.data_root)
-            except Exception:
-                log_failure(log, "opening the viewer at session start failed")
-            return []
-
-        on_start.append(show_the_viewer)
-
-        def show_held(ctx: Context, agent: str, grant: str) -> bool:
+        def open_it(ctx: Context, agent: str, grant: str | None = None) -> bool:
             if agent == LIVE_TEST_AGENT:
                 return False  # a test run must not open browser tabs
             try:
                 viewer_presence.open_viewer(ctx.data_root, grant=grant)
             except Exception:
-                log_failure(log, "opening the viewer on a held reply failed")
+                when = "at session start" if grant is None else "on a held reply"
+                log_failure(log, f"opening the viewer {when} failed")
                 return False
             return True
 
-        return TickSteps(
-            always=tuple(always), extra=tuple(extra), on_start=tuple(on_start), show_held=show_held
-        )
-    return TickSteps(always=tuple(always), extra=tuple(extra), on_start=tuple(on_start))
+        def show_the_viewer(ctx: Context, agent: str) -> list[str]:
+            open_it(ctx, agent)
+            return []
+
+        show_held = open_it
+        on_start.append(show_the_viewer)
+    return TickSteps(
+        always=tuple(always), extra=tuple(extra), on_start=tuple(on_start), show_held=show_held
+    )
 
 
 def build_app(
