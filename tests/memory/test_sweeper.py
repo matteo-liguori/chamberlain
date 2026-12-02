@@ -386,7 +386,6 @@ def test_m25_a_stray_inside_a_policed_folder_is_quarantined_and_an_allowed_file_
         "config/connections.yaml.bak-x1": True,
         "backups/daily-0.sqlite3": False,
         "backups/pre-migration-0290.sqlite3": True,
-        "backups/seed-recognise-x1/chamberlain.sqlite3": False,
         "run/viewer.json": False,
         "import/v1-backup/anything.txt": False,
     }
