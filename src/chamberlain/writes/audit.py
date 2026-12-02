@@ -55,6 +55,11 @@ def _split(value: str | None) -> tuple[int, str] | None:
     return (int(seq), digest) if seq.isdigit() and digest else None
 
 
+def _checkpoint(db: sqlite3.Connection) -> tuple[int, str]:
+    """The `seq` and hash the remaining chain starts after; the genesis when never pruned."""
+    return _split(get_state(db, CHECKPOINT_KEY)) or (0, GENESIS)
+
+
 class AuditChain:
     """The audit log bound to one connection and clock."""
 
@@ -75,11 +80,7 @@ class AuditChain:
         db = self._db
         with transaction(db):
             last = repo.audit_last(db)
-            if last is not None:
-                prev = last.hash
-            else:
-                checkpoint = _split(get_state(db, CHECKPOINT_KEY))
-                prev = checkpoint[1] if checkpoint else GENESIS
+            prev = last.hash if last is not None else _checkpoint(db)[1]
             seq = repo.audit_next_seq(db)
             text = " ".join(summary.split())[:SUMMARY_MAX]
             at = stamp(self._clock)
@@ -111,10 +112,9 @@ class ChainReport:
 def verify(db: sqlite3.Connection) -> ChainReport:
     """Walk the chain; report the first broken `seq` (G-21)."""
     rows = repo.audit_rows(db)
-    checkpoint = _split(get_state(db, CHECKPOINT_KEY))
+    checkpoint = _checkpoint(db)
     head = _split(get_state(db, HEAD_KEY))
-    expected_prev = checkpoint[1] if checkpoint else GENESIS
-    expected_seq = checkpoint[0] + 1 if checkpoint else 1
+    expected_seq, expected_prev = checkpoint[0] + 1, checkpoint[1]
     for row in rows:
         if row.seq != expected_seq:
             return ChainReport(False, len(rows), expected_seq, "a row is missing")

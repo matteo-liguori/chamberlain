@@ -86,10 +86,6 @@ def _scope(rule: Rule, situation: Situation, event: EventRow | None) -> str:
     return "session"
 
 
-def _event_attr_values(event: EventRow) -> dict[str, Any]:
-    return event.attrs.model_dump(exclude_none=True)
-
-
 def matching_scopes(rule: Rule, situation: Situation, trigger: Trigger) -> list[str]:
     """Scope keys for which the rule's trigger matches this situation (step 1)."""
     if trigger.kind == "event":
@@ -98,7 +94,7 @@ def matching_scopes(rule: Rule, situation: Situation, trigger: Trigger) -> list[
                 _scope(rule, situation, event)
                 for event in situation.events
                 if event.kind.value == trigger.value
-                and _filters_match(trigger.filters, _event_attr_values(event))
+                and _filters_match(trigger.filters, event.attrs.model_dump(exclude_none=True))
             }
         )
     if trigger.kind == "tool":

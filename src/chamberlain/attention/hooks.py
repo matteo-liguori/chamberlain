@@ -53,10 +53,6 @@ class _Draft:
     next: tuple[NextStep, ...]
 
 
-def _size(reply: Reply[Model]) -> int:
-    return len(reply.model_dump_json(exclude_none=True))
-
-
 def _named_subjects(request: dict[str, object]) -> list[str]:
     found = [v for v in request.values() if isinstance(v, str) and v.startswith(_HANDLE_PREFIXES)]
     return sorted(set(found))
@@ -230,16 +226,16 @@ class AttentionHooks:
     def _fit(self, reply: Reply[Model], draft: _Draft) -> Reply[Model]:
         """Degrade guidance to pointers, then drop pointers, then notices (A-19)."""
         result = self._build(reply, draft, notices=True)
-        while _size(result) > MAX_REPLY_CHARS and draft.full:
+        while result.size() > MAX_REPLY_CHARS and draft.full:
             lowest = min(draft.full, key=lambda c: (c.rule.priority, c.rule.id))
             draft.full.remove(lowest)
             if len(draft.pointers) < 3:
                 draft.pointers.append(lowest)
             result = self._build(reply, draft, notices=True)
-        if _size(result) > MAX_REPLY_CHARS:
+        if result.size() > MAX_REPLY_CHARS:
             draft.pointers.clear()
             result = self._build(reply, draft, notices=True)
-        if _size(result) > MAX_REPLY_CHARS:
+        if result.size() > MAX_REPLY_CHARS:
             draft.notices.clear()
             draft.next = reply.next
             result = self._build(reply, draft, notices=False)

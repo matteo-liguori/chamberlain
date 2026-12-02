@@ -63,9 +63,9 @@ def rows_added(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, bool]]:
     log: list[tuple[str, bool]] = []
     real = repo.add_seen
 
-    def add_seen(db: Any, source: str, key: str, *args: Any, sent: bool) -> None:
-        log.append((key, sent))
-        real(db, source, key, *args, sent=sent)
+    def add_seen(db: Any, source: str, now: str, rows: list[tuple[Any, ...]]) -> None:
+        log.extend((row[0], row[5]) for row in rows)
+        real(db, source, now, rows)
 
     monkeypatch.setattr(repo, "add_seen", add_seen)
     return log

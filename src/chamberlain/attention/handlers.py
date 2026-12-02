@@ -7,6 +7,8 @@ this track fills them and never edits the app package.
 import base64
 import binascii
 import logging
+from collections import Counter
+from collections.abc import Sequence
 from dataclasses import replace
 from typing import Literal
 
@@ -15,6 +17,7 @@ from chamberlain.app.context import Context, DoctorCheckFn, Handler, Hooks, Resu
 from chamberlain.attention import inbox, older, repo, sessions, stage_work, sync, tick, triage
 from chamberlain.attention.collect import source_healths
 from chamberlain.attention.hooks import HOOKS as _HOOKS
+from chamberlain.attention.models import EventRow
 from chamberlain.attention.overrides import apply_overrides, effective_rules
 from chamberlain.attention.rules import load_rules, rule_problems
 from chamberlain.attention.sent_copies import sent_copy_checks
@@ -80,6 +83,10 @@ def _without_repeated_why(work: tuple[WorkItem, ...]) -> tuple[WorkItem, ...]:
     return tuple(out)
 
 
+def _has_unmatched_mail(events: Sequence[EventRow]) -> bool:
+    return any(e.kind is EventKind.MAIL_NEW_UNMATCHED for e in events)
+
+
 def _offer(
     ctx: Context,
     response: StartResponse | NextResponse,
@@ -103,9 +110,7 @@ def _offer(
         events, total = everything[:limit], len(everything)
     start_reply = isinstance(response, StartResponse)
     more_field = "more_work" if start_reply else "remaining"
-    wants_index = any(
-        e.kind is EventKind.MAIL_NEW_UNMATCHED for e in events
-    ) and not repo.has_delivered_mail(ctx.db, session)
+    wants_index = _has_unmatched_mail(events) and not repo.has_delivered_mail(ctx.db, session)
     rules = effective_rules(ctx) if wants_index else ()
     snapshot = triage.gather(ctx, rules) if wants_index else None
     if snapshot is not None and not full_index:
@@ -116,9 +121,7 @@ def _offer(
             work = _without_repeated_why(tuple(work_item(event) for event in offered))
             data = response.model_copy(update={"work": work, more_field: max(0, total - count)})
             steps = ()  # each work item carries its own `next`; the envelope repeats none
-            if snapshot is not None and any(
-                e.kind is EventKind.MAIL_NEW_UNMATCHED for e in offered
-            ):
+            if snapshot is not None and _has_unmatched_mail(offered):
                 kinds = {e.kind.value for e in offered}
                 page = triage.first_page(
                     ctx,
@@ -131,9 +134,7 @@ def _offer(
                     continue
                 result = page
             else:
-                if len(ok_reply(data, next_steps=steps).model_dump_json(exclude_none=True)) > (
-                    MAX_REPLY_CHARS
-                ):
+                if ok_reply(data, next_steps=steps).size() > MAX_REPLY_CHARS:
                     continue
                 result = Result(data, next=steps)
             inbox.deliver(ctx.db, ctx.clock, session, offered)
@@ -141,9 +142,7 @@ def _offer(
                 repo.record_stage_offers(
                     ctx.db, session, stage.number, [e.handle for e in offered], stamp(ctx.clock)
                 )
-            if snapshot is not None and any(
-                e.kind is EventKind.MAIL_NEW_UNMATCHED for e in offered
-            ):
+            if snapshot is not None and _has_unmatched_mail(offered):
                 triage.record_index(ctx, session, snapshot)
             return result
     raise ChamberlainError(ErrorCode.REPLY_TOO_LARGE, "The work reply was too large to return.")
@@ -487,9 +486,7 @@ def _sync_summary(ctx: Context, unsynced: list[tuple[str, repo.SyncFolder]]) -> 
     if ctx.rehearsal:
         return "Rehearsal reads the Thunderbird cache without refreshing folders."
     if unsynced:
-        counts: dict[str, int] = {}
-        for source, _ in unsynced:
-            counts[source] = counts.get(source, 0) + 1
+        counts = Counter(source for source, _ in unsynced)
         return "; ".join(f"{s}: {n} folder(s) not synced" for s, n in counts.items())[:160]
     done = [(s, repo.sync_state(ctx.db, s)) for s in ctx.sources.daily_mail()]
     last = [f"{s}: {st[0]}" for s, st in done if st is not None and st[0] is not None]

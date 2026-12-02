@@ -81,11 +81,7 @@ def reconcile(
         for key, event in handled.items():
             if key not in reported and event.kind in evaluated:
                 repo.delete_event(db, event.handle)
-        repo.trim_terminal(db, _before(clock, days=14))
-
-
-def _before(clock: Clock, *, days: int) -> str:
-    return ts(clock.now() - timedelta(days=days))
+        repo.trim_terminal(db, ts(clock.now() - timedelta(days=14)))
 
 
 def handle_events(db: sqlite3.Connection, clock: Clock, handles: Iterable[str]) -> list[str]:

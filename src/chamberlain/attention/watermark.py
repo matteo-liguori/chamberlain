@@ -396,18 +396,15 @@ def _commit(ctx: Context, source: str, window: _Window, plan: _Plan) -> bool:
             source,
             ((row.locator, row.message_id) for row in plan.rows),
         )
-        for row in plan.rows:
-            repo.add_seen(
-                ctx.db,
-                source,
-                row.key,
-                row.locator,
-                handles[row.locator],
-                row.received,
-                ts(window.now),
-                row.card,
-                sent=row.sent,
-            )
+        repo.add_seen(
+            ctx.db,
+            source,
+            ts(window.now),
+            [
+                (row.key, row.locator, handles[row.locator], row.received, row.card, row.sent)
+                for row in plan.rows
+            ],
+        )
         if plan.learned:
             ctx.services.writes.learn_recipients(source, plan.learned)
         if plan.held != window.held:

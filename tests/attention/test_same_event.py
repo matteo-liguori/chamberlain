@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 
-from chamberlain.attention.detectors.wave2 import calendar_conflict
+from chamberlain.attention.detectors.calendar import calendar_conflict
 from chamberlain.attention.models import CalendarSlot, DetectorInput
 from chamberlain.surface.viewer.pages import _merge  # pyright: ignore[reportPrivateUsage]
 

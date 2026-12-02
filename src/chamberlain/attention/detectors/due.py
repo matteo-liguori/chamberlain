@@ -3,7 +3,7 @@
 Contract: docs/contracts/07-attention.md. Summaries name handles only (E-8).
 """
 
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from datetime import datetime
 
 from chamberlain.attention.models import DetectorInput, EventAttrs, EventDraft, draft
@@ -14,54 +14,45 @@ def _at(stamp: str | None) -> datetime | None:
     return None if stamp is None else datetime.fromisoformat(stamp)
 
 
-def _actions(
-    data: DetectorInput,
-    kind: EventKind,
-    tail: str,
-    wanted: Callable[[datetime | None, datetime | None, datetime, bool], bool],
-) -> Iterable[EventDraft]:
-    for action in data.actions:
-        if wanted(_at(action.due_at), _at(action.snooze_until), data.now, action.important):
-            reminder = kind is EventKind.REMINDER_DUE and action.important
-            yield draft(
-                kind,
-                action.handle,
-                f"Important appointment reminder {action.handle} on card {action.card} "
-                "is waiting for the owner's acknowledgement."
-                if reminder
-                else f"Action {action.handle} on card {action.card} {tail}",
-                EventAttrs(card=action.card, reason="appointment" if reminder else None),
-            )
-
-
 def action_due(data: DetectorInput) -> Iterable[EventDraft]:
     """An open action past its due time that is not snoozed (A-2: snoozed is silent)."""
-    return _actions(
-        data,
-        EventKind.ACTION_DUE,
-        "is due.",
-        lambda due, snooze, now, important: (
-            not important and due is not None and due <= now and (snooze is None or snooze <= now)
-        ),
-    )
+    for action in data.actions:
+        due, snooze = _at(action.due_at), _at(action.snooze_until)
+        if (
+            not action.important
+            and due is not None
+            and due <= data.now
+            and (snooze is None or snooze <= data.now)
+        ):
+            yield draft(
+                EventKind.ACTION_DUE,
+                action.handle,
+                f"Action {action.handle} on card {action.card} is due.",
+                EventAttrs(card=action.card),
+            )
 
 
 def reminder_due(data: DetectorInput) -> Iterable[EventDraft]:
     """Snoozed work that has come back, including reminders before an appointment starts."""
-    return _actions(
-        data,
-        EventKind.REMINDER_DUE,
-        "is back from its snooze.",
-        _reminder_due,
-    )
-
-
-def _reminder_due(
-    due: datetime | None, snooze: datetime | None, now: datetime, important: bool
-) -> bool:
-    if important:
-        return due is not None and now < due and (snooze is None or snooze <= now)
-    return snooze is not None and snooze <= now and (due is None or now < due)
+    for action in data.actions:
+        due, snooze = _at(action.due_at), _at(action.snooze_until)
+        back = snooze is not None and snooze <= data.now
+        if action.important:
+            if due is not None and data.now < due and (snooze is None or back):
+                yield draft(
+                    EventKind.REMINDER_DUE,
+                    action.handle,
+                    f"Important appointment reminder {action.handle} on card {action.card} "
+                    "is waiting for the owner's acknowledgement.",
+                    EventAttrs(card=action.card, reason="appointment"),
+                )
+        elif back and (due is None or data.now < due):
+            yield draft(
+                EventKind.REMINDER_DUE,
+                action.handle,
+                f"Action {action.handle} on card {action.card} is back from its snooze.",
+                EventAttrs(card=action.card),
+            )
 
 
 def card_review_due(data: DetectorInput) -> Iterable[EventDraft]:

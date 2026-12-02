@@ -25,10 +25,6 @@ from chamberlain.store.db import transaction
 log = logging.getLogger("chamberlain.app")
 
 
-def _reply_size(reply: Reply[Model]) -> int:
-    return len(reply.model_dump_json(exclude_none=True))
-
-
 def _harness_fault() -> Reply[Model]:
     return error_reply(ChamberlainError(ErrorCode.INTERNAL_UNEXPECTED, "Harness fault."))
 
@@ -93,7 +89,7 @@ class App:
         except Exception:
             log_failure(log, "unexpected failure in tool %s", tool)
             reply = _harness_fault()
-        size = _reply_size(reply)
+        size = reply.size()
         reply = self._bounded(reply, size)
         if reply.ok and on_reply is not None:
             try:

@@ -122,6 +122,10 @@ class Reply[DataT: BaseModel](Model):
     notices: tuple[Notice, ...] = Field(default=(), max_length=NOTICES_MAX)
     error: ErrorInfo | None = None
 
+    def size(self) -> int:
+        """Characters of the serialised reply, as the reply cap counts them."""
+        return len(self.model_dump_json(exclude_none=True))
+
     @model_validator(mode="after")
     def _ok_xor_error(self) -> Self:
         if self.ok != (self.error is None):
