@@ -14,20 +14,26 @@
     if (activeFront) activeFront.visibilityChanged();
   });
 
+  // One formatter per shape and zone: building one is slow and these run for every row drawn.
+  var formatters = {};
+  function formatter(shape, zone, options) {
+    var key = shape + "|" + zone;
+    if (!formatters[key]) formatters[key] = new Intl.DateTimeFormat("en-GB", Object.assign({ timeZone: zone }, options));
+    return formatters[key];
+  }
+
   // A stored UTC time shown in the owner's own zone (set from each API reply).
   V.local = function (stamp) {
     if (!stamp) return "never";
     try {
-      return new Intl.DateTimeFormat("en-GB", { timeZone: V.zone || "UTC", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(stamp));
+      return formatter("when", V.zone || "UTC", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(stamp));
     } catch (_) {
       return V.when(stamp);
     }
   };
 
   function localTime(stamp, zone) {
-    return new Intl.DateTimeFormat("en-GB", {
-      timeZone: zone || "UTC", hour: "2-digit", minute: "2-digit",
-    }).format(new Date(stamp));
+    return formatter("time", zone || "UTC", { hour: "2-digit", minute: "2-digit" }).format(new Date(stamp));
   }
 
   function passName(schedule) {
@@ -174,9 +180,6 @@
     var timer;
     var shownDay, shownOptions, shownPermissions, shownCurrent, shownHistory;
     var passRows = new Map();
-    var dateFormat = new Intl.DateTimeFormat("en-GB", {
-      weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC",
-    });
 
     function live() { return activeFront === front && reports.isConnected; }
 
@@ -237,7 +240,7 @@
       var key = JSON.stringify(options);
       if (key !== shownOptions) {
         dates.replaceChildren.apply(dates, options.map(function (date) {
-          return el("option", { value: date, text: date === data.today ? "Today" : dateFormat.format(new Date(date + "T00:00:00Z")) });
+          return el("option", { value: date, text: date === data.today ? "Today" : V.dayLabel(date) });
         }));
         shownOptions = key;
       }

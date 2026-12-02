@@ -109,12 +109,26 @@
     main.appendChild(node);
   }
 
+  // What to show for a failed request: a restart in progress says only so, anything else gets `lead`.
+  function failureText(error, lead) {
+    return error.reconnecting ? error.message : lead + " " + error.message;
+  }
+
   function problem(error) {
     return el("p", { class: "warn", text: error.message });
   }
 
   function when(stamp) {
     return stamp ? stamp.replace("T", " ").replace("Z", " UTC") : "never";
+  }
+
+  var dayFormat = new Intl.DateTimeFormat("en-GB", {
+    weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC",
+  });
+
+  // A calendar day ("2026-07-04") as the owner reads it ("Sat, 4 Jul 2026").
+  function dayLabel(day) {
+    return dayFormat.format(new Date(day + "T00:00:00Z"));
   }
 
   function day(stamp) {
@@ -661,6 +675,8 @@
   window.ChamberlainViewer = {
     el: el,
     api: api,
+    dayLabel: dayLabel,
+    failureText: failureText,
     post: post,
     render: function () { render(); },
     sections: sections,

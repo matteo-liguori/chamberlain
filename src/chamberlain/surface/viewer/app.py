@@ -34,7 +34,7 @@ from typing import Any
 from urllib.parse import parse_qs
 
 from chamberlain import codeprint
-from chamberlain.agents import agent_name
+from chamberlain.agents import agent_model, agent_name
 from chamberlain.app.context import Context
 from chamberlain.dataroot import checkout_root
 from chamberlain.domain.canonical import sha256_text
@@ -42,8 +42,7 @@ from chamberlain.livetest.viewer import recent_runs
 from chamberlain.runs.notes import add_note, withdraw_note
 from chamberlain.runs.notifications import pending_owner_passes
 from chamberlain.schema.errors import ChamberlainError, ErrorCategory, ErrorCode
-from chamberlain.surface.agent.claude import CLAUDE_MODEL
-from chamberlain.surface.agent.codex import CODEX_MODEL, CodexAdapter, open_link
+from chamberlain.surface.agent.codex import CodexAdapter, open_link
 from chamberlain.surface.agent.days import DayChats
 from chamberlain.surface.viewer import (
     chat_api,
@@ -59,7 +58,7 @@ from chamberlain.surface.viewer import (
 from chamberlain.surface.viewer.gate import SECURITY_HEADERS, Refusal, check_api, check_basics
 from chamberlain.surface.viewer.restart import Activity, SelfRestart
 from chamberlain.writes import permission_tidy
-from chamberlain.writes.confirm import MAX_BODY, ConfirmationApp
+from chamberlain.writes.confirm import MAX_BODY, ConfirmationApp, json_body
 from chamberlain.writes.held import count_standalone_for_pass
 from chamberlain.writes.models import WritePolicy
 
@@ -281,15 +280,15 @@ class ViewerApp:
         if path == "/api/chat":
             if method == "GET":
                 return 200, self._chat.read(ctx, _arg(query, "day"), _arg(query, "after"))
-            return 200, self._chat.post(ctx, _json(body))
+            return 200, self._chat.post(ctx, json_body(body))
         if path == "/api/runs" and method == "POST":
-            return 200, schedule_api.control(ctx, _json(body), self._passes)
+            return 200, schedule_api.control(ctx, json_body(body), self._passes)
         if method == "GET":
             return 200, self._read(ctx, path, query)
         if path.startswith("/api/complex/"):
             return 200, complex_api.decide(ctx, path)
         if path == "/api/presence":
-            closed = _json(body).get("closed") is True
+            closed = json_body(body).get("closed") is True
             response = presence.heartbeat(ctx.data_root, now=self._now, closed=closed)
             if not closed and (
                 pending := pending_owner_passes(ctx, standalone_asks=count_standalone_for_pass)
@@ -300,20 +299,20 @@ class ViewerApp:
             return 200, response
         tidy = _PERMISSION_TIDY.match(path)
         if tidy:
-            _json(body)
+            json_body(body)
             permission_tidy.decide(ctx, tidy.group(1), remove=tidy.group(2) == "remove")
             return 200, {"resolved": tidy.group(1)}
         if path.startswith("/api/owner/"):
-            response = owner_api.post(ctx, path, _json(body), self._policy)
+            response = owner_api.post(ctx, path, json_body(body), self._policy)
             if response is not None:
                 if path.endswith("/answer") and isinstance(action := response.get("action"), str):
                     response["chat"] = self._chat.send_owner_answer(ctx, action)
                 return 200, response
-        done = report_api.post(ctx, path, _json(body), self._zone)
+        done = report_api.post(ctx, path, json_body(body), self._zone)
         if done is not None:
             return 200, done
         if path == "/api/notes":
-            request = _json(body)
+            request = json_body(body)
             text, card = request.get("text"), request.get("card")
             if not isinstance(text, str):
                 raise ChamberlainError(ErrorCode.REQUEST_INVALID, "Give the note text.")
@@ -410,8 +409,11 @@ def _arg(query: _Query, name: str, default: str | None = None) -> str | None:
 
 def _agent_model(ctx: Context) -> dict[str, str]:
     """The agent that runs the passes and its model: the page names them to the owner."""
-    model = CLAUDE_MODEL if ctx.agent == "claude" else CODEX_MODEL
-    return {"agent": ctx.agent, "agent_name": agent_name(ctx.agent), "model": model}
+    return {
+        "agent": ctx.agent,
+        "agent_name": agent_name(ctx.agent),
+        "model": agent_model(ctx.agent),
+    }
 
 
 _READS: dict[str, Callable[[Context, str, _Query], dict[str, Any]]] = {
@@ -431,13 +433,3 @@ _READS: dict[str, Callable[[Context, str, _Query], dict[str, Any]]] = {
     "/api/storage": lambda c, z, q: views.storage(c),
     "/api/notes": lambda c, z, q: views.notes(c),
 }
-
-
-def _json(body: bytes) -> dict[str, Any]:
-    try:
-        data: object = json.loads(body or b"{}")
-    except ValueError:
-        raise ChamberlainError(ErrorCode.REQUEST_INVALID, "The body is not JSON.") from None
-    if not isinstance(data, dict):
-        raise ChamberlainError(ErrorCode.REQUEST_INVALID, "The body is not an object.")
-    return {str(key): value for key, value in data.items()}  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType]

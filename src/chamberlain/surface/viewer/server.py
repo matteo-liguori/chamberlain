@@ -32,12 +32,11 @@ from chamberlain.surface.viewer import presence
 from chamberlain.surface.viewer.app import ViewerApp
 from chamberlain.surface.viewer.dictation_api import TRANSCRIBE_PATH, DictationAPI, local_engine
 from chamberlain.surface.viewer.restart import Activity, SelfRestart
-from chamberlain.writes.confirm import create_token, resume_token
+from chamberlain.writes.confirm import TOKEN_FILE, create_token, resume_token
 from chamberlain.writes.models import WritePolicy
 
 BIND_ADDRESS = "127.0.0.1"
 REQUEST_TIMEOUT_SECONDS = 10
-TOKEN_FILE = "viewer.token"
 BIND_WAIT_SECONDS = 10.0
 """A replacement viewer retries its port this long: the viewer it replaces may still be
 letting go of it."""
@@ -252,6 +251,7 @@ def launch(
     print_url: bool = False,
     resume: bool = False,
     restart: SelfRestart | None = None,
+    restarts_itself: bool = False,
     bind_wait: float = BIND_WAIT_SECONDS,
 ) -> Viewer:
     """Bind, create the token and open the page; the caller then calls `serve_forever`.
@@ -259,6 +259,9 @@ def launch(
     `resume` is the replacement of a viewer that handed over (A-41): it takes `port` and the
     token in `run/viewer.token`, and opens nothing, because the window is still open. If it
     cannot have both it starts as a normal viewer on a free port and opens the window.
+
+    A viewer restarts itself on new code (A-41) when given a `restart`, or when
+    `restarts_itself` is true and it is not a rehearsal (that expires on its own).
 
     The app is built by `connections.open_app`, so the viewer runs on the configured write
     policy, schedules and update check. Without `policy` the profile's own is used.
@@ -279,7 +282,7 @@ def launch(
         token = create_token(data_root, restrict=private_directory)
         open_browser = open_browser or resume
     assert token is not None
-    if restart is None and _restarts_itself(rehearsal, opener, app_factory):
+    if restart is None and restarts_itself and rehearsal is None:
         restart = SelfRestart(data_root)
 
     def configured_app() -> App:
@@ -318,11 +321,3 @@ def launch(
                 f"the contents of {data_root / 'run' / TOKEN_FILE}. Press Ctrl+C to stop.\n"
             )
     return viewer
-
-
-def _restarts_itself(
-    rehearsal: object, opener: Opener | None, app_factory: AppFactory | None
-) -> bool:
-    """Not a rehearsal (it expires on its own) and not a test's viewer (an injected opener or
-    app): those restart only when given a `SelfRestart`."""
-    return rehearsal is None and opener is None and app_factory is None

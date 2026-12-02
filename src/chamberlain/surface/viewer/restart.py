@@ -12,10 +12,11 @@ import subprocess
 import time
 from collections.abc import Callable
 from pathlib import Path
-from threading import Lock
+from threading import Lock, Thread
 from typing import Final, Literal
 
 from chamberlain import codeprint
+from chamberlain.procflags import NO_WINDOW
 from chamberlain.surface.viewer import presence
 
 log = logging.getLogger("chamberlain.viewer.restart")
@@ -24,6 +25,9 @@ CHECK_SECONDS: Final = 30.0
 RETRY_SECONDS: Final = 300.0
 """A new code that did not load is tried again no sooner than this."""
 PREFLIGHT_SECONDS: Final = 20.0
+ANNOUNCE_SECONDS: Final = 20.0
+"""The viewer hands over no sooner than this after it first knew it was out of date: every page
+has then had a heartbeat (15 s) saying a restart is expected, so none sees the gap unannounced."""
 
 RestartState = Literal["waiting", "failed"]
 """What a viewer on old code is doing: waiting for idle, or unable to load the new code."""
@@ -74,7 +78,7 @@ def preflight(command: list[str] | None = None, *, timeout: float = PREFLIGHT_SE
             stderr=subprocess.DEVNULL,
             timeout=timeout,
             check=False,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            creationflags=NO_WINDOW,
         )
     except (OSError, subprocess.SubprocessError):
         return False
@@ -98,6 +102,9 @@ class SelfRestart:
         self._clock = clock
         self._next_check = 0.0
         self._retry_at = 0.0
+        self._probe: Thread | None = None
+        self._since: float | None = None
+        self._loads: bool | None = None
         self.state: RestartState | None = "waiting" if stale() else None
 
     def note(self) -> str | None:
@@ -116,26 +123,53 @@ class SelfRestart:
         return None
 
     def poll(self, busy: Callable[[], bool]) -> bool:
-        """True when the viewer should hand over now. Cheap between checks."""
+        """True when the viewer should hand over now. Cheap between checks.
+
+        The preflight takes seconds, so it runs on a thread of its own and `poll` reads its
+        outcome on a later call. It is not counted in the `Activity`: it is only a check, it
+        loses no work if the process stops, and counting it would make `busy` true for as long
+        as it runs, so the viewer would wait on its own check."""
+        if self._probe is not None:
+            if self._probe.is_alive():
+                return False
+            self._probe = None
+        if self._loads is not None and self.state == "waiting":
+            if not self._loads:
+                self._loads = None
+                log.warning("the updated code did not load; the viewer keeps running the old code")
+                self.state = "failed"
+                self._retry_at = self._clock() + RETRY_SECONDS
+                return False
+            if not busy() and self._clock() - (self._since or 0.0) >= ANNOUNCE_SECONDS:
+                return True
+            # It loads but work is running: keep the answer, and look again at the next check.
         now = self._clock()
         if now < self._next_check:
             return False
         self._next_check = now + CHECK_SECONDS
         if not self._stale():
             self.state = None
+            self._loads = None
+            self._since = None
             return False
         self.state = "waiting"
+        if self._since is None:
+            self._since = now
         if busy():
             return False
         if now < self._retry_at:
             self.state = "failed"
             return False
-        if not self._preflight():
-            log.warning("the updated code did not load; the viewer keeps running the old code")
-            self.state = "failed"
-            self._retry_at = now + RETRY_SECONDS
-            return False
-        return True
+        self._probe = Thread(target=self._run_preflight, daemon=True)
+        self._probe.start()
+        return False
+
+    def _run_preflight(self) -> None:
+        try:
+            self._loads = self._preflight()
+        except Exception:
+            log.exception("the preflight of the updated code failed")
+            self._loads = False
 
     def hand_over(self, port: int) -> None:
         """Start the replacement. The caller has released the port and keeps the token."""

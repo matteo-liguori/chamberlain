@@ -389,8 +389,11 @@ stage; kinds are matched by their string value and an unplaced kind falls back t
     started with (`codeprint.started_id`). When it changes the page reloads, but not while the
     owner has something unsent (a chat draft, a draft being edited, a recording or its
     transcription, a focused field with typed text); a muted line says the page will refresh when
-    the message is sent or cleared. A failed request while a restart is expected (the report said
-    one is) shows "Reconnecting…", not an error.
+    the message is sent or cleared. A failed request while a restart is expected (the report or the
+    heartbeat said one is) or for 30 seconds after the code changed shows "Reconnecting…", not
+    an error; any other failed request is reported as a failure. The viewer hands over no sooner
+    than 20 seconds after it first knew it was out of date, so every page's heartbeat has said so.
+    The preflight runs on its own thread; the serving thread never waits on it.
 - **A-42** *Digest.* On the first `next {stage: "report"}` of a session (a queued report turn, or
   an inline pass reaching the report stage) the reply carries `digest`, built from the store for
   that session (`runs/digest.py`), once: mail decided by disposition and the cards most linked;

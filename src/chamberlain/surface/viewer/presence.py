@@ -31,9 +31,10 @@ from chamberlain.dataroot import VIEWER_BROWSER_DIR
 from chamberlain.limits import VIEWER_DISK_CACHE_BYTES
 from chamberlain.memory.disk import trim_viewer_profile
 from chamberlain.ports.clock import SystemClock
+from chamberlain.procflags import NO_WINDOW
+from chamberlain.writes.confirm import TOKEN_FILE
 
 STATE_FILE: Final = "viewer.json"
-TOKEN_FILE: Final = "viewer.token"
 PAGE_FILE: Final = "viewer-page.json"
 REQUEST_FILE: Final = "viewer-requests.json"
 LAUNCH_FILE: Final = "viewer-launch.json"
@@ -125,11 +126,6 @@ def _awaiting_replacement(
     return False
 
 
-def window_python() -> str:
-    """The interpreter that runs a viewer: `pythonw` on Windows, so no console window appears."""
-    return _window_python()
-
-
 def mark_handing_over(data_root: Path) -> None:
     _write_json(data_root / "run" / RESTART_FILE, {"at": system_seconds()})
 
@@ -138,7 +134,7 @@ def replacement_command(data_root: Path, port: int) -> list[str]:
     """The viewer that takes over from this one: same interpreter, data folder and port, the
     same token (`--resume-token`), and no window of its own."""
     return [
-        _window_python(),
+        window_python(),
         "-m",
         "chamberlain.surface.cli",
         "--data",
@@ -151,25 +147,17 @@ def replacement_command(data_root: Path, port: int) -> list[str]:
     ]
 
 
-def spawn_detached(args: Sequence[str]) -> object:
-    return _spawn_detached(args)
-
-
-def _window_python() -> str:
+def window_python() -> str:
     """`pythonw` beside the current interpreter on Windows, so no console window appears."""
     here = Path(sys.executable)
     quiet = here.with_name("pythonw.exe")
     return str(quiet if sys.platform == "win32" and quiet.is_file() else here)
 
 
-def _spawn_detached(args: Sequence[str]) -> object:
+def spawn_detached(args: Sequence[str]) -> object:
     env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
     if sys.platform == "win32":
-        flags = (
-            subprocess.DETACHED_PROCESS
-            | subprocess.CREATE_NEW_PROCESS_GROUP
-            | subprocess.CREATE_NO_WINDOW
-        )
+        flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP | NO_WINDOW
         return subprocess.Popen(
             list(args),
             env=env,
@@ -326,7 +314,7 @@ def window_opener(
                 data_root
             )  # over its cap, shed caches before Chrome starts
             try:
-                (spawn or _spawn_detached)(app_command(launcher, url, data_root))
+                (spawn or spawn_detached)(app_command(launcher, url, data_root))
                 _write_json(data_root / "run" / LAUNCH_FILE, {"at": now()})
                 return True
             except OSError:
@@ -368,7 +356,7 @@ def close_profile_windows(data_root: Path, *, wait_seconds: float = 8.0) -> None
             capture_output=True,
             timeout=wait_seconds + 20,
             check=False,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            creationflags=NO_WINDOW,
         )
 
 
@@ -376,7 +364,7 @@ def open_viewer(
     data_root: Path,
     *,
     opener: Opener | None = None,
-    spawn: Spawner = _spawn_detached,
+    spawn: Spawner = spawn_detached,
     answers: Callable[[int], bool] | None = None,
     grant: str | None = None,
     now: Now = system_seconds,
@@ -395,7 +383,7 @@ def open_viewer(
         return "reused"
     spawn(
         [
-            _window_python(),
+            window_python(),
             "-m",
             "chamberlain.surface.cli",
             "--data",

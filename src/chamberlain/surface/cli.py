@@ -52,7 +52,7 @@ from pathlib import Path
 from typing import Any, TextIO
 
 from chamberlain import __version__
-from chamberlain.agents import AGENT_NAMES
+from chamberlain.agents import AGENT_NAMES, agent_model
 from chamberlain.app.wiring import run_tick
 from chamberlain.cleanup.rules import only_source
 from chamberlain.cleanup.run import propose_grants, run_cleanup
@@ -93,8 +93,6 @@ from chamberlain.store.db import transaction
 from chamberlain.store.migrate import open_store
 from chamberlain.surface import rehearsal
 from chamberlain.surface.agent import dispatch
-from chamberlain.surface.agent.claude import CLAUDE_MODEL
-from chamberlain.surface.agent.codex import CODEX_MODEL
 from chamberlain.surface.agent.runtime import archive_expired
 from chamberlain.surface.config_updates import config_migrate, report_guide, updates
 from chamberlain.surface.migration import migration_command, migration_parser
@@ -106,7 +104,8 @@ from chamberlain.surface.schedule_install import (
     uninstall,
 )
 from chamberlain.surface.viewer import presence as viewer_presence
-from chamberlain.surface.viewer.server import TOKEN_FILE, launch
+from chamberlain.surface.viewer.server import launch
+from chamberlain.writes.confirm import TOKEN_FILE
 from chamberlain.writes.held import count_standalone_for_pass
 from chamberlain.writes.seed import DEFAULT_MONTHS, seed_all
 
@@ -495,7 +494,7 @@ def _agent(root: Path, args: argparse.Namespace, out: TextIO) -> int:
         out,
         {
             "agent": tick.agent,
-            "model": CLAUDE_MODEL if tick.agent == "claude" else CODEX_MODEL,
+            "model": agent_model(tick.agent),
             "dispatches": tick.dispatches,
             "changed": changed,
             "released": released,
@@ -727,6 +726,7 @@ def _viewer(root: Path, args: argparse.Namespace, out: TextIO) -> int:
         print_url=print_url,
         out=out,
         resume=args.resume_token,
+        restarts_itself=True,
     )
     try:
         viewer.serve_forever()
