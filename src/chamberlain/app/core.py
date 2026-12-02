@@ -25,10 +25,6 @@ from chamberlain.store.db import transaction
 log = logging.getLogger("chamberlain.app")
 
 
-def _reply_size(reply: Reply[Model]) -> int:
-    return len(reply.model_dump_json(exclude_none=True))
-
-
 REPLY_SIZE_PATTERN = r"^[a-z]+: \S+ \((\d+) chars\)$"
 """The audit summary of a `tool.call` row; `app/metrics.py` parses the size from it."""
 
@@ -89,7 +85,7 @@ class App:
         except Exception:
             log_failure(log, "unexpected failure in tool %s", tool)
             reply = error_reply(ChamberlainError(ErrorCode.INTERNAL_UNEXPECTED, "Harness fault."))
-        size = _reply_size(reply)
+        size = reply.size()
         reply = self._bounded(reply, size)
         if reply.ok and on_reply is not None:
             try:

@@ -224,7 +224,7 @@ def _fit(
         except ValidationError:
             return MAX_REPLY_CHARS + 1  # one source's folder lines would exceed a content block
         reply = ok_reply(page.data, coverage=page.coverage, next_steps=page.next)
-        return len(reply.model_dump_json(exclude_none=True))
+        return reply.size()
 
     budget = MAX_REPLY_CHARS - GUIDANCE_REPLY_CHARS - reserved
     count = 0

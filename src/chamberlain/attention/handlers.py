@@ -134,9 +134,7 @@ def _offer(
                     continue
                 result = page
             else:
-                if len(ok_reply(data, next_steps=steps).model_dump_json(exclude_none=True)) > (
-                    MAX_REPLY_CHARS
-                ):
+                if ok_reply(data, next_steps=steps).size() > MAX_REPLY_CHARS:
                     continue
                 result = Result(data, next=steps)
             inbox.deliver(ctx.db, ctx.clock, session, offered)
