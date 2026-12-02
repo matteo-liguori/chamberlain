@@ -19,6 +19,7 @@ from chamberlain.surface import cli
 from chamberlain.surface.agent import app_server, dispatch
 from chamberlain.surface.agent.codex import CodexAdapter
 from chamberlain.surface.agent.days import manual_marker
+from chamberlain.surface.commands import harness
 from support.rollout import write_rollout
 
 DAY = "2026-01-05"
@@ -72,7 +73,7 @@ def test_only_scheduled_tick_falls_back_in_verified_day_chat(
     codex = Desktop(executable=executable, home=home)
     monkeypatch.setattr(dispatch, "checkout_root", lambda: checkout)
     monkeypatch.setattr(dispatch, "CodexAdapter", lambda: codex)
-    monkeypatch.setattr(cli, "open_app", partial(open_app, clock=clock))
+    monkeypatch.setattr(harness, "open_app", partial(open_app, clock=clock))
 
     def tick() -> dict[str, str]:
         out = io.StringIO()
