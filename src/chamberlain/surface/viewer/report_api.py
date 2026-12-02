@@ -13,7 +13,6 @@ behind the viewer's token and Origin checks). Routes:
 import re
 from typing import Any
 
-from chamberlain import codeprint
 from chamberlain.app.context import Context
 from chamberlain.domain.grants import GrantState
 from chamberlain.domain.timefmt import ts
@@ -24,7 +23,6 @@ from chamberlain.runs.models import RunRow, RunState
 from chamberlain.runs.plan import report_zone
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.surface.viewer import schedule_api
-from chamberlain.surface.viewer.restart import RestartState
 from chamberlain.surface.viewer.views import pick
 from chamberlain.writes import permission_tidy
 from chamberlain.writes import repo as writes_repo
@@ -137,10 +135,8 @@ def reports_for_day(ctx: Context, day: str, runs: list[RunRow]) -> dict[str, Any
     return {"day": day, "runs": entries, "passes": statuses}
 
 
-def front(
-    ctx: Context, chosen: str | None, zone: str, restart: RestartState | None = None
-) -> dict[str, Any]:
-    """Everything the front page draws. `restart` is what a self-restarting viewer is doing."""
+def front(ctx: Context, chosen: str | None, zone: str) -> dict[str, Any]:
+    """Everything the front page draws, but the viewer's own restart line (the app adds it)."""
     if chosen is not None and _RUN.match(chosen) is None:
         raise ChamberlainError(ErrorCode.REQUEST_INVALID, "That is not a run.", field="run")
     runs = runs_repo.recent_runs(ctx.db, RUN_WINDOW)
@@ -170,7 +166,6 @@ def front(
         "appointments_due": due_appointments(ctx),
         "permission_tidy": permission_tidy.pending(ctx),
         "upkeep": upkeep.cached_line(ctx),
-        "restart_needed": codeprint.viewer_restart_note(restart),
         "now": ts(now),
     }
 

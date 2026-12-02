@@ -363,7 +363,7 @@ stage; kinds are matched by their string value and an unplaced kind falls back t
   `restart_needed`, one plain line saying Chamberlain was updated since the tool server started
   and that the app of the configured agent (`tick.agent`, named from `agents.py`: Codex or Claude)
   needs restarting; the agent tells the owner. The viewer's `/api/report` carries its own line, as
-  the stale process there is the viewer; both lines are written in `codeprint.py`. The viewer
+  the stale process there is the viewer; the agent's line is written in `codeprint.py`, the viewer's by `SelfRestart.note` (a viewer that cannot restart itself says to close it and start it again). The viewer
   restarts itself (`surface/viewer/restart.py`), with no click and no new window:
   - *Detection.* From the idle hook on the serving thread, at most every 30 seconds, never in a
     rehearsal. A viewer made with an injected opener or app (a test's) does so only when given a
