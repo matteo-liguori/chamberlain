@@ -237,6 +237,11 @@ async function readExactCopies(a: Bound, folderId: string, messageId: string) {
 async function locateOne(r: Bound, ref: MessageRef): Promise<TbHeader> {
   await accountOf(r);
   await folderOf(r, ref.folder_id);
+  return lookupOne(r, ref);
+}
+
+/** The one copy a reference names, without re-checking the account and folder a caller just checked. */
+async function lookupOne(r: Bound, ref: MessageRef): Promise<TbHeader> {
   const found = await readExactCopies(r, ref.folder_id, ref.internet_message_id);
   if (found.messages.length > 1) fail("ambiguous", "More than one copy of that message is in the folder.");
   if (!found.complete) fail("ambiguous", "The folder could not be scanned completely.");
@@ -284,7 +289,7 @@ async function attachmentInfo(id: number): Promise<AttachmentInfo[]> {
 async function guardedFull(r: Bound, ref: MessageRef): Promise<{ full: TbPart; after: TbHeader }> {
   const before = await locateOne(r, ref);
   const full: TbPart = await messenger.messages.getFull(before.id);
-  const after = await locateOne(r, ref);
+  const after = await lookupOne(r, ref);
   if (before.read !== after.read) fail("changed", "The unread flag changed during a read.");
   return { full, after };
 }
@@ -329,7 +334,7 @@ async function cmdAttachment(a: AttachmentArgs, id: string): Promise<{ result: A
   const file: File = await messenger.messages.getAttachmentFile(before.id, a.part_name);
   check(file.size <= maxBytes, "too_large", "The attachment is over the size limit.");
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const after = await locateOne(a, ref);
+  const after = await lookupOne(a, ref);
   if (after.read !== before.read) fail("changed", "The unread flag changed during an attachment read.");
   const chunks: ChunkFrame[] = [];
   for (let offset = 0, index = 0; offset < bytes.length; offset += CHUNK_BYTES, index++) {
