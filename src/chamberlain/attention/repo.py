@@ -7,7 +7,7 @@ Only `sessions`, `events`, `guidance_deliveries`, `source_health`, `mail_waterma
 
 import sqlite3
 from collections.abc import Iterable
-from dataclasses import astuple, dataclass
+from dataclasses import asdict, astuple, dataclass
 
 from chamberlain.attention.models import (
     EventAttrs,
@@ -21,7 +21,17 @@ from chamberlain.attention.models import (
 from chamberlain.domain.capabilities import HealthState
 from chamberlain.domain.events import EventKind, EventState
 from chamberlain.domain.mail import message_key
-from chamberlain.store.db import chunked, placeholders, scalar, transaction
+from chamberlain.store.db import (
+    chunked,
+    exists,
+    fetch_one,
+    insert,
+    insert_many,
+    placeholders,
+    scalar,
+    transaction,
+    upsert,
+)
 
 _EVENT_COLUMNS = (
     "handle, kind, subject, dedupe_key, priority, summary, attrs_json, state, detected_at, "
@@ -52,18 +62,27 @@ _SESSION_COLUMNS = "handle, agent, purpose, started_at, last_seen_at, ended_at"
 
 
 def insert_session(db: sqlite3.Connection, handle: str, agent: str, purpose: str, now: str) -> None:
-    db.execute(
-        "INSERT INTO sessions (handle, agent, purpose, started_at, last_seen_at) "
-        "VALUES (?, ?, ?, ?, ?)",
-        (handle, agent, purpose, now, now),
+    insert(
+        db,
+        "sessions",
+        {
+            "handle": handle,
+            "agent": agent,
+            "purpose": purpose,
+            "started_at": now,
+            "last_seen_at": now,
+        },
     )
 
 
+def _session(row: sqlite3.Row) -> SessionRow:
+    return SessionRow(*row)
+
+
 def get_session(db: sqlite3.Connection, handle: str) -> SessionRow | None:
-    row = db.execute(
-        f"SELECT {_SESSION_COLUMNS} FROM sessions WHERE handle = ?", (handle,)
-    ).fetchone()
-    return None if row is None else SessionRow(*row)
+    return fetch_one(
+        db, f"SELECT {_SESSION_COLUMNS} FROM sessions WHERE handle = ?", (handle,), _session
+    )
 
 
 def touch_session(db: sqlite3.Connection, handle: str, now: str) -> None:
@@ -110,12 +129,12 @@ def scheduled_pass_in_progress(db: sqlite3.Connection) -> bool:
     A scheduled session whose run already has a report (or ended without one) no longer
     holds the wake signal, so the next due pass can start without waiting for it to idle out.
     """
-    row = db.execute(
+    return exists(
+        db,
         "SELECT 1 FROM sessions WHERE purpose = 'scheduled' AND ended_at IS NULL "
         "AND handle NOT IN (SELECT session FROM runs WHERE session IS NOT NULL "
-        "AND state IN ('finished', 'incomplete', 'missed')) LIMIT 1"
-    ).fetchone()
-    return row is not None
+        "AND state IN ('finished', 'incomplete', 'missed')) LIMIT 1",
+    )
 
 
 # --- guidance ledger --------------------------------------------------------
@@ -131,11 +150,17 @@ def delivered_versions(db: sqlite3.Connection, session: str) -> dict[tuple[str, 
 def record_delivery(
     db: sqlite3.Connection, session: str, rule_id: str, version: int, scope_key: str, now: str
 ) -> None:
-    db.execute(
-        "INSERT INTO guidance_deliveries (session, rule_id, version, scope_key, delivered_at) "
-        "VALUES (?, ?, ?, ?, ?) ON CONFLICT (session, rule_id, scope_key) "
-        "DO UPDATE SET version = excluded.version, delivered_at = excluded.delivered_at",
-        (session, rule_id, version, scope_key, now),
+    upsert(
+        db,
+        "guidance_deliveries",
+        {
+            "session": session,
+            "rule_id": rule_id,
+            "version": version,
+            "scope_key": scope_key,
+            "delivered_at": now,
+        },
+        key=("session", "rule_id", "scope_key"),
     )
 
 
@@ -165,13 +190,19 @@ def mark_stage(
     db: sqlite3.Connection, session: str, rule_id: str, scope: str, now: str, version: int = 1
 ) -> bool:
     """Record a stage mark; False when it was already there."""
-    return bool(
-        db.execute(
-            "INSERT OR IGNORE INTO guidance_deliveries "
-            "(session, rule_id, version, scope_key, delivered_at) VALUES (?, ?, ?, ?, ?)",
-            (session, rule_id, version, scope, now),
-        ).rowcount
+    cursor = insert(
+        db,
+        "guidance_deliveries",
+        {
+            "session": session,
+            "rule_id": rule_id,
+            "version": version,
+            "scope_key": scope,
+            "delivered_at": now,
+        },
+        or_ignore=True,
     )
+    return cursor.rowcount == 1
 
 
 def record_stage_offers(
@@ -257,8 +288,7 @@ def handled_by_key(db: sqlite3.Connection) -> dict[str, EventRow]:
 
 
 def get_event(db: sqlite3.Connection, handle: str) -> EventRow | None:
-    row = db.execute(f"SELECT {_EVENT_COLUMNS} FROM events WHERE handle = ?", (handle,)).fetchone()
-    return None if row is None else _event(row)
+    return fetch_one(db, f"SELECT {_EVENT_COLUMNS} FROM events WHERE handle = ?", (handle,), _event)
 
 
 def events_by_subject(db: sqlite3.Connection, subjects: list[str]) -> list[EventRow]:
@@ -282,19 +312,20 @@ def events_by_handles(db: sqlite3.Connection, handles: list[str]) -> list[EventR
 
 
 def insert_event(db: sqlite3.Connection, handle: str, draft: EventDraft, now: str) -> None:
-    db.execute(
-        "INSERT INTO events (handle, kind, subject, dedupe_key, priority, summary, attrs_json, "
-        "state, detected_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'new', ?)",
-        (
-            handle,
-            draft.kind.value,
-            draft.subject,
-            draft.dedupe_key,
-            draft.priority,
-            draft.summary,
-            draft.attrs.model_dump_json(exclude_none=True),
-            now,
-        ),
+    insert(
+        db,
+        "events",
+        {
+            "handle": handle,
+            "kind": draft.kind,
+            "subject": draft.subject,
+            "dedupe_key": draft.dedupe_key,
+            "priority": draft.priority,
+            "summary": draft.summary,
+            "attrs_json": draft.attrs.model_dump_json(exclude_none=True),
+            "state": "new",
+            "detected_at": now,
+        },
     )
 
 
@@ -340,12 +371,12 @@ def rotation_offered(db: sqlite3.Connection) -> list[str]:
 
 def rotation_pending(db: sqlite3.Connection, card: str) -> bool:
     """The card has a rotation decision waiting (an event the agent has been offered)."""
-    row = db.execute(
+    return exists(
+        db,
         "SELECT 1 FROM events WHERE kind = 'card.rotation_due' AND subject = ? "
         "AND state IN ('new', 'delivered')",
         (card,),
-    ).fetchone()
-    return row is not None
+    )
 
 
 def expire_label_events(db: sqlite3.Connection, identity: str, now: str) -> None:
@@ -391,30 +422,30 @@ def candidates(
 
 
 def count_candidates(db: sqlite3.Connection, session: str) -> int:
-    row = db.execute(
-        "SELECT COUNT(*) AS n FROM events WHERE state IN ('new', 'delivered') "
+    return scalar(
+        db,
+        "SELECT COUNT(*) FROM events WHERE state IN ('new', 'delivered') "
         "AND (delivered_to IS NULL OR delivered_to <> ?)",
         (session,),
-    ).fetchone()
-    return int(row["n"])
+    )
 
 
 def has_delivered_mail(db: sqlite3.Connection, session: str) -> bool:
-    row = db.execute(
+    return exists(
+        db,
         "SELECT 1 FROM events WHERE kind = 'mail.new_unmatched' AND delivered_to = ? LIMIT 1",
         (session,),
-    ).fetchone()
-    return row is not None
+    )
 
 
 def count_undelivered(db: sqlite3.Connection) -> int:
     """Events no session has been shown. Upkeep work (rotation, labels) is raised only for a pass
     that is starting, so leftovers of a finished pass never wake another one."""
-    row = db.execute(
-        "SELECT COUNT(*) AS n FROM events WHERE state = 'new' "
-        "AND kind NOT IN ('card.rotation_due', 'calendar.label_needed')"
-    ).fetchone()
-    return int(row["n"])
+    return scalar(
+        db,
+        "SELECT COUNT(*) FROM events WHERE state = 'new' "
+        "AND kind NOT IN ('card.rotation_due', 'calendar.label_needed')",
+    )
 
 
 def trim_terminal(db: sqlite3.Connection, before: str) -> None:
@@ -471,11 +502,7 @@ def untriaged_mail(db: sqlite3.Connection) -> int:
 
 def pending_mail(db: sqlite3.Connection) -> int:
     """Messages waiting for a decision and not deferred to the next pass."""
-    return int(
-        db.execute("SELECT COUNT(*) FROM mail_seen WHERE triaged = 0 AND deferred = 0").fetchone()[
-            0
-        ]
-    )
+    return scalar(db, "SELECT COUNT(*) FROM mail_seen WHERE triaged = 0 AND deferred = 0")
 
 
 def read_health(db: sqlite3.Connection) -> dict[str, HealthState]:
@@ -518,10 +545,11 @@ def watermark(db: sqlite3.Connection, source: str) -> Watermark | None:
 
 
 def begin_watching(db: sqlite3.Connection, source: str, through: str, now: str) -> None:
-    db.execute(
-        "INSERT OR IGNORE INTO mail_watermarks (source_id, covered_through, watching_since) "
-        "VALUES (?, ?, ?)",
-        (source, through, now),
+    insert(
+        db,
+        "mail_watermarks",
+        {"source_id": source, "covered_through": through, "watching_since": now},
+        or_ignore=True,
     )
 
 
@@ -575,10 +603,20 @@ def add_seen(
     """One row per message, as (key, locator, handle, received, suggested card, sent).
 
     Sent mail with no suggested card needs no triage."""
-    db.executemany(
-        "INSERT OR IGNORE INTO mail_seen (source_id, locator, handle, received_at, "
-        "first_seen_at, suggested_card, message_key, sent, triaged) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    insert_many(
+        db,
+        "mail_seen",
+        (
+            "source_id",
+            "locator",
+            "handle",
+            "received_at",
+            "first_seen_at",
+            "suggested_card",
+            "message_key",
+            "sent",
+            "triaged",
+        ),
         (
             (
                 source,
@@ -588,11 +626,12 @@ def add_seen(
                 now,
                 suggested,
                 key,
-                int(sent),
-                int(sent and suggested is None),
+                sent,
+                sent and suggested is None,
             )
             for key, locator, handle, received, suggested, sent in rows
         ),
+        or_ignore=True,
     )
 
 
@@ -794,14 +833,11 @@ def sync_folder_rows(db: sqlite3.Connection, source: str) -> list[SyncFolder]:
 
 
 def save_sync_folder(db: sqlite3.Connection, source: str, row: SyncFolder) -> None:
-    db.execute(
-        "INSERT INTO mail_sync_folders (source_id, folder_id, name, role, synced_at, "
-        "attempted_at, failure, catchup_from) VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
-        "ON CONFLICT (source_id, folder_id) DO UPDATE SET name = excluded.name, "
-        "role = excluded.role, synced_at = excluded.synced_at, "
-        "attempted_at = excluded.attempted_at, failure = excluded.failure, "
-        "catchup_from = excluded.catchup_from",
-        (source, *astuple(row)),
+    upsert(
+        db,
+        "mail_sync_folders",
+        {"source_id": source, **asdict(row)},
+        key=("source_id", "folder_id"),
     )
 
 
@@ -825,20 +861,22 @@ def set_catchup(
 
 def sync_state(db: sqlite3.Connection, source: str) -> tuple[str | None, str] | None:
     """`(complete_at, attempted_at)`: the last time every folder was in sync, and the last try."""
-    row = db.execute(
-        "SELECT complete_at, attempted_at FROM mail_sync WHERE source_id = ?", (source,)
-    ).fetchone()
-    return None if row is None else (row["complete_at"], row["attempted_at"])
+    return fetch_one(
+        db,
+        "SELECT complete_at, attempted_at FROM mail_sync WHERE source_id = ?",
+        (source,),
+        lambda row: (row["complete_at"], row["attempted_at"]),
+    )
 
 
 def save_sync_state(
     db: sqlite3.Connection, source: str, complete_at: str | None, attempted_at: str
 ) -> None:
-    db.execute(
-        "INSERT INTO mail_sync (source_id, complete_at, attempted_at) VALUES (?, ?, ?) "
-        "ON CONFLICT (source_id) DO UPDATE SET complete_at = excluded.complete_at, "
-        "attempted_at = excluded.attempted_at",
-        (source, complete_at, attempted_at),
+    upsert(
+        db,
+        "mail_sync",
+        {"source_id": source, "complete_at": complete_at, "attempted_at": attempted_at},
+        key=("source_id",),
     )
 
 

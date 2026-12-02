@@ -10,6 +10,7 @@ import sqlite3
 from dataclasses import dataclass
 
 from chamberlain.domain.operations import MAY_HAVE_HAPPENED_STATES, outside_details
+from chamberlain.store.db import fetch_one, fetch_text, insert, insert_if_absent, scalar
 from chamberlain.writes.delivery_check import ACTOR as DELIVERY_CHECK_ACTOR
 
 Row = sqlite3.Row
@@ -19,10 +20,11 @@ Row = sqlite3.Row
 
 
 def put_run_report(db: sqlite3.Connection, run: str, composed_at: str, report_json: str) -> None:
-    db.execute(
-        "INSERT INTO run_reports (run, composed_at, report_json) VALUES (?, ?, ?) "
-        "ON CONFLICT (run) DO NOTHING",
-        (run, composed_at, report_json),
+    insert_if_absent(
+        db,
+        "run_reports",
+        {"run": run, "composed_at": composed_at, "report_json": report_json},
+        key=("run",),
     )
 
 
@@ -42,8 +44,7 @@ def freeze_run_report(db: sqlite3.Connection, run: str, frozen_at: str, report_j
 
 
 def get_run_report(db: sqlite3.Connection, run: str) -> str | None:
-    row = db.execute("SELECT report_json FROM run_reports WHERE run = ?", (run,)).fetchone()
-    return None if row is None else str(row["report_json"])
+    return fetch_text(db, "SELECT report_json FROM run_reports WHERE run = ?", (run,))
 
 
 def runs_with_stored_report(db: sqlite3.Connection, runs: list[str]) -> set[str]:
@@ -280,25 +281,25 @@ def _local(row: sqlite3.Row) -> LocalEventRow:
 
 
 def get_local_event(db: sqlite3.Connection, event_id: str) -> LocalEventRow | None:
-    row = db.execute("SELECT * FROM local_events WHERE id = ?", (event_id,)).fetchone()
-    return None if row is None else _local(row)
+    return fetch_one(db, "SELECT * FROM local_events WHERE id = ?", (event_id,), _local)
 
 
 def insert_local_event(db: sqlite3.Connection, event: LocalEventRow, now: str) -> bool:
-    cursor = db.execute(
-        "INSERT OR IGNORE INTO local_events (id, title, location, all_day, start_at, end_at, "
-        "start_day, end_day, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (
-            event.id,
-            event.title,
-            event.location,
-            int(event.all_day),
-            event.start_at,
-            event.end_at,
-            event.start_day,
-            event.end_day,
-            now,
-        ),
+    cursor = insert(
+        db,
+        "local_events",
+        {
+            "id": event.id,
+            "title": event.title,
+            "location": event.location,
+            "all_day": event.all_day,
+            "start_at": event.start_at,
+            "end_at": event.end_at,
+            "start_day": event.start_day,
+            "end_day": event.end_day,
+            "created_at": now,
+        },
+        or_ignore=True,
     )
     return cursor.rowcount == 1
 
@@ -360,12 +361,10 @@ def session_linked_cards(
 
 def session_undecided_mail(db: sqlite3.Connection, session: str) -> int:
     """Messages shown to this session that still wait for a decision."""
-    return int(
-        db.execute(
-            "SELECT count(*) FROM mail_seen WHERE delivered_session = ? AND triaged = 0 "
-            "AND sent = 0",
-            (session,),
-        ).fetchone()[0]
+    return scalar(
+        db,
+        "SELECT count(*) FROM mail_seen WHERE delivered_session = ? AND triaged = 0 AND sent = 0",
+        (session,),
     )
 
 
@@ -412,10 +411,9 @@ def labels_set_since(db: sqlite3.Connection, since: str) -> dict[str, int]:
 
 def held_sends_since(db: sqlite3.Connection, since: str) -> int:
     """Replies written since then that wait for the owner's confirmation."""
-    return int(
-        db.execute(
-            "SELECT count(*) FROM operations WHERE kind = 'mail.send' AND state = 'proposed' "
-            "AND created_at >= ?",
-            (since,),
-        ).fetchone()[0]
+    return scalar(
+        db,
+        "SELECT count(*) FROM operations WHERE kind = 'mail.send' AND state = 'proposed' "
+        "AND created_at >= ?",
+        (since,),
     )

@@ -9,7 +9,7 @@ import contextlib
 import json
 import sqlite3
 from collections.abc import Iterable
-from dataclasses import dataclass, fields
+from dataclasses import asdict, dataclass, fields
 from datetime import datetime
 from typing import Any, cast
 
@@ -24,7 +24,7 @@ from chamberlain.domain.operations import (
 )
 from chamberlain.domain.senders import AuthorisedSenders
 from chamberlain.domain.timefmt import parse
-from chamberlain.store.db import placeholders, scalar
+from chamberlain.store.db import exists, fetch_one, fetch_text, insert, placeholders, scalar
 from chamberlain.store.schema import AUTHORISED_SENDERS_KEY, get_state
 from chamberlain.writes.models import GrantRow, OperationRow
 
@@ -38,24 +38,20 @@ _OPERATION_COLUMNS = tuple(f.name for f in fields(OperationRow))
 
 def has_operation_since(db: sqlite3.Connection, since: str, session: str) -> bool:
     """Conservatively detect work that a fresh pass might otherwise repeat."""
-    return (
-        db.execute(
-            "SELECT 1 FROM operations WHERE updated_at >= ? OR session = ? LIMIT 1",
-            (since, session),
-        ).fetchone()
-        is not None
+    return exists(
+        db,
+        "SELECT 1 FROM operations WHERE updated_at >= ? OR session = ? LIMIT 1",
+        (since, session),
     )
 
 
 def session_has_active_lease(db: sqlite3.Connection, session: str, now: str) -> bool:
     """Whether a worker still owns a provider write or reconciliation for this session."""
-    return (
-        db.execute(
-            "SELECT 1 FROM operations WHERE session = ? AND lease_expires_at > ? "
-            "AND state IN ('dispatched', 'reconciling') LIMIT 1",
-            (session, now),
-        ).fetchone()
-        is not None
+    return exists(
+        db,
+        "SELECT 1 FROM operations WHERE session = ? AND lease_expires_at > ? "
+        "AND state IN ('dispatched', 'reconciling') LIMIT 1",
+        (session, now),
     )
 
 
@@ -102,32 +98,31 @@ def insert_grant(
     action: str | None = None,
     hold_for_owner: bool = False,
 ) -> None:
-    db.execute(
-        "INSERT INTO grants (handle, kind, state, source_id, title, summary, requirement, "
-        "content_sha256, scope_json, card, supersedes, proposed_by, proposed_at, action, "
-        "hold_for_owner) VALUES (?, ?, 'proposed', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (
-            handle,
-            kind.value,
-            source_id,
-            title,
-            summary,
-            requirement.value,
-            content_sha256,
-            scope_json,
-            card,
-            supersedes,
-            proposed_by,
-            proposed_at,
-            action,
-            int(hold_for_owner),
-        ),
+    insert(
+        db,
+        "grants",
+        {
+            "handle": handle,
+            "kind": kind,
+            "state": "proposed",
+            "source_id": source_id,
+            "title": title,
+            "summary": summary,
+            "requirement": requirement,
+            "content_sha256": content_sha256,
+            "scope_json": scope_json,
+            "card": card,
+            "supersedes": supersedes,
+            "proposed_by": proposed_by,
+            "proposed_at": proposed_at,
+            "action": action,
+            "hold_for_owner": hold_for_owner,
+        },
     )
 
 
 def get_grant(db: sqlite3.Connection, handle: str) -> GrantRow | None:
-    row = db.execute("SELECT * FROM grants WHERE handle = ?", (handle,)).fetchone()
-    return None if row is None else _grant(row)
+    return fetch_one(db, "SELECT * FROM grants WHERE handle = ?", (handle,), _grant)
 
 
 def grants_in_states(
@@ -149,11 +144,11 @@ def grants_in_states(
 
 def has_scope_grant(db: sqlite3.Connection, source: str, scope: StandingScope) -> bool:
     """Whether the mailbox has ever had a grant with exactly this scope, in any state."""
-    row = db.execute(
+    return exists(
+        db,
         "SELECT 1 FROM grants WHERE source_id = ? AND content_sha256 = ?",
         (source, content_hash(scope)),
-    ).fetchone()
-    return row is not None
+    )
 
 
 def count_grants(db: sqlite3.Connection) -> int:
@@ -175,35 +170,40 @@ def update_grant(
 def proposed_one_off(
     db: sqlite3.Connection, source_id: str, content_sha256: str
 ) -> GrantRow | None:
-    row = db.execute(
+    return fetch_one(
+        db,
         "SELECT * FROM grants WHERE kind = 'one_off' AND state = 'proposed' "
         "AND source_id = ? AND content_sha256 = ? "
         "ORDER BY (action IS NOT NULL OR hold_for_owner = 1) DESC, proposed_at DESC LIMIT 1",
         (source_id, content_sha256),
-    ).fetchone()
-    return None if row is None else _grant(row)
+        _grant,
+    )
 
 
 def held_one_off(db: sqlite3.Connection, source_id: str, content_sha256: str) -> GrantRow | None:
     """The live one-off that holds this exact send for the owner's approval, if any."""
-    row = db.execute(
+    return fetch_one(
+        db,
         "SELECT * FROM grants WHERE kind = 'one_off' AND (action IS NOT NULL OR hold_for_owner = 1)"
         " AND state IN ('proposed', 'active') AND source_id = ? AND content_sha256 = ? "
         "ORDER BY proposed_at DESC LIMIT 1",
         (source_id, content_sha256),
-    ).fetchone()
-    return None if row is None else _grant(row)
+        _grant,
+    )
 
 
 def card_state(db: sqlite3.Connection, card: str) -> str | None:
-    row = db.execute("SELECT state FROM cards WHERE handle = ?", (card,)).fetchone()
-    return None if row is None else str(row["state"])
+    return fetch_text(db, "SELECT state FROM cards WHERE handle = ?", (card,))
 
 
 def evidence_facts(db: sqlite3.Connection, handle: str) -> tuple[str | None, str | None] | None:
     """`(session, ref)` of an evidence row, or None if it does not exist (G-13)."""
-    row = db.execute("SELECT session, ref FROM evidence WHERE handle = ?", (handle,)).fetchone()
-    return None if row is None else (row["session"], row["ref"])
+    return fetch_one(
+        db,
+        "SELECT session, ref FROM evidence WHERE handle = ?",
+        (handle,),
+        lambda row: (row["session"], row["ref"]),
+    )
 
 
 def compactable_grants(db: sqlite3.Connection, before: str) -> list[str]:
@@ -296,10 +296,17 @@ def known_recipients_anywhere(db: sqlite3.Connection) -> frozenset[str]:
 def add_known_recipient(
     db: sqlite3.Connection, source_id: str, address: str, grant: str, at: str
 ) -> None:
-    db.execute(
-        "INSERT OR IGNORE INTO known_recipients (source_id, address, grant, origin, confirmed_at) "
-        "VALUES (?, ?, ?, 'confirmed-grant', ?)",
-        (source_id, address.lower(), grant, at),
+    insert(
+        db,
+        "known_recipients",
+        {
+            "source_id": source_id,
+            "address": address.lower(),
+            "grant": grant,
+            "origin": "confirmed-grant",
+            "confirmed_at": at,
+        },
+        or_ignore=True,
     )
 
 
@@ -309,10 +316,17 @@ def seed_known_recipients(
     """Add Sent-history recipients. Existing rows stay as they are. Returns rows added."""
     added = 0
     for address in sorted({a.strip().lower() for a in addresses if "@" in a}):
-        cursor = db.execute(
-            "INSERT OR IGNORE INTO known_recipients (source_id, address, grant, origin, "
-            "confirmed_at) VALUES (?, ?, NULL, 'sent-history', ?)",
-            (source_id, address, at),
+        cursor = insert(
+            db,
+            "known_recipients",
+            {
+                "source_id": source_id,
+                "address": address,
+                "grant": None,
+                "origin": "sent-history",
+                "confirmed_at": at,
+            },
+            or_ignore=True,
         )
         added += cursor.rowcount
     return added
@@ -359,30 +373,29 @@ def insert_operation(
     at: str,
     redo_of: str | None = None,
 ) -> None:
-    db.execute(
-        "INSERT INTO operations (handle, idempotency_key, kind, source_id, state, card, "
-        "session, intent_sha256, intent_json, refs_json, created_at, updated_at, redo_of) "
-        "VALUES (?, ?, ?, ?, 'proposed', ?, ?, ?, ?, ?, ?, ?, ?)",
-        (
-            handle,
-            idempotency_key,
-            kind.value,
-            source_id,
-            card,
-            session,
-            intent_sha256,
-            intent_json,
-            refs_json,
-            at,
-            at,
-            redo_of,
-        ),
+    insert(
+        db,
+        "operations",
+        {
+            "handle": handle,
+            "idempotency_key": idempotency_key,
+            "kind": kind,
+            "source_id": source_id,
+            "state": "proposed",
+            "card": card,
+            "session": session,
+            "intent_sha256": intent_sha256,
+            "intent_json": intent_json,
+            "refs_json": refs_json,
+            "created_at": at,
+            "updated_at": at,
+            "redo_of": redo_of,
+        },
     )
 
 
 def get_operation(db: sqlite3.Connection, handle: str) -> OperationRow | None:
-    row = db.execute("SELECT * FROM operations WHERE handle = ?", (handle,)).fetchone()
-    return None if row is None else _operation(row)
+    return fetch_one(db, "SELECT * FROM operations WHERE handle = ?", (handle,), _operation)
 
 
 def update_operation(
@@ -436,21 +449,22 @@ def operation_for_grant_hash(
     db: sqlite3.Connection, source_id: str, intent_sha256: str
 ) -> OperationRow | None:
     """The proposed operation a one-off grant was made for."""
-    row = db.execute(
+    return fetch_one(
+        db,
         "SELECT * FROM operations WHERE source_id = ? AND intent_sha256 = ? "
         "AND state = 'proposed' ORDER BY created_at DESC LIMIT 1",
         (source_id, intent_sha256),
-    ).fetchone()
-    return None if row is None else _operation(row)
+        _operation,
+    )
 
 
 def attempts_under(db: sqlite3.Connection, grant: str, intent_sha256: str, other_than: str) -> int:
     """Earlier operations under (grant, hash) in any state: the attempt number (Q4)."""
-    row = db.execute(
+    return scalar(
+        db,
         "SELECT COUNT(*) FROM operations WHERE grant = ? AND intent_sha256 = ? AND handle <> ?",
         (grant, intent_sha256, other_than),
-    ).fetchone()
-    return int(row[0])
+    )
 
 
 def _but(other_than: str | tuple[str, ...]) -> tuple[str, ...]:
@@ -514,13 +528,13 @@ def sends_since(db: sqlite3.Connection, source_id: str, since: str, other_than: 
     A send that failed clean is left out: the client proved nothing left (found live,
     2026-11-25: refused attempts used up the hourly cap before anything was sent).
     """
-    row = db.execute(
+    return scalar(
+        db,
         "SELECT COUNT(*) FROM operations WHERE source_id = ? AND kind = 'mail.send' "
         "AND state <> 'failed_clean' AND handle <> ? AND (dispatched_at >= ? "
         "OR (dispatched_at IS NULL AND state IN ('authorised', 'prepared')))",
         (source_id, other_than, since),
-    ).fetchone()
-    return int(row[0])
+    )
 
 
 def live_by_hash(db: sqlite3.Connection, source_id: str, intent_sha256: str) -> list[OperationRow]:
@@ -577,12 +591,13 @@ def record_recheck(
 
 def resend_of(db: sqlite3.Connection, original: str) -> OperationRow | None:
     """The live resend of `original`, if any (a cancelled proposal does not count, W-38)."""
-    row = db.execute(
+    return fetch_one(
+        db,
         "SELECT * FROM operations WHERE redo_of = ? AND state <> 'cancelled' "
         "ORDER BY created_at DESC LIMIT 1",
         (original,),
-    ).fetchone()
-    return None if row is None else _operation(row)
+        _operation,
+    )
 
 
 def operations_for_grant(db: sqlite3.Connection, grant: str, limit: int) -> list[OperationRow]:
@@ -653,16 +668,15 @@ def _audit(row: sqlite3.Row) -> AuditRow:
 
 
 def audit_last(db: sqlite3.Connection) -> AuditRow | None:
-    row = db.execute("SELECT * FROM audit_log ORDER BY seq DESC LIMIT 1").fetchone()
-    return None if row is None else _audit(row)
+    return fetch_one(db, "SELECT * FROM audit_log ORDER BY seq DESC LIMIT 1", (), _audit)
 
 
 def last_audit_at(db: sqlite3.Connection, kind: str, subject: str) -> str | None:
-    row = db.execute(
+    return fetch_text(
+        db,
         "SELECT at FROM audit_log WHERE kind = ? AND subject = ? ORDER BY seq DESC LIMIT 1",
         (kind, subject),
-    ).fetchone()
-    return None if row is None else str(row["at"])
+    )
 
 
 def audit_next_seq(db: sqlite3.Connection) -> int:
@@ -671,21 +685,7 @@ def audit_next_seq(db: sqlite3.Connection) -> int:
 
 
 def audit_insert(db: sqlite3.Connection, row: AuditRow) -> None:
-    db.execute(
-        "INSERT INTO audit_log (seq, at, actor, kind, subject, summary, payload_sha256, "
-        "prev_hash, hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (
-            row.seq,
-            row.at,
-            row.actor,
-            row.kind,
-            row.subject,
-            row.summary,
-            row.payload_sha256,
-            row.prev_hash,
-            row.hash,
-        ),
-    )
+    insert(db, "audit_log", asdict(row))
 
 
 def audit_rows(db: sqlite3.Connection) -> list[AuditRow]:

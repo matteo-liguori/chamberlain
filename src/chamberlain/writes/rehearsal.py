@@ -29,6 +29,7 @@ from chamberlain.domain.operations import (
     Verification,
 )
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
+from chamberlain.store.db import insert_if_absent
 from chamberlain.writes.models import OperationRow
 
 
@@ -118,17 +119,18 @@ def record(
     if isinstance(intent, OutsideAction):
         raise refuse_outside()
     result = _receipt(op, intent)
-    db.execute(
-        "INSERT INTO rehearsal_writes (operation, kind, source, summary_json, receipt_json, at) "
-        "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(operation) DO NOTHING",
-        (
-            op.handle,
-            op.kind.value,
-            op.source_id,
-            json.dumps(_summary(intent)),
-            result.model_dump_json(),
-            at,
-        ),
+    insert_if_absent(
+        db,
+        "rehearsal_writes",
+        {
+            "operation": op.handle,
+            "kind": op.kind,
+            "source": op.source_id,
+            "summary_json": json.dumps(_summary(intent)),
+            "receipt_json": result.model_dump_json(),
+            "at": at,
+        },
+        key=("operation",),
     )
     return DispatchResult(outcome=DispatchOutcome.APPLIED, receipt=_stored_receipt(db, op.handle))
 

@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 from chamberlain.domain.artifacts import REPORT_OUTLINE_FILENAME
 from chamberlain.runs.models import NoteRow, PassKind, ReportUpdate, RunRow, RunState, ScheduleRow
-from chamberlain.store.db import placeholders
+from chamberlain.store.db import exists, fetch_one, fetch_text, insert, placeholders, scalar, upsert
 from chamberlain.store.schema import get_state
 
 
@@ -113,35 +113,41 @@ def insert_run(
     finished_at: str | None,
 ) -> bool:
     """Insert one run; False when this schedule already has a run for the day."""
-    cursor = db.execute(
-        "INSERT OR IGNORE INTO runs (handle, schedule, day, state, due_at, finished_at) "
-        "VALUES (?, ?, ?, ?, ?, ?)",
-        (handle, schedule, day, state, due_at, finished_at),
+    cursor = insert(
+        db,
+        "runs",
+        {
+            "handle": handle,
+            "schedule": schedule,
+            "day": day,
+            "state": state,
+            "due_at": due_at,
+            "finished_at": finished_at,
+        },
+        or_ignore=True,
     )
     return cursor.rowcount == 1
 
 
 def run_for_day(db: sqlite3.Connection, schedule: str, day: str) -> RunRow | None:
-    row = db.execute(
-        f"SELECT {_RUN_COLUMNS} FROM runs WHERE schedule = ? AND day = ?", (schedule, day)
-    ).fetchone()
-    return None if row is None else _run(row)
+    return fetch_one(
+        db, f"SELECT {_RUN_COLUMNS} FROM runs WHERE schedule = ? AND day = ?", (schedule, day), _run
+    )
 
 
 def get_run(db: sqlite3.Connection, handle: str) -> RunRow | None:
-    row = db.execute(f"SELECT {_RUN_COLUMNS} FROM runs WHERE handle = ?", (handle,)).fetchone()
-    return None if row is None else _run(row)
+    return fetch_one(db, f"SELECT {_RUN_COLUMNS} FROM runs WHERE handle = ?", (handle,), _run)
 
 
 def running_pass_for_session(db: sqlite3.Connection, session: str | None) -> str | None:
     if session is None:
         return None
-    row = db.execute(
+    return fetch_text(
+        db,
         "SELECT handle FROM runs WHERE session = ? AND state = 'running' "
         "ORDER BY started_at DESC, handle LIMIT 1",
         (session,),
-    ).fetchone()
-    return None if row is None else str(row["handle"])
+    )
 
 
 @dataclass(frozen=True)
@@ -178,13 +184,13 @@ def claim_owner_toast(db: sqlite3.Connection, run: str, now: str) -> bool:
 
 
 def new_open_owner_action_count(db: sqlite3.Connection, run: str, now: str) -> int:
-    row = db.execute(
+    return scalar(
+        db,
         "SELECT count(*) FROM actions a JOIN cards c ON c.handle = a.card "
         "WHERE a.owner_ask_run = ? AND a.for_owner = 1 AND a.state = 'open' AND c.state = 'open' "
         "AND a.important = 0 AND (a.snooze_until IS NULL OR a.snooze_until <= ?)",
         (run, now),
-    ).fetchone()
-    return int(row[0])
+    )
 
 
 def runs_in_states(db: sqlite3.Connection, states: tuple[str, ...]) -> list[RunRow]:
@@ -196,11 +202,12 @@ def runs_in_states(db: sqlite3.Connection, states: tuple[str, ...]) -> list[RunR
 
 
 def latest_run_for_schedule(db: sqlite3.Connection, schedule: str) -> RunRow | None:
-    row = db.execute(
+    return fetch_one(
+        db,
         f"SELECT {_RUN_COLUMNS} FROM runs WHERE schedule = ? ORDER BY day DESC LIMIT 1",
         (schedule,),
-    ).fetchone()
-    return None if row is None else _run(row)
+        _run,
+    )
 
 
 def started_times(db: sqlite3.Connection, day: str, excluding: str) -> list[str]:
@@ -214,8 +221,7 @@ def started_times(db: sqlite3.Connection, day: str, excluding: str) -> list[str]
 
 def latest_start(db: sqlite3.Connection) -> str | None:
     """When a pass last started a session, or None if none has."""
-    row = db.execute("SELECT MAX(started_at) FROM runs").fetchone()
-    return None if row[0] is None else str(row[0])
+    return fetch_text(db, "SELECT MAX(started_at) FROM runs")
 
 
 def recent_runs(db: sqlite3.Connection, limit: int) -> list[RunRow]:
@@ -251,12 +257,10 @@ def start_dispatched_run(db: sqlite3.Connection, run: str, session: str, started
 
 
 def started_after(db: sqlite3.Connection, run: RunRow) -> bool:
-    return (
-        db.execute(
-            "SELECT 1 FROM runs WHERE started_at >= ? AND handle <> ? LIMIT 1",
-            (run.started_at, run.handle),
-        ).fetchone()
-        is not None
+    return exists(
+        db,
+        "SELECT 1 FROM runs WHERE started_at >= ? AND handle <> ? LIMIT 1",
+        (run.started_at, run.handle),
     )
 
 
@@ -283,11 +287,12 @@ def live_run(db: sqlite3.Connection) -> RunRow | None:
 
 
 def daily_report_owner(db: sqlite3.Connection, day: str) -> RunRow | None:
-    row = db.execute(
+    return fetch_one(
+        db,
         f"SELECT {_RUN_COLUMNS} FROM runs WHERE report_day = ? AND report_owner = handle",
         (day,),
-    ).fetchone()
-    return None if row is None else _run(row)
+        _run,
+    )
 
 
 def link_daily_report(db: sqlite3.Connection, run: str, *, day: str, zone: str, owner: str) -> None:
@@ -327,9 +332,7 @@ def scheduled_session_between(
 
 
 def session_has_ended(db: sqlite3.Connection, handle: str, idle_edge: str) -> bool:
-    row = db.execute(
-        "SELECT ended_at, last_seen_at FROM sessions WHERE handle = ?", (handle,)
-    ).fetchone()
+    row = fetch_one(db, "SELECT ended_at, last_seen_at FROM sessions WHERE handle = ?", (handle,))
     if row is None:
         return True
     return row["ended_at"] is not None or str(row["last_seen_at"]) <= idle_edge
@@ -366,30 +369,40 @@ def report_kept_at(db: sqlite3.Connection, run: str) -> str | None:
     return str(rows[0]["created_at"]) if rows else None
 
 
+def _report_update(row: sqlite3.Row) -> ReportUpdate:
+    return ReportUpdate(*row)
+
+
 def report_update(db: sqlite3.Connection, owner: str) -> ReportUpdate | None:
-    row = db.execute(
+    return fetch_one(
+        db,
         "SELECT artifact, updated_at, session, pass_run FROM report_updates WHERE owner = ?",
         (owner,),
-    ).fetchone()
-    return None if row is None else ReportUpdate(*row)
+        _report_update,
+    )
 
 
 def record_report_update(
     db: sqlite3.Connection, owner: str, artifact: str, now: str, session: str | None
 ) -> str | None:
     """Record the latest report text and identify the pass on its first update."""
-    row = db.execute(
+    pass_run = fetch_text(
+        db,
         "SELECT handle FROM runs WHERE report_owner = ? AND session = ? "
         "AND state IN ('running', 'finished')",
         (owner, session),
-    ).fetchone()
-    pass_run = None if row is None else str(row["handle"])
-    db.execute(
-        "INSERT INTO report_updates (owner, artifact, updated_at, session, pass_run) "
-        "VALUES (?, ?, ?, ?, ?) ON CONFLICT (owner) DO UPDATE SET "
-        "artifact = excluded.artifact, updated_at = excluded.updated_at, "
-        "session = excluded.session, pass_run = excluded.pass_run",
-        (owner, artifact, now, session, pass_run),
+    )
+    upsert(
+        db,
+        "report_updates",
+        {
+            "owner": owner,
+            "artifact": artifact,
+            "updated_at": now,
+            "session": session,
+            "pass_run": pass_run,
+        },
+        key=("owner",),
     )
     if (
         pass_run is not None
@@ -424,32 +437,35 @@ def take_review_offers(db: sqlite3.Connection, run: str, session: str) -> list[i
 
 
 def outline_handle(db: sqlite3.Connection, run: str) -> str | None:
-    row = db.execute(
+    return fetch_text(
+        db,
         "SELECT a.handle FROM artifacts a JOIN artifact_owners o ON o.artifact = a.handle "
         "WHERE o.owner_kind = 'run' AND o.owner = ? AND a.state = 'live' AND a.filename = ? "
         "ORDER BY a.created_at DESC LIMIT 1",
         (run, REPORT_OUTLINE_FILENAME),
-    ).fetchone()
-    return None if row is None else str(row["handle"])
+    )
 
 
 # --- notes ---------------------------------------------------------------------------------
 
 
 def insert_note(db: sqlite3.Connection, text: str, now: str, card: str | None) -> int:
-    cursor = db.execute(
-        "INSERT INTO user_notes (text, created_at, card) VALUES (?, ?, ?)", (text, now, card)
-    )
+    cursor = insert(db, "user_notes", {"text": text, "created_at": now, "card": card})
     return int(cursor.lastrowid or 0)
 
 
+def _note(row: sqlite3.Row) -> NoteRow:
+    return NoteRow(*row)
+
+
 def withdraw_note(db: sqlite3.Connection, note: int) -> NoteRow | None:
-    row = db.execute(
+    return fetch_one(
+        db,
         "UPDATE user_notes SET state = 'withdrawn' WHERE id = ? AND state IN ('open', 'withdrawn') "
         f"RETURNING {_NOTE_COLUMNS}",
         (note,),
-    ).fetchone()
-    return None if row is None else NoteRow(*row)
+        _note,
+    )
 
 
 def acknowledge_card_note(db: sqlite3.Connection, note: int, card: str) -> bool:
@@ -471,20 +487,13 @@ def card_notes(db: sqlite3.Connection, card: str) -> list[NoteRow]:
 
 
 def pending_card_note(db: sqlite3.Connection, note: int, card: str) -> str | None:
-    row = db.execute(
-        "SELECT text FROM user_notes WHERE id = ? AND card = ? AND state = 'open'",
-        (note, card),
-    ).fetchone()
-    return None if row is None else str(row["text"])
+    return fetch_text(
+        db, "SELECT text FROM user_notes WHERE id = ? AND card = ? AND state = 'open'", (note, card)
+    )
 
 
 def has_pending_card_note(db: sqlite3.Connection, card: str) -> bool:
-    return (
-        db.execute(
-            "SELECT 1 FROM user_notes WHERE card = ? AND state = 'open' LIMIT 1", (card,)
-        ).fetchone()
-        is not None
-    )
+    return exists(db, "SELECT 1 FROM user_notes WHERE card = ? AND state = 'open' LIMIT 1", (card,))
 
 
 def notes_since(db: sqlite3.Connection, since: str) -> list[NoteRow]:
