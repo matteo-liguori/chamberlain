@@ -50,7 +50,7 @@ def test_a_registry_value_that_does_not_take_is_an_error() -> None:
         register_host(MANIFEST, apply=True, system="win32", registry=FakeRegistry(takes=False))
 
 
-def test_mac_copies_the_manifest_keeping_a_different_old_one(tmp_path: Path) -> None:
+def test_mac_copies_the_manifest_and_replaces_a_different_old_one(tmp_path: Path) -> None:
     manifest = tmp_path / "m.json"
     manifest.write_text("new", encoding="utf-8")
     folder = tmp_path / "NativeMessagingHosts"
@@ -60,7 +60,6 @@ def test_mac_copies_the_manifest_keeping_a_different_old_one(tmp_path: Path) -> 
     assert (folder / "m.json").read_text(encoding="utf-8") == "new"
     manifest.write_text("newer", encoding="utf-8")
     register_host(manifest, apply=True, system="darwin", mac_dir=folder)
-    assert (folder / "m.json.bak").read_text(encoding="utf-8") == "new"
     assert (folder / "m.json").read_text(encoding="utf-8") == "newer"
 
 

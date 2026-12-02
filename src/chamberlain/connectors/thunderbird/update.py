@@ -169,9 +169,6 @@ def ensure_tray(home: Path) -> list[Path]:
         kept = [line for line in lines if not any(f'"{name}"' in line for name in names)]
         if [line for line in lines if line not in kept] == wanted:
             continue
-        backup = prefs.with_name(prefs.name + ".chamberlain-backup")
-        if not backup.exists():
-            shutil.copy2(prefs, backup)
         prefs.write_text("".join(f"{line}\n" for line in [*kept, *wanted]), "utf-8")
         changed.append(profile)
     return changed

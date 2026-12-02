@@ -79,8 +79,8 @@ def register_host(
     """Point Thunderbird at the manifest. Without `apply`, only say what would be done.
 
     Windows: the registry value HKCU\\<REGISTRY_KEY> = the manifest path. Mac: the manifest
-    is copied into `~/Library/Mozilla/NativeMessagingHosts/` (a different existing file is
-    kept as `.bak`). Other systems get the manual step. Running it again changes nothing.
+    is copied into `~/Library/Mozilla/NativeMessagingHosts/`. Other systems get the manual
+    step. Running it again changes nothing.
     """
     platform_name = system or sys.platform
     if platform_name == "win32":
@@ -108,9 +108,6 @@ def register_host(
         if not apply:
             return [*lines, "Add --apply to do it."]
         target.parent.mkdir(parents=True, exist_ok=True)
-        if target.exists():
-            shutil.copy2(target, target.with_name(target.name + ".bak"))
-            lines.append(f"  (the old file is kept as {target.name}.bak)")
         shutil.copy2(manifest, target)
         return lines
     return [
