@@ -11,7 +11,6 @@ import sqlite3
 from datetime import timedelta
 
 from chamberlain.app.context import Context
-from chamberlain.domain.canonical import content_hash
 from chamberlain.domain.grant_rules import intent_hash
 from chamberlain.domain.grants import GrantKind, GrantState, StandingScope
 from chamberlain.domain.intents import IntentKind, MailMarkRead
@@ -108,13 +107,7 @@ def propose_missing(
     proposed: list[str] = []
     service = GrantService(db, clock, audit, policy)
     for source in sources:
-        scope = scope_for(source)
-        known = db.execute(
-            "SELECT 1 FROM grants WHERE source_id = ? AND content_sha256 = ?",
-            (source, content_hash(scope)),
-        ).fetchone()
-        if known is not None:
-            continue
-        grant = service.propose_standing(scope, card=None, supersedes=None, actor=ACTOR)
-        proposed.append(grant.handle)
+        handle = service.propose_standing_once(scope_for(source), ACTOR)
+        if handle is not None:
+            proposed.append(handle)
     return proposed

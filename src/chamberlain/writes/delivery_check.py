@@ -11,7 +11,6 @@ import sqlite3
 from collections.abc import Iterable
 
 from chamberlain.app.context import Context
-from chamberlain.domain.canonical import content_hash
 from chamberlain.domain.grants import GrantKind, GrantState, StandingScope
 from chamberlain.domain.intents import IntentKind
 from chamberlain.domain.mail import Folder, FolderRole
@@ -74,11 +73,5 @@ def active_grant(ctx: Context, scope: StandingScope) -> GrantRow | None:
 def propose_missing(ctx: Context, scope: StandingScope) -> str | None:
     """Propose the grant when this mailbox has never had one with this scope, in any state
     (a declined or revoked one is not proposed again). Returns the handle proposed."""
-    known = ctx.db.execute(
-        "SELECT 1 FROM grants WHERE source_id = ? AND content_sha256 = ?",
-        (scope.source, content_hash(scope)),
-    ).fetchone()
-    if known is not None:
-        return None
     service = GrantService(ctx.db, ctx.clock, ctx.services.audit, ctx.write_policy)
-    return service.propose_standing(scope, card=None, supersedes=None, actor=ACTOR).handle
+    return service.propose_standing_once(scope, ACTOR)

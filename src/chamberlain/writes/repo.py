@@ -13,6 +13,7 @@ from dataclasses import dataclass, fields
 from datetime import datetime
 from typing import Any, cast
 
+from chamberlain.domain.canonical import content_hash
 from chamberlain.domain.grants import GrantKind, GrantState, Requirement, StandingScope
 from chamberlain.domain.intents import IntentKind, MailSend
 from chamberlain.domain.operations import (
@@ -147,6 +148,15 @@ def grants_in_states(
         args += [source_id, source_id]
     rows = db.execute(sql + " ORDER BY proposed_at, handle", args).fetchall()
     return [_grant(row) for row in rows]
+
+
+def has_scope_grant(db: sqlite3.Connection, source: str, scope: StandingScope) -> bool:
+    """Whether the mailbox has ever had a grant with exactly this scope, in any state."""
+    row = db.execute(
+        "SELECT 1 FROM grants WHERE source_id = ? AND content_sha256 = ?",
+        (source, content_hash(scope)),
+    ).fetchone()
+    return row is not None
 
 
 def count_grants(db: sqlite3.Connection) -> int:

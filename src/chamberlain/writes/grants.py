@@ -109,6 +109,13 @@ class GrantService:
             actor=actor,
         )
 
+    def propose_standing_once(self, scope: StandingScope, actor: str) -> str | None:
+        """Propose the standing grant unless this scope was ever proposed for its mailbox, in any
+        state (a declined or revoked one is not proposed again). Returns the handle proposed."""
+        if repo.has_scope_grant(self._db, scope.source, scope):
+            return None
+        return self.propose_standing(scope, card=None, supersedes=None, actor=actor).handle
+
     def _create(
         self,
         kind: GrantKind,
