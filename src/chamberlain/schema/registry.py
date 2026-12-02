@@ -139,6 +139,8 @@ def example_request(spec: ToolSpec, raw: Mapping[str, Any] | None = None) -> dic
     """A valid request for the tool, for `error.example` (E-13): of the kind the request asked
     for when the tool has one for it."""
     kind = raw.get("kind") if raw is not None else None
+    if raw is not None and "standing" in raw:
+        kind = "standing"
     variant = _KIND_EXAMPLES.get((spec.name, kind)) if isinstance(kind, str) else None
     return dict(variant if variant is not None else _EXAMPLES[spec.name])
 
@@ -155,8 +157,8 @@ def parse_request(spec: ToolSpec, raw: dict[str, Any]) -> t.ToolRequest:
         first = error.errors(include_input=False, include_url=False)[0]
         field = ".".join(str(part) for part in first["loc"]) or None
         problem = str(first["type"])
-        if field is None and problem == "value_error":
-            # A whole-request rule: its message is the harness's own text, never the input.
+        if problem == "value_error":
+            # Our own validators' text, never the input.
             problem = str(first["msg"]).removeprefix("Value error, ")
         raise ChamberlainError(
             ErrorCode.REQUEST_INVALID,
@@ -172,6 +174,17 @@ def check_next_step(step: NextStep) -> None:
 
 
 _KIND_EXAMPLES: dict[tuple[ToolName, str], dict[str, JsonValue]] = {
+    (_N.PROPOSE, "standing"): {
+        "standing": {
+            "source": "outside:owner",
+            "intent_kinds": ["outside.action"],
+            "title": "Check the council portal",
+            "where": "council portal",
+            "categories": ["portal_read"],
+            "summary": "Read the bin collection dates.",
+            "card": "card_0123456789abcdef",
+        }
+    },
     (_N.KEEP, "label"): {
         "kind": "label",
         "owner": "cev_0123456789abcdef0123",

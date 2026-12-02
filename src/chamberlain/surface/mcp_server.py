@@ -83,12 +83,7 @@ def lean_schema(node: Any) -> Any:
 
 
 def _agent_schema(spec: ToolSpec) -> dict[str, Any]:
-    schema = lean_schema(spec.input_schema())
-    if spec.name.value != "start":  # SessionMemory fills it in; a call that sends it still works
-        schema.get("properties", {}).pop("session", None)
-        if "session" in schema.get("required", ()):
-            schema["required"].remove("session")
-    return cast(dict[str, Any], schema)
+    return cast(dict[str, Any], lean_schema(spec.input_schema()))
 
 
 def list_tools() -> list[dict[str, Any]]:
