@@ -25,7 +25,7 @@ the code (`src/chamberlain/domain/permissions.py`), and a test keeps this page i
 | `calendar.create`, `calendar.respond` | Exact addresses only, never a domain |
 | `calendar.update`, `calendar.delete` | Never covered |
 | `mail.move`, `mail.trash` | Named folders |
-| `outside.action` | One card, one place and the kinds of action named; never a password, payment or terms |
+| `outside.action` | One place and the kinds of action named; never a password, payment or terms |
 | `mail.mark_read`, `mail.draft_save`, `mail.draft_update`, `mail.draft_discard` | The account and the kind of write |
 
 One standing permission can cover several calendars, or several mailboxes, with one click. Entering a password, paying and accepting terms are never allowed, whatever is granted.
@@ -48,10 +48,10 @@ on your behalf. It must **propose it first** as an outside action, saying where,
 and what it will enter or submit.
 
 - **One action.** Your words in chat are enough, like any other change.
-- **A pattern, again and again.** The assistant can ask for a standing permission tied to one card,
+- **A pattern, again and again.** The assistant can ask for a standing permission (optionally tied to one card),
   for one place and the kinds of action you allow (for example "fill in forms at the council
-  portal"). You confirm it with one click in the viewer, which shows the pattern in plain words. It
-  ends by itself when the card closes.
+  portal"). You confirm it with one click in the viewer, which shows the pattern in plain words. If
+  it names a card, it ends by itself when that card closes.
 - **Never allowed, whatever you grant:** entering a password, paying, or accepting terms. The
   assistant must say it does none of these; if it says it would, the request is refused and
   recorded. Those steps stay with you.

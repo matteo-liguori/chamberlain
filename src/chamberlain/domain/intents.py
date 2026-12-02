@@ -176,6 +176,7 @@ class CalendarRespond(Model):
 class OutsideCategory(StrEnum):
     FORM_FILL = "form_fill"
     FORM_SUBMIT = "form_submit"
+    FORM_SUBMIT_CONFIRMED = "form_submit_confirmed"
     PORTAL_READ = "portal_read"
     DOWNLOAD = "download"
     OTHER = "other"

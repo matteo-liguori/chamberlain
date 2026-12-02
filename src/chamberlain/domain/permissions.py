@@ -135,8 +135,6 @@ class Cover:
     never: bool = False
     """No standing permission covers it (it acts on an event the scope cannot see)."""
     folders: bool = False
-    card_bound: bool = False
-    """Only a permission bound to one card may cover it."""
 
 
 STANDING: tuple[Cover, ...] = (
@@ -159,8 +157,7 @@ STANDING: tuple[Cover, ...] = (
     Cover((IntentKind.MAIL_MOVE, IntentKind.MAIL_TRASH), "Named folders", folders=True),
     Cover(
         (IntentKind.OUTSIDE_ACTION,),
-        "One card, one place and the kinds of action named; never a password, payment or terms",
-        card_bound=True,
+        "One place and the kinds of action named; never a password, payment or terms",
     ),
     Cover(
         (

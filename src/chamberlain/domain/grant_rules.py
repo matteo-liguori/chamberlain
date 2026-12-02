@@ -96,8 +96,7 @@ def scope_mismatch(scope: StandingScope, intent: WriteIntent, card: str | None) 
         return True
     if isinstance(intent, OutsideAction):
         return (
-            card is None
-            or scope.where is None
+            scope.where is None
             or scope.where.strip().lower() != intent.where.strip().lower()
             or scope.categories is None
             or intent.category not in scope.categories

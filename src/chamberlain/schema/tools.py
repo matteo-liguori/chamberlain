@@ -863,8 +863,8 @@ class ProposeRequest(ToolRequest):
         default=None,
         description=(
             "outside.action: source outside:owner, intent_kinds [outside.action] only, title, "
-            "where, categories, summary, card. mail.send: recipients or recipient_domains, "
-            "max_per_day."
+            "where, categories, summary, card (optional). mail.send: "
+            "recipients or recipient_domains, max_per_day."
         ),
     )
     operation: OperationHandle | None = None
