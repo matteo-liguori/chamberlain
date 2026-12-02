@@ -160,6 +160,13 @@ def test_w49_a_second_confirm_and_a_later_do_never_send_twice(rig: WriteRig) -> 
     assert rig.sent_copies() == 1
 
 
+def test_forgetting_a_held_draft_closes_the_owner_action_waiting_on_it(rig: WriteRig) -> None:
+    action = owner_action(rig)
+    proposal = held(rig, action)
+    rig.ctx.services.writes.revoke_grant(proposal.grant.handle, actor="agent:x")
+    assert action_row(rig, action)["state"] == "done"
+
+
 def test_w49_a_send_that_fails_leaves_the_action_open_with_the_reason(rig: WriteRig) -> None:
     action = owner_action(rig)
     proposal = held(rig, action)
