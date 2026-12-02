@@ -95,6 +95,7 @@ class SignIns:
                 ErrorCode.CAPABILITY_UNSUPPORTED, "Sign-in is unavailable in a rehearsal."
             )
         source = request.json.get("source")
+        self._store_checks(ctx)  # a sign-in that just finished is not started again
         needed = attention_repo.sign_in_needed(ctx.db)
         item = next((n for n in needed if n.source == source), None)
         if item is None or item.kind != "google" or not item.account:
