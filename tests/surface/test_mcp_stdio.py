@@ -190,7 +190,7 @@ def test_a_server_whose_code_changed_hands_over_in_place(data_root: Path, tmp_pa
         # Update the checkout: the new code answers every tools/call with a marker.
         target = copy / "chamberlain" / "surface" / "mcp_server.py"
         text = target.read_text(encoding="utf-8")
-        marked = text.replace('"isError": not reply.ok,', '"isError": not reply.ok, "_v": "new",')
+        marked = text.replace('"isError": is_error,', '"isError": is_error, "_v": "new",')
         assert marked != text
         target.write_text(marked, encoding="utf-8")
         # Two requests written back to back: nothing may be lost to read-ahead.
