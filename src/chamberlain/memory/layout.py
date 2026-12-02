@@ -55,9 +55,6 @@ CONFIG = Folder(
 )
 BACKUPS = Folder(
     files=("daily-*.sqlite3", "weekly-*.sqlite3"),  # memory/backups.py slots; `rotate` prunes
-    # importer/seed_recognise.py: the store before v1's hints were applied. Kept by the owner
-    # ruling that what the v1 to v2 migration records stays.
-    folders={"seed-recognise-*": KEPT},
 )
 LOGS = Folder(
     # surface/schedule_install.py writes tick.err (macOS launch agent); `rotate` ages them all
