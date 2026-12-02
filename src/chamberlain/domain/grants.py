@@ -141,10 +141,8 @@ class StandingScope(Model):
             or self.source != OUTSIDE_SOURCE
         ):
             raise ValueError("an outside-action scope holds nothing else (G-25)")
-        if self.card is None or self.where is None or self.categories is None:
-            raise ValueError(
-                "a standing outside action names its card, place and categories (G-25)"
-            )
+        if self.where is None or self.categories is None:
+            raise ValueError("a standing outside action names its place and categories (G-25)")
         if not self.summary.strip():
             raise ValueError("a standing outside action says in plain words what it allows (G-25)")
         if (

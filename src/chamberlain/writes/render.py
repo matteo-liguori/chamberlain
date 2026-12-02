@@ -55,6 +55,7 @@ CATEGORY_WORDS = {
     OutsideCategory.FORM_SUBMIT: "sending a form",
     OutsideCategory.PORTAL_READ: "signing in to read something",
     OutsideCategory.DOWNLOAD: "downloading a document",
+    OutsideCategory.FORM_SUBMIT_CONFIRMED: "sending, only after the owner confirms each time",
     OutsideCategory.OTHER: "something else",
 }
 
@@ -219,7 +220,9 @@ def _describe_outside_scope(
         f"Where: {where}",
         f"Kinds of action: {kinds}",
         f"What it allows: {scope.summary}",
-        "Only for the card it is bound to; it ends when that card closes.",
+        "Only for the card it is bound to; it ends when that card closes."
+        if scope.card is not None
+        else "For any matter; it lasts until revoked.",
         "Chamberlain does not do these actions or check them: the assistant does them and reports.",
     ]
     if scope.max_per_day is not None:

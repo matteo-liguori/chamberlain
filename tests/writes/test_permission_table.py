@@ -137,7 +137,7 @@ def test_the_table_has_a_row_for_outside_actions_and_says_what_is_never_allowed(
     """One action by the owner's word; standing use is card-bound; three things never."""
     text = permissions.markdown()
     assert "Acting outside Chamberlain's tools" in text
-    assert "`outside.action` | One card, one place" in text
+    assert "`outside.action` | One place" in text
     assert "never allowed, whatever is granted" in text
     assert "several calendars, or several mailboxes, with one click" in text
 

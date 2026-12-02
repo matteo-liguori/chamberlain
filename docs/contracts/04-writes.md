@@ -368,11 +368,13 @@ text below says "send" where the rule is about sends only.
   something or acts as the owner: filling or submitting an online form, signing in to a portal to read
   or download a document, using a website for the owner. It carries `where` (the site, portal or app,
   80 characters), `what` (what it will do, 300), `enters` (what it will enter or submit, 300, may be
-  empty), a `category` (`form_fill`, `form_submit`, `portal_read`, `download`, `other`) and three flags
+  empty), a `category` (`form_fill`, `form_submit`, `form_submit_confirmed`, `portal_read`, `download`, `other`; the
+  confirmed one is for a standing permission that allows reading any time but sending only after the
+  owner says yes in chat each time, which the assistant asks and Chamberlain cannot check) and three flags
   the assistant must always state: `enters_password`, `pays`, `accepts_terms`. It has no connector:
   its source is the fixed `outside:owner`, it is never prepared or dispatched, and the harness never
   touches the outside. Permission is the same system as any write (05, G-12a, G-25): the owner's word
-  in chat for one action, or a standing permission bound to one card.
+  in chat for one action, or a standing permission (optionally bound to one card).
 - **W-45** Passwords, payments and terms are never allowed. At `propose`, an `outside.action` with any
   of the three flags true is refused (`request.invalid`, with a fix saying the owner does that part
   themselves), whatever grants exist and whatever settings say. The refusal is written to the audit log

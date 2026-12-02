@@ -102,7 +102,7 @@ holds it; a test keeps this text in step). The first row that fits wins; read to
 | `calendar.create`, `calendar.respond` | Exact addresses only, never a domain |
 | `calendar.update`, `calendar.delete` | Never covered |
 | `mail.move`, `mail.trash` | Named folders |
-| `outside.action` | One card, one place and the kinds of action named; never a password, payment or terms |
+| `outside.action` | One place and the kinds of action named; never a password, payment or terms |
 | `mail.mark_read`, `mail.draft_save`, `mail.draft_update`, `mail.draft_discard` | The account and the kind of write |
 
 One standing permission can cover several calendars, or several mailboxes, with one click. Entering a password, paying and accepting terms are never allowed, whatever is granted.
@@ -238,13 +238,13 @@ The writes module provides this endpoint; the viewer serves it.
 
 - **G-25** Outside actions (04, W-44 to W-47) use this same system. One action: the owner's word in
   chat, like any write that is not a standing permission or a stranger (G-12a). A standing permission
-  is for a pattern, bound to one card and confirmed by one click in the viewer. Its scope has
-  `intent_kinds = {outside.action}`, source `outside:owner`, a `card` (required), a `where`, a set of
+  is for a pattern, optionally bound to one card, and confirmed by one click in the viewer. Its scope has
+  `intent_kinds = {outside.action}`, source `outside:owner`, a `card` (optional), a `where`, a set of
   `categories` and a `summary` in plain words saying what pattern of action is allowed and where. It
-  covers an action only when the card, the `where` (compared without case) and the category all fit;
+  covers an action only when the card (if the scope names one), the `where` (compared without case) and the category all fit;
   the free text of the action is not compared. It cannot be mixed with any other kind, has no
-  recipients, folders or sources, and may carry `max_per_day`. It ends when the card closes (G-9), like
-  every card-bound grant. Nothing grants entering a password, paying or accepting terms (W-45).
+  recipients, folders or sources, and may carry `max_per_day`. With a card it ends when the card closes (G-9); without
+  one it covers any matter and lasts until revoked or its review. Nothing grants entering a password, paying or accepting terms (W-45).
   Each use is an operation under the grant, so the grant page lists them.
 - **G-26** One standing permission can cover several sources of the same role (several calendars, or
   several mailboxes), confirmed with one click. `sources` holds the whole set (two or more, one role);

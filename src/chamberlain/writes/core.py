@@ -470,7 +470,7 @@ class Engine:
         if IntentKind.OUTSIDE_ACTION in scope.intent_kinds:
             if self.ctx.rehearsal:
                 raise rehearsal.refuse_outside()
-            if card is not None and card != scope.card:
+            if scope.card is not None and card is not None and card != scope.card:
                 raise ChamberlainError(
                     ErrorCode.REQUEST_INVALID,
                     "A standing permission for outside actions belongs to one card.",

@@ -154,15 +154,6 @@ def test_a_standing_outside_permission_is_one_click_one_card_and_ends_with_the_c
     open_card(rig)
     other = "card_fedcba9876543210"
     open_card(rig, other)
-    with pytest.raises(ValidationError):  # standing use is card-bound only
-        StandingScope(
-            source="outside:owner",
-            intent_kinds=frozenset({IntentKind.OUTSIDE_ACTION}),
-            title="x",
-            summary="y",
-            where="z",
-            categories=frozenset({FORM}),
-        )
     with pytest.raises(ChamberlainError):  # a card that does not exist cannot end it
         rig.engine().propose_standing(
             StandingScope(
@@ -228,6 +219,17 @@ def test_a_standing_outside_permission_is_one_click_one_card_and_ends_with_the_c
         rig.engine().propose_intent(outside(), card=CARD)
     maintain(rig.ctx, rig.policy)
     assert state_of_grant(rig, grant) is GrantState.REVOKED
+
+
+def test_a_standing_outside_permission_without_a_card_covers_any_matter_and_each_category_alone(
+    rig: WriteRig,
+) -> None:
+    open_card(rig)
+    standing_outside(rig, card=None, categories=frozenset({OutsideCategory.PORTAL_READ, FORM}))
+    assert rig.engine().propose_intent(outside(category="portal_read")).ready
+    assert rig.engine().propose_intent(outside(category="portal_read"), card=CARD).ready
+    for category in ("form_submit", "form_submit_confirmed"):
+        assert not rig.engine().propose_intent(outside(category=category), card=CARD).ready
 
 
 def state_of_grant(rig: WriteRig, handle: str) -> GrantState:
