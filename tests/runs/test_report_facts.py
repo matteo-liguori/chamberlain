@@ -129,12 +129,17 @@ def test_facts_explain_only_source_coverage_problems_with_time_and_cause(rig: Ri
             (source, source.partition(":")[0], label, now, now),
         )
     rig.ctx.db.executemany(
-        "INSERT INTO source_health VALUES (?, ?, ?, ?)",
-        ((MAIL, "sign_in_needed", now, fresh), ("calendar:personal", "ok", now, now)),
+        "INSERT INTO source_health (source_id, state, checked_at, fresh_as_of, fix) "
+        "VALUES (?, ?, ?, ?, ?)",
+        (
+            (MAIL, "sign_in_needed", now, fresh, "Sign in to Work mail again."),
+            ("calendar:personal", "ok", now, now, None),
+        ),
     )
     assert [fact.text for fact in report_facts(rig.ctx, run)] == [
         "Explain first — Work mail: it needs you to sign in again, "
-        "last checked Mon 05 Jan 06:00, last confirmed fresh Mon 05 Jan 05:30."
+        "last checked Mon 05 Jan 06:00, last confirmed fresh Mon 05 Jan 05:30. "
+        "Sign in to Work mail again."
     ]
 
 
@@ -259,7 +264,11 @@ def test_a_cleared_sync_gap_is_not_in_the_facts_but_an_unresolved_one_is(rig: Ri
         "VALUES (?, 'mail', 'fake', 'Work mail', ?, ?)",
         (MAIL, now, now),
     )
-    rig.ctx.db.execute("INSERT INTO source_health VALUES (?, 'ok', ?, ?)", (MAIL, now, now))
+    rig.ctx.db.execute(
+        "INSERT INTO source_health (source_id, state, checked_at, fresh_as_of) "
+        "VALUES (?, 'ok', ?, ?)",
+        (MAIL, now, now),
+    )
     rig.ctx.db.execute(
         "INSERT INTO mail_watermarks (source_id, covered_through, watching_since) VALUES (?, ?, ?)",
         (MAIL, now, now),

@@ -12,12 +12,14 @@ from chamberlain.app.core import App
 from chamberlain.attention import repo, tick
 from chamberlain.attention.collect import collect
 from chamberlain.attention.detectors import DETECTORS
+from chamberlain.attention.handlers import source_checks
 from chamberlain.attention.models import (
     DetectorInput,
     MailBatch,
     SourceSnapshot,
 )
 from chamberlain.connectors.fake import FakeProvider, Fault
+from chamberlain.connectors.fake.world import FAKE_SIGN_IN_FIX
 from chamberlain.domain.capabilities import HealthState
 from chamberlain.domain.events import EventKind
 from chamberlain.memory.repo import ActionLine, CardRow
@@ -276,6 +278,17 @@ def test_a2_source_health_events_are_per_source_and_clear_on_recovery(
     tick.tick(ctx, force=True)
     events = repo.live_events(ctx.db)
     assert [(e.kind.value, e.subject) for e in events] == [("source.stale", "calendar:test")]
+
+
+def test_a_source_that_needs_sign_in_keeps_its_fix_for_doctor(
+    ctx: Context, seed: Any, fake: FakeProvider
+) -> None:
+    fake.world.health_override["mail:test"] = HealthState.SIGN_IN_NEEDED
+    tick.tick(ctx, force=True)
+    sign_in = [c for c in source_checks(ctx) if c.id == "sources.sign_in"]
+    assert [(c.summary, c.fix) for c in sign_in] == [
+        ("mail:test needs the owner to sign in again.", FAKE_SIGN_IN_FIX)
+    ]
 
 
 def test_a6_delivery_wakes_only_when_no_session_is_active(ctx: Context, seed: Any, app: App):

@@ -83,6 +83,8 @@ class SourceStatus(Model):
     state: HealthState
     capabilities: tuple[str, ...] | None = None
     """Only when this source differs from `StartResponse.capabilities` for its kind."""
+    fix: str | None = None
+    """For `sign_in_needed`: what to tell the owner to do to sign in again."""
 
 
 class WorkItem(Model):

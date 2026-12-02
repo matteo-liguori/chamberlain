@@ -26,7 +26,7 @@ from chamberlain.attention.work import work_item
 from chamberlain.domain.capabilities import HealthState
 from chamberlain.domain.events import EventKind
 from chamberlain.domain.timefmt import parse
-from chamberlain.limits import MAX_REPLY_CHARS, START_WORK_ITEMS, SUMMARY_MAX
+from chamberlain.limits import FIX_MAX, MAX_REPLY_CHARS, START_WORK_ITEMS, SUMMARY_MAX
 from chamberlain.memory import facts
 from chamberlain.memory.repo import cards_for_ref
 from chamberlain.runs import dispatch as pass_dispatch
@@ -166,24 +166,26 @@ def _sources(
 ) -> tuple[tuple[SourceStatus, ...], dict[str, tuple[str, ...]] | None]:
     """Each source's id, kind and state, and its kind's capabilities once.
 
-    A source whose capabilities differ from the most common list of its kind carries its own."""
-    rows: list[tuple[str, SourceKind, HealthState, tuple[str, ...]]] = []
+    A source whose capabilities differ from the most common list of its kind carries its own.
+    A source that needs sign-in carries the fix to give the owner."""
+    rows: list[tuple[SourceStatus, tuple[str, ...]]] = []
     sources = ctx.sources.daily_source_ids()
     healths = source_healths(ctx, sources)
     for source in sources:
         health = healths[source]
         state = HealthState.UNAVAILABLE if health is None else health.state
+        fix = None if health is None else health.fix
         kind, names = _capabilities(ctx, source) if capabilities else (_kind(source), [])
-        rows.append((source, kind, state, tuple(names)))
+        rows.append((SourceStatus(id=source, kind=kind, state=state, fix=fix), tuple(names)))
     if not capabilities:
-        return tuple(SourceStatus(id=i, kind=k, state=s) for i, k, s, _ in rows), None
+        return tuple(status for status, _ in rows), None
     shared: dict[str, tuple[str, ...]] = {}
-    for kind in {k for _, k, _, _ in rows}:
-        lists = [names for _, k, _, names in rows if k == kind]
+    for kind in {status.kind for status, _ in rows}:
+        lists = [names for status, names in rows if status.kind == kind]
         shared[kind] = max(lists, key=lists.count)
     found = tuple(
-        SourceStatus(id=i, kind=k, state=s, capabilities=None if names == shared[k] else names)
-        for i, k, s, names in rows
+        status.model_copy(update={"capabilities": None if names == shared[status.kind] else names})
+        for status, names in rows
     )
     return found, shared
 
@@ -449,11 +451,23 @@ def guidance_checks(ctx: Context) -> list[CheckResult]:
 
 
 def source_checks(ctx: Context) -> list[CheckResult]:
-    health = repo.read_health(ctx.db)
-    bad = sorted(s for s, state in health.items() if state is not HealthState.OK)
+    """The sources' stored health, then one check per source that needs sign-in, carrying the
+    exact fix to give the owner, then older mail and folder sync."""
+    health = repo.health_rows(ctx.db)
+    bad = sorted(s for s, row in health.items() if row.state is not HealthState.OK)
     summary = f"{len(bad)} of {len(health)} sources need attention."
     held = repo.mail_held(ctx.db)
     unsynced = repo.sync_failures(ctx.db)
+    sign_in = [
+        CheckResult(
+            id="sources.sign_in",
+            status="warn",
+            summary=f"{source} needs the owner to sign in again."[:SUMMARY_MAX],
+            fix=(health[source].fix or "Ask the owner to sign in to this source again.")[:FIX_MAX],
+        )
+        for source in bad
+        if health[source].state is HealthState.SIGN_IN_NEEDED
+    ]
     return [
         CheckResult(
             id="sources.health",
@@ -461,6 +475,7 @@ def source_checks(ctx: Context) -> list[CheckResult]:
             summary=(summary + (" " + ", ".join(bad) if bad else ""))[:160],
             fix="Ask the user to check the listed sources." if bad else None,
         ),
+        *sign_in,
         CheckResult(
             id="sources.older_mail",
             status="warn" if held else "ok",

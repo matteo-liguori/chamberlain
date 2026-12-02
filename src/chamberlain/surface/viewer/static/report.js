@@ -9,6 +9,7 @@
   var el = V.el;
   var activeFront;
   var REFRESH_MS = 15000;
+  var SIGN_IN_REFRESH_MS = 3000;
 
   document.addEventListener("visibilitychange", function () {
     if (activeFront) activeFront.visibilityChanged();
@@ -50,6 +51,43 @@
       if (item.summary) card.appendChild(el("p", { text: item.summary }));
       card.appendChild(el("button", { class: "act danger", text: "Remove", onclick: function () { choose("remove"); } }));
       card.appendChild(el("button", { class: "act", text: "Keep", onclick: function () { choose("keep"); } }));
+      parent.appendChild(card);
+    });
+  };
+
+  // Sources whose sign-in has expired. A Google account gets one button: the server starts the
+  // sign-in and answers with Google's address, which goes into a tab opened at the click (so a
+  // pop-up blocker lets it through). Any other source shows the command its fix names.
+  V.drawSignIns = function (parent, items, changed) {
+    parent.replaceChildren();
+    (items || []).forEach(function (item) {
+      var card = el("section", { class: "card" });
+      card.appendChild(el("h3", { text: "Sign in again: " + item.sources.join(", ") }));
+      if (item.can_sign_in) {
+        card.appendChild(el("p", { text: "The Google sign-in for " + item.account + " has expired." }));
+        if (item.message) card.appendChild(el("p", { class: item.state === "failed" ? "warn" : "muted", role: "status", text: item.message }));
+        if (item.state === "waiting" && /^https:\/\//.test(item.url || "")) {
+          card.appendChild(el("p", {}, el("a", { href: item.url, target: "_blank", rel: "noopener noreferrer", text: "Open the Google sign-in page" })));
+        }
+        var button = el("button", { class: "act", text: "Sign in again", onclick: function () {
+          var tab = window.open("about:blank", "_blank");
+          button.disabled = true;
+          V.api("POST", "/api/sign-in", { source: item.source }).then(function (data) {
+            if (tab) { tab.opener = null; tab.location.href = data.url; }
+            changed();
+          }, function (error) {
+            if (tab) tab.close();
+            button.disabled = false;
+            card.appendChild(V.problem(error));
+          });
+        } });
+        card.appendChild(button);
+      } else if (item.command) {
+        card.appendChild(el("p", { text: "Run this in a terminal and follow what it asks:" }));
+        card.appendChild(el("div", { class: "md" }, el("p", {}, el("code", { text: item.command }))));
+      } else {
+        card.appendChild(el("p", { text: item.fix || "Sign in to this source again." }));
+      }
       parent.appendChild(card);
     });
   };
@@ -149,13 +187,14 @@
 
   V.reportFront = function (initialDay) {
     var permissions = el("div", {});
+    var signIns = el("div", {});
     var empty = V.empty("Nothing is waiting for you.");
     empty.hidden = true;
-    var hasPermissions = false, hasAsks = true;
-    function showEmpty() { empty.hidden = hasAsks || hasPermissions; }
+    var hasPermissions = false, hasAsks = true, hasSignIns = false, signInWaiting = false;
+    function showEmpty() { empty.hidden = hasAsks || hasPermissions || hasSignIns; }
     var needs = V.owner.mount(function (counted) { hasAsks = counted; showEmpty(); });
     var cards = el("section", { class: "needs-you", "aria-labelledby": "needs-you-title" },
-      el("h2", { id: "needs-you-title", text: "Needs you" }), needs, permissions, empty);
+      el("h2", { id: "needs-you-title", text: "Needs you" }), signIns, needs, permissions, empty);
     var dates = el("select", { id: "reports", "aria-label": "Select report date" });
     var restart = el("p", { class: "warn" });
     restart.hidden = true;
@@ -178,7 +217,7 @@
     var pending = false;
     var refreshAgain = false;
     var timer;
-    var shownDay, shownOptions, shownPermissions, shownCurrent, shownHistory;
+    var shownDay, shownOptions, shownPermissions, shownSignIns, shownCurrent, shownHistory;
     var passRows = new Map();
 
     function live() { return activeFront === front && reports.isConnected; }
@@ -259,6 +298,15 @@
         shownPermissions = key;
         showEmpty();
       }
+      var signInList = data.sign_in || [];
+      var signInKey = JSON.stringify(signInList);
+      if (signInKey !== shownSignIns) {
+        hasSignIns = signInList.length > 0;
+        V.drawSignIns(signIns, signInList, refreshNow);
+        shownSignIns = signInKey;
+        showEmpty();
+      }
+      signInWaiting = signInList.some(function (item) { return item.state === "waiting"; });
       if (V.update) V.update.expectRestart(!!data.restart_expected);
       restart.textContent = data.restart_needed || "";
       restart.hidden = !data.restart_needed;
@@ -285,7 +333,8 @@
       }).finally(function () {
         pending = false;
         if (!live() || document.hidden) return;
-        var delay = refreshAgain ? 0 : REFRESH_MS;
+        // While a sign-in waits in another tab, look sooner, so its card clears soon after.
+        var delay = refreshAgain ? 0 : signInWaiting ? SIGN_IN_REFRESH_MS : REFRESH_MS;
         refreshAgain = false;
         timer = setTimeout(refresh, delay);
       });

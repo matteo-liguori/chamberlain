@@ -93,21 +93,27 @@ def source_healths(ctx: Context, sources: list[str]) -> dict[str, SourceHealth |
     return {s: result[s] for s in sources}
 
 
+def record_health(ctx: Context, source: str, health: SourceHealth | None) -> HealthState:
+    """Store what a source said (None: its port raised, so it is unavailable), with its fix."""
+    state = HealthState.UNAVAILABLE if health is None else health.state
+    fresh = None if health is None else health.fresh_as_of
+    repo.write_health(
+        ctx.db,
+        source,
+        state,
+        stamp(ctx.clock),
+        None if fresh is None else ts(fresh),
+        None if health is None else health.fix,
+    )
+    return state
+
+
 def _health(ctx: Context) -> tuple[SourceSnapshot, ...]:
     snapshots: list[SourceSnapshot] = []
     sources = ctx.sources.daily_source_ids()
     healths = source_healths(ctx, sources)
     for source in sources:
-        health = healths[source]
-        state = HealthState.UNAVAILABLE if health is None else health.state
-        fresh = None if health is None else health.fresh_as_of
-        repo.write_health(
-            ctx.db,
-            source,
-            state,
-            stamp(ctx.clock),
-            None if fresh is None else ts(fresh),
-        )
+        state = record_health(ctx, source, healths[source])
         snapshots.append(SourceSnapshot(source, state))
     return tuple(snapshots)
 

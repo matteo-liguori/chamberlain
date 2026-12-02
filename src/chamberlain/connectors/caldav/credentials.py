@@ -7,7 +7,7 @@ the connection profile, the database or a log.
 from typing import Final
 
 from chamberlain.connectors.caldav.calendar import PasswordSource
-from chamberlain.connectors.caldav.config import CalDavBinding
+from chamberlain.connectors.caldav.config import CalDavBinding, relink_fix
 from chamberlain.connectors.calendar_support.secrets import SecretReader
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
@@ -27,7 +27,7 @@ def password_source(store: SecretReader) -> PasswordSource:
             raise ChamberlainError(
                 ErrorCode.SOURCE_SIGN_IN_NEEDED,
                 "No password is saved for this calendar.",
-                fix="Save the calendar password in the CalDAV setup.",
+                fix=relink_fix(binding.username),
             )
         return password
 
