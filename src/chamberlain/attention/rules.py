@@ -200,19 +200,18 @@ def request_field_names() -> frozenset[str]:
 
 def content_problems(text: str) -> list[str]:
     """Reasons a text breaks A-11 or A-14. Empty means it is clean."""
-    problems: list[str] = []
-    for token in ("{", "}", "`", "[", "]"):
-        if token in text:
-            problems.append(f"contains {token!r}")
+    lowered = text.lower()
+    problems = [f"contains {token!r}" for token in ("{", "}", "`", "[", "]") if token in text]
     if re.search(r"(^|\s)--[a-z]", text):
         problems.append("contains a command flag")
-    lowered = text.lower()
-    for name in sorted(request_field_names()):
-        if re.search(rf"\b{re.escape(name)}\s*:", lowered):
-            problems.append(f"shows the field {name} with a colon")
-    for word in FORBIDDEN_WORDS:
-        if re.search(rf"\b{word}s?\b", lowered):
-            problems.append(f"uses the word {word}")
+    problems.extend(
+        f"shows the field {name} with a colon"
+        for name in sorted(request_field_names())
+        if re.search(rf"\b{re.escape(name)}\s*:", lowered)
+    )
+    problems.extend(
+        f"uses the word {word}" for word in FORBIDDEN_WORDS if re.search(rf"\b{word}s?\b", lowered)
+    )
     return problems
 
 
@@ -263,10 +262,11 @@ def _load_one(text: str, name: str) -> Rule:
 @cache
 def load_rules() -> tuple[Rule, ...]:
     """The shared rules, sorted by id. Cached for the life of the process."""
-    found: list[Rule] = []
-    for entry in resources.files("chamberlain.guidance").iterdir():
-        if entry.name.endswith(".yaml"):
-            found.append(_load_one(entry.read_text(encoding="utf-8"), entry.name))
+    found = (
+        _load_one(entry.read_text(encoding="utf-8"), entry.name)
+        for entry in resources.files("chamberlain.guidance").iterdir()
+        if entry.name.endswith(".yaml")
+    )
     return tuple(sorted(found, key=lambda r: r.id))
 
 
