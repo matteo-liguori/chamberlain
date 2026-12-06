@@ -710,6 +710,26 @@ def defer_delivered(db: sqlite3.Connection, event: str) -> None:
     )
 
 
+def shown_undecided_mail(db: sqlite3.Connection, session: str) -> int:
+    """Messages this session was shown and has not decided, deferred ones included."""
+    return scalar(
+        db, "SELECT COUNT(*) FROM mail_seen WHERE triaged = 0 AND delivered_session = ?", (session,)
+    )
+
+
+def reoffer_shown_mail(db: sqlite3.Connection, session: str) -> None:
+    """Make the batches this session was shown, with messages still undecided, offerable to it
+    again: the next mail part takes them up."""
+    db.execute(
+        "UPDATE mail_seen SET deferred = 0 WHERE delivered_session = ? AND triaged = 0", (session,)
+    )
+    db.execute(
+        "UPDATE events SET delivered_to = NULL WHERE kind = 'mail.new_unmatched' "
+        "AND delivered_to = ? AND state IN ('new', 'delivered')",
+        (session,),
+    )
+
+
 def release_deferred_mail(db: sqlite3.Connection) -> None:
     db.execute(
         "UPDATE mail_seen SET deferred = 0, delivered_event = NULL, delivered_session = NULL "

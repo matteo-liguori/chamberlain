@@ -142,7 +142,12 @@ def _offer(
                 repo.record_stage_offers(
                     ctx.db, session, stage.number, [e.handle for e in offered], stamp(ctx.clock)
                 )
-            if snapshot is not None and _has_unmatched_mail(offered):
+            if (
+                snapshot is not None
+                and _has_unmatched_mail(offered)
+                and result.coverage is not None
+                and result.coverage.complete
+            ):
                 triage.record_index(ctx, session, snapshot)
             return result
     raise ChamberlainError(ErrorCode.REPLY_TOO_LARGE, "The work reply was too large to return.")

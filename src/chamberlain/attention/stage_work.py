@@ -13,7 +13,7 @@ import logging
 from collections.abc import Callable
 
 from chamberlain.app.context import Context, Result
-from chamberlain.attention import repo
+from chamberlain.attention import repo, tick
 from chamberlain.attention.models import EventRow
 from chamberlain.attention.work import work_item
 from chamberlain.domain.events import NOT_AGENT_HANDLEABLE
@@ -116,12 +116,10 @@ def _undecided(ctx: Context, session: str, scope: StageScope) -> list[EventRow]:
     return events
 
 
-def _shortfall(ctx: Context, entry: st.Entry) -> int:
-    """Messages this part was meant to decide that still wait."""
-    if entry.parts == 1 or entry.part == entry.parts:
-        return 0
-    allowed = max(0, entry.mail_total - entry.part * MAIL_BATCH)
-    return max(0, repo.pending_mail(ctx.db) - allowed)
+def _shortfall(left: int, entry: st.Entry) -> int:
+    """Messages shown in this session that this part was meant to decide and that still wait; the
+    last part leaves none."""
+    return max(0, left - max(0, entry.mail_total - entry.part * MAIL_BATCH))
 
 
 def next_staged(
@@ -133,6 +131,13 @@ def next_staged(
     scope = begin(ctx, session, plan, entry)
     shown = session if named_by_code else None
     lead = _digest(ctx, session, entry)
+    mail = entry.stage == "mail"
+    if mail and scope.first:
+        # Mail shown to this session and still undecided is the work of this part too.
+        with transaction(ctx.db):
+            repo.reoffer_shown_mail(ctx.db, session)
+            tick.refresh_mail_work(ctx)
+    left = repo.shown_undecided_mail(ctx.db, session) if mail else 0
     if was_done:
         return Result(
             NextResponse(
@@ -145,12 +150,20 @@ def next_staged(
     if offerable(ctx, session, scope):
         return offer(
             ctx,
-            NextResponse(session=shown, stage=entry.stage, stage_complete=False, digest=lead),
+            NextResponse(
+                session=shown,
+                stage=entry.stage,
+                stage_complete=False,
+                stage_note=f"{left} message(s) shown to you still have no decision."
+                if left
+                else None,
+                digest=lead,
+            ),
             limit,
             scope,
         )
     undecided = _undecided(ctx, session, scope)
-    short = _shortfall(ctx, entry)
+    short = _shortfall(left, entry) if mail else 0
     now = stamp(ctx.clock)
     note = ""
     with transaction(ctx.db):
@@ -166,6 +179,8 @@ def next_staged(
                 )
             elif undecided:
                 note = f"{len(undecided)} item(s) stay open for the next pass. "
+            if short:
+                note += f"{short} message(s) still have no decision and wait for the next pass. "
         repo.mark_stage(ctx.db, session, repo.STAGE_DONE, entry.key, now)
     return Result(
         NextResponse(
