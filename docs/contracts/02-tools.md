@@ -44,7 +44,7 @@ Owner identifies the module responsible for each handler.
 | `find` | Search cards, mail, calendar, contacts, stored items or lasting facts; handles and one-line hits only. | memory |
 | `open` | Read one handle: a bounded page, a record view, or a leased file path. | memory |
 | `keep` | Store a note, evidence or artifact under an owner, or a lasting fact. | memory |
-| `forget` | Release an artifact or note early; revoke a grant; cancel a proposal. | memory (routes grant and operation handles to writes) |
+| `forget` | Release an artifact or note early; revoke a grant; cancel a proposal or held send. | memory (routes grant and operation handles to writes) |
 | `card` | Create, update or close a card and its actions. | memory |
 | `propose` | Describe a write; learn which grant it needs; attach approval. | writes |
 | `do` | Execute an authorised operation once. For an outside action (04, W-46): reserve the use, then record `report`. | writes |

@@ -82,7 +82,8 @@ TOOLS: tuple[ToolSpec, ...] = (
     ),
     ToolSpec(
         _N.FORGET,
-        "Release a stored item early, revoke a grant, or cancel a proposal.",
+        "Release a stored item early, revoke a grant, or cancel a proposal or held send by its "
+        "operation handle (op_...).",
         t.ForgetRequest,
         t.ForgetResponse,
     ),

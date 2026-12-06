@@ -1,14 +1,15 @@
 id: propose.check
-version: 5
+version: 6
 title: Proposing a change
 when: {tool: propose}
 text: >
-  Say exactly what you will do and check it against the request:
+  Propose exactly what was asked and check it:
   recipients, attachments, times, wording. A permission covers one thing
   only. To leave a reply for the owner, propose the exact mail.send and
-  enable hold_for_owner. Give action too when it belongs to an existing
-  owner action. The reply waits in Needs you, where the owner can edit and
-  send it. Use mail.draft_save only for a draft in their mail program.
+  enable hold_for_owner. Add action if it belongs to an owner
+  action. The owner edits and sends it from Needs you. To replace or
+  cancel a held send, forget its op_ handle. Use mail.draft_save only for a
+  draft in their mail program.
 max_chars: 470
 once_per: session
 priority: 60

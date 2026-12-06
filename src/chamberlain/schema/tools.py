@@ -896,7 +896,12 @@ class ProposeRequest(ToolRequest):
             v for v in (self.intent, self.standing, self.operation, self.redo_of) if v is not None
         ]
         if len(modes) != 1:
-            raise ValueError("give exactly one of intent, standing, operation or redo_of")
+            hint = (
+                ". To replace a held send, forget its op_ handle, then propose the new one"
+                if self.redo_of is not None
+                else ""
+            )
+            raise ValueError(f"give exactly one of intent, standing, operation or redo_of{hint}")
         if (self.operation is None) != (self.approval_evidence is None):
             raise ValueError("operation and approval_evidence go together")
         if self.action is not None and self.intent is None:
