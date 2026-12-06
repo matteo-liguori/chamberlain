@@ -20,7 +20,7 @@ from chamberlain.writes.models import OperationRow
 
 log = logging.getLogger("chamberlain.writes")
 _SLACK = timedelta(hours=1)
-"""A Date header is the sender's clock: look this far before the send."""
+"""A Date header is the sender's clock: a copy counts when dated this close to the send."""
 _PAGE = 100
 """How many Inbox messages one look reads. A longer Inbox since the send is reported unread."""
 
@@ -45,14 +45,15 @@ def look_in_recipient_mailboxes(ctx: Context, op: OperationRow, intent: MailSend
     """Find the message in the Inbox of every other source whose owner address was a recipient."""
     wanted = {a.lower() for a in (*intent.to, *intent.cc, *intent.bcc)}
     senders = repo.own_addresses(ctx.db, intent.source)
-    since = (op.dispatched_at or op.created_at) - _SLACK
+    sent = op.dispatched_at or op.created_at
+    since, until = sent - _SLACK, sent + _SLACK
     looked: list[str] = []
     for source in sorted(ctx.sources.mail):
         if source == intent.source or not (repo.own_addresses(ctx.db, source) & wanted):
             continue
         place = f"Inbox of {source}"
         try:
-            found = _search_inbox(ctx, source, intent, op, senders, since)
+            found = _search_inbox(ctx, source, intent, op, senders, since, until)
         except Exception:
             log_failure(log, "recipient mailbox look failed")
             looked.append(f"{place} (could not be read)")
@@ -78,12 +79,15 @@ def _search_inbox(
     op: OperationRow,
     senders: frozenset[str],
     since: datetime,
+    until: datetime,
 ) -> bool | str:
     port = ctx.sources.mail_port(source)
     inbox = next((f for f in port.folders(source) if f.role is FolderRole.INBOX), None)
     if inbox is None:
         raise LookupError("no inbox")
-    query = MailQuery.model_validate({"folder_id": inbox.id, "since": since, "limit": _PAGE})
+    query = MailQuery.model_validate(
+        {"folder_id": inbox.id, "since": since, "until": until, "limit": _PAGE}
+    )
     page = port.search(source, query)
     for item in page.items:
         if _is_ours(port, source, item, intent, op, senders):
@@ -103,7 +107,7 @@ def _is_ours(
         return True
     if _words(item.subject) != _words(intent.subject):
         return False
-    if senders and item.sender.address.lower() not in senders:
+    if item.sender.address.lower() not in senders:
         return False
     body = port.read(source, item.locator).body_text
     return _words(body) == _words(intent.body)
