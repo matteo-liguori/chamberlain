@@ -148,7 +148,10 @@ class CalDavCalendar(CalendarWritePort):
         gaps: list[Gap] = []
         body = dav.query_window(query.start, query.end, expand=True)
         me = own_address(binding)
-        for name, etag, text in self._report(binding, self._collection(binding), body):
+        skipped: list[str] = []
+        for name, etag, text in self._report(
+            binding, self._collection(binding), body, skipped=skipped
+        ):
             for parsed in ics.parse_events(text):
                 if parsed.recurring and parsed.recurrence_id is None:
                     gaps.append(
@@ -165,6 +168,10 @@ class CalDavCalendar(CalendarWritePort):
                         me,
                     )
                 )
+        gaps.extend(
+            Gap(source=source, reason=f"The server sent no event data for {name}.")
+            for name in skipped
+        )
         return offset_page(found, gaps, offset, query.limit, "c1")
 
     def read(self, source: str, locator: str) -> CalendarEvent:
@@ -316,9 +323,7 @@ class CalDavCalendar(CalendarWritePort):
 
     def _find_created(self, binding: CalDavBinding, prepared: Prepared) -> Observation:
         uid = prepared.reconcile_token or ""
-        resources = self._report(
-            binding, self._collection(binding), dav.query_uid(uid), strict=True
-        )
+        resources = self._report(binding, self._collection(binding), dav.query_uid(uid))
         match, unique = select_unique(
             (name, etag, master)
             for name, etag, text in resources
@@ -375,9 +380,13 @@ class CalDavCalendar(CalendarWritePort):
         return reply.body.decode("utf-8", "replace"), reply.headers.get("etag", "")
 
     def _report(
-        self, binding: CalDavBinding, url: str, body: bytes, *, strict: bool = False
+        self, binding: CalDavBinding, url: str, body: bytes, *, skipped: list[str] | None = None
     ) -> list[tuple[str, str, str]]:
-        """`(name, etag, calendar-data)` for every event resource the query matches."""
+        """`(name, etag, calendar-data)` for every event resource the query matches.
+
+        A resource answered without data or etag is added to `skipped`, or raises when the
+        caller gave no list.
+        """
         reply = read_http(
             lambda: self._send(binding, "REPORT", url, body, {"Depth": "1"}), calendar_unavailable
         )
@@ -394,8 +403,10 @@ class CalDavCalendar(CalendarWritePort):
                 continue
             if response.calendar_data and response.etag:
                 found.append((name, response.etag, response.calendar_data))
-            elif strict:
-                raise calendar_unavailable("incomplete UID report")
+            elif skipped is None:
+                raise calendar_unavailable("incomplete report")
+            else:
+                skipped.append(name)
         return found
 
     def _occurrence(
