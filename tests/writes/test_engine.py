@@ -206,8 +206,8 @@ def test_w14_a_client_verified_send_is_upgraded_by_reading_back(rig: WriteRig) -
     op = rig.ready_send()
     done = rig.engine().do(op.handle)
     view = rig.engine().view(rig.engine().get(done.handle))
-    assert view.verification.client_verified
-    assert view.verification.server_verified
+    assert view.check is None
+    assert rig.engine().get(done.handle).server_verified
 
 
 def test_w14_failure_to_upgrade_never_changes_the_state(rig: WriteRig) -> None:

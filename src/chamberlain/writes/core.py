@@ -42,7 +42,6 @@ from chamberlain.domain.operations import (
     ProviderReceipt,
     ReconcileResult,
     ReconcileStatus,
-    Verification,
     recheck_text,
 )
 from chamberlain.domain.senders import parse_instruction_ref
@@ -1200,6 +1199,18 @@ class Engine:
 
     # --- views --------------------------------------------------------------------
 
+    def _check(self, op: OperationRow) -> str | None:
+        """Words for the agent only when a confirmed write is not checked (W-14)."""
+        if op.state is not OperationState.CONFIRMED or self.ctx.rehearsal:
+            return None
+        if not op.client_verified:
+            return "The client did not report this write. Read the item back before relying on it."
+        if op.kind is IntentKind.MAIL_SEND and not op.server_verified:
+            return (
+                "Submitted, not yet seen in Sent. Say it was submitted; check Sent if it matters."
+            )
+        return None
+
     def view(self, op: OperationRow) -> OperationView:
         resent = repo.resend_of(self.db, op.handle)
         stored = op.receipt()
@@ -1209,9 +1220,7 @@ class Engine:
             source=op.source_id,
             state=op.state,
             grant=op.grant,
-            verification=Verification(
-                client_verified=op.client_verified, server_verified=op.server_verified
-            ),
+            check=self._check(op),
             may_have_happened=op.state in MAY_HAVE_HAPPENED_STATES,
             error_code=_stored_code(op),
             result_ref=None if stored is None else stored.result_ref,

@@ -83,7 +83,4 @@ def test_w14_a_send_that_is_only_client_verified_is_called_submitted_never_deliv
     done = rec.call("do", "do", {"operation": op})
     text = json.dumps(done).lower()
     assert "delivered" not in text
-    assert done["data"]["operation"]["verification"] == {
-        "client_verified": True,
-        "server_verified": False,
-    }
+    assert "submitted" in done["data"]["operation"]["check"].lower()

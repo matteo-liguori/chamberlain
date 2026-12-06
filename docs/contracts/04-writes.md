@@ -154,6 +154,9 @@ obtained.
   send that is only client-verified MUST say "submitted", never "delivered".
   After a confirmed send the engine SHOULD run the read-only `reconcile` to
   upgrade verification; failure to upgrade never changes the state.
+  The agent never sees the flags. `OperationView.check` is set only when a confirmed write is
+  unchecked: the client did not report it, or a mail send is not yet seen in Sent. A calendar
+  write whose connector cannot read back (the Thunderbird cache) is not a problem and says nothing.
 
 ## Idempotency
 
