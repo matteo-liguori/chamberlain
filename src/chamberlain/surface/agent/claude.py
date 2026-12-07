@@ -184,6 +184,12 @@ class ClaudeRunner:
     def executable(self) -> Path:
         return self._executable if self._executable is not None else claude_exe()
 
+    def arguments(
+        self, folder: Path, session_id: str, *, first: bool, name: str | None
+    ) -> list[str]:
+        """What follows the executable; the developer package's scenario runs narrow it."""
+        return turn_arguments(folder, session_id, first=first, name=name)
+
     def require_login(self) -> None:
         """Distinguish an explicit signed-out status from an unavailable probe."""
         executable = self.executable
@@ -212,7 +218,7 @@ class ClaudeRunner:
         if not ident or not prompt.strip() or "\x00" in prompt:
             raise ChamberlainError(ErrorCode.REQUEST_INVALID, "Enter a valid Claude message.")
         folder = prepare_folder(data_root)
-        arguments = turn_arguments(folder, ident, first=first, name=name)
+        arguments = self.arguments(folder, ident, first=first, name=name)
         try:
             result = subprocess.run(
                 [str(self.executable), *arguments],
