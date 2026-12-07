@@ -163,14 +163,8 @@
       return parts.join(" \u00b7 ");
     }
 
-    // The event's title: a link when its location is a web link, a button when it is an important
-    // appointment (which opens the reminder), else plain text.
-    function titleNode(event, mark) {
-      if (mark) {
-        var b = el("button", { class: "appointment-event-title", text: label(event) });
-        b.addEventListener("click", function () { V.appointments.show(mark); });
-        return b;
-      }
+    // The event's title: a link when its location is a web link, else plain text.
+    function titleNode(event) {
       if (event.url) return safeLink(label(event), event.url);
       return el("div", { text: label(event) });
     }
@@ -187,7 +181,7 @@
     function eventCard(event, mark) {
       var item = el("div", { class: "calendar-event " + catClass(event) + (mark ? importanceClasses(mark, state.today) : "") });
       item.appendChild(el("div", { class: "event-time", text: event.all_day ? "All day" : event.start_time + "\u2013" + event.end_time }));
-      item.appendChild(titleNode(event, mark));
+      item.appendChild(titleNode(event));
       if (event.repeats) item.appendChild(el("div", { class: "event-time", text: "Repeats" }));
       if (event.location && !event.url) item.appendChild(el("div", { class: "event-time", text: event.location }));
       if (event.local) {
@@ -250,7 +244,7 @@
         bar.style.gridRow = String(lane + 1);
         bar.setAttribute("aria-label", label(seg.event) + (seg.event.all_day ? ", all day" : ", spans multiple days"));
         if (!labelled[seg.key]) {
-          var inner = mark ? titleNode(seg.event, mark) : seg.event.url ? safeLink(label(seg.event), seg.event.url) : el("span", { text: label(seg.event) });
+          var inner = seg.event.url ? safeLink(label(seg.event), seg.event.url) : el("span", { text: label(seg.event) });
           bar.appendChild(inner);
           labelled[seg.key] = true;
         }
@@ -304,7 +298,6 @@
         V.zone = data.timezone;
         state.reportDays = data.report_days;
         draw(data, w.start, w.end);
-        if (V.appointments) V.appointments.check(data.appointments_due);
       }, function (error) { if (ticket === state.ticket) showError(error); });
     }
 

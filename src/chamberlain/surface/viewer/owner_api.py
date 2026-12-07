@@ -9,6 +9,7 @@ from chamberlain.domain.intents import MailSend
 from chamberlain.limits import MAIL_BODY_MAX, OUTCOME_MAX
 from chamberlain.memory import repo as memory_repo
 from chamberlain.memory.cards import CardService
+from chamberlain.runs import appointments
 from chamberlain.runs.report_repo import waiting_for_owner
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import transaction
@@ -23,8 +24,12 @@ from chamberlain.writes.render import describe_intent
 MAX_DRAFT_REQUEST = MAIL_BODY_MAX * 6 + 1024  # JSON escape per character, plus envelope
 
 
-OWNER_OUTCOMES = {"done": "Done by the owner.", "decline": "The owner is not doing it."}
-"""The outcome line recorded for the two buttons; any other outcome is the owner's typed answer."""
+OWNER_OUTCOMES = {
+    "seen": "Seen by the owner.",
+    "done": "Done by the owner.",
+    "decline": "The owner is not doing it.",
+}
+"""The outcome line recorded for each button; any other outcome is the owner's typed answer."""
 
 
 def _action(ctx: Context, handle: str) -> tuple[memory_repo.Row, memory_repo.Row] | None:
@@ -67,7 +72,7 @@ def _action_card(ctx: Context, action: memory_repo.Row, card: memory_repo.Row) -
         "card_title": card["title"],
         "version": card["version"],
         "since": action["created_at"],
-        "important": bool(action["important"]),
+        "ask": action["ask"],
         "position": card["position"],
         "notes": [row["text"] for row in memory_repo.notes_of(ctx.db, action["handle"])],
     }
@@ -92,8 +97,22 @@ def _draft_card(ctx: Context, grant: GrantRow, op: OperationRow) -> dict[str, An
     }
 
 
+def _appointment_card(item: appointments.ImportantDate) -> dict[str, Any]:
+    """A due important appointment: a reminder whose OK, seen acknowledges the date."""
+    return {
+        "handle": item.action,
+        "kind": "action",
+        "ask": "reminder",
+        "title": item.title,
+        "card": item.card,
+        "card_title": item.card_title,
+        "since": item.start,
+        "start": item.start,
+    }
+
+
 def listing(request: Request) -> dict[str, Any]:
-    """`GET /api/owner`: every held draft and open owner action, the important ones first."""
+    """`GET /api/owner`: due important appointments, then held drafts and open owner actions."""
     ctx = request.ctx
     drafts = _active_drafts(ctx)
     linked = {grant.action for grant, _ in drafts}
@@ -101,8 +120,9 @@ def listing(request: Request) -> dict[str, Any]:
     for ask in waiting_for_owner(ctx.db, stamp(ctx.clock)):
         if ask.action not in linked and (pair := _action(ctx, ask.action)) is not None:
             cards.append(_action_card(ctx, *pair))
-    cards.sort(key=lambda item: (not item.get("important", False), item["since"], item["handle"]))
-    return {"cards": cards, "outcome_max": OUTCOME_MAX}
+    cards.sort(key=lambda item: (item["since"], item["handle"]))
+    dates = [_appointment_card(d) for d in appointments.dates(ctx) if d.due]
+    return {"cards": dates + cards, "outcome_max": OUTCOME_MAX}
 
 
 def link_title(ctx: Context, handle: str) -> str | None:
@@ -242,7 +262,7 @@ def discard(request: Request) -> dict[str, Any]:
 
 
 def respond(request: Request) -> dict[str, Any]:
-    """`POST /api/owner/<action>/answer|done|decline`: the owner finishes an open action."""
+    """`POST /api/owner/<action>/answer|seen|done|decline`: the owner finishes an open action."""
     match = request.match
     return record_response(request.ctx, match["handle"], match["response"], request.json)
 
@@ -250,6 +270,10 @@ def respond(request: Request) -> dict[str, Any]:
 def record_response(
     ctx: Context, handle: str, response: str, data: dict[str, Any]
 ) -> dict[str, Any]:
+    action = memory_repo.get_action(ctx.db, handle)
+    if response == "seen" and action is not None and action["important"]:
+        appointments.acknowledge(ctx, handle)
+        return {"message": "Response recorded.", "action": handle}
     outcome = OWNER_OUTCOMES.get(response)
     if outcome is None:
         answer = data.get("answer")

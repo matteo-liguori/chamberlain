@@ -3,10 +3,9 @@
 Routes:
 
 - `GET /api/report[?run=<handle>]`: today's report, pass statuses and owner actions, with access
-  to previous reports and the important appointments waiting for the owner.
+  to previous reports.
 - `POST /api/local-events` and `POST /api/local-events/<id>/remove`: events only the viewer keeps.
-- `POST /api/appointments/<action>/acknowledge`: the owner holds the button; the reminder action
-  finishes and the audit log names the owner. No tool of the agent reaches these two calls.
+  No tool of the agent reaches these two calls.
 """
 
 import re
@@ -38,10 +37,6 @@ def appointment_line(item: appointments.ImportantDate) -> dict[str, Any]:
         **pick(item, "action", "card", "card_title", "title", "start", "due", "next_reminder"),
         "reminders": [{"at": r.reminder_from, "due": r.due} for r in item.reminders],
     }
-
-
-def due_appointments(ctx: Context) -> list[dict[str, Any]]:
-    return [appointment_line(d) for d in appointments.dates(ctx) if d.due]
 
 
 def _needs_you(ctx: Context) -> list[dict[str, Any]]:
@@ -170,7 +165,6 @@ def front(ctx: Context, chosen: str | None, zone: str) -> dict[str, Any]:
         "earlier": [_entry(r) for r in with_report if r is not shown][:EARLIER_LIMIT],
         "waiting": waiting,
         "needs_you": _needs_you(ctx),
-        "appointments_due": due_appointments(ctx),
         "permission_tidy": permission_tidy.pending(ctx),
         "upkeep": upkeep.cached_line(ctx),
         "now": ts(now),
@@ -198,10 +192,3 @@ def remove_local_event(request: Request) -> dict[str, Any]:
     handle = request.match["event"]
     local_events.remove(request.ctx, handle)
     return {"removed": handle}
-
-
-def acknowledge(request: Request) -> dict[str, Any]:
-    """`POST /api/appointments/<action>/acknowledge`: the owner holds the button."""
-    handle = request.match["action"]
-    appointments.acknowledge(request.ctx, handle)
-    return {"acknowledged": handle}

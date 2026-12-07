@@ -10,6 +10,7 @@ import sqlite3
 from dataclasses import dataclass
 
 from chamberlain.domain.operations import MAY_HAVE_HAPPENED_STATES, outside_details
+from chamberlain.schema.tools import AskKind
 from chamberlain.store.db import fetch_one, fetch_text, insert, insert_if_absent, scalar
 from chamberlain.writes.delivery_check import ACTOR as DELIVERY_CHECK_ACTOR
 
@@ -189,12 +190,14 @@ class OwnerAsk:
     title: str
     card_title: str
     since: str
+    ask: AskKind
 
 
 def waiting_for_owner(db: sqlite3.Connection, now: str) -> list[OwnerAsk]:
     """Visible owner asks on open cards, oldest first."""
     rows = db.execute(
-        "SELECT a.handle, a.card, a.title, c.title AS card_title, a.created_at FROM actions a "
+        "SELECT a.handle, a.card, a.title, c.title AS card_title, a.created_at, a.ask "
+        "FROM actions a "
         "JOIN cards c ON c.handle = a.card WHERE a.state = 'open' AND a.for_owner = 1 "
         "AND c.state = 'open' AND a.important = 0 "
         "AND (a.snooze_until IS NULL OR a.snooze_until <= ?) "
@@ -202,7 +205,8 @@ def waiting_for_owner(db: sqlite3.Connection, now: str) -> list[OwnerAsk]:
         (now,),
     )
     return [
-        OwnerAsk(r["handle"], r["card"], r["title"], r["card_title"], r["created_at"]) for r in rows
+        OwnerAsk(r["handle"], r["card"], r["title"], r["card_title"], r["created_at"], r["ask"])
+        for r in rows
     ]
 
 

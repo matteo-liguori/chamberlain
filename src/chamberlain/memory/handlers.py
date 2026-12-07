@@ -413,8 +413,9 @@ def card(ctx: Context, request: CardRequest) -> Result:
                 due_at=_stored(new.due_at),
                 snooze_until=_stored(new.snooze_until),
                 important=bool(new.important),
-                for_owner=bool(new.for_owner),
-                owner_ask_session=ctx.session if new.for_owner else None,
+                for_owner=new.ask is not None,
+                ask=new.ask or "question",
+                owner_ask_session=ctx.session if new.ask else None,
             )
         case CardOp.UPDATE_ACTION:
             if action_fields is None or not action_fields.model_fields_set:
@@ -424,6 +425,7 @@ def card(ctx: Context, request: CardRequest) -> Result:
                     fix="Give the fields to replace in action_fields.",
                     field="action_fields",
                 )
+            asked = action_fields.ask
             view = service.update_action(
                 _need(request.action),
                 request.expected_version,
@@ -433,8 +435,9 @@ def card(ctx: Context, request: CardRequest) -> Result:
                 set_due="due_at" in action_fields.model_fields_set,
                 set_snooze="snooze_until" in action_fields.model_fields_set,
                 important=action_fields.important,
-                for_owner=action_fields.for_owner,
-                owner_ask_session=ctx.session if action_fields.for_owner else None,
+                for_owner=asked is not None if "ask" in action_fields.model_fields_set else None,
+                ask=asked,
+                owner_ask_session=ctx.session if asked else None,
             )
         case CardOp.FINISH_ACTION:
             view = service.finish_action(

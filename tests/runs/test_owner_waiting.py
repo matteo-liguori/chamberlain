@@ -18,7 +18,7 @@ def ask(rig: Rig, title: str, card_title: str = "Boiler repair") -> str:
         "card",
         op="add_action",
         card=card["data"]["card"]["handle"],
-        action_fields={"title": title, "for_owner": True},
+        action_fields={"title": title, "ask": "question"},
     )
     assert added["ok"], added
     return added["data"]["action"]["handle"]

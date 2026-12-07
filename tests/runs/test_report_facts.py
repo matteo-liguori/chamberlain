@@ -35,7 +35,7 @@ def test_outline_adds_facts_after_work_has_started_and_report_draws_agent_text(r
     assert card["ok"]
     handle = card["data"]["card"]["handle"]
     for title, extra in (
-        ("Approve the quote", {"for_owner": True}),
+        ("Approve the quote", {"ask": "question"}),
         ("Chase the landlord", {"due_at": "2026-01-05T07:00:00Z"}),
         (
             "Snoozed follow-up",

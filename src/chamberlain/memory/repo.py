@@ -496,6 +496,7 @@ def insert_action(
     now: str,
     important: bool = False,
     for_owner: bool = False,
+    ask: str = "question",
     permission_grant: str | None = None,
     owner_ask_run: str | None = None,
 ) -> None:
@@ -510,6 +511,7 @@ def insert_action(
             "snooze_until": snooze_until,
             "important": important,
             "for_owner": for_owner,
+            "ask": ask,
             "created_at": now,
             "updated_at": now,
             "permission_grant": permission_grant,
@@ -563,12 +565,14 @@ def update_action(
     now: str,
     important: bool | None = None,
     for_owner: bool | None = None,
+    ask: str | None = None,
     owner_ask_run: str | None = None,
 ) -> None:
     waiting = None if for_owner is None else int(for_owner)
     db.execute(
         "UPDATE actions SET title = ?, due_at = ?, snooze_until = ?, "
         "important = coalesce(?, important), for_owner = coalesce(?, for_owner), "
+        "ask = coalesce(?, ask), "
         "owner_ask_run = CASE WHEN ? = 0 THEN NULL WHEN ? = 1 AND for_owner = 0 THEN ? "
         "ELSE owner_ask_run END, "
         "updated_at = ? WHERE handle = ?",
@@ -578,6 +582,7 @@ def update_action(
             snooze_until,
             None if important is None else int(important),
             waiting,
+            ask,
             waiting,
             waiting,
             owner_ask_run,

@@ -11,8 +11,8 @@ the "three weeks away" wording is removed) are one important date (`dates`): one
 one pop-up and one report line, with its reminder times listed.
 
 A reminder waits for the owner while its snooze time has passed and the appointment has not
-started. The owner acknowledges it in the viewer by holding a button; that finishes the action,
-and the audit log names the owner (`human:viewer`). Nothing in the agent's tools calls
+started. The owner sees it in the viewer's Needs you and presses "OK, seen"; that finishes the
+action, and the audit log names the owner (`human:viewer`). Nothing in the agent's tools calls
 `acknowledge`: the viewer's own route is the only caller, behind its token and Origin checks.
 """
 

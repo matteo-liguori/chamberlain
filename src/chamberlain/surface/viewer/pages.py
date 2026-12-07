@@ -277,8 +277,7 @@ def calendar(ctx: Context, zone: str, start: str | None, until: str | None) -> d
                 "note": note,
             }
         )
-    everything = appointments.dates(ctx)
-    wanted = [d for d in everything if ts(window.start) <= d.start < ts(window.end)]
+    wanted = [d for d in appointments.dates(ctx) if ts(window.start) <= d.start < ts(window.end)]
     marks = [{**appointment_line(d), "day": _local_day(d.start, tz)} for d in wanted]
     now = ts(ctx.clock.now())
     dated = [
@@ -310,7 +309,6 @@ def calendar(ctx: Context, zone: str, start: str | None, until: str | None) -> d
             rows, labels, memory_repo.event_pairs_since(ctx.db, first.isoformat(), "same")
         ),
         "important": marks,
-        "appointments_due": [appointment_line(d) for d in everything if d.due],
         "dated": dated,
         "report_days": report_days(runs, reported_runs(ctx, runs)),
     }

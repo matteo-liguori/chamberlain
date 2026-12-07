@@ -89,6 +89,9 @@
         if (state.text !== state.original) request.body = state.text;
         submit("send", request);
       });
+    } else if (ask.ask === "reminder") {
+      if (ask.start) node.appendChild(el("p", { text: "Starts " + (V.local ? V.local(ask.start) : ask.start) + "." }));
+      button("OK, seen", function () { submit("seen", { version: ask.version }); }, true);
     } else {
       var answer = el("textarea", { "aria-label": "Answer", maxlength: String(outcomeMax) });
       var kept = drafts.get(ask.handle);
