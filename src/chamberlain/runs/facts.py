@@ -9,7 +9,6 @@ from zoneinfo import ZoneInfo
 from chamberlain.app.context import Context
 from chamberlain.attention import delivery_check
 from chamberlain.attention import repo as attention_repo
-from chamberlain.domain.markdown_text import plain_markdown
 from chamberlain.domain.operations import MAY_HAVE_HAPPENED_STATES, OUTSIDE_STATE_WORDS
 from chamberlain.domain.text import one_line
 from chamberlain.domain.timefmt import parse
@@ -27,7 +26,6 @@ HEALTH_TEXT = {
     "sign_in_needed": "it needs you to sign in again",
     "unavailable": "it could not be reached",
 }
-KIND_TEXT = {"mail.move": "moved", "mail.trash": "trashed", "mail.mark_read": "marked read"}
 CATCHING_UP = timedelta(minutes=10)
 _CHANGES = {
     "mail.send": "email send",
@@ -71,13 +69,6 @@ def mail_gap(source: repo.SourceFact) -> timedelta | None:
     return parse(source.gap_to) - parse(source.gap_from)
 
 
-def catching_up(source: repo.SourceFact) -> bool:
-    """A mailbox a few minutes behind, to be checked again on the next pass."""
-    gap = mail_gap(source)
-    short = gap is None or gap <= CATCHING_UP
-    return short and source.health in ("ok", "stale") and (source.health == "stale" or bool(gap))
-
-
 class Facts:
     def __init__(self, ctx: Context, run: RunRow, zone: ZoneInfo) -> None:
         self.ctx = ctx
@@ -91,29 +82,10 @@ class Facts:
             for source, folder in attention_repo.sync_failures(ctx.db):
                 self.sync_failures.setdefault(source, []).append(folder)
         self.checks = delivery_check.records(ctx.db)
-        self.gaps: list[str] = []  # Used by the legacy verification section.
 
     @cached_property
     def until(self) -> str:
         return self.run.finished_at or self.now
-
-    @cached_property
-    def filing(self) -> list[repo.FilingFact]:
-        return repo.filing_facts(self.ctx.db, self.since)
-
-    @cached_property
-    def outside(self) -> list[repo.OutsideFact]:
-        return repo.outside_facts(self.ctx.db, self.since)
-
-    @cached_property
-    def unsynced(self) -> dict[str, list[str]]:
-        return {
-            source: sorted(folder.name for folder in folders)
-            for source, folders in self.sync_failures.items()
-        }
-
-    def name(self, source: repo.SourceFact) -> str:
-        return plain_markdown(source.label or source.id)
 
     def failed_check(self, source: repo.SourceFact) -> str:
         record = self.checks.get(source.id)
@@ -121,12 +93,6 @@ class Facts:
             return ""
         recent = parse(self.now) - parse(record.result_at) < delivery_check.FAILED_NOTE_FOR
         return " The delivery check also failed." if recent else ""
-
-    def confirmed_by_check(self, source: repo.SourceFact) -> str:
-        record = self.checks.get(source.id)
-        if record is None or record.result != "arrived" or record.result_at != source.fresh_as_of:
-            return ""
-        return when(record.result_at, self.zone)
 
 
 def _coverage(facts: Facts) -> list[str]:

@@ -28,21 +28,6 @@ def put_run_report(db: sqlite3.Connection, run: str, composed_at: str, report_js
     )
 
 
-def freeze_run_report(db: sqlite3.Connection, run: str, frozen_at: str, report_json: str) -> bool:
-    """Replace the snapshot once, when the next pass starts. False when it was frozen already."""
-    return (
-        db.execute(
-            "INSERT INTO run_reports (run, composed_at, report_json, frozen_at) "
-            "VALUES (?, ?, ?, ?) ON CONFLICT (run) DO UPDATE SET "
-            "composed_at = excluded.composed_at, report_json = excluded.report_json, "
-            "frozen_at = excluded.frozen_at "
-            "WHERE run_reports.frozen_at IS NULL",
-            (run, frozen_at, report_json, frozen_at),
-        ).rowcount
-        == 1
-    )
-
-
 def get_run_report(db: sqlite3.Connection, run: str) -> str | None:
     return fetch_text(db, "SELECT report_json FROM run_reports WHERE run = ?", (run,))
 
@@ -101,30 +86,6 @@ def source_facts(db: sqlite3.Connection, skip: frozenset[str] = frozenset()) -> 
         )
         for r in rows
         if r["id"] not in skip
-    ]
-
-
-@dataclass(frozen=True)
-class FilingFact:
-    source: str
-    kind: str
-    state: str
-    verified: bool
-    count: int
-
-
-def filing_facts(db: sqlite3.Connection, since: str) -> list[FilingFact]:
-    """Mail filing operations since `since`, by source, kind, state and whether verified."""
-    rows = db.execute(
-        "SELECT source_id, kind, state, (client_verified OR server_verified) AS verified, "
-        "count(*) AS n FROM operations WHERE kind IN ('mail.move', 'mail.trash', "
-        "'mail.mark_read') AND created_at >= ? GROUP BY source_id, kind, state, verified "
-        "ORDER BY source_id, kind",
-        (since,),
-    )
-    return [
-        FilingFact(r["source_id"], r["kind"], r["state"], bool(r["verified"]), int(r["n"]))
-        for r in rows
     ]
 
 

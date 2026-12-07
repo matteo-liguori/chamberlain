@@ -24,7 +24,6 @@ from chamberlain.runs import repo
 from chamberlain.runs import stages as st
 from chamberlain.runs.models import RunRow, RunState
 from chamberlain.runs.plan import report_zone
-from chamberlain.runs.template import load_template
 from chamberlain.runs.tuning import (
     MAIL_BATCH,
     SMALL_PASS,
@@ -92,10 +91,7 @@ def sources_trusted(ctx: Context) -> bool:
 
 def owns_the_day(ctx: Context) -> bool:
     """An earlier pass has already started today and owns the daily report. The first pass of a
-    day freezes yesterday's report and owns today's, so it is never skipped. A profile that still
-    keeps one report per pass has no such owner: its passes are never skipped either."""
-    if load_template(ctx.data_root)[0].version != 2:
-        return False
+    day freezes yesterday's report and owns today's, so it is never skipped."""
     day = local_date(ctx.clock.now(), report_zone(ctx)).isoformat()
     return repo.daily_report_owner(ctx.db, day) is not None
 

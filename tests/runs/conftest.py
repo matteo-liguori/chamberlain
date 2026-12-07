@@ -17,7 +17,6 @@ sys.path.insert(0, str(Path(__file__).parent))
 from runs_rig import Rig
 
 from chamberlain.attention import sessions
-from chamberlain.runs.template import private_path
 
 
 @pytest.fixture(autouse=True)
@@ -34,19 +33,3 @@ def rig(tmp_path: Path) -> Iterator[Rig]:
         yield made
     finally:
         made.app.close()
-
-
-@pytest.fixture
-def legacy_report_layout(rig: Rig) -> None:
-    path = private_path(rig.ctx.data_root)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        "version: 1\n"
-        "slots:\n"
-        "  - {id: access_problems, by: harness, heading: Access problems, style: red}\n"
-        "  - {id: important_appointments, by: harness, heading: Important appointments}\n"
-        "  - {id: email_and_tasks, by: agent, heading: Email and tasks}\n"
-        "  - {id: permission_reviews, by: harness, heading: Permission reviews}\n"
-        "  - {id: verification, by: harness, heading: Verification}\n",
-        encoding="utf-8",
-    )

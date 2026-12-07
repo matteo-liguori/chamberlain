@@ -48,7 +48,7 @@ Every table and every file under the data root belongs to exactly one class.
 | Run | 35 days after its day | Deleted by the sweeper's records step (`runs_trimmed`); its report artifacts follow their own `expires_at` (30 days by default) |
 | Local pass dispatch (`pass_dispatches`) | with its run | Deleted with the run row (cascade). Retains queue outcome, the previous session when a failed run is retried, and the staged plan of the pass (07-attention.md A-34). |
 | Report outline | 72 hours, kept under a running pass | The writing guide, with facts added when the agent opens its body (M-39) |
-| Report metadata and legacy harness sections (`run_reports`) | with its run, 35 days after the run's day | Deleted with the run row (cascade) |
+| Report metadata (`run_reports`) | with its run, 35 days after the run's day | Deleted with the run row (cascade) |
 | Latest report update, with time and author (`report_updates`) | with its owner run, 35 days after the run's day | Deleted with the run row (cascade) |
 | Review concern offered in a daily outline (`report_review_offers`) | until the same pass and session first saves its report | Unused offers are deleted with the session, run or finding (cascade) |
 | Lasting fact (`facts`) | until forgotten or replaced; at most 300 | Kept. A fact never closes and the sweeper deletes nothing (M-43) |
@@ -399,20 +399,13 @@ and the calendar below it.
 - **Freeze.** The report stays live until the next day's first pass starts. From then on
   `keep` under the earlier report owner returns `artifact.owner_ended` with the live report
   handle when available.
-- **Legacy layouts.** Version-1 private layouts still compose per-pass reports. They name slots,
-  their headings, styles, and whether they are written by the harness or agent. When needed the
-  harness inserts `waiting_for_you` as the first slot. The latest legacy report recomposes its
-  harness sections on read and freezes them when the next pass starts. Historical legacy
-  reports use their saved snapshot.
 
 - **M-39** While a pass is `running` the harness keeps one stored item under the run, named
   `report-outline.txt` (72 hours). Its body gives the owner run, the guide, and the current report
   artifact when present. At open time the harness adds the facts that apply. These include source
   coverage problems, owner actions and held replies, unsnoozed overdue actions, important dates
   with due reminders, calendar clashes, material review concerns, and changes recorded during
-  the pass. The outline is excluded from report readers and does not finish the pass. A legacy
-  outline names the agent's slots and their instructions. Legacy callout styles come from the
-  layout.
+  the pass. The outline is excluded from report readers and does not finish the pass.
 - An important appointment is an open action on an open card with `important`
   set (migration 0140; the agent decides from the card's rules, the context and its general rules,
   owner ruling 2026-11-24). The agent creates one action per milestone with the same card, title

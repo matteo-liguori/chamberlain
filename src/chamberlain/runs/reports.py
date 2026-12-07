@@ -19,7 +19,6 @@ from chamberlain.review import findings as review_findings
 from chamberlain.runs import repo
 from chamberlain.runs.models import RunRow, RunState
 from chamberlain.runs.read_state import stage_report_reads
-from chamberlain.runs.template import load_template
 from chamberlain.runs.tuning import REPORT_HOURS
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.schema.tools import KeepKind, KeepRequest, KeepResponse
@@ -81,33 +80,23 @@ def read_reports(ctx: Context, run: str) -> list[Report]:
 def _refuse_closed_report(ctx: Context, row: RunRow) -> None:
     """A daily report takes text only at the current owner's handle."""
     live = repo.live_run(ctx.db)
-    if row.report_day is not None:
-        if live is not None and live.handle == row.handle:
-            return
-    else:
-        if row.state is RunState.DUE and load_template(ctx.data_root)[0].version == 2:
-            raise ChamberlainError(
-                ErrorCode.ARTIFACT_OWNER_ENDED,
-                "The daily report owner is set when a scheduled pass starts.",
-                fix="Use the owner named in the pass's report outline.",
-                field="owner",
-            )
-        if row.state in (RunState.DUE, RunState.RUNNING) or (
-            live is not None and live.handle == row.handle
-        ):
-            return
+    if row.report_day is not None and live is not None and live.handle == row.handle:
+        return
+    if row.report_day is None and row.state is RunState.DUE:
+        raise ChamberlainError(
+            ErrorCode.ARTIFACT_OWNER_ENDED,
+            "The daily report owner is set when a scheduled pass starts.",
+            fix="Use the owner named in the pass's report outline.",
+            field="owner",
+        )
     if live is not None:
         fix = f"Change the live report instead: keep the new text under {live.handle}."
-    elif row.report_day is not None:
-        fix = "Use the owner named in the current pass's report outline."
     else:
-        fix = "No report is live while the next pass is worked; that pass writes its own."
+        fix = "Use the owner named in the current pass's report outline."
     if row.report_owner and row.report_owner != row.handle and live is not None:
         message = "This pass uses the daily report's owner."
-    elif row.report_day is not None:
-        message = "This report is frozen because a later day's first pass has started."
     else:
-        message = "This report is frozen because a later pass has started."
+        message = "This report is frozen because a later day's first pass has started."
     raise ChamberlainError(
         ErrorCode.ARTIFACT_OWNER_ENDED,
         message,
@@ -143,12 +132,9 @@ def report_keep(inner: Handler) -> Handler:
                 pass_run = repo.record_report_update(
                     ctx.db, row.handle, kept, stamp(ctx.clock), ctx.session
                 )
-            elif row.state is RunState.RUNNING and row.session == ctx.session and not earlier:
-                pass_run = row.handle
             if pass_run is not None and ctx.session is not None:
-                if row.report_day is not None:
-                    offered = repo.take_review_offers(ctx.db, pass_run, ctx.session)
-                    review_findings.mark_reported(ctx, offered)
+                offered = repo.take_review_offers(ctx.db, pass_run, ctx.session)
+                review_findings.mark_reported(ctx, offered)
                 stage_report_reads(ctx, pass_run, ctx.session)
             for handle in earlier:
                 if handle != kept:

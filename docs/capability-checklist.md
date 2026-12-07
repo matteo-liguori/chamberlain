@@ -95,17 +95,17 @@ Regression tests include `tests/memory/test_sweeper.py::test_m3_other_tracks_com
 
 ## C7 — Runs and report
 
-Regression tests include `tests/runs/test_runs.py::test_a_scheduled_session_that_ends_without_a_report_leaves_an_incomplete_run`, `tests/runs/test_mail_sync.py::test_a_scheduled_pass_is_synced_ahead_and_finds_fresh_folders`, `tests/runs/test_read_state.py::test_reported_mail_is_marked_read_only_with_the_option_and_the_owners_grant`.
+Regression tests include `tests/runs/test_mail_sync.py::test_a_scheduled_pass_is_synced_ahead_and_finds_fresh_folders`, `tests/runs/test_read_state.py::test_reported_mail_is_marked_read_only_with_the_option_and_the_owners_grant`.
 
 - [ ] Config schedules, pre-sync, missed/incomplete runs and stale-day guard: `tests/runs/test_runs.py`, `tests/runs/test_mail_sync.py`, `tests/runs/test_passes_not_held_back.py`. A waiting pass is folded in quietly when a newer one waits or another started within two hours (`tests/runs/test_dispatch.py`).
 - [ ] Opt-in Desktop dispatch reserves a queue slot, binds one exact session to it, and restricts retry after possible writes: `tests/runs/test_dispatch.py`. It also exercises pass start and expiry by schedule date when the profile date differs. The added wakes are exercised in `tests/surface/test_schedule_install.py`.
 - [ ] Staged scheduled passes (07-attention.md A-34 to A-39, phase 1a: `staged-passes`). Every event kind has a stage: `tests/runs/test_stages.py::test_every_event_kind_has_a_stage_and_an_unknown_one_falls_back_to_the_report`. The first pass of a day is never skipped: `tests/runs/test_staged_passes.py::test_the_first_pass_of_a_day_is_never_skipped_for_having_nothing_new`. A source that is not fine is never a reason to skip: `tests/runs/test_staged_passes.py::test_a_source_that_is_not_fine_is_never_a_reason_to_skip_a_pass`. A pass with nothing new queues nothing and ends as a quiet finished run: `tests/runs/test_staged_passes.py::test_a_pass_with_nothing_new_queues_nothing_and_ends_as_a_quiet_finished_run`. A small pass is one prompt, a large one queues a prompt per stage in order and only the first starts: `tests/runs/test_staged_passes.py::test_a_small_pass_is_one_prompt_that_works_every_stage_in_order`, `tests/runs/test_staged_passes.py::test_a_large_pass_queues_one_prompt_per_stage_in_order_and_only_the_first_starts`. `next` by stage, completion and the session found from the dispatch code: `tests/runs/test_staged_passes.py::test_next_by_stage_offers_only_that_stage_and_says_when_it_is_complete`. No piggyback notice shows a later stage's item early: `tests/runs/test_staged_passes.py::test_a_later_stage_item_is_not_shown_early_as_a_notice_and_still_reaches_its_stage`. One re-ask, then roll-over into the report stage: `tests/runs/test_staged_passes.py::test_items_left_undecided_are_asked_about_once_then_roll_into_the_report_stage`. The private-server route, the viewer's Run now and Run again, and rehearsal use the same plan; their Codex halves (several queued turns running in order once the chat is opened) are checked live, not in the suite.
-- [ ] Daily report guide, current facts and agent-written markdown. `tests/runs/test_report_facts.py` covers facts captured at open, current-pass writes, source problems, no timing line and sync gaps only while unresolved. `tests/importer/test_report_template.py` covers the legacy private layout. `tests/writes/test_outside.py` covers legacy outside-action disclosure.
+- [ ] Daily report guide, current facts and agent-written markdown. `tests/runs/test_report_facts.py` covers facts captured at open, current-pass writes, source problems, no timing line and sync gaps only while unresolved. `tests/writes/test_outside.py` covers outside-action disclosure.
 - [ ] Mark-read only after kept report: `tests/runs/test_read_state.py`.
 
 ## C8 — Viewer
 
-Regression tests include `tests/viewer/test_front_page.py::test_a_scheduled_pass_ends_with_the_owners_report_as_the_front_page`, `tests/viewer/test_front_page.py::test_categories_local_events_and_the_owners_acknowledgement`, `tests/viewer/test_confirm.py::test_g19_decline_revoke_and_keep_are_audited_as_the_human`.
+Regression tests include `tests/viewer/test_front_page.py::test_categories_local_events_and_the_owners_acknowledgement`, `tests/viewer/test_confirm.py::test_g19_decline_revoke_and_keep_are_audited_as_the_human`.
 
 - [ ] Reports on the calendar front page and earlier reports: `tests/viewer/test_front_page.py`, `tests/viewer/test_pages.py`.
 - [ ] The Chat panel resolves and queues to the verified day chat before a local pass starts. The tick discovers unvisited day chats and archives confirmed matches at the 14-day cutoff: `tests/viewer/test_day_chat.py`.
@@ -168,9 +168,9 @@ Regression tests include `tests/review/test_review.py::test_the_log_keeps_tool_n
 
 ## C16 — Permanent v1 import
 
-Regression tests include `tests/importer/test_import.py::test_s14_a_second_import_changes_nothing`, `tests/importer/test_import.py::test_s17_the_old_windows_icloud_password_moves_and_its_calendars_connect`, `tests/importer/test_report_template.py::test_the_old_report_template_becomes_a_private_layout`.
+Regression tests include `tests/importer/test_import.py::test_s14_a_second_import_changes_nothing`, `tests/importer/test_import.py::test_s17_the_old_windows_icloud_password_moves_and_its_calendars_connect`.
 
-- [ ] Profile, cards/context, grants/authority, journals, DPAPI/iCloud credentials, report template, owner instructions and recipients: `tests/importer/test_import.py`, `tests/importer/test_context.py`, `tests/importer/test_carry_over.py`, `tests/importer/test_report_template.py`; audit each source, especially owner instructions and recipients. Retain importer after cutover.
+- [ ] Profile, cards/context, grants/authority, journals, DPAPI/iCloud credentials, owner instructions and recipients: `tests/importer/test_import.py`, `tests/importer/test_context.py`, `tests/importer/test_carry_over.py`; audit each source, especially owner instructions and recipients. Retain importer after cutover.
 - [x] Recognition hint seeding previews by default, prefers the imported identity, uses unique exact titles as a fallback, and backs up before writing. `tests/importer/test_seed_recognise.py` also verifies trimming, preserving existing hints and closed cards, and safe repeat runs.
 
 ## C17 — Setup, migration and onboarding

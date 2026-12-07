@@ -4,7 +4,9 @@ import argparse
 import json
 from importlib import resources
 from pathlib import Path
-from typing import TextIO
+from typing import Any, TextIO, cast
+
+import yaml
 
 from chamberlain.connections.load import atomic_write
 from chamberlain.connections.migrate_config import migrate_config
@@ -49,7 +51,10 @@ def report_guide(data_root: Path, *, apply: bool, out: TextIO) -> int:
     try:
         if path.is_file():
             old = path.read_bytes()
-            version = parse_template(old.decode("utf-8-sig")).version
+            loaded: Any = yaml.safe_load(old.decode("utf-8-sig"))
+            version = (
+                cast(dict[str, Any], loaded).get("version") if isinstance(loaded, dict) else None
+            )
         else:
             old = None
             version = None
@@ -60,8 +65,7 @@ def report_guide(data_root: Path, *, apply: bool, out: TextIO) -> int:
                 .joinpath("report_default.yaml")
                 .read_text(encoding="utf-8")
             )
-            if parse_template(guide).version != 2:
-                raise ValueError("The packaged daily guide is unavailable.")
+            parse_template(guide)
             if path.read_bytes() != old:
                 raise ValueError("The report layout changed during preparation. Try again.")
             atomic_write(path, guide, newline="\n")

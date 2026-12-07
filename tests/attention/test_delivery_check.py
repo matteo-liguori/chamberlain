@@ -8,8 +8,6 @@ import json
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from types import SimpleNamespace
-from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -21,8 +19,8 @@ from chamberlain.domain.capabilities import HealthState
 from chamberlain.domain.grants import GrantState
 from chamberlain.domain.testmark import DELIVERY_MARK, carries_delivery_mark
 from chamberlain.ports.clock import ManualClock
-from chamberlain.runs import sections
-from chamberlain.store.migrate import stamp
+from chamberlain.runs.facts import report_facts
+from chamberlain.runs.models import RunRow, RunState
 from chamberlain.store.schema import MAIL_SYNC_KEY, set_state
 from chamberlain.writes import delivery_check as grants
 from chamberlain.writes import repo
@@ -118,14 +116,14 @@ def test_stale_with_a_grant_sends_sees_it_arrive_and_moves_it_to_trash(rig: Rig)
     assert record.result == "arrived"
     assert record.pending is None
     # The report says so.
-    facts = _facts(rig)
-    assert "confirmed by a delivery check at 06:00" in sections.verification(facts)
+    assert "delivery check for" in _facts(rig)
+    assert "arrived at Mon 05 Jan 06:00" in _facts(rig)
 
 
-def _facts(rig: Rig) -> sections.Facts:
-    now = stamp(rig.clock)
-    run = SimpleNamespace(started_at=now, due_at=now)
-    return sections.Facts(rig.ctx, run, ZoneInfo("UTC"))  # type: ignore[arg-type]
+def _facts(rig: Rig) -> str:
+    since = "2026-01-05T05:00:00Z"
+    run = RunRow("run_x", "morning", "2026-01-05", RunState.RUNNING, since, since, None, None)
+    return " ".join(fact.text for fact in report_facts(rig.ctx, run))
 
 
 def test_the_probe_message_never_becomes_mail_seen(rig: Rig) -> None:
@@ -201,7 +199,7 @@ def test_a_message_that_does_not_arrive_keeps_the_mailbox_stale_and_the_report_s
     assert record.result == "missing"
     assert record.pending, "kept so the next probe only cleans up"
     assert rig.copies("f-sent") == [], "the Sent copy was moved to Trash"
-    assert "The delivery check also failed." in sections.access_problems(_facts(rig))
+    assert "The delivery check also failed" in _facts(rig)
 
 
 def test_a_later_probe_after_a_crash_only_cleans_up_first(rig: Rig) -> None:

@@ -49,8 +49,9 @@ This page is for the person setting up Chamberlain on their own computer. The co
    it. Individual runs are also listed under **Schedule**.
 7. When the first pass of a later date starts, it freezes the previous daily report. Attempts to
    edit a frozen report receive `artifact.owner_ended` with the live owner's handle when one is
-   available. Existing version-1 layouts in `config/report-template.yaml` keep their per-pass
-   reports, harness sections and next-pass freeze until the owner switches to the daily guide.
+   available. A version-1 `config/report-template.yaml` is no longer used; Chamberlain uses the
+   shipped daily guide and says so in the report outline until the file is replaced
+   (`config report-guide`).
 
 ### Local scheduled dispatch
 

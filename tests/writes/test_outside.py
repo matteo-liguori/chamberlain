@@ -1,8 +1,6 @@
 """Outside actions and several sources in one standing grant (04-writes W-44 to W-47, 05-grants
 G-25, G-26): one permission system, nothing verified that the harness did not do itself."""
 
-from zoneinfo import ZoneInfo
-
 import pytest
 from pydantic import ValidationError
 
@@ -10,8 +8,7 @@ from chamberlain.domain.canonical import content_hash
 from chamberlain.domain.grants import ConfirmedVia, GrantState, Requirement, StandingScope
 from chamberlain.domain.intents import CalendarCreate, IntentKind, OutsideAction, OutsideCategory
 from chamberlain.domain.operations import OperationState
-from chamberlain.runs import sections
-from chamberlain.runs.models import RunRow, RunState
+from chamberlain.runs.facts import change_lines
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.migrate import stamp
 from chamberlain.surface.viewer import pages
@@ -70,11 +67,8 @@ def standing_outside(rig: WriteRig, **more: object) -> str:
     return proposal.grant.handle
 
 
-def facts_of_pass(rig: WriteRig) -> sections.Facts:
-    run = RunRow(
-        "run_x", "morning", "2026-01-05", RunState.RUNNING, "2026-01-05T08:00:00Z", None, None, None
-    )
-    return sections.Facts(rig.ctx, run, ZoneInfo("UTC"))
+def pass_changes(rig: WriteRig) -> str:
+    return " ".join(change_lines(rig.ctx, "2026-01-05T08:00:00Z", stamp(rig.ctx.clock)))
 
 
 def test_one_outside_action_by_the_owners_word_is_recorded_never_verified(rig: WriteRig) -> None:
@@ -106,10 +100,9 @@ def test_one_outside_action_by_the_owners_word_is_recorded_never_verified(rig: W
     with pytest.raises(ChamberlainError):  # a report belongs to outside actions only
         eng.do(rig.ready_send().handle, "I sent it")
 
-    text = sections.verification(facts_of_pass(rig))
+    text = pass_changes(rig)
     assert "Council portal" in text
-    assert "BIN-42" in text
-    assert "reported by the assistant" in text or "not checked" in text
+    assert "reported by the assistant" in text
     assert "every change was verified" not in text, "the report never claims it checked this"
 
     # Allowed but never reported: closed after a day, and the report says so.
@@ -120,7 +113,7 @@ def test_one_outside_action_by_the_owners_word_is_recorded_never_verified(rig: W
     rig.clock.advance(hours=25)
     maintain(rig.ctx, rig.policy)
     assert rig.state(approved.operation.handle) == "abandoned"
-    assert "never reported" in sections.verification(facts_of_pass(rig))
+    assert "never reported" in pass_changes(rig)
 
 
 def test_a_password_a_payment_or_terms_are_refused_whatever_is_granted(rig: WriteRig) -> None:
@@ -211,7 +204,7 @@ def test_a_standing_outside_permission_is_one_click_one_card_and_ends_with_the_c
     assert items
     assert all(item["card"] == "Bins" for item in items)
     assert "BIN-7" in text_of(items)
-    assert "Council portal" in sections.verification(facts_of_pass(rig))
+    assert "Council portal" in pass_changes(rig)
 
     rig.db.execute("UPDATE cards SET state = 'closed' WHERE handle = ?", (CARD,))
     with pytest.raises(ChamberlainError):  # a closed card cannot start anything new

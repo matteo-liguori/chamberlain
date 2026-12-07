@@ -9,7 +9,7 @@ A run is `due` from its time, `running` once a scheduled session has started, th
 `finished` (the pass kept its report), `incomplete` (it ended without one) or `missed`
 (its day ended first, it was noticed too late, or a newer or just-started pass of its day made
 it unnecessary: `MIN_PASS_GAP`). Daily reports stay live until
-the next day's first pass starts. Legacy layout reports freeze at the next pass. The wake adapter
+the next day's first pass starts. The wake adapter
 starts the scheduled session with `scheduled_day` set to the run's `day`; a session from another
 local day is stopped by the guard in attention (R10), so a late wake never works a stale
 day.
@@ -30,10 +30,8 @@ from chamberlain.runs import compose, dispatch_repo, repo
 from chamberlain.runs.dispatch_repo import Dispatch
 from chamberlain.runs.models import RunRow, RunState, ScheduleRow
 from chamberlain.runs.read_state import finish_report_reads
-from chamberlain.runs.reports import store_report
 from chamberlain.runs.schedule import REHEARSAL_AGENT, REHEARSAL_SCHEDULE, due_instant
 from chamberlain.runs.stages import Plan
-from chamberlain.runs.template import load_template
 from chamberlain.runs.tuning import MAX_LATE, MIN_PASS_GAP, STAGE_GRACE, earliest_retained_run_day
 from chamberlain.schema.safelog import log_failure
 from chamberlain.store.db import transaction
@@ -41,11 +39,6 @@ from chamberlain.store.migrate import stamp
 from chamberlain.writes.repo import session_has_active_lease
 
 log = logging.getLogger("chamberlain.runs")
-
-INCOMPLETE_REPORT = (
-    "This pass ended without a report from the assistant. Nothing was lost: check the "
-    "activity log for what it did before it stopped, and treat the pass as not covered."
-)
 
 
 def local_day(ctx: Context, zone: str) -> str:
@@ -117,9 +110,8 @@ def _day_end(day: str, zone: ZoneInfo) -> str:
     return ts(datetime.fromisoformat(day).replace(tzinfo=zone) + timedelta(days=1))
 
 
-def _attach_sessions(ctx: Context) -> list[RunRow]:
-    """Due passes whose scheduled session has started become `running`. Returns them."""
-    started: list[RunRow] = []
+def _attach_sessions(ctx: Context) -> None:
+    """Due passes whose scheduled session has started become `running`."""
     zones = {schedule.name: schedule.zone for schedule in repo.schedules(ctx.db)}
     for run in repo.runs_in_states(ctx.db, (RunState.DUE.value,)):
         zone = zones.get(run.schedule)
@@ -142,29 +134,16 @@ def _attach_sessions(ctx: Context) -> list[RunRow]:
             started_at=started_at,
             session=session,
         )
-        started.append(run)
-    return started
 
 
 def attach_dispatch(
     ctx: Context, run: RunRow, attempt: Dispatch, session: str, started_at: str
-) -> RunRow | None:
+) -> None:
     """Join an exact queued attempt to its new session within the start transaction."""
-    live = repo.live_run(ctx.db)
     if run.report_owner is None:
         _link_report(ctx, run, started_at)
     repo.start_dispatched_run(ctx.db, run.handle, session, started_at)
     dispatch_repo.mark_started(ctx.db, attempt.token, session)
-    return (
-        live if live is not None and live.report_day is None and live.handle != run.handle else None
-    )
-
-
-def freeze_legacy(ctx: Context, run: RunRow) -> None:
-    try:
-        compose.freeze(ctx, run)
-    except Exception:
-        log_failure(log, "freezing the report of %s failed", run.handle)
 
 
 def _link_report(ctx: Context, run: RunRow, started_at: str) -> None:
@@ -174,14 +153,13 @@ def _link_report(ctx: Context, run: RunRow, started_at: str) -> None:
     owner = repo.daily_report_owner(ctx.db, day)
     if prior is not None and prior.report_day is not None and prior.report_day != day:
         repo.freeze_daily_report(ctx.db, prior.handle, started_at)
-    if owner is not None or load_template(ctx.data_root)[0].version == 2:
-        repo.link_daily_report(
-            ctx.db,
-            run.handle,
-            day=day,
-            zone=zone.key if owner is None else (owner.report_zone or zone.key),
-            owner=run.handle if owner is None else owner.handle,
-        )
+    repo.link_daily_report(
+        ctx.db,
+        run.handle,
+        day=day,
+        zone=zone.key if owner is None else (owner.report_zone or zone.key),
+        owner=run.handle if owner is None else owner.handle,
+    )
 
 
 def _folded(db: sqlite3.Connection, run: RunRow, now: datetime) -> bool:
@@ -238,23 +216,15 @@ def _stages_may_follow(ctx: Context, attempt: Dispatch, session: str) -> bool:
     return not repo.session_has_ended(ctx.db, session, quiet_edge)
 
 
-def _settle_running(
-    ctx: Context, now: datetime, desktop_ended: dict[str, Dispatch]
-) -> tuple[list[RunRow], list[RunRow]]:
-    """Finish runs that have a report; end running ones whose session is gone.
-
-    Returns `(finished, ended)`: the runs that just got a report, and those that ended without.
-    """
+def _settle_running(ctx: Context, now: datetime, desktop_ended: dict[str, Dispatch]) -> None:
+    """Finish runs that have a report; end running ones whose session is gone."""
     idle_edge = ts(now - timedelta(hours=SESSION_IDLE_HOURS))
-    finished: list[RunRow] = []
-    ended: list[RunRow] = []
     for run in repo.runs_in_states(ctx.db, (RunState.DUE.value, RunState.RUNNING.value)):
         kept = repo.report_kept_at(ctx.db, run.handle)
         if kept is not None:
             # A pass ends with its report, so the run's logged time is when that was kept,
             # not when this tick happened to notice.
             repo.set_run_state(ctx.db, run.handle, RunState.FINISHED.value, finished_at=kept)
-            finished.append(run)
             continue
         if run.state is not RunState.RUNNING:
             continue
@@ -271,8 +241,6 @@ def _settle_running(
         repo.set_run_state(
             ctx.db, run.handle, RunState.INCOMPLETE.value, finished_at=stamp(ctx.clock)
         )
-        ended.append(run)
-    return finished, ended
 
 
 def _keep_outlines(ctx: Context) -> None:
@@ -288,28 +256,12 @@ def plan_runs(ctx: Context) -> None:
     with transaction(ctx.db):
         if not ctx.rehearsal:
             _create_due(ctx, now)
-        live = repo.live_run(ctx.db)
-        started = [] if ctx.dispatch_passes else _attach_sessions(ctx)
+        if not ctx.dispatch_passes:
+            _attach_sessions(ctx)
         _miss_late(ctx, now)
-        finished, ended = _settle_running(ctx, now, desktop_ended)
+        _settle_running(ctx, now, desktop_ended)
         _close_old_days(ctx)
-    if started and live is not None and live.report_day is None:
-        freeze_legacy(ctx, live)
-    for run in ended:
-        if run.report_day is not None or ctx.dispatch_passes:
-            continue
-        try:
-            store_report(ctx, run.handle, INCOMPLETE_REPORT)
-        except Exception:
-            log_failure(log, "storing the report of %s failed", run.handle)
     finish_report_reads(ctx)
-    for run in [*finished, *ended]:
-        if run.report_day is not None:
-            continue
-        try:
-            compose.settle_snapshot(ctx, run)
-        except Exception:
-            log_failure(log, "composing the report of %s failed", run.handle)
     try:
         _keep_outlines(ctx)
     except Exception:

@@ -199,7 +199,6 @@ def start(ctx: Context, request: StartRequest) -> Result:
     # The agent is about to read mail: folders last synced too long ago are synced first (A-24).
     sync.ensure_all_fresh(ctx)
     zone = pass_dispatch.session_zone(ctx, request.resume) if request.resume is not None else None
-    freeze = None
     with transaction(ctx.db):
         if request.scheduled_dispatch is None:
             pass_dispatch.guard_start(ctx, request)
@@ -218,11 +217,9 @@ def start(ctx: Context, request: StartRequest) -> Result:
         )
         if dispatch is not None:
             run, attempt = dispatch
-            freeze = runs_plan.attach_dispatch(ctx, run, attempt, row.handle, row.started_at)
+            runs_plan.attach_dispatch(ctx, run, attempt, row.handle, row.started_at)
         if row.purpose == "scheduled":
             tick.refresh_pass_work(ctx)  # also a resumed pass: each start is a new look (A-3)
-    if freeze is not None:
-        runs_plan.freeze_legacy(ctx, freeze)
     if row.purpose == "scheduled" and row.handle != request.resume:
         try:
             runs_plan.plan_runs(ctx)

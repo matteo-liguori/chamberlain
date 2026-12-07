@@ -1,8 +1,6 @@
 "use strict";
 // The front page: the newest pass report, drawn from the blocks the server sends. Text is only ever
-// set with textContent (the markdown renderer in markdown.js builds nodes, never markup). The red
-// and orange callouts come from each block's `style`, which the server takes from the report
-// layout, so nothing in the assistant's text or in an email can pose as one.
+// set with textContent (the markdown renderer in markdown.js builds nodes, never markup).
 (function () {
   var V = window.ChamberlainViewer;
   if (!V) return;
@@ -100,25 +98,14 @@
     }, function (error) { area.appendChild(V.problem(error)); });
   });
 
-  var STYLE_WORDS = { red: "Needs your check", orange: "Needs your acknowledgement", plain: "" };
-
   function drawBlock(block) {
-    var styled = block.style === "red" || block.style === "orange";
-    var box = el("section", { class: "report-block" + (styled ? " callout callout-" + block.style : "") });
-    if (styled) box.setAttribute("aria-label", block.heading);
-    if (block.heading) {
-      var label = (styled && block.mark ? block.mark + " " : "") + block.heading;
-      box.appendChild(el("h2", { class: styled ? "callout-label" : "", text: label }));
-    }
-    var kind = block.id === "waiting_for_you" ? "Needs your answer or decision" : STYLE_WORDS[block.style];
-    if (styled && kind) {
-      box.appendChild(el("p", { class: "callout-kind", text: kind }));
-    }
+    var box = el("section", { class: "report-block" });
+    if (block.heading) box.appendChild(el("h2", { text: block.heading }));
     if (block.markdown && V.markdown) box.appendChild(V.markdown(block.markdown));
     return box;
   }
 
-  // Historical slot layouts keep their original labels. New reports carry the update's byline.
+  // A daily report carries the update's byline; a per-pass report from before them shows its pass.
   V.drawReport = function (report) {
     var article = el("article", { class: "report-content" });
     article.appendChild(el("h2", { class: "report-title", text: report.title }));
