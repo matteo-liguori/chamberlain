@@ -1,5 +1,6 @@
 """The tool list. The single source for CLI, MCP and syntax help."""
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -143,6 +144,18 @@ def example_request(spec: ToolSpec, raw: Mapping[str, Any] | None = None) -> dic
     return dict(variant if variant is not None else _EXAMPLES[spec.name])
 
 
+_FIELD_FIXES = {
+    (ToolName.NEXT, "handled"): (
+        "handled takes the `event` handle (evt_...) of each work item you finished, for example "
+        'handled: ["evt_..."]. Record mail with mail_decisions, not here.'
+    ),
+    (ToolName.FIND, "within"): (
+        "within is one card, stored item or message to search inside, with query. "
+        "For a date range use since and until."
+    ),
+}
+
+
 def parse_request(spec: ToolSpec, raw: dict[str, Any]) -> t.ToolRequest:
     """Validate `raw` against the tool's request model.
 
@@ -156,11 +169,27 @@ def parse_request(spec: ToolSpec, raw: dict[str, Any]) -> t.ToolRequest:
         field = ".".join(str(part) for part in first["loc"]) or None
         problem = str(first["type"])
         if problem == "value_error":
-            # Our own validators' text, never the input.
+            # Our own validators' text, never the input. A whole-request rule has no field of
+            # its own, so one that begins with a field's name points at that field.
             problem = str(first["msg"]).removeprefix("Value error, ")
+            word = problem.split(maxsplit=1)[0].strip(",:")
+            field = field or (word if word in spec.request.model_fields else None)
+        elif problem == "string_pattern_mismatch":
+            found = re.match(r"\^\(([a-z|]+)\)_", str(first.get("ctx", {}).get("pattern", "")))
+            prefixes = found[1].split("|") if found else []
+            problem = (
+                "must be a handle starting " + " or ".join(f"{p}_" for p in prefixes)
+                if 0 < len(prefixes) <= 4
+                else "must be a handle, not other text"
+                if prefixes
+                else "has the wrong form"
+            )
+        fix = _FIELD_FIXES.get((spec.name, (field or "").split(".")[0]))
         raise ChamberlainError(
             ErrorCode.REQUEST_INVALID,
             f"{spec.name.value}: {problem}" + (f' at "{field}"' if field else ""),
+            fix=fix
+            or (None if field else "Change the request as the message says; see the example."),
             field=field,
             example=example_request(spec, raw),
         ) from None

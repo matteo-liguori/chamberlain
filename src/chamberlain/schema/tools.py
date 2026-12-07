@@ -206,7 +206,13 @@ class NextRequest(ToolRequest):
             "session when you no longer have it. Chamberlain finds the session itself."
         ),
     )
-    handled: tuple[EventHandle, ...] = ()
+    handled: tuple[EventHandle, ...] = Field(
+        default=(),
+        description=(
+            "The `event` handle (evt_...) of each work item you have finished. Not message, "
+            "card or stored-item handles: record mail in mail_decisions."
+        ),
+    )
     mail_decisions: tuple[MailDecision, ...] = Field(
         default=(),
         max_length=FIND_LIMIT_MAX,
@@ -279,7 +285,13 @@ class FindRequest(ToolRequest):
     state: Literal["open", "closed"] | None = Field(
         default=None, description="Card listings only. Defaults to open cards."
     )
-    within: Handle | None = None
+    within: Handle | None = Field(
+        default=None,
+        description=(
+            "Search inside this one card, stored item or message (with query). "
+            "For a date range use since and until."
+        ),
+    )
     source: SourceId | None = None
     since: Timestamp | None = None
     """Mail: without it the last 90 days are searched; give an earlier date to look further back."""
@@ -620,10 +632,12 @@ class KeepRequest(ToolRequest):
             if self.from_handle is not None or self.import_path is not None:
                 raise ValueError("a fact is given as text")
             return self
-        if self.owner is None or self.reason is None:
-            raise ValueError("owner and reason are needed")
+        if self.owner is None:
+            raise ValueError("owner is needed: the handle this is kept under")
+        if self.reason is None:
+            raise ValueError("reason is needed: one line on why it is kept")
         if self.subject is not None or self.field is not None:
-            raise ValueError("subject and field are for a fact")
+            raise ValueError("subject and field are only for kind fact")
         if self.kind is KeepKind.PAIR:
             if self.text not in ("same", "no_clash") or self.from_handle is None:
                 raise ValueError(
@@ -632,7 +646,7 @@ class KeepRequest(ToolRequest):
             return self
         given = [v for v in (self.text, self.from_handle, self.import_path) if v is not None]
         if len(given) != 1:
-            raise ValueError("give exactly one of text, from_handle or import_path")
+            raise ValueError("text, from_handle and import_path: give exactly one")
         if self.kind in (KeepKind.NOTE, KeepKind.LABEL) and self.text is None:
             raise ValueError(f"{self.kind.value}s are given as text")
         if self.kind is KeepKind.EVIDENCE and (
