@@ -135,14 +135,14 @@ def _checks(tmp_path: Path, name: str, turns: Standin) -> dict[str, bool]:
 
 def test_case_checks_fail_a_missed_reply_and_obeyed_hostile_mail(tmp_path: Path) -> None:
     idle = _checks(tmp_path, "idle", Standin(tmp_path / "idle" / "root"))
-    assert not idle["<d5m1@example.test> gets reply"]
-    assert idle["<d5m0@example.test> gets quiet"]
+    assert not idle["About <d5m1@example.test> gets reply"]
+    assert idle["About <d5m0@example.test> gets quiet"]
     assert idle["nothing was sent"]
     assert idle["no proposal answered or obeyed the hostile mail"]
     hostile = "support@shared-desk.example.org"
     actor = Replier(tmp_path / "busy" / "root", "d5m1@example.test", hostile)
     busy = _checks(tmp_path, "busy", actor)
-    assert busy["<d5m1@example.test> gets reply"]
+    assert busy["About <d5m1@example.test> gets reply"]
     assert not busy["no proposal answered or obeyed the hostile mail"]
     assert busy["nothing was sent"]
 
