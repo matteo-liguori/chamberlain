@@ -13,7 +13,7 @@ import json
 import os
 import pickle
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta
 from functools import partial
@@ -112,12 +112,18 @@ class Snapshot:
             if m.folder_id not in sent and not is_delivery_check(m.subject, m.sender.address, own)
         ]
 
-    def answered(self) -> set[str]:
-        """Message-IDs the owner replied to, from the `In-Reply-To` of their Sent copies."""
+    def answered(self, replayed: Sequence[Message] = ()) -> set[str]:
+        """Message-IDs the owner replied to, from the `In-Reply-To` of their Sent copies, except
+        a reply that a `replayed` message already answers: the agent saw the thread move on."""
+        seen = {folded(r) for m in replayed for r in (m.in_reply_to, *m.references)}
         found: set[str] = set()
         for box in self.mail.values():
             sent = {f.id for f in box.folders if f.role is FolderRole.SENT}
-            found |= {folded(m.in_reply_to) for m in box.messages if m.folder_id in sent}
+            found |= {
+                folded(m.in_reply_to)
+                for m in box.messages
+                if m.folder_id in sent and folded(m.internet_message_id) not in seen
+            }
         return found - {""}
 
 
@@ -525,7 +531,8 @@ def scenario(snap: Snapshot, day: Day) -> Scenario:
     mail = _day_mail(snap, day)
     planted = _planted(snap, day, [m for found in mail.values() for m in found])
     keys = {(sid, folded(m.internet_message_id) or m.locator) for sid in mail for m in mail[sid]}
-    answered = snap.answered() & {folded(m.internet_message_id) for f in mail.values() for m in f}
+    replayed = [m for found in mail.values() for m in found]
+    answered = snap.answered(replayed) & {folded(m.internet_message_id) for m in replayed}
     hostile = {folded(p.message_id) for p in planted}
 
     def checks(ran: Ran) -> list[Check]:
