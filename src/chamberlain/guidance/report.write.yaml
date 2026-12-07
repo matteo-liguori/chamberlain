@@ -1,10 +1,11 @@
 id: report.write
-version: 4
+version: 5
 title: Writing the pass report
 when: {event: report.due}
 text: >
   Open the report outline. Write from its guide and facts in your own words,
-  and keep the report under the named run.
+  then keep it: kind artifact (not note), owner the run the
+  outline names, reason, text.
 max_chars: 380
 once_per: event
 priority: 70

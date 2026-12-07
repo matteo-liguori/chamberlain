@@ -50,7 +50,11 @@ def next_step(event: EventRow) -> NextStep:
             why="Do the pass. Keep its short report with the run named in the item.",
         )
     if kind is EventKind.REPORT_DUE and subject is not None:
-        return _open(subject, "body", "Read what to write, then keep the report under the run.")
+        return _open(
+            subject,
+            "body",
+            "Read what to write, then keep it: kind artifact, owner the run it names.",
+        )
     if kind is EventKind.CALENDAR_CONFLICT and attrs.since and attrs.until:
         return NextStep(
             tool=ToolName.FIND,
