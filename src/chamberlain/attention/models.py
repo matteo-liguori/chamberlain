@@ -234,10 +234,6 @@ class DetectorInput:
     unlabelled: tuple[LabelNeed, ...] = ()
     """Events in the label window without a category (pass start only)."""
     complex_decisions: tuple[ComplexDecision, ...] = ()
-    linked_ids: frozenset[str] = frozenset()
-    """Handles and Message-IDs already linked to a card."""
-    linked_cards: dict[str, str] = field(default_factory=lambda: {})
-    """Linked handle or Message-ID to card handle."""
     grants: tuple[GrantAlert, ...] = ()
     review_grants: tuple[GrantAlert, ...] = ()
     grant_tidy: EventAttrs | None = None

@@ -22,7 +22,7 @@ from chamberlain.attention.models import (
     SourceSnapshot,
     SyncGap,
 )
-from chamberlain.attention.suggest import Suggester, card_links
+from chamberlain.attention.suggest import Suggester
 from chamberlain.attention.tuning import (
     CONFLICT_PAGE_LIMIT,
     CONFLICT_PAGES,
@@ -304,7 +304,6 @@ def collect(ctx: Context) -> Collected:
     snapshots = _health(ctx)
     unreadable = _mail(ctx, snapshots)
     slots, unreadable_calendars = _calendars(ctx, snapshots)
-    links = card_links(ctx.db)
     data = replace(
         waiting_data(ctx),
         sources=snapshots,
@@ -319,8 +318,6 @@ def collect(ctx: Context) -> Collected:
                 )
             )
         ),
-        linked_ids=frozenset(links),
-        linked_cards=links,
         review_grants=(
             tuple(writes_repo.grants_for_review(ctx.db, now))
             if ctx.write_policy.grant_review is GrantReview.MONTHLY
