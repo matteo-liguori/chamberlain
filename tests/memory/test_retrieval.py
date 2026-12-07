@@ -290,8 +290,11 @@ def test_t8_m18_within_a_message_and_a_card_and_1_related_checks(
     assert last.data.content is not None
     assert len(last.data.content.text) == 1000
     assert not last.data.content.truncated
-    too_big = app.call("open", {"session": SESSION, "handle": handle, "length": 4001})
-    assert too_big.error is not None
+    # Asking for more than the most is served at the most, not refused.
+    too_big = call(app, "open", handle=handle, part="body", length=9000)
+    assert isinstance(too_big.data, OpenResponse)
+    assert too_big.data.content is not None
+    assert len(too_big.data.content.text) == 4000
 
 
 def test_m19_m9_default_open_is_the_minimal_view_and_1_related_checks(
