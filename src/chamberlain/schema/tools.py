@@ -633,7 +633,9 @@ class KeepRequest(ToolRequest):
                 raise ValueError("a fact is given as text")
             return self
         if self.owner is None:
-            raise ValueError("owner is needed: the handle this is kept under")
+            raise ValueError(
+                "owner is needed: the handle this is kept under (subject is only for a fact)"
+            )
         if self.reason is None:
             raise ValueError("reason is needed: one line on why it is kept")
         if self.subject is not None or self.field is not None:
