@@ -113,7 +113,9 @@ def _forget_project_folder(path: Path, cwd: Path) -> None:
 def run(scenario: Scenario, turns: Turns, out: Path, label: str) -> dict[str, Any]:
     """One run of a scenario in `out`. Returns, and writes, its result."""
     root = out / "root"
-    world.build(root, lambda provider: scenario.seed(provider, SystemClock().now()))
+    world.build(
+        root, lambda provider: scenario.seed(provider, SystemClock().now()), scenario.profile
+    )
     sent = {"agent": 0, "owner": 0}
     waiting: list[Any] = []
 

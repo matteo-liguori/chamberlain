@@ -25,6 +25,17 @@ It holds:
   `chamberlain agent-compare BEFORE AFTER` prints them side by side. Every run gets a new data
   root with fake sources; the agent may call only the scenario's Chamberlain tools. Costs model
   tokens, so it is not in the gate.
+- Real days: `chamberlain agent-snapshot [--days 30]` copies the owner's recent mail (all folders
+  but Trash, Junk and Drafts; Sent keeps headers only), calendars and contacts from the live data
+  root through the cache-only router, which writes nothing there, and prints counts only. The copy
+  is `chamberlain-dev-real/snapshot.pickle` beside the data root. `chamberlain agent-run real` (or
+  `real-01` … `real-15`) replays fifteen days planned from it by a fixed seed, using dates and
+  headers only: single days, busy days of two or three merged, and some with synthetic hostile mail
+  added. Each day's mail is moved into the 24 hours before now, unread. Besides the usual checks,
+  `replied-to covered x/y` counts the messages the owner really answered (from Sent) that got a
+  held reply or an ask. Results go to `chamberlain-dev-real/results/NAME/`, never beside the
+  checkout (`agent-compare --results <that folder>`). Real mail never goes in the repository; the
+  developer's agent reads only the redacted `view.md` and `friction.md`.
 - `gate.py`: the gate, `python -m chamberlain_dev.gate check` (format, lint, types, tests).
 
 Its tests are in the repository's `tests/` beside the core's (`tests/livetest/`; the fakes are

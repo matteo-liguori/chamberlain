@@ -85,6 +85,11 @@ def _texts(data: Mapping[str, JsonValue], key: str) -> list[str]:
     return [str(item) for item in value]
 
 
+def _address(value: str | Address) -> Address:
+    """An address as given, with its display name, or a bare one."""
+    return value if isinstance(value, Address) else Address(address=value)
+
+
 def _unmoved(locator: str, found: Sequence[StoredMail]) -> ItemResult:
     """A message a batch could not act on: ambiguous when several copies match, else unknown."""
     code = ErrorCode.REMOTE_AMBIGUOUS if found else ErrorCode.REQUEST_UNKNOWN_HANDLE
@@ -118,9 +123,9 @@ class FakeMail:
         folder_id: str = "f-inbox",
         internet_message_id: str,
         subject: str = "Hello",
-        sender: str = "alice@example.org",
-        to: tuple[str, ...] = ("owner@example.org",),
-        cc: tuple[str, ...] = (),
+        sender: str | Address = "alice@example.org",
+        to: tuple[str | Address, ...] = ("owner@example.org",),
+        cc: tuple[str | Address, ...] = (),
         authentication_results: tuple[str, ...] = (),
         body: str = "Body text.",
         unread: bool = True,
@@ -141,9 +146,9 @@ class FakeMail:
             folder_id=world.folder(source, folder_id).id,
             internet_message_id=internet_message_id,
             subject=subject,
-            sender=Address(address=sender),
-            to=tuple(Address(address=a) for a in to),
-            cc=tuple(Address(address=a) for a in cc),
+            sender=_address(sender),
+            to=tuple(_address(a) for a in to),
+            cc=tuple(_address(a) for a in cc),
             date=date or world.clock.now(),
             unread=unread,
             body=body,
