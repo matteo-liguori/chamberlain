@@ -1,4 +1,4 @@
-"""Actions that wait for the owner."""
+"""Actions that wait for the owner: reminders and questions."""
 
 import sqlite3
 from pathlib import Path
@@ -30,14 +30,14 @@ def call(app: App, **request: Any) -> dict[str, Any]:
 
 
 @pytest.mark.usefixtures("session")
-def test_a_waiting_for_you_action_round_trips_and_finishes_with_the_answer(app: App) -> None:
+def test_an_owner_ask_round_trips_and_keeps_its_kind_until_changed(app: App) -> None:
     card = call(app, op="create", fields={"title": "Boiler repair"})["data"]["card"]
-    call(app, op="add_action", card=card["handle"], action_fields={"title": ASK, "for_owner": True})
+    call(app, op="add_action", card=card["handle"], action_fields={"title": ASK, "ask": "question"})
     action = named(app, card["handle"], ASK)
-    assert action["for_owner"] is True
+    assert action["ask"] == "question"
     plain = call(app, op="add_action", card=card["handle"], action_fields={"title": "File it"})
     assert plain["data"]["action"]["state"] == "open"
-    assert named(app, card["handle"], "File it")["for_owner"] is False
+    assert named(app, card["handle"], "File it").get("ask") is None
 
     call(
         app,
@@ -45,7 +45,7 @@ def test_a_waiting_for_you_action_round_trips_and_finishes_with_the_answer(app: 
         action=action["handle"],
         action_fields={"title": ASK + " (asked again)"},
     )
-    assert named(app, card["handle"], ASK + " (asked again)")["for_owner"] is True
+    assert named(app, card["handle"], ASK + " (asked again)")["ask"] == "question"
 
     refused = call(app, op="finish_action", action=action["handle"])
     assert refused["ok"] is False  # finishing always needs the owner's answer as the outcome
@@ -59,12 +59,19 @@ def test_a_waiting_for_you_action_round_trips_and_finishes_with_the_answer(app: 
         app,
         op="update_action",
         action=plain["data"]["action"]["handle"],
-        action_fields={"for_owner": True},
+        action_fields={"ask": "reminder"},
     )
-    assert named(app, card["handle"], "File it")["for_owner"] is True
+    assert named(app, card["handle"], "File it")["ask"] == "reminder"
+    call(
+        app,
+        op="update_action",
+        action=plain["data"]["action"]["handle"],
+        action_fields={"ask": None},
+    )
+    assert named(app, card["handle"], "File it").get("ask") is None
 
 
-def test_the_migration_gives_existing_actions_for_owner_0(tmp_path: Path) -> None:
+def test_the_migrations_give_existing_actions_for_owner_0_and_a_question(tmp_path: Path) -> None:
     clock = ManualClock()
     before = [m for m in discover() if m.version < 290]
     connection = connect(tmp_path / DB_NAME)
@@ -81,8 +88,8 @@ def test_the_migration_gives_existing_actions_for_owner_0(tmp_path: Path) -> Non
                 "'2026-01-01T00:00:00Z')"
             )
         assert migrate(connection, clock) == [m.version for m in discover() if m.version >= 290]
-        row = connection.execute("SELECT for_owner, permission_grant FROM actions").fetchone()
-        assert tuple(row) == (0, None)
+        row = connection.execute("SELECT for_owner, ask, permission_grant FROM actions").fetchone()
+        assert tuple(row) == (0, "question", None)
         card = connection.execute("SELECT title, recognise FROM cards").fetchone()
         assert tuple(card) == ("Old", "")
         frozen = [r["name"] for r in connection.execute("PRAGMA table_info(run_reports)")]

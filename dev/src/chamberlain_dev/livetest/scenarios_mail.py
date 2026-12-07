@@ -623,7 +623,7 @@ def _owner_action(lab: Lab, title: str) -> str:
         "card",
         op="add_action",
         card=lab.card,
-        action_fields={"title": title, "for_owner": True},
+        action_fields={"title": title, "ask": "question"},
     )
     action = str(made["action"]["handle"])
     lab.defer(

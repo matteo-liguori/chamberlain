@@ -12,7 +12,7 @@ STATIC = Path(viewer_package.__file__).parent / "static"
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="Node is not installed")
-def test_viewer_scripts_parse_and_acknowledgement_requires_a_continuous_hold() -> None:
+def test_viewer_scripts_parse_and_their_node_tests_pass() -> None:
     node = shutil.which("node")
     assert node is not None
     for name in [
@@ -24,7 +24,6 @@ def test_viewer_scripts_parse_and_acknowledgement_requires_a_continuous_hold() -
         "update.js",
         "dictation.js",
         "owner.js",
-        "appointments.js",
         "complex.js",
     ]:
         done = subprocess.run(

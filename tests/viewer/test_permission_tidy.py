@@ -95,7 +95,7 @@ def test_g27_one_tidy_window_and_owner_choices_follow_the_stored_grant(rig: Rig)
         card=card,
         action_fields={
             "title": "Remove permission: Send updates?",
-            "for_owner": True,
+            "ask": "question",
         },
     )["data"]["action"]["handle"]
     added = tool(

@@ -120,7 +120,6 @@
 .error { background: var(--panel); border: 1px solid var(--warn); color: var(--warn); padding: 1rem; border-radius: 9px; margin-bottom: 1rem; }
 dialog { color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 15px; width: min(32rem, calc(100vw - 2rem)); padding: 1.2rem; }
 dialog::backdrop { background: #0006; }
-.appointment-kicker { color: var(--ink); border-left: 4px solid var(--red); background: color-mix(in srgb, var(--red-tint) 21%, var(--panel)); padding: 0.4rem 0.65rem; font-size: 0.85rem; font-weight: 750; margin-bottom: 0.8rem; }
 
 @media (max-width: 700px) {
   #calendar.four .calendar-week { min-width: 28rem; }
@@ -140,7 +139,5 @@ dialog::backdrop { background: #0006; }
 .not-mine { outline: 2px dotted var(--event-colour); outline-offset: -2px; }
 .local-remove { font-size: 0.72rem; margin-top: 0.2rem; background: none; border: 1px solid var(--line); border-radius: 5px; color: var(--muted); }
 .dated-action { margin: 0.25rem 0; padding: 0.28rem 0.35rem; border-left: 2px solid var(--accent); background: var(--soft); font-size: 0.76rem; overflow-wrap: anywhere; }
-.appointment-event-title { all: unset; cursor: pointer; display: block; width: 100%; font-weight: 650; font-size: 0.82rem; }
-.appointment-event-title:hover { text-decoration: underline; }
 .event-band.important-event { overflow: visible; }
 .event-band a, .calendar-event a { color: inherit; }

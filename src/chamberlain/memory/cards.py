@@ -31,7 +31,7 @@ from chamberlain.memory.caps import NORMAL, Caps, caps_for, status_of
 from chamberlain.ports.clock import Clock
 from chamberlain.runs.repo import has_pending_card_note, running_pass_for_session
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
-from chamberlain.schema.tools import ActionView, CardView, NoteView
+from chamberlain.schema.tools import ActionView, AskKind, CardView, NoteView
 from chamberlain.store.db import transaction
 
 
@@ -113,7 +113,7 @@ class CardService:
             due_at=repo.opt(row, "due_at", parse),
             snooze_until=repo.opt(row, "snooze_until", parse),
             important=bool(row["important"]),
-            for_owner=bool(row["for_owner"]),
+            ask=row["ask"] if row["for_owner"] else None,
             permission_grant=repo.opt(row, "permission_grant"),
             outcome=repo.opt(row, "outcome"),
             notes=notes,
@@ -339,6 +339,7 @@ class CardService:
         snooze_until: str | None,
         important: bool = False,
         for_owner: bool = False,
+        ask: AskKind = "question",
         permission_grant: str | None = None,
         owner_ask_session: str | None = None,
     ) -> CardView:
@@ -378,6 +379,7 @@ class CardService:
                 now=ts(now),
                 important=important,
                 for_owner=for_owner,
+                ask=ask,
                 permission_grant=permission_grant,
                 owner_ask_run=running_pass_for_session(self._db, owner_ask_session),
             )
@@ -397,9 +399,10 @@ class CardService:
         set_snooze: bool,
         important: bool | None = None,
         for_owner: bool | None = None,
+        ask: AskKind | None = None,
         owner_ask_session: str | None = None,
     ) -> CardView:
-        """Replace the named fields of an open action."""
+        """Replace the named fields of an open action; None leaves one as it is."""
         row = self._action(action)
         card = str(row["card"])
         self._open_card(card, expected_version)
@@ -420,6 +423,7 @@ class CardService:
                 now=ts(now),
                 important=important,
                 for_owner=for_owner,
+                ask=ask,
                 owner_ask_run=running_pass_for_session(self._db, owner_ask_session),
             )
             repo.bump_card(self._db, card, ts(now))

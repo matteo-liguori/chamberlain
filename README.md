@@ -207,9 +207,9 @@ day. The Schedule tab lists the pass times and each recent pass's state.
   health, occasion, home; grey until the assistant gives one, with a short title if the invite is
   vague). **Add local event** keeps an event only in the viewer; no calendar is changed.
 - **Important appointments.** The assistant decides which appointments are important (from your
-  card rules and the context) and sets reminders for them. A due reminder opens by
-  itself when it is due. Hold the button for five seconds (pointer, Space or Enter) to acknowledge
-  it. That finishes the reminder and the audit log records you, not the assistant.
+  card rules and the context) and sets reminders for them. A due reminder waits in Needs you;
+  press **OK, seen** to acknowledge it. That finishes the reminder and the audit log records you,
+  not the assistant.
 
 ## Live test
 

@@ -56,7 +56,7 @@ def check_hold(db: sqlite3.Connection, intent: WriteIntent, card: str | None, ac
         raise ChamberlainError(
             ErrorCode.REQUEST_INVALID,
             "That is not an open action waiting for the owner.",
-            fix="Add an action for the owner (for_owner) titled with the ask, then propose.",
+            fix="Add an action with action_fields.ask set, titled with the ask, then propose.",
             field="action",
         )
     owner_card = str(row["card"])

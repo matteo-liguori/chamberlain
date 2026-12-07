@@ -240,7 +240,7 @@ def start(ctx: Context, request: StartRequest) -> Result:
         ok_sources=ok_sources,
         housekeeping=housekeeping,
         waiting_for_you=tuple(
-            OwnerAsk(action=a.action, card=a.card, title=a.title, since=parse(a.since))
+            OwnerAsk(action=a.action, card=a.card, title=a.title, ask=a.ask, since=parse(a.since))
             for a in asks[:OWNER_ASKS_MAX]
         )
         or None,

@@ -1,11 +1,11 @@
 id: session.scheduled
-version: 4
+version: 5
 title: A scheduled run
 when: {tool: start, purpose: scheduled}
 text: >
   A schedule started this run and the user may not be watching: do only what
   the items ask and do not wait for answers. Make anything that needs them an
-  action marked for the owner on its card; never assume a permission.
+  ask on its card, or a held draft for a reply; never assume a permission.
 max_chars: 240
 once_per: session
 priority: 75

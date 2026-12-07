@@ -88,7 +88,6 @@ STATIC_FILES: dict[str, tuple[str, str]] = {
     "/static/report.js": ("report.js", "text/javascript; charset=utf-8"),
     "/static/owner.js": ("owner.js", "text/javascript; charset=utf-8"),
     "/static/owner.css": ("owner.css", "text/css; charset=utf-8"),
-    "/static/appointments.js": ("appointments.js", "text/javascript; charset=utf-8"),
     "/static/report.css": ("report.css", "text/css; charset=utf-8"),
     "/static/theme.js": ("theme.js", "text/javascript; charset=utf-8"),
     "/icon.svg": ("icon.svg", "image/svg+xml"),
@@ -197,7 +196,7 @@ class ViewerApp:
             ),
             route(
                 "POST",
-                rf"/api/owner/(?P<handle>{ACTION})/(?P<response>done|decline)",
+                rf"/api/owner/(?P<handle>{ACTION})/(?P<response>seen|done|decline)",
                 owner_api.respond,
             ),
             # grants: listing, exact content, confirm, decline, revoke, keep
@@ -221,11 +220,6 @@ class ViewerApp:
                 "POST",
                 rf"/api/local-events/(?P<event>{LOCAL_EVENT})/remove",
                 report_api.remove_local_event,
-            ),
-            route(
-                "POST",
-                rf"/api/appointments/(?P<action>{ACTION})/acknowledge",
-                report_api.acknowledge,
             ),
             # notes and the permission tidy
             route("GET", "/api/notes", read_api.notes),

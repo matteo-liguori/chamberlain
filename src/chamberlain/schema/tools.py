@@ -102,6 +102,9 @@ class StartRequest(ToolRequest):
     """List the open cards and filing folders even if they are unchanged since earlier today."""
 
 
+AskKind = Literal["reminder", "question"]
+
+
 class OwnerAsk(Model):
     """An open action waiting for the owner."""
 
@@ -109,6 +112,7 @@ class OwnerAsk(Model):
     card: CardHandle
     title: str = Field(max_length=ACTION_TITLE_MAX)
     """The ask itself, as written on the action."""
+    ask: AskKind
     since: Timestamp
 
 
@@ -350,8 +354,8 @@ class ActionView(Model):
     snooze_until: Timestamp | None = None
     important: bool = False
     """An important appointment: the owner acknowledges each reminder in the viewer."""
-    for_owner: bool = False
-    """Waiting for the owner: their answer, decision or something only they can do."""
+    ask: AskKind | None = None
+    """Waiting for the owner: a reminder to see, or a question to answer."""
     permission_grant: GrantHandle | None = None
     outcome: str | None = Field(default=None, max_length=OUTCOME_MAX)
     notes: tuple[NoteView, ...] = ()
@@ -725,12 +729,14 @@ class CardFields(Model):
     )
 
 
-FOR_OWNER_TEXT = (
-    "Waiting for you (the owner must do or answer this): a reply to approve, information only "
-    "they have, a decision, or something only they can do. The title is then the ask itself, "
-    "specific enough to act on without opening anything, for example: Sam (landlord, 27 Nov "
-    "14:08) asks which day the boiler engineer can come in. Finish it with an outcome that "
-    "records the owner's answer or decision."
+ASK_TEXT = (
+    "An ask for the owner, shown in Needs you. reminder: something the owner should know or do; "
+    "they press OK, seen. question: information or a decision only the owner has; they type an "
+    "answer. When someone expects a reply, propose it as mail.send with hold_for_owner instead "
+    "of either. The title is the ask itself, specific enough to act on without opening anything, "
+    "for example: Sam (landlord, 27 Nov 14:08) asks which day the boiler engineer can come in, counting "
+    "from. The owner's answer or OK becomes the outcome. null on update_action: no longer for "
+    "the owner."
 )
 
 
@@ -744,10 +750,7 @@ class ActionFields(Model):
     important: bool | None = None
     """Mark an appointment reminder important (you decide, from the card's rules and context);
     due_at is the appointment's start and snooze_until when this reminder surfaces."""
-    for_owner: bool | None = Field(
-        default=None,
-        description=FOR_OWNER_TEXT,
-    )
+    ask: AskKind | None = Field(default=None, description=ASK_TEXT)
 
 
 _NEEDS_CARD = frozenset(
@@ -828,7 +831,7 @@ class CardRequest(ToolRequest):
                 action.due_at is not None
                 or action.snooze_until is not None
                 or action.important
-                or action.for_owner is False
+                or ("ask" in action.model_fields_set and action.ask != "question")
             ):
                 raise ValueError("A permission suggestion is an undated decision for the owner")
         return self

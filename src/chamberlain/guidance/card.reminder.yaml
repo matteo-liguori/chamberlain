@@ -1,11 +1,13 @@
 id: card.reminder
-version: 2
+version: 3
 title: Setting a reminder
 when: {tool: card, op: add_action}
 text: >
-  Reuse the action, keep its deadline and snooze to the requested date. If the
-  owner must act, mark it as waiting for them. The next regular check after the
-  snooze shows it. Set up a separate job only if the owner asks.
-max_chars: 230
+  Reuse the action, keep its deadline and snooze to the requested date. For the
+  owner, set ask reminder for what they should know or do, and ask question only
+  for information or a decision only they have; a reply someone expects is a
+  held draft instead. The next regular check after the snooze shows it. Set up
+  a separate job only if the owner asks.
+max_chars: 360
 once_per: session
 priority: 40

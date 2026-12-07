@@ -10,16 +10,18 @@ from chamberlain.domain.operations import OperationState
 from chamberlain.memory.cards import CardService
 from chamberlain.runs.report_repo import waiting_for_owner
 from chamberlain.schema.errors import ChamberlainError
-from chamberlain.schema.tools import ActionView, OpenResponse, StartResponse
+from chamberlain.schema.tools import ActionView, AskKind, OpenResponse, StartResponse
 from chamberlain.store.migrate import stamp
 from chamberlain.writes import held, repo
 
 
-def make_action(rig: Rig, title: str, *, for_owner: bool = True) -> tuple[str, int]:
+def make_action(
+    rig: Rig, title: str, *, for_owner: bool = True, ask: AskKind = "question"
+) -> tuple[str, int]:
     service = CardService(rig.ctx.db, rig.clock)
     card = service.create(title=title + " context")
     added = service.add_action(
-        card.handle, None, title=title, due_at=None, snooze_until=None, for_owner=for_owner
+        card.handle, None, title=title, due_at=None, snooze_until=None, for_owner=for_owner, ask=ask
     )
     return added.actions[0].handle, added.version
 
@@ -177,9 +179,10 @@ def test_edit_cannot_refresh_a_lapsed_draft(rig: Rig) -> None:
 
 def test_owner_responses_preserve_the_outcome_and_agent_can_open_it(rig: Rig) -> None:
     ask, version = make_action(rig, "Which date works?")
-    task, task_version = make_action(rig, "Call the dentist")
+    task, task_version = make_action(rig, "Call the dentist", ask="reminder")
     plain, plain_version = make_action(rig, "File this", for_owner=False)
-    assert {row["handle"] for row in rig.call("GET", "/api/owner").body["cards"]} == {ask, task}
+    cards = rig.call("GET", "/api/owner").body["cards"]
+    assert {row["handle"]: row["ask"] for row in cards} == {ask: "question", task: "reminder"}
     assert rig.call("POST", f"/api/owner/{plain}/done", {"version": plain_version}).status == 404
     assert (
         rig.call("POST", f"/api/owner/{ask}/answer", {"answer": "Monday", "version": 1}).status
@@ -191,7 +194,7 @@ def test_owner_responses_preserve_the_outcome_and_agent_can_open_it(rig: Rig) ->
     assert response.status == 200
     assert response.body["action"] == ask
     assert response.body["chat"] == "saved"
-    assert rig.call("POST", f"/api/owner/{task}/decline", {"version": task_version}).status == 200
+    assert rig.call("POST", f"/api/owner/{task}/seen", {"version": task_version}).status == 200
     assert rig.call("POST", f"/api/owner/{task}/done", {"version": task_version}).status == 404
     started = rig.app.call("start", {"agent": "codex", "purpose": "interactive"})
     assert started.ok
@@ -199,7 +202,7 @@ def test_owner_responses_preserve_the_outcome_and_agent_can_open_it(rig: Rig) ->
     offered = [item for item in started.data.work if item.kind == "owner.action_answered"]
     assert [item.subject for item in offered] == [ask]
     assert offered[0].next.args == {"handle": ask, "part": "summary"}
-    for handle, outcome in ((ask, "Monday"), (task, "The owner is not doing it.")):
+    for handle, outcome in ((ask, "Monday"), (task, "Seen by the owner.")):
         opened = rig.app.call("open", {"session": started.data.session, "handle": handle})
         assert opened.ok, opened.error
         assert isinstance(opened.data, OpenResponse)

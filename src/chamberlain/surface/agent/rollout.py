@@ -124,7 +124,7 @@ def _owner_cards(tool: str, raw: object) -> tuple[str, ...]:
     return tuple(
         handle
         for entry in cast(list[object], actions)
-        if (fields := json_object(entry)).get("for_owner") is True
+        if (fields := json_object(entry)).get("ask")
         and (handle := json_string(fields.get("handle")))
         and _OWNER_ACTION.fullmatch(handle)
     )

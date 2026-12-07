@@ -4,8 +4,8 @@ Two scenarios over the real wired app and the fake world:
 
 - a scheduled pass runs, the agent is told when its report is due, keeps only its own section, and
   the front page shows the owner's layout with the harness's sections filled in;
-- the calendar's own actions: categories from the agent, local events, and the owner's
-  acknowledgement of an important appointment.
+- the calendar's own actions: categories from the agent, local events, and an important
+  appointment that the owner marks seen in Needs you.
 """
 
 from datetime import UTC, datetime, timedelta
@@ -71,7 +71,7 @@ def test_presence_reports_new_pending_pass_asks_independently_of_the_grant_hando
             session=session,
             op="add_action",
             card=card,
-            action_fields={"title": title, "for_owner": True, "snooze_until": snooze_until},
+            action_fields={"title": title, "ask": "question", "snooze_until": snooze_until},
         )
         return str(added.data.action.handle)
 
@@ -158,7 +158,7 @@ def test_daily_report_front_page_keeps_the_agents_text_after_a_followup_stops(ri
         session=session,
         op="add_action",
         card=card_handle,
-        action_fields={"title": "Approve the reply", "for_owner": True},
+        action_fields={"title": "Approve the reply", "ask": "question"},
     )
     action = asked.data.action.handle
     held = rig.engine().propose_intent(
@@ -280,23 +280,22 @@ def test_categories_local_events_and_the_owners_acknowledgement(rig: Rig) -> Non
         if e["local"]
     ] == []
 
-    # An important appointment waits for the owner; only the viewer's route can acknowledge it.
+    # An important appointment waits in Needs you as a reminder; OK, seen acknowledges it.
     waiting = important_reminder(rig, session, "Dentist", 1, 1)
     ordinary = important_reminder(rig, session, "Pay the bill", 1, 1, important=False)
     marks = get(rig, "/api/calendar?start=2026-01-03&until=2026-01-10")
     assert [(m["title"], m["due"]) for m in marks["important"]] == [("Dentist", True)]
     assert [d["title"] for d in marks["dated"]] == ["Pay the bill"]
-    post(rig, f"/api/appointments/{ordinary}/acknowledge", status=400)  # not an important one
-    assert (
-        rig.call("POST", f"/api/appointments/{waiting}/acknowledge", {}, token="wrong").status
-        == 403
-    )
-    post(rig, f"/api/appointments/{waiting}/acknowledge")
+    [reminder] = get(rig, "/api/owner")["cards"]
+    assert (reminder["handle"], reminder["ask"]) == (waiting, "reminder")
+    post(rig, f"/api/owner/{ordinary}/seen", status=400)  # not an important one
+    assert rig.call("POST", f"/api/owner/{waiting}/seen", {}, token="wrong").status == 403
+    post(rig, f"/api/owner/{waiting}/seen")
     assert rig.rows("SELECT state FROM actions WHERE handle = ?", waiting)[0]["state"] == "done"
     audited = rig.rows("SELECT actor FROM audit_log WHERE kind = 'appointment.acknowledged'")
     assert [r["actor"] for r in audited] == ["human:viewer"]
-    post(rig, f"/api/appointments/{waiting}/acknowledge", status=400)  # nothing left to acknowledge
-    assert get(rig, "/api/report")["appointments_due"] == []
+    post(rig, f"/api/owner/{waiting}/seen", status=400)  # nothing left to acknowledge
+    assert get(rig, "/api/owner")["cards"] == []
 
 
 def _window() -> Any:
@@ -334,16 +333,16 @@ def test_reminders_of_one_date_are_one_mark_one_popup_and_one_acknowledgement(ri
     [mark] = marks
     assert (mark["title"], mark["due"]) == ("The party", True)
     assert [r["due"] for r in mark["reminders"]] == [True, True, False]
-    [popup] = get(rig, "/api/report")["appointments_due"]
-    assert popup["action"] == mark["action"]
+    [popup] = get(rig, "/api/owner")["cards"]
+    assert popup["handle"] == mark["action"]
 
-    post(rig, f"/api/appointments/{mark['action']}/acknowledge")
+    post(rig, f"/api/owner/{mark['action']}/seen")
     states = [
         r["state"]
         for r in rig.rows("SELECT state FROM actions WHERE card = ? ORDER BY snooze_until", handle)
     ]
     assert states == ["done", "done", "open"], "both due reminders are cleared; the later one stays"
-    assert get(rig, "/api/report")["appointments_due"] == []
+    assert get(rig, "/api/owner")["cards"] == []
     [later] = get(rig, "/api/calendar?start=2026-01-03&until=2026-01-17")["important"]
     assert later["due"] is False
     assert later["next_reminder"] is not None
@@ -361,7 +360,7 @@ def test_snoozed_owner_ask_returns_after_seen_until_the_owner_answers(rig: Rig) 
         card=card.data.card.handle,
         action_fields={
             "title": "Choose the floor colour",
-            "for_owner": True,
+            "ask": "question",
             "snooze_until": ts(wake),
         },
     )
@@ -454,7 +453,7 @@ def test_important_appointment_milestones_return_until_acknowledged_or_started(r
     rig.clock.set(milestones[0])
     _, first = scheduled_reminders()
     assert [w.subject for w in first] == reminders[:1]
-    post(rig, f"/api/appointments/{reminders[0]}/acknowledge")
+    post(rig, f"/api/owner/{reminders[0]}/seen")
 
     rig.clock.set(milestones[1])
     session, second = scheduled_reminders()
@@ -466,14 +465,14 @@ def test_important_appointment_milestones_return_until_acknowledged_or_started(r
     [again] = second_again
     assert again.subject == alert.subject
     assert again.event != alert.event
-    [popup] = get(rig, "/api/report")["appointments_due"]
-    assert popup["action"] == reminders[1]
+    [popup] = get(rig, "/api/owner")["cards"]
+    assert popup["handle"] == reminders[1]
 
     rig.clock.set(milestones[2])
     _, third = scheduled_reminders()
     assert {w.subject for w in third} == set(reminders[1:3])
-    post(rig, f"/api/appointments/{reminders[2]}/acknowledge")
-    assert get(rig, "/api/report")["appointments_due"] == []
+    post(rig, f"/api/owner/{reminders[2]}/seen")
+    assert get(rig, "/api/owner")["cards"] == []
 
     rig.clock.set(milestones[3])
     session, day_of = scheduled_reminders()
@@ -487,7 +486,7 @@ def test_important_appointment_milestones_return_until_acknowledged_or_started(r
         action=cancelled,
         outcome="The clinic cancelled the appointment.",
     )
-    assert [item["action"] for item in get(rig, "/api/report")["appointments_due"]] == reminders[3:]
+    assert [item["handle"] for item in get(rig, "/api/owner")["cards"]] == reminders[3:]
     assert all(
         item.subject != cancelled for item in tools(rig, "start", purpose="scheduled").data.work
     )
@@ -496,12 +495,12 @@ def test_important_appointment_milestones_return_until_acknowledged_or_started(r
     rig.clock.set(start)
     _, started = scheduled_reminders()
     assert started == []
-    assert get(rig, "/api/report")["appointments_due"] == []
+    assert get(rig, "/api/owner")["cards"] == []
     assert get(rig, calendar)["important"] == []
     assert [item["action"] for item in get(rig, calendar)["dated"]] == [due]
     data = tools(rig, "start", purpose="scheduled").data
     assert any(w.subject == due and w.kind.value == "action.due" for w in data.work)
-    post(rig, f"/api/appointments/{reminders[3]}/acknowledge", status=400)
+    post(rig, f"/api/owner/{reminders[3]}/seen", status=400)
 
 
 def test_the_front_page_shows_the_cached_upkeep_line_and_an_update_note_without_reading_calendars(
