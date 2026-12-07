@@ -137,6 +137,7 @@ dialog::backdrop { background: #0006; }
 .cat-occasion { --event-colour: var(--tone-5); }
 .cat-home { --event-colour: var(--tone-6); }
 .local-event { border-inline-start-style: dashed; }
+.not-mine { outline: 2px dotted var(--event-colour); outline-offset: -2px; }
 .local-remove { font-size: 0.72rem; margin-top: 0.2rem; background: none; border: 1px solid var(--line); border-radius: 5px; color: var(--muted); }
 .dated-action { margin: 0.25rem 0; padding: 0.28rem 0.35rem; border-left: 2px solid var(--accent); background: var(--soft); font-size: 0.76rem; overflow-wrap: anywhere; }
 .appointment-event-title { all: unset; cursor: pointer; display: block; width: 100%; font-weight: 650; font-size: 0.82rem; }

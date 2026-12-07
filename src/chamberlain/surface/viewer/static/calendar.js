@@ -156,7 +156,7 @@
     }
 
     function label(event) { return event.display_title || event.title; }
-    function catClass(event) { return "cat-" + (event.category || "none") + (event.local ? " local-event" : ""); }
+    function catClass(event) { return "cat-" + (event.category || "none") + (event.local ? " local-event" : "") + (event.not_mine ? " not-mine" : ""); }
     function tip(event) {
       var parts = event.calendars.slice();
       if (event.display_title) parts.push(event.title);
