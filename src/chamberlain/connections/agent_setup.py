@@ -275,7 +275,7 @@ def _preview(shared_path: Path, local_path: Path, workspace: Path) -> list[str]:
     """What `--apply` does, in plain words. It is the owner's decision, so nothing is implied."""
     return [
         "",
-        "With --apply this will, after saving a copy of each file it changes:",
+        "With --apply this will, checking the result and undoing a partial write:",
         f"  1. Remove the global Chamberlain server from {shared_path}.",
         f"  2. Add it to this folder's settings, {local_path}, so only chats in {workspace} "
         "have it.",

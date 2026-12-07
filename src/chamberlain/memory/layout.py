@@ -27,6 +27,7 @@ FILES: dict[str, tuple[str, ...]] = {
         "connections.yaml",  # connections/load.py
         "owner-instructions.yaml",  # attention/owner_rules.py
         "report-template.yaml",  # runs/template.py
+        "setup.json",  # connections/onboarding.py: the setup wizard's saved choices
         "*.as-imported-*",  # v1: the owner's files as the importer first brought them over
     ),
     "config/guidance": ("*.yaml",),  # attention/overrides.py: owner patches
