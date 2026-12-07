@@ -25,7 +25,7 @@ def _results(args: argparse.Namespace) -> Path:
 def _run_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("scenario", help="a scenario name, or all")
     parser.add_argument("--agent", choices=["claude"], default="claude")
-    parser.add_argument("--model", help="the model (default: Claude Haiku)")
+    parser.add_argument("--model", help="the model (default: Claude Sonnet, medium effort)")
     parser.add_argument("--runs", type=int, default=1, help="runs of each scenario (default 1)")
     parser.add_argument("--name", help="name of the result set (default: the date and time)")
     parser.add_argument("--results", help="where result sets are kept")

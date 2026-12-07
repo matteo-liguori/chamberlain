@@ -552,7 +552,7 @@ its time comes.
 - Q4: guidance override files go.
 - Q5: notes on a card go; notes reach the agent through chat.
 
-### Provisional answers (decided by the developer's agent on 7 Dec while the owner was away; the owner may change them)
+### Answers (proposed by the developer's agent on 7 Dec; confirmed by the owner the same day, Q7 changed to Sonnet)
 
 - **Q6. Real pass transcripts: read locally, show redacted.** The toolkit reads the Claude and
   Codex session files on this machine; its output stays under the data root and only counts are
@@ -561,10 +561,11 @@ its time comes.
   anything that came wrapped as `Content` is replaced by its kind and length. A full, unredacted
   view is produced only when the owner asks for it. Reason: transcripts hold mail, and showing raw
   mail to an agent with write access to the repo would reopen the prompt-injection risk.
-- **Q7. Models: Claude Haiku and the low Codex tier by default.** Sonnet and the pass model for a
-  final check before a step that changes agent-facing behaviour is merged. Scenario runs use the
-  fake world or a dry-run copy only, never real accounts. The first baseline is one run per
-  scenario per agent; three runs each once the owner confirms the spend.
+- **Q7. Models: Claude Sonnet at medium effort by default.** The pass model for a final check
+  before a step that changes agent-facing behaviour is merged. Scenario runs use the fake world or a
+  dry-run copy only, never real accounts. The first baseline is one run per scenario per agent;
+  three runs each once the owner confirms the spend. (Codex, when it can run without writing under
+  `~/.codex`, uses its medium tier.)
 - **Q8. Friction question: no change for now.** The review round stays as it is (at most every
   few days); the friction report already counts what went wrong from the transcripts at no token
   cost. Revisit if the report misses things the agent would have said.

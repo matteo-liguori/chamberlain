@@ -19,7 +19,7 @@ It holds:
   sizes only; `agent-view --full` is for the owner and shows mail. (`agent view` would clash with the
   core's `chamberlain agent codex|claude`.)
 - `scenarios/`: `chamberlain agent-run <scenario|all> [--model M] [--runs N] [--name NAME]` drives
-  Claude (Haiku by default) through a scripted day on a fake world, with the real pass's planning,
+  Claude (Sonnet at medium effort by default) through a scripted day on a fake world, with the real pass's planning,
   stages and prompts, and saves the agent's view, friction counts and outcome checks under
   `chamberlain-dev-results/NAME/` beside the checkout (`--results` moves it).
   `chamberlain agent-compare BEFORE AFTER` prints them side by side. Every run gets a new data

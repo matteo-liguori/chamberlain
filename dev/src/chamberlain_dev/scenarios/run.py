@@ -30,7 +30,7 @@ from chamberlain_dev.agentview import friction, reader, view
 from chamberlain_dev.scenarios import world
 from chamberlain_dev.scenarios.catalogue import Ran, Scenario, approve_held_drafts, waiting_drafts
 
-DEFAULT_MODEL = "claude-haiku-5-5"
+DEFAULT_MODEL = "claude-sonnet-5-5"
 TURN_BUDGET_USD = "1.50"
 """What one turn may spend before the CLI stops it."""
 
