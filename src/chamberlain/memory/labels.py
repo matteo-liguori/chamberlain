@@ -28,7 +28,7 @@ from chamberlain.memory import refs, repo
 from chamberlain.ports.page import pages
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.schema.safelog import log_failure
-from chamberlain.schema.tools import KeepKind, KeepRequest, KeepResponse
+from chamberlain.schema.tools import ForgetResponse, KeepKind, KeepRequest, KeepResponse
 from chamberlain.store.db import transaction
 
 log = logging.getLogger("chamberlain.memory")
@@ -189,3 +189,41 @@ def unlabelled_events(ctx: Context) -> UnlabelledRead:
         for identity, (source, locator, fields) in ordered[:LABEL_MAX]
     )
     return UnlabelledRead(events, len(ordered), complete)
+
+
+def _pair(ctx: Context, one: str, other: str) -> tuple[str, str, str]:
+    """The two events' identities in order, and the later of their last days."""
+    found: list[tuple[str, str]] = []
+    for handle in (one, other):
+        if handle_kind(handle) is not HandleKind.CALENDAR_EVENT:
+            raise ChamberlainError(
+                ErrorCode.REQUEST_WRONG_KIND, "A pair is two calendar events.", field="owner"
+            )
+        source, locator = refs.locate(ctx.db, handle)
+        fields = ctx.sources.calendar_port(source).read(source, locator).fields
+        found.append((event_identity(fields), last_day(fields)))
+    first, second = sorted(found)
+    return first[0], second[0], max(first[1], second[1])
+
+
+def keep_pair(ctx: Context, request: KeepRequest) -> Result:
+    """Record that two calendar events are `same` or were checked and have `no_clash` (T-10e)."""
+    owner, other, text, reason = request.owner, request.from_handle, request.text, request.reason
+    assert owner is not None
+    assert other is not None
+    assert text is not None
+    assert reason is not None
+    first, second, day = _pair(ctx, owner, other)
+    row = {"a": first, "b": second, "kind": text, "reason": reason}
+    with transaction(ctx.db):
+        repo.upsert_event_pair(ctx.db, {**row, "last_day": day, "decided_at": ts(ctx.clock.now())})
+    return Result(KeepResponse(handle=owner, kind=KeepKind.PAIR))
+
+
+def forget_pair(ctx: Context, one: str, other: str) -> Result:
+    first, second, _ = _pair(ctx, one, other)
+    with transaction(ctx.db):
+        gone = repo.delete_event_pair(ctx.db, first, second)
+    if not gone:
+        raise ChamberlainError(ErrorCode.REQUEST_UNKNOWN_HANDLE, "No decision on that pair.")
+    return Result(ForgetResponse(handle=one, released=True, deleted=True))

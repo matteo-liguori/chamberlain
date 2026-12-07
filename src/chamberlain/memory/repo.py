@@ -1230,7 +1230,27 @@ def event_labels_since(db: sqlite3.Connection, day: str) -> list[Row]:
 
 
 def delete_event_labels_before(db: sqlite3.Connection, day: str) -> int:
+    db.execute("DELETE FROM event_pairs WHERE last_day < ?", (day,))
     return db.execute("DELETE FROM event_labels WHERE last_day < ?", (day,)).rowcount
+
+
+def upsert_event_pair(db: sqlite3.Connection, row: dict[str, str]) -> None:
+    upsert(db, "event_pairs", row, key=("a", "b"))
+
+
+def delete_event_pair(db: sqlite3.Connection, a: str, b: str) -> bool:
+    return db.execute("DELETE FROM event_pairs WHERE a = ? AND b = ?", (a, b)).rowcount > 0
+
+
+def event_pairs_since(
+    db: sqlite3.Connection, day: str, kind: str | None = None
+) -> set[tuple[str, str]]:
+    """Decided pairs (a < b) of events ending on or after `day`, of one kind or all."""
+    rows = db.execute(
+        "SELECT a, b FROM event_pairs WHERE last_day >= ? AND (? IS NULL OR kind = ?)",
+        (day, kind, kind),
+    )
+    return {(r["a"], r["b"]) for r in rows}
 
 
 @dataclass(frozen=True)

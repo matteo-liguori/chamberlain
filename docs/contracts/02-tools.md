@@ -193,6 +193,11 @@ Response: `handle`, `kind`, `size`, `sha256`, `expires_at?` (a fact returns `han
   title. It stores a row in `event_labels` (06, M-39), not an artifact, and the
   calendar itself is never changed. A repeat replaces the earlier label.
   A pass report is an ordinary `kind: artifact` kept under the run (M-39).
+- **T-10e** `kind: pair` records a decision about two calendar events: `owner` and `from_handle`
+  are their `cev_` handles, `text` is `same` (one real event: the viewer's calendar shows one
+  item) or `no_clash` (checked; the clash check no longer flags the pair), `reason` says why. It
+  stores a row in `event_pairs`; neither event is changed. `forget` of one event with `owner` the
+  other undoes it.
 - **T-10c** `kind: note` records what the agent found in a harness review. `owner` is the
   `evt_` handle of a `harness.review` item whose round is open, and `text` is `idea` or `worrying`,
   a bar, and one plain sentence (400 characters). It stores a row in `review_findings` (06, M-40),

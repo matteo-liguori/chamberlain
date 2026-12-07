@@ -186,7 +186,10 @@ Detector = Callable[[DetectorInput], Iterable[EventDraft]]
   conflict. Its next call is a `find` of the calendars for the overlap; the rule
   `calendar.conflict` rides with it. A calendar that is not healthy, or not read to the end,
   leaves existing conflict events as they are (silence proves nothing). The agent may mark it
-  handled; it does not come back while the pair still overlaps.
+  handled; it does not come back while the pair still overlaps. A pair the agent recorded with
+  `keep` kind `pair` (T-10e) is not flagged. Two events with the same start and end and a shared
+  title word are raised as a "Possible duplicate" in the same event kind, for the agent to
+  record as `same`, or as `no_clash` if they are not one event.
 
 ### Upkeep work (card rotation and calendar labels)
 

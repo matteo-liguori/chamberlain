@@ -593,6 +593,9 @@ class KeepKind(StrEnum):
     """The owner is a calendar event; the text is its category and, after a bar, a short title."""
     FACT = "fact"
     """A lasting fact: `subject` and `field` name it, the text is its value; no owner."""
+    PAIR = "pair"
+    """A decision about two calendar events: `owner` and `from_handle`, text `same` or
+    `no_clash`, `reason` why. Undo with `forget` of one event, `owner` the other."""
 
 
 class KeepRequest(ToolRequest):
@@ -621,6 +624,12 @@ class KeepRequest(ToolRequest):
             raise ValueError("owner and reason are needed")
         if self.subject is not None or self.field is not None:
             raise ValueError("subject and field are for a fact")
+        if self.kind is KeepKind.PAIR:
+            if self.text not in ("same", "no_clash") or self.from_handle is None:
+                raise ValueError(
+                    "a pair needs from_handle (the other event), text same or no_clash"
+                )
+            return self
         given = [v for v in (self.text, self.from_handle, self.import_path) if v is not None]
         if len(given) != 1:
             raise ValueError("give exactly one of text, from_handle or import_path")

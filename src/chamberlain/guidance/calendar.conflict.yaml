@@ -1,10 +1,11 @@
 id: calendar.conflict
-version: 2
+version: 3
 title: Two events overlap
 when: {event: calendar.conflict}
 text: >
-  Two of the owner's events overlap. Open both: is one a copy, or can both
-  be attended? Tell the owner in your report. Change nothing unless asked.
+  Two of the owner's events overlap. Open both and check whose calendar,
+  attendees, acceptance and who they are; decide, and ask the owner only when
+  no good guess is possible. A copy: keep pair same; fine: keep pair no_clash.
 max_chars: 260
 once_per: event
 priority: 55
