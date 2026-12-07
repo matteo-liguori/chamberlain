@@ -1,5 +1,5 @@
 # pyright: reportAttributeAccessIssue=false, reportOptionalMemberAccess=false, reportArgumentType=false, reportUnknownMemberType=false
-"""The tick and the detectors: docs/contracts/07-attention.md (A-2 to A-8)."""
+"""The tick and the detectors."""
 
 from dataclasses import replace
 from typing import Any

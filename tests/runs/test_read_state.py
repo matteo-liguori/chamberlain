@@ -1,6 +1,6 @@
 """Reported mail is marked read only with the option AND the owner's confirmed standing grant.
 
-Contract: docs/contracts/04-writes.md (W-43) and 05-grants.md (G-24). Fake world only.
+Fake world only.
 """
 
 from collections.abc import Mapping

@@ -1,8 +1,5 @@
 # pyright: reportAttributeAccessIssue=false, reportOptionalMemberAccess=false
-"""Upkeep work raised when a scheduled pass starts: the card rotation and the labels to give.
-
-Contract: docs/contracts/07-attention.md (card.rotation_due, calendar.label_needed).
-"""
+"""Upkeep work raised when a scheduled pass starts: the card rotation and the labels to give."""
 
 from dataclasses import replace
 from datetime import datetime, timedelta

@@ -1,5 +1,5 @@
 """A viewer on old code restarts itself when it is idle and the new code loads, on the same port
-with the same token (07-attention.md A-41)."""
+with the same token."""
 
 import socket
 import threading

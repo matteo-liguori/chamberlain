@@ -1,6 +1,6 @@
 """Plain data the writes track passes around: policy, rows, stored receipts.
 
-Contract: docs/contracts/04-writes.md, 05-grants.md. Rows are read from the
+Rows are read from the
 store by `repo.py`; the pure rules in `authorise.py` see only these values.
 """
 

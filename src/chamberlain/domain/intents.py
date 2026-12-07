@@ -1,7 +1,4 @@
-"""Write intents: the canonical, complete description of one write.
-
-Contract: docs/contracts/04-writes.md (Intents, W-1 to W-5).
-"""
+"""Write intents: the canonical, complete description of one write."""
 
 from enum import StrEnum
 from typing import Annotated, Literal, Self

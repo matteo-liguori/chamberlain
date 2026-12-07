@@ -1,6 +1,6 @@
 """Secret storage: the operating system credential store.
 
-Contract: docs/contracts/09-storage.md (S-17). No secret goes to the database, a
+No secret goes to the database, a
 config file, a log or an artifact. A machine with no usable credential store gets
 `source.unavailable` when a secret is read or written.
 """

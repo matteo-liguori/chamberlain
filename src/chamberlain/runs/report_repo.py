@@ -1,6 +1,6 @@
 """SQL of the pass report, the important appointments and the local events (S-4).
 
-Contract: docs/contracts/09-storage.md. Tables written here: `run_reports`, `local_events`. All
+Tables written here: `run_reports`, `local_events`. All
 else is read only (S-3): sources, source health, mail watermarks, operations, grants, cards and
 actions belong to other tracks. Callers wrap writes in `store.db.transaction`.
 """

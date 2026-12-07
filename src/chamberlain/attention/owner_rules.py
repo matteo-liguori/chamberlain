@@ -1,6 +1,6 @@
 """The owner's own rules: a private file in the data root, delivered as guidance.
 
-Contract: docs/contracts/07-attention.md (A-28). `<data root>/config/owner-instructions.yaml` maps
+`<data root>/config/owner-instructions.yaml` maps
 a topic to the owner's text. Topics are grouped by where the agent needs them and each group
 becomes one rule. This is the owner's own wording, so the checks that keep shared guidance free of
 syntax and jargon (A-11, A-14) do not apply. Mail rules are paged with triage context. The

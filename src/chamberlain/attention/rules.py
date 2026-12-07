@@ -1,8 +1,7 @@
 """Guidance rules: the file format, the loader, the validator and the content hash.
 
-Contract: docs/contracts/07-attention.md (Guidance rules, A-11 to A-14).
 Rules live as `<id>.yaml` files in `chamberlain/guidance/`. A rule is judgment
-only: no command syntax, no field names, only the nouns of 01-domain.md.
+only: no command syntax, no field names, only the nouns of the domain.
 """
 
 import json

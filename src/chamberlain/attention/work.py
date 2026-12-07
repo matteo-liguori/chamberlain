@@ -1,7 +1,4 @@
-"""Work items and notices: one event, one harness line, one exact call (A-9, E-4, E-6).
-
-Contract: docs/contracts/07-attention.md (Delivery) and 03-envelope-errors.md.
-"""
+"""Work items and notices: one event, one harness line, one exact call (A-9, E-4, E-6)."""
 
 from pydantic import JsonValue
 

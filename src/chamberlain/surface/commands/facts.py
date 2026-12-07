@@ -1,4 +1,4 @@
-"""`facts`: the lasting facts the agent looks up (docs/contracts/06-memory.md)."""
+"""`facts`: the lasting facts the agent looks up."""
 
 import argparse
 from pathlib import Path
@@ -25,7 +25,7 @@ def _arguments(parser: argparse.ArgumentParser) -> None:
 
 @rooted(plain=True)
 def _facts(root: Path, args: argparse.Namespace, out: TextIO) -> int:
-    """The facts store, written directly: no tick, so no mail sync (docs/contracts/06-memory.md)."""
+    """The facts store, written directly: no tick, so no mail sync."""
     clock = SystemClock()
     try:
         db = open_store(root, clock)

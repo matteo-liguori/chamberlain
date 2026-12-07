@@ -1,6 +1,6 @@
 """The viewer's calendar, card grid, timeline and daily reports, as plain JSON-ready dicts.
 
-Contract: docs/contracts/06-memory.md (read-only views). Everything here only reads: the store
+Everything here only reads: the store
 through `repo`, and each calendar source through its read-only `events` call. A source that cannot
 be read is reported as such; it never fails the page and its days are never shown as empty.
 Colours are per calendar (a stable tone number), never a guess about what an event is.

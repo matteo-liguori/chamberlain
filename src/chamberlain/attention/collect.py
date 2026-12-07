@@ -1,6 +1,5 @@
 """Collect what detectors look at: store snapshots and bounded read-only source deltas.
 
-Contract: docs/contracts/07-attention.md (A-6, A-7, A-8) and 08-ports.md (P-3, P-5).
 A source that raises is logged and becomes a coverage gap, never a failed call.
 """
 

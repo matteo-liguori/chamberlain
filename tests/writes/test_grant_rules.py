@@ -1,4 +1,4 @@
-"""Pure grant rules (05-grants.md G-1, G-6, G-8, G-12; 04-writes.md W-22)."""
+"""Pure grant rules."""
 
 import calendar
 from datetime import UTC, datetime, timedelta

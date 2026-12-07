@@ -1,6 +1,6 @@
 """Where the agents keep their session transcripts and settings.
 
-Contract: docs/contracts/06-memory.md (M-40). Every path to a home folder comes from here, so a
+Every path to a home folder comes from here, so a
 test can point all of it at an empty folder with `CHAMBERLAIN_AGENT_HOME`. Under pytest the
 variable is required: reading the real `~/.claude` or `~/.codex` from a test is a bug.
 """

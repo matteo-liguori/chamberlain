@@ -1,5 +1,5 @@
 # pyright: reportAttributeAccessIssue=false, reportOptionalMemberAccess=false, reportArgumentType=false, reportUnknownMemberType=false
-"""The decorator: docs/contracts/07-attention.md (A-16, A-19) and 03-envelope-errors.md (E-2)."""
+"""The decorator."""
 
 from typing import Any
 

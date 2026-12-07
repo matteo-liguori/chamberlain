@@ -1,7 +1,4 @@
-"""Opening the database and running transactions.
-
-Contract: docs/contracts/09-storage.md (S-1, S-5, S-18).
-"""
+"""Opening the database and running transactions."""
 
 import re
 import sqlite3

@@ -1,13 +1,12 @@
 """MCP server stub: lists the tools from the schema over stdio JSON-RPC.
 
-Contract: docs/contracts/02-tools.md (T-15, T-16). No business logic here.
+No business logic here.
 
 `main` serves the configured app (`chamberlain.connections.open_app`).
 
 This is a deliberately small, dependency-free loop (newline-delimited
 JSON-RPC 2.0: `initialize`, `ping`, `tools/list`, `tools/call`). The official
-MCP SDK was considered and not adopted; see the "MCP server" note in
-docs/contracts/02-tools.md.
+MCP SDK was considered and not adopted.
 """
 
 import argparse

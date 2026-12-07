@@ -1,7 +1,4 @@
-"""Typed shapes inside the attention track: attributes, drafts, detector input.
-
-Contract: docs/contracts/07-attention.md (Events, Detectors, A-5).
-"""
+"""Typed shapes inside the attention track: attributes, drafts, detector input."""
 
 from dataclasses import dataclass, field
 from datetime import datetime

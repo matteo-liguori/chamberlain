@@ -1,4 +1,4 @@
-"""The importer: docs/rebuild-plan.md "Migrating current users' private data", G-6, M-13, S-14.
+"""The importer.
 
 Every test imports a synthetic old root built by `old_fixture.py`, never real data.
 """

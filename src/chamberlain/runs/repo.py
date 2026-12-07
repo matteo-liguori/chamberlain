@@ -1,6 +1,6 @@
 """All SQL of the runs track (S-4). Tables written here: schedules, runs, user_notes.
 
-Contract: docs/contracts/09-storage.md. Tables of other tracks (sessions,
+Tables of other tracks (sessions,
 artifacts, artifact_owners) are only read (S-3). Callers wrap writes in
 `store.db.transaction`; timestamps arrive as D-7 strings.
 """

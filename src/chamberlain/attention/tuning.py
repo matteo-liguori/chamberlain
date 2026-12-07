@@ -1,6 +1,6 @@
 """Attention-private numbers: priorities, re-raise intervals, mail lookback.
 
-Contract: docs/contracts/07-attention.md. Numbers the contracts quote live in
+Shared numbers live in
 `limits.py`; these are this track's own tunables (see the board INTERFACE entry).
 """
 
@@ -126,7 +126,7 @@ GUIDE_PAGE: Final = 25
 ROTATION_DAYS: Final = 4
 """Upkeep rotation: the scheduled passes in this many days together check every open card once.
 Each pass is offered the cards checked longest ago, `ceil(open cards / passes in the cycle)` of
-them (docs/contracts/06-memory.md)."""
+them."""
 STALE_CHECK_DAYS: Final = 7
 """An open card unchecked this long counts as stale in the upkeep numbers."""
 LABEL_WINDOW_DAYS: Final = 7

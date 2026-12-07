@@ -1,12 +1,11 @@
-"""Every number the contracts quote, defined once.
+"""Every shared number, defined once.
 
-Contract: docs/contracts/10-targets.md (and the files it points to). Changing a
-value here is a contract change; update its contract and proving tests together.
+Changing a value here changes behaviour; update the tests that prove it in the same change.
 """
 
 from typing import Final
 
-# --- Principle 1: attention (07-attention.md, 02-tools.md) -------------------
+# --- Principle 1: attention -------------------
 TOOL_COUNT: Final = 12
 STANDING_PROMPT_MAX: Final = 400
 TOOL_DESCRIPTION_MAX: Final = 200
@@ -29,11 +28,11 @@ NEXT_WORK_ITEMS_MAX: Final = 10
 TICK_MIN_INTERVAL_SECONDS: Final = 60
 SESSION_IDLE_HOURS: Final = 4
 
-# --- Envelope (03-envelope-errors.md) ---------------------------------------
+# --- Envelope ---------------------------------------
 MAX_REPLY_CHARS: Final = 6_000
 PAGE_CHARS: Final = 4_000
 DIGEST_MAX_CHARS: Final = 1_800
-"""The pass digest `next` gives when the report stage begins (07-attention.md A-42)."""
+"""The pass digest `next` gives when the report stage begins."""
 SUMMARY_MAX: Final = 160
 NOTICE_DETAIL_MAX: Final = 1_500
 """A harness notice's `detail` (E-6): the quarantine notice names what moved and what to do."""
@@ -42,7 +41,7 @@ FIX_MAX: Final = 240
 HIT_LINE_MAX: Final = 200
 FIND_LIMIT_MAX: Final = 25
 
-# --- Principle 2: memory (06-memory.md) -------------------------------------
+# --- Principle 2: memory -------------------------------------
 CARD_TITLE_MAX: Final = 120
 CARD_GOAL_MAX: Final = 400
 CARD_POSITION_MAX: Final = 1_500
@@ -117,10 +116,10 @@ EXPORT_DAYS: Final = 7
 EXPORT_MAX_BYTES: Final = 200 * 1024 * 1024
 """The attachments one export may hold."""
 
-# --- Writes and grants (04-writes.md, 05-grants.md) -------------------------
+# --- Writes and grants -------------------------
 SETTLE_AFTER_MINUTES: Final = 10
 CONNECTOR_DEADLINE_SECONDS: Final = 30
-"""The longest default write deadline of any connector (08-ports.md, P-17)."""
+"""The longest default write deadline of any connector."""
 ABSENCE_MARGIN_SECONDS: Final = 120
 """Safety margin after the deadline: a timed-out write may land late (W-12)."""
 REPEAT_WINDOW_HOURS: Final = 24
@@ -136,7 +135,7 @@ GRANT_TIDY_DAYS: Final = 21
 PROPOSAL_LAPSE_DAYS: Final = 7
 REVIEW_GRACE_DAYS: Final = 14
 
-# --- Recurring events (08-ports.md P-23 to P-27) ------------------------------
+# --- Recurring events ------------------------------
 RECURRENCE_INTERVAL_MAX: Final = 99
 RECURRENCE_COUNT_MAX: Final = 1_000
 RECURRENCE_ZONE_MAX: Final = 64

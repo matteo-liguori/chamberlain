@@ -1,8 +1,4 @@
-"""What a handler is given, and what it gives back.
-
-Contract: docs/contracts/01-domain.md (D-12: state arrives through Context)
-and docs/contracts/02-tools.md (T-16).
-"""
+"""What a handler is given, and what it gives back."""
 
 import sqlite3
 from collections.abc import Callable, Mapping
@@ -204,7 +200,7 @@ DoctorCheckFn = Callable[[Context], list[CheckResult]]
 
 
 class Hooks(Protocol):
-    """Implemented by attention (07-attention.md, A-6, A-19)."""
+    """Implemented by attention."""
 
     def guard(self, ctx: Context, spec: ToolSpec, request: ToolRequest) -> None:
         """Raise `ChamberlainError` to stop any tool before its handler (R10)."""

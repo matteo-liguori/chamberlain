@@ -1,4 +1,4 @@
-"""App.call: docs/contracts/02-tools.md (T-3, T-5, T-16), 03-envelope-errors.md (E-2, E-14)."""
+"""App.call."""
 
 from datetime import UTC, datetime
 

@@ -1,7 +1,4 @@
-"""Which size limits apply to a card: the normal ones, or the larger ones the owner approved.
-
-Contract: docs/contracts/06-memory.md (M-12, M-36).
-"""
+"""Which size limits apply to a card: the normal ones, or the larger ones the owner approved."""
 
 import sqlite3
 from dataclasses import dataclass

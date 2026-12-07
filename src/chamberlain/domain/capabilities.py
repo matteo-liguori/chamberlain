@@ -1,7 +1,4 @@
-"""Capability declarations and source health.
-
-Contract: docs/contracts/08-ports.md (Capabilities, P-1, P-2, P-5, P-12).
-"""
+"""Capability declarations and source health."""
 
 from enum import StrEnum
 

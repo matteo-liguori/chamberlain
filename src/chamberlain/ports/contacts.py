@@ -1,6 +1,6 @@
 """ContactsPort: read-only address book search.
 
-Contract: docs/contracts/08-ports.md. The executable form is
+The executable form is
 `tests/support/contacts_contract.py`.
 """
 

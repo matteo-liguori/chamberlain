@@ -1,6 +1,6 @@
 """What the viewer shows: needs-you counts, uncertain operations, today's audit, cards, runs,
-reports, storage and notes. Read-only views of the other tracks' tables (06-memory.md,
-10-targets.md) and the viewer's two writes, both through the runs track.
+reports, storage and notes. Read-only views of the other tracks' tables and the viewer's two writes,
+both through the runs track.
 """
 
 from typing import Any

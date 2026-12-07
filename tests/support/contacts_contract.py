@@ -1,6 +1,6 @@
 """The ContactsPort contract suite.
 
-Contract: docs/contracts/08-ports.md. Subclass and provide a `rig` fixture
+Subclass and provide a `rig` fixture
 returning a fresh `ContactsRig`.
 """
 

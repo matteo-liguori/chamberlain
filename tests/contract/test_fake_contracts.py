@@ -1,7 +1,7 @@
 """The contract suites, run against the fake provider on every gate.
 
 This is the pattern a real connector copies: subclass the suite, provide a
-`rig`. See docs/contracts/08-ports.md (Contract suites).
+`rig`.
 """
 
 import pytest

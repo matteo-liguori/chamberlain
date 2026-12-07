@@ -1,6 +1,6 @@
 """The fallback delivery check: a second opinion when the normal freshness check says `stale`.
 
-Contract: docs/contracts/07-attention.md (A-7) and 08-ports.md (P-5). It never runs routinely:
+It never runs routinely:
 only for a daily mailbox whose health came back `stale` (never `unavailable`), at most once per
 mailbox per 3 hours, only in daily operation (not the live test's own app), and only with the
 owner's standing grant (`writes/delivery_check.py`). It sends a marked message from the mailbox

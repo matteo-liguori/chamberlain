@@ -1,6 +1,6 @@
 """Mail types exchanged across MailPort. Connector-side: never agent-facing.
 
-Contract: docs/contracts/08-ports.md (Reading). Text here is remote text; the
+Text here is remote text; the
 app wraps it in `Content` before it reaches a reply (E-7).
 """
 

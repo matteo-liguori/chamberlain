@@ -1,6 +1,6 @@
 """Due work: actions, snoozed actions coming back, cards due for upkeep.
 
-Contract: docs/contracts/07-attention.md. Summaries name handles only (E-8).
+Summaries name handles only (E-8).
 """
 
 from collections.abc import Iterable

@@ -6,11 +6,10 @@ Two plain tables, read top to bottom:
 - `STANDING`: what a standing permission may cover, per kind of write.
 
 `grant_rules.requirement_for` and `scope_mismatch` read these tables and nothing else.
-`docs/permissions.md` and the grants contract (`05-grants.md`) show the same rows between
-`<!-- permission-table -->` markers; `markdown()` makes that text and a test keeps the files
-in step. The viewer's explanation (`click_reason`) comes from the same rows.
+`docs/permissions.md` shows the same rows between `<!-- permission-table -->` markers;
+`markdown()` makes that text, to paste in when the rows change. The viewer's explanation
+(`click_reason`) comes from the same rows.
 
-Contract: docs/contracts/05-grants.md (Who may activate a grant, G-12).
 Nothing here reads a clock, a store or a connector.
 """
 

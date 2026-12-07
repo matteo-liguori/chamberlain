@@ -1,6 +1,6 @@
 """What a command is, and what every command handler shares.
 
-Contract: docs/contracts/02-tools.md (T-14, T-16). A command is declared once, as a `Command`:
+A command is declared once, as a `Command`:
 its name and help, how it adds its arguments, its handler, and its rehearsal rule. `cli.py`
 builds the parser and dispatches from those declarations and holds no command logic.
 """

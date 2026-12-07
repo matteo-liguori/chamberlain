@@ -1,4 +1,4 @@
-"""Larger card limits the owner approves: docs/contracts/06-memory.md (M-36 to M-38).
+"""Larger card limits the owner approves.
 
 The agent asks through the `card` tool; only the viewer's routes answer. Fake world only.
 """

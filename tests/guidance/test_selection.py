@@ -1,5 +1,5 @@
 # pyright: reportAttributeAccessIssue=false, reportOptionalMemberAccess=false, reportArgumentType=false, reportUnknownMemberType=false
-"""Selection: docs/contracts/07-attention.md (Selection, A-15, A-16, A-17)."""
+"""Selection."""
 
 from typing import Any
 

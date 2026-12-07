@@ -1,7 +1,4 @@
-"""The tool list. The single source for CLI, MCP and syntax help.
-
-Contract: docs/contracts/02-tools.md (T-1, T-2, T-14, T-15).
-"""
+"""The tool list. The single source for CLI, MCP and syntax help."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass

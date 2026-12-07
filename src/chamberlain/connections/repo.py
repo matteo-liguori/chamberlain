@@ -1,4 +1,4 @@
-"""The `sources` table (writer: app, 09-storage.md). SQL for this package lives here (S-4)."""
+"""The `sources` table (writer: app). SQL for this package lives here (S-4)."""
 
 import sqlite3
 

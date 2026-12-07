@@ -1,5 +1,5 @@
 # pyright: reportAttributeAccessIssue=false, reportOptionalMemberAccess=false, reportArgumentType=false, reportUnknownMemberType=false
-"""The event inbox: docs/contracts/07-attention.md (A-1 to A-4), with property tests."""
+"""The event inbox: with property tests."""
 
 import sqlite3
 

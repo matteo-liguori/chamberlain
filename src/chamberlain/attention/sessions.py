@@ -1,6 +1,6 @@
 """Sessions: start, resume, supersede, idle end, clean-up, and the wrong-day guard.
 
-Contract: docs/contracts/07-attention.md (A-10) and board ruling R10: a session
+Board ruling R10: a session
 belongs to one agent AND one purpose, so a scheduled run and a live chat never
 supersede each other. A scheduled session from an earlier local day, resumed
 without a live user turn, must stop (port of the old scheduled guard).

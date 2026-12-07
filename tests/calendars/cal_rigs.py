@@ -1,4 +1,4 @@
-"""Calendar rigs for the real connectors (contract: docs/contracts/08-ports.md)."""
+"""Calendar rigs for the real connectors ."""
 
 from collections.abc import Mapping
 from datetime import UTC, datetime

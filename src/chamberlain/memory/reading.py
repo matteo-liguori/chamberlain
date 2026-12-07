@@ -1,7 +1,6 @@
 """The `open` tool: one handle, one bounded view or range.
 
-Contract: docs/contracts/02-tools.md (`open`, T-6, T-9) and 06-memory.md
-(M-9, M-18, M-19). Default is the minimal record view; more is an explicit
+Default is the minimal record view; more is an explicit
 `part`. Text written by others goes only into `content` (E-7).
 """
 

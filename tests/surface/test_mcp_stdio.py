@@ -1,4 +1,4 @@
-"""MCP over stdio, end to end: list the tools and call one (docs/contracts/02-tools.md, T-15)."""
+"""MCP over stdio, end to end: list the tools and call one."""
 
 import io
 import json

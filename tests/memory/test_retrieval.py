@@ -1,5 +1,4 @@
-"""find and open through App.call: docs/contracts/06-memory.md (M-17 to M-20), 02-tools.md
-(T-8, T-9) and 03-envelope-errors.md (E-2, E-3, E-7)."""
+"""find and open through App.call."""
 
 from dataclasses import replace
 from datetime import timedelta

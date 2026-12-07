@@ -1,7 +1,7 @@
 # pyright: reportAttributeAccessIssue=false
 """The new-mail watermark over every folder: nothing is skipped and nothing is shown twice.
 
-Contract: docs/contracts/07-attention.md (A-6, A-7, A-20 to A-23). Random histories over the fake
+Random histories over the fake
 provider with a small page size so every run pages, narrows, resumes and recovers. Mail arrives in
 the inbox, is filed straight into other folders, moves between folders, has Gmail-style label
 copies, is sent by the owner, or lands in Junk and Trash (never to be seen). The owner says yes

@@ -1,7 +1,4 @@
-"""Check that recorded audio is what the engine expects, before any model sees it.
-
-Contract: docs/contracts/13-dictation.md (V-2).
-"""
+"""Check that recorded audio is what the engine expects, before any model sees it."""
 
 import io
 import wave

@@ -1,7 +1,4 @@
-"""Minting and inspecting handles.
-
-Contract: docs/contracts/01-domain.md (D-3 to D-6).
-"""
+"""Minting and inspecting handles."""
 
 import hashlib
 import secrets

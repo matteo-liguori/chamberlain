@@ -1,4 +1,4 @@
-"""Pin the public alert names in docs/contracts/07-attention.md."""
+"""Pin the public alert names."""
 
 from chamberlain.domain.events import EventKind
 

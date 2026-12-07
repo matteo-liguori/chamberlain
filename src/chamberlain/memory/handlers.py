@@ -1,7 +1,4 @@
-"""Tool handlers of the memory track: find, open, keep, forget, card.
-
-Contract: docs/contracts/06-memory.md and 02-tools.md (T-8 to T-12).
-"""
+"""Tool handlers of the memory track: find, open, keep, forget, card."""
 
 import sqlite3
 from datetime import datetime

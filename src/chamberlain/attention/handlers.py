@@ -1,6 +1,6 @@
 """Tool handlers of the attention track: start, next, guide.
 
-Contract: docs/contracts/07-attention.md and 02-tools.md. `app/wiring.py` reads the names below;
+`app/wiring.py` reads the names below;
 this track fills them and never edits the app package.
 """
 

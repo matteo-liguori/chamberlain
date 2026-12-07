@@ -1,4 +1,4 @@
-"""Grant lifecycle, immutability, review and protection (05-grants.md G-2 to G-16)."""
+"""Grant lifecycle, immutability, review and protection."""
 
 import json
 import sqlite3

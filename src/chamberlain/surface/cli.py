@@ -1,6 +1,6 @@
 """The command line: an index of the commands, over `App.call`.
 
-Contract: docs/contracts/02-tools.md (T-14, T-16). No business logic here: each command is
+No business logic here: each command is
 declared once as a `Command` in `surface/commands/`, and this module builds the parser from
 that list, applies the data-root and rehearsal rules, and dispatches. `chamberlain --help`
 lists the commands and what each is for.

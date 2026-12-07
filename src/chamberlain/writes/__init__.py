@@ -1,8 +1,5 @@
 """authorise() and the one write state machine; grants; the audit log.
 
-Contract: docs/contracts/04-writes.md and 05-grants.md (binding),
-08-ports.md, 09-storage.md, 02-tools.md.
-
 Modules: repo (all SQL for grants, known_recipients, operations, audit_log),
 audit (hash chain, verification, pruning), authorise (pure decision), grants
 (lifecycle), transitions (the one place an operation changes state), core

@@ -1,8 +1,5 @@
 # pyright: reportAttributeAccessIssue=false, reportOptionalMemberAccess=false, reportArgumentType=false, reportUnknownMemberType=false
-"""Scenario tests: this store state and this call give exactly these rules and notices.
-
-Contract: docs/contracts/07-attention.md (A-9, A-15, A-16, A-19) and 02-tools.md (T-7).
-"""
+"""Scenario tests: this store state and this call give exactly these rules and notices."""
 
 import os
 from dataclasses import replace

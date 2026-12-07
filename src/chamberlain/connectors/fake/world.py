@@ -1,7 +1,4 @@
-"""The fake provider's in-memory state and its fault switches.
-
-Contract: docs/contracts/08-ports.md (The fake provider).
-"""
+"""The fake provider's in-memory state and its fault switches."""
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field

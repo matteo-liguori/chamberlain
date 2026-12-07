@@ -1,7 +1,6 @@
 """A run's written output, kept as an artifact the run owns, with a lifetime.
 
-Contract: docs/contracts/06-memory.md (M-4: a run owns artifacts; M-10: the hold ends with
-the run row, or the artifact's own `expires_at` ends it first). No report is a loose file:
+No report is a loose file:
 the bytes live in the content-addressed store, are hash-checked on every read, and the
 sweeper deletes them. The scheduled agent keeps its own report with `keep(owner=run_...)`;
 the harness stores one only when a run ended without any.

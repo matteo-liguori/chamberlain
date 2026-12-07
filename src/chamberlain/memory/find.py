@@ -1,6 +1,5 @@
 """The `find` tool: handles and one-line hits, never a body.
 
-Contract: docs/contracts/02-tools.md (T-8, T-9) and 06-memory.md (M-17 to M-20).
 Remote text appears only inside `content` (E-7). Reads go through the source
 router and never change read state (P-3).
 """

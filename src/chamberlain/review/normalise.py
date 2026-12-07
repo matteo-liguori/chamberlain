@@ -1,6 +1,6 @@
 """Shell commands reduced to a short, safe summary (the privacy core of the review track).
 
-Contract: docs/contracts/06-memory.md (M-40). A summary is the program name and, for a short list
+A summary is the program name and, for a short list
 of programs, one sub-command word (`git status`, `python -m pytest`). It never holds an argument,
 a path, a quote, a number or a URL, so it cannot carry mail text, file contents or secrets.
 Anything that does not fit the strict shape is dropped or shown as `(other)`.

@@ -1,7 +1,6 @@
 """The report as the viewer's front page, and the owner's own actions on the calendar.
 
-Contract: docs/contracts/06-memory.md (the report section) and 05-grants.md (G-17: every route is
-behind the viewer's token and Origin checks). Routes:
+Routes:
 
 - `GET /api/report[?run=<handle>]`: today's report, pass statuses and owner actions, with access
   to previous reports and the important appointments waiting for the owner.

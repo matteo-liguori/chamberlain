@@ -1,7 +1,4 @@
-"""In-memory ContactsPort.
-
-Contract: docs/contracts/08-ports.md.
-"""
+"""In-memory ContactsPort."""
 
 from chamberlain.connectors.fake.world import FakeWorld, StoredContact
 from chamberlain.domain.capabilities import (

@@ -1,6 +1,6 @@
 """The confirm page's contract: exact content, hash-checked confirm, human-only grants.
 
-Rules: docs/contracts/05-grants.md (G-13, G-14, G-15, G-18, G-19).
+Rules.
 """
 
 import json

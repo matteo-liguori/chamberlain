@@ -1,4 +1,4 @@
-"""The artifact store: docs/contracts/06-memory.md (M-4 to M-11, M-27)."""
+"""The artifact store."""
 
 import os
 from pathlib import Path

@@ -1,6 +1,6 @@
 """What a pass has to do, from the store alone, and so how it is staged.
 
-Contract: docs/contracts/07-attention.md (Staged passes). The tick has already synced the mail
+The tick has already synced the mail
 and run the detectors, so this reads only stored rows: open events, mail waiting for a decision,
 and what the last source checks said. It asks no provider.
 

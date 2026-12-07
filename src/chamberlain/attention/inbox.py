@@ -1,7 +1,4 @@
-"""The event inbox: upsert by key, expire, handle, quiet periods, delivery.
-
-Contract: docs/contracts/07-attention.md (A-1 to A-4).
-"""
+"""The event inbox: upsert by key, expire, handle, quiet periods, delivery."""
 
 import sqlite3
 from collections.abc import Iterable

@@ -1,7 +1,4 @@
-"""Card and note rules that need no storage: sizes and the owner kinds of evidence.
-
-Contract: docs/contracts/06-memory.md (Bounded records, M-12 to M-16).
-"""
+"""Card and note rules that need no storage: sizes and the owner kinds of evidence."""
 
 from enum import StrEnum
 

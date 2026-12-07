@@ -1,6 +1,5 @@
 """The owner's own rules, card knowledge and appointment flags come across, once.
 
-Contract: docs/contracts/06-memory.md (M-41), 07-attention.md (A-28), 05-grants.md (G-24).
 Scenario: an older import (before these were carried) exists; the old data gains the owner's
 knowledge; v2 is changed by the agent; a second import adds what is missing and touches nothing
 the agent changed; a third import does nothing. Synthetic data only.

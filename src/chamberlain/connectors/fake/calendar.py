@@ -4,7 +4,6 @@ Events have an `id` (the locator), an iCalendar `uid`, an `etag` that changes
 on every write, a `status` and an `updated` time. Deleting marks an event
 cancelled rather than removing it.
 
-Contract: docs/contracts/08-ports.md (P-16).
 """
 
 from collections.abc import Mapping

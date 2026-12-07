@@ -1,6 +1,6 @@
 """Review rounds: when one opens, when it ends, and what the agent reads in it.
 
-Contract: docs/contracts/06-memory.md (M-40), 07-attention.md (A-1c). How often depends on how
+How often depends on how
 much is new (owner ruling 2026-11-24): a round opens once enough new patterns were logged since
 the last round (but not within a few days of it), or after a long gap if anything new was logged.
 It ends when the agent marks its `harness.review` item handled, or lapses after 14 days.

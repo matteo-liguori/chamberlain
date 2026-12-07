@@ -1,7 +1,6 @@
 """Weekly stored-bytes history behind the 4, 12 and 26 week targets.
 
-Contract: docs/contracts/10-targets.md (stored bytes at 4, 12, 26 weeks) and the
-System line of docs/contracts/06-memory.md. One small snapshot a week is kept in
+One small snapshot a week is kept in
 the `memory.metrics_history` system key; the oldest fall off past 30.
 """
 

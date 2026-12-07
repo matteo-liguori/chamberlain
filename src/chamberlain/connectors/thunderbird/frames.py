@@ -1,6 +1,6 @@
 """Length-prefixed frames with explicit size limits.
 
-Contract: docs/contracts/12-bridge-v2.md section 2. A frame is a 4-byte
+A frame is a 4-byte
 unsigned little-endian length followed by that many bytes of UTF-8 JSON.
 Zero length, a length over the direction's limit, a body cut short and a
 header cut short are all refused.

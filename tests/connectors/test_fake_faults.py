@@ -1,4 +1,4 @@
-"""The fake provider's fault switches: docs/contracts/08-ports.md (The fake provider)."""
+"""The fake provider's fault switches."""
 
 from datetime import UTC, datetime, timedelta
 

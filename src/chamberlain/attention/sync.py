@@ -1,6 +1,6 @@
 """Folder sync: the mail client brings every folder the scan reads up to date; the harness waits.
 
-Contract: docs/contracts/07-attention.md (A-24 to A-27) and 08-ports.md (P-20 to P-22). A client
+A client
 that reads from its own local index (Thunderbird) can lag the server in folders it does not sync
 by itself (All Mail, label and filing folders). So before the scan reads a source, before a
 scheduled pass starts and when the agent starts, the harness asks for a sync of every folder the

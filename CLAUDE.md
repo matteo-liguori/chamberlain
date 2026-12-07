@@ -1,6 +1,9 @@
 # Working on Chamberlain
 
-Use the contracts in `docs/contracts/` and the proof map in `docs/capability-checklist.md`.
+Read `docs/design.md` and `docs/safety.md` first. The yardstick: good code as simple as it can be,
+for a great, safe harness that helps the agent help the owner. The agent is the consumer. Judge a
+change by whether it helps the agent (clear, cheap in tokens, keeps it oriented) or protects the
+owner's mail (no email-driven action, no double send, no lost decision), not by whether it is tidier.
 Run `.venv/Scripts/python -m chamberlain.dev check` before committing. Keep reusable
 source and synthetic tests here. Use the clock for current time, keep SQL with its
 owning feature and return ChamberlainError for errors an agent can encounter.

@@ -1,6 +1,6 @@
 """The fallback delivery check: only for a stale daily mailbox, only with the owner's grant.
 
-Contract: docs/contracts/07-attention.md (A-7). Fake world only; the wait between polls advances
+Fake world only; the wait between polls advances
 the manual clock, so nothing sleeps.
 """
 

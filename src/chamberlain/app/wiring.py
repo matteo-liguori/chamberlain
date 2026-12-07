@@ -215,7 +215,7 @@ def run_tick(app: App, *, force: bool = True) -> tuple[bool, int]:
     """The operator's tick: `(detectors ran, wake status)`.
 
     The wake status is 10 when events wait for a session and none is active, so a
-    scheduler can start one (07-attention.md, delivery 3); 0 otherwise.
+    scheduler can start one; 0 otherwise.
     """
     app.require_active()
     ran = attention_tick.tick(

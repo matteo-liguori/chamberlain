@@ -1,7 +1,4 @@
-"""Artifact kinds, states and owner kinds.
-
-Contract: docs/contracts/06-memory.md (Artifacts and owners, M-4).
-"""
+"""Artifact kinds, states and owner kinds."""
 
 from enum import StrEnum
 
@@ -9,7 +6,7 @@ from chamberlain.domain.handles import HandleKind
 
 REPORT_OUTLINE_FILENAME = "report-outline.txt"
 """The stored item the harness keeps under a running pass: what the agent writes in its report.
-It is not a report; every reader of a run's reports leaves it out (docs/contracts/06-memory.md)."""
+It is not a report; every reader of a run's reports leaves it out."""
 
 
 class ArtifactKind(StrEnum):

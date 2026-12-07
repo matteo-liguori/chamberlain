@@ -1,7 +1,5 @@
 """Grants and write journals from the old harness, written through writes' repository.
 
-Contract: docs/contracts/04-writes.md, 05-grants.md (G-6) and the rebuild plan.
-
 Safety rules, in the order they matter:
 
 1. **A journal not in a final state is closed as `abandoned`**: it was left with the old

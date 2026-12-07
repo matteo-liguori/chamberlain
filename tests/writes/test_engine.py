@@ -1,4 +1,4 @@
-"""The write state machine against the fake provider (04-writes.md)."""
+"""The write state machine against the fake provider."""
 
 from contextlib import AbstractContextManager
 from typing import Any

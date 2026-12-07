@@ -1,6 +1,6 @@
 """The only code that touches `onnx_asr` and `onnxruntime`, both untyped and optional.
 
-Contract: docs/contracts/13-dictation.md (V-5). Modules load inside functions, through
+Modules load inside functions, through
 `importlib`, so the package imports and type-checks without the `dictation` extra.
 """
 

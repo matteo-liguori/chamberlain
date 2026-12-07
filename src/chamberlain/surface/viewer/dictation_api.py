@@ -1,6 +1,6 @@
 """Voice input for the viewer's chat box: status, the one-time download and transcription.
 
-Contract: docs/contracts/05-grants.md (G-23). The speech engine is `chamberlain.dictation`'s
+The speech engine is `chamberlain.dictation`'s
 `DictationEngine`; its runtime is optional and loaded only when a model is first used.
 `transcribe` is the one viewer route served off the server thread (see `server.py`), because
 a long transcription must not stop the report page and chat polling.

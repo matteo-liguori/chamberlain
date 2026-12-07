@@ -1,6 +1,6 @@
 """Stable locators, Message-ID forms and the text normalisers shared with the add-on.
 
-Contract: docs/contracts/12-bridge-v2.md section 11. A locator survives a
+A locator survives a
 Thunderbird restart because it names the account, folder and Message-ID,
 never a session integer (P-6).
 """

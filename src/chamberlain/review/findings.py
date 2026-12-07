@@ -1,6 +1,6 @@
 """What the agent found in a review: `keep` kind `note`, and reporting facts for worrying ones.
 
-Contract: docs/contracts/02-tools.md (T-10c), 06-memory.md (M-40). An idea stays in the store for
+An idea stays in the store for
 the coordinator. A worrying finding is offered to the report writer.
 """
 

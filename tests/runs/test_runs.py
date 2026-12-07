@@ -1,7 +1,6 @@
 """Runs: the schedule record, due passes, the wrong-day stop and run-owned reports.
 
-Rules: docs/contracts/07-attention.md (`schedule.pass_due`, A-2, R10) and
-docs/contracts/06-memory.md (M-4, M-10, lifetime table).
+Rules.
 """
 
 from dataclasses import replace

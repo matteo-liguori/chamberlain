@@ -1,6 +1,6 @@
 """CalendarPort: what the core may ask of a calendar connector.
 
-Contract: docs/contracts/08-ports.md. The executable form is
+The executable form is
 `tests/support/calendar_contract.py`.
 """
 

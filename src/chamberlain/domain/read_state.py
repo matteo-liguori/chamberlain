@@ -1,10 +1,10 @@
-"""The owner's read-state options (docs/contracts/05-grants.md, G-24)."""
+"""The owner's read-state options."""
 
 from chamberlain.schema.base import Model
 
 
 class ReadStateConfig(Model):
-    """When the harness may mark mail read (05-grants.md G-24). Both off by default.
+    """When the harness may mark mail read. Both off by default.
 
     Turning an option on grants nothing: marking mail read also needs a standing grant for the
     mailbox that the owner confirms in the viewer.

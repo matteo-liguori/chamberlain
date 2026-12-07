@@ -1,6 +1,6 @@
 """Lifetime rules of the runs track's own tables, run inside the sweeper's records step.
 
-Contract: docs/contracts/06-memory.md (lifetime table; M-3, M-32). Reports are artifacts and
+Reports are artifacts and
 follow memory's rules; only the rows that name them are trimmed here.
 """
 

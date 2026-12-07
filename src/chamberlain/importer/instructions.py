@@ -1,6 +1,6 @@
 """The owner's private instructions, standing facts and keyword watches, from the old harness.
 
-Contract: docs/contracts/06-memory.md (M-41) and 07-attention.md (A-28). They go to the private
+They go to the private
 file `config/owner-instructions.yaml` in the data root, word for word. A topic is added once: one
 that is already in the file (the owner or the agent wrote it) is never replaced, and one the owner
 removed after an import is never brought back (the `imported_items` ledger).

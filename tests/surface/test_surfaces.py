@@ -1,4 +1,4 @@
-"""CLI and MCP stub: docs/contracts/02-tools.md (T-14 to T-16)."""
+"""CLI and MCP stub."""
 
 import io
 import json

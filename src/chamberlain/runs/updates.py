@@ -1,6 +1,6 @@
 """The tag checker: tells the person (through `update.available`) that a newer tag exists.
 
-Contract: docs/contracts/07-attention.md. It only reads tag names, never pulls or changes
+It only reads tag names, never pulls or changes
 local work, and never runs inside a test against the network: the lister is injected.
 Only tags named `<prefix>MAJOR.MINOR.PATCH[-alpha.N|-beta.N|-rc.N]` count. The result is two
 system keys (`runs.update_tag`, `runs.update_checked_at`); attention raises the event from

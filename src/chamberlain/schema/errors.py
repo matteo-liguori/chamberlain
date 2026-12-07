@@ -1,7 +1,4 @@
-"""The error taxonomy: categories, the closed code list and the one exception.
-
-Contract: docs/contracts/03-envelope-errors.md (E-10 to E-15).
-"""
+"""The error taxonomy: categories, the closed code list and the one exception."""
 
 from enum import StrEnum
 from typing import NamedTuple, Self

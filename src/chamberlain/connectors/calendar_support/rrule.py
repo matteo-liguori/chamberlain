@@ -1,6 +1,6 @@
 """RFC 5545 RRULE text to and from the plain `Recurrence` rule.
 
-Contract: docs/contracts/08-ports.md (P-23). Only the plain subset is read: a frequency, an
+Only the plain subset is read: a frequency, an
 interval, a count or an until, and plain weekdays on a weekly rule. Anything else (a day of the
 month, an Nth weekday, a set position) reads as None, so a series with a rule this harness cannot
 describe is still read and cancelled as a whole, and its rule is never replaced from a guess.

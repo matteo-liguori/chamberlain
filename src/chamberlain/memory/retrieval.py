@@ -1,7 +1,6 @@
 """Paged lists: a character budget per page and immutable, session-bound cursors.
 
-Contract: docs/contracts/06-memory.md (M-17, M-18) and 03-envelope-errors.md
-(E-3). A list is gathered once into a snapshot; a cursor continues over that
+A list is gathered once into a snapshot; a cursor continues over that
 snapshot, so a continuation sees exactly the collection it started with.
 """
 

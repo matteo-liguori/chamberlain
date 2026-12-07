@@ -1,4 +1,4 @@
-"""Cards, actions and notes: docs/contracts/06-memory.md (M-12 to M-16, lifetime table)."""
+"""Cards, actions and notes."""
 
 import pytest
 from memory_helpers import keep_text

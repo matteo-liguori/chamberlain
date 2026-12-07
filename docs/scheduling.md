@@ -1,8 +1,7 @@
 # Scheduled runs, the viewer and reports
 
-This page is for the person setting up Chamberlain on their own computer. The contracts are
-`docs/contracts/07-attention.md` (events, sessions, R10) and `docs/contracts/05-grants.md`
-(the viewer's confirmation channel).
+This page is for the person setting up Chamberlain on their own computer. How it fits together is in
+`docs/design.md`, and what the viewer may approve is in `docs/safety.md`.
 
 ## How a scheduled pass works
 
@@ -87,8 +86,7 @@ starts or its window closes. A queued prompt can start only the run named by its
 With dispatch on, a pass is not one long prompt. A heavy pass loses things on a mid-size model
 ("I remember being told, I just didn't get to it"), so the harness splits it into a few short
 turns in the same day chat, sized from what it can check in the store, and skips the agent
-entirely when there is nothing new. The contract is `docs/contracts/07-attention.md` (A-34 to
-A-39); the stage vocabulary, goals and prompt pieces are in `src/chamberlain/runs/stages.py`, the
+entirely when there is nothing new. The design is in `docs/design.md`; the stage vocabulary, goals and prompt pieces are in `src/chamberlain/runs/stages.py`, the
 sizing in `src/chamberlain/runs/staging.py`, the numbers in `src/chamberlain/runs/tuning.py`.
 
 The plan also counts upkeep from the store. When a scheduled pass runs, the rotation it will be

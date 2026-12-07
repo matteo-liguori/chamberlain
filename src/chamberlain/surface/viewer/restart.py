@@ -1,6 +1,6 @@
 """The viewer restarts itself when its code is out of date, once it is idle and the new code loads.
 
-Contract: docs/contracts/07-attention.md (A-41). `SelfRestart.poll` is called from the serving
+`SelfRestart.poll` is called from the serving
 thread between requests. It is throttled; it says "restart now" only when the checkout's code
 differs from the code this process started with (`codeprint`), nothing runs in the process
 (`busy`, the one answer the viewer gives) and a child process has imported the new code. The

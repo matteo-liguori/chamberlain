@@ -1,7 +1,7 @@
 """Reconcile never reissues a write, for every calendar connector (ported calendar rows).
 
 Old tests: `calendar_timeout_settles_only_from_exact_readback_without_reissuing`,
-`calendar_reconcile_settles_a_late_write_without_reissuing_it` (docs/contracts/11).
+`calendar_reconcile_settles_a_late_write_without_reissuing_it`.
 """
 
 from collections.abc import Callable

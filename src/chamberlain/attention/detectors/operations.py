@@ -1,6 +1,6 @@
 """Detectors for rows other tracks keep: new mail, grants, unsettled writes, storage.
 
-Contract: docs/contracts/07-attention.md (A-4, A-5, A-8). Summaries name handles only (E-8).
+Summaries name handles only (E-8).
 The watermark scan (`attention/watermark.py`) records each new message once, whatever folder
 holds it; `new_unmatched` lists what is waiting as a count. Mail the owner sent that matches an
 open card is a separate low-priority line, never a triage item by itself.

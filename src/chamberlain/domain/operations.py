@@ -1,8 +1,4 @@
-"""Operation states, the legal transitions and what connectors report.
-
-Contract: docs/contracts/04-writes.md (States, W-6, W-10) and
-docs/contracts/08-ports.md (P-9 to P-12).
-"""
+"""Operation states, the legal transitions and what connectors report."""
 
 import json
 from enum import StrEnum

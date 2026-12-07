@@ -1,4 +1,4 @@
-"""Local dictation (docs/contracts/13-dictation.md). Nothing here downloads or loads a model."""
+"""Local dictation. Nothing here downloads or loads a model."""
 
 import hashlib
 import io

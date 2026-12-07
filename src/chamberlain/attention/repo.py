@@ -1,6 +1,5 @@
 """Queries and updates for attention's tables (S-4).
 
-Contract: docs/contracts/09-storage.md (S-3, S-4), 07-attention.md (A-8).
 Only `sessions`, `events`, `guidance_deliveries`, `source_health`, `mail_watermarks`, `mail_sync`,
 `mail_sync_folders` and `mail_seen` are written.
 """
@@ -164,7 +163,7 @@ def record_delivery(
     )
 
 
-# --- staged passes: progress rides on the guidance ledger (docs/contracts/07-attention.md) ----
+# --- staged passes: progress rides on the guidance ledger ----
 
 STAGE_OFFER = "stage.offer"
 """Scope: an event handle offered under a stage; the version is the stage's number in the plan."""

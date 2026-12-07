@@ -1,4 +1,4 @@
-"""The prompt and one full mail pass stay inside the budgets of docs/contracts/10-targets.md.
+"""The prompt and one full mail pass stay inside the budgets set in `chamberlain.limits`.
 
 The pass is replayed over the fake provider through the real wiring: four unread
 messages are read, carded, two answered, two marked read, and the cards closed. The
@@ -21,7 +21,7 @@ from chamberlain.limits import (
 from chamberlain.schema.registry import STANDING_PROMPT, TOOLS
 
 GUIDANCE_PER_PASS_CHARS = 1_700
-"""10-targets.md: guidance per typical mail pass."""
+"""Guidance per typical mail pass."""
 GUIDANCE_PER_PASS_TARGET = 1_200
 """Headroom kept under the budget so new rules can land."""
 FRIENDS = ("ann@example.org", "bob@example.org", "cat@example.org", "dan@example.org")

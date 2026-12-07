@@ -1,6 +1,6 @@
 """Which code a process started with, and whether it has been updated since.
 
-Contract: docs/contracts/07-attention.md (A-40, A-41). A long-running process (an agent app's MCP
+A long-running process (an agent app's MCP
 tool server, the viewer) keeps the code it imported at start. After an update it would run the old
 rules, for example an old storage sweep quarantining a folder the new code knows about. The
 fingerprint is the checkout's Git HEAD, read from the `.git` files, or the package version and the

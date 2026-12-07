@@ -1,7 +1,6 @@
 """Important appointments: the owner's reminders that stay until the owner acknowledges them.
 
-Contract: docs/contracts/06-memory.md (the report section) and 05-grants.md (G-17, the viewer is
-the owner's channel). An important appointment is an open action on an open card that the agent
+An important appointment is an open action on an open card that the agent
 marked `important` (owner ruling 2026-11-24: the agent decides from the card's rules, the context
 and its general rules; it is not a title prefix). Its due time is the appointment's start and its
 snooze time is when that reminder should surface (the agent sets one action per reminder). A

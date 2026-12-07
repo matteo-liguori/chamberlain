@@ -1,6 +1,6 @@
 """Lasting facts: who people are, which mailbox is for what, which calendars to report.
 
-Contract: docs/contracts/06-memory.md (M-43) and 02-tools.md (T-10d). One row per subject and
+One row per subject and
 field, case-insensitively; setting it again replaces the value. A fact never closes and the
 sweeper deletes nothing: it stays until the agent or the owner forgets it. The agent reads facts
 with `find` (scope `facts`) and learns at `start` how many there are and about whom.

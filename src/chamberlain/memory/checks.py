@@ -1,7 +1,4 @@
-"""Storage checks for `doctor`.
-
-Contract: docs/contracts/02-tools.md (doctor) and 06-memory.md (M-23, M-26, M-27).
-"""
+"""Storage checks for `doctor`."""
 
 from typing import Literal
 

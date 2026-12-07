@@ -1,6 +1,6 @@
 """Expanding and describing a plain repeat rule.
 
-Contract: docs/contracts/08-ports.md (P-23 to P-27). Pure: no clock, no I/O. A connector whose
+Pure: no clock, no I/O. A connector whose
 server does not expand a series itself (the fake provider) uses `expand`; every connector
 names an occurrence by its original start with `occurrence_id`.
 """

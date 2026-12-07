@@ -1,6 +1,6 @@
 """The stages of a scheduled pass and the prompts that carry them.
 
-Contract: docs/contracts/07-attention.md (Staged passes). A pass is split into a few short turns
+A pass is split into a few short turns
 in the day chat so a mid-size model keeps each one in mind. The harness decides the split from what
 it can check in the store (`runs/staging.py`); this module holds the vocabulary: which event
 kinds belong to which stage, what each stage is for, and the prompt pieces. Kinds are matched by

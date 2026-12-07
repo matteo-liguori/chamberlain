@@ -1,6 +1,6 @@
 """The MailPort contract suite.
 
-Contract: docs/contracts/08-ports.md. To plug a connector in:
+To plug a connector in:
 
     class TestThunderbirdMail(MailPortContract):
         @pytest.fixture

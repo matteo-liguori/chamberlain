@@ -1,6 +1,6 @@
 """`next` for a staged scheduled pass: one stage's items, leftovers, a re-ask and a roll-over.
 
-Contract: docs/contracts/07-attention.md (Staged passes) and 02-tools.md (`next`). The plan is
+The plan is
 decided when the pass is dispatched (`runs/staging.py`). Progress is kept on the guidance ledger
 under pseudo-rules (`attention/repo.py`, `STAGE_*`), so a stage needs no table of its own.
 

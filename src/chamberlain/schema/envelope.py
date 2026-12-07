@@ -1,7 +1,4 @@
-"""The one reply envelope.
-
-Contract: docs/contracts/03-envelope-errors.md (E-1 to E-9).
-"""
+"""The one reply envelope."""
 
 from enum import StrEnum
 from typing import Self

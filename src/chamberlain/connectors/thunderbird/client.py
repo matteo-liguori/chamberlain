@@ -1,6 +1,6 @@
 """The local bridge client: one authenticated connection per request.
 
-Contract: docs/contracts/12-bridge-v2.md sections 3, 4, 7 and 10. The client
+The client
 opens a connection through an injectable `Connector`, does the handshake,
 sends one request (and its attachment chunks), reads the response and its
 chunks, and reports failures as `BridgeFailure`, which says whether the

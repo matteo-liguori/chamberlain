@@ -1,6 +1,6 @@
 """Building the connector router from the profile.
 
-Contract: docs/contracts/08-ports.md (P-1), 09-storage.md (S-16, S-17). The core reaches a
+The core reaches a
 connector only through `SourceRouter`. Nothing here connects: every connector opens its
 transport at the first call, so building is cheap and works with Thunderbird closed.
 """

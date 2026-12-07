@@ -1,6 +1,6 @@
 """One calendar write lifecycle over provider-specific backends.
 
-Contract: docs/contracts/08-ports.md (P-9 to P-12, P-16). A backend supplies
+A backend supplies
 provider facts and one mutation; this port owns the decisions. Reconcile reads only.
 """
 

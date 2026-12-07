@@ -1,7 +1,6 @@
 # Watching how the assistant works
 
-This page is for the owner. The binding text is in `docs/contracts/06-memory.md` (M-40) and
-`docs/contracts/02-tools.md` (T-10c).
+This page is for the owner. How it fits together is in `docs/design.md`.
 
 ## The improvisation log
 

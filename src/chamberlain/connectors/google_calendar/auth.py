@@ -1,6 +1,6 @@
 """Google OAuth for the owner's own Cloud project: installed-app loopback flow with PKCE.
 
-Contract: docs/contracts/09-storage.md (S-17). The client id and secret and each
+The client id and secret and each
 account's refresh token live in the credential store, never in a file or a log.
 A stray request to the loopback port (a prefetch, a probe) never aborts a sign-in.
 """

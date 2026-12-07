@@ -1,8 +1,6 @@
 """Pure grant rules: requirement selection, scope matching, review dates.
 
-Contract: docs/contracts/05-grants.md (G-1 to G-16, G-6); the permission rows live in
-domain/permissions.py and
-docs/contracts/04-writes.md (W-22: exact-field scope matching, never fuzzy).
+The permission rows live in domain/permissions.py. Scope matching is exact-field, never fuzzy.
 Nothing here reads a clock, a store or a connector.
 """
 

@@ -1,7 +1,4 @@
-"""A page of connector results with honest coverage.
-
-Contract: docs/contracts/08-ports.md (P-4).
-"""
+"""A page of connector results with honest coverage."""
 
 from collections.abc import Callable, Iterable, Iterator
 from typing import Self
