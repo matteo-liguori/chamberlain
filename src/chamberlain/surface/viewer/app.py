@@ -294,7 +294,7 @@ class ViewerApp:
         data = report_api.front(request.ctx, request.arg("run"), request.zone)
         data["restart_needed"] = self.restart_note()
         data["restart_expected"] = self.restart_expected()
-        data["sign_in"] = self._sign_ins.listing(request.ctx)
+        data["sign_in"] = signin_api.listing(request.ctx)
         return data
 
     def _chat_read(self, request: Request) -> dict[str, Any]:
