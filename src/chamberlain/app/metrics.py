@@ -4,26 +4,23 @@ Memory supplies the storage figures (`memory.metrics`); the rest are plain reads
 other tracks' tables (S-3) and of the audit log. Nothing here writes.
 """
 
-import re
 from datetime import timedelta
 
 from chamberlain.app.context import Context
-from chamberlain.app.core import REPLY_SIZE_PATTERN
 from chamberlain.attention.overrides import effective_rules
 from chamberlain.domain.timefmt import ts
 from chamberlain.memory.metrics import memory_metrics
 from chamberlain.schema.tools import Metrics
-from chamberlain.writes.repo import permission_metric_counts, tool_call_summaries
+from chamberlain.writes import tool_calls
+from chamberlain.writes.repo import permission_metric_counts
 
-_SIZE = re.compile(REPLY_SIZE_PATTERN)
 REPLY_WINDOW_DAYS = 7
 
 
 def largest_reply_chars(ctx: Context) -> int:
-    """The largest reply any tool call produced in the last seven days (audit rows)."""
+    """The largest reply any tool call produced in the last seven days (`tool_calls`)."""
     since = ts(ctx.clock.now() - timedelta(days=REPLY_WINDOW_DAYS))
-    sizes = (_SIZE.match(summary) for summary in tool_call_summaries(ctx.db, since))
-    return max((int(found.group(1)) for found in sizes if found), default=0)
+    return max((call["reply_chars"] for call in tool_calls.calls_since(ctx.db, since)), default=0)
 
 
 def guidance_total_chars(ctx: Context) -> int:

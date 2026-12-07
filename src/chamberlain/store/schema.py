@@ -62,6 +62,7 @@ TABLES: dict[str, tuple[DataClass, Track]] = {
     "operations": (_D.RECORDS, _T.WRITES),
     "rehearsal_writes": (_D.EPHEMERAL, _T.WRITES),
     "audit_log": (_D.SYSTEM, _T.WRITES),
+    "tool_calls": (_D.SYSTEM, _T.WRITES),
     "mail_watermarks": (_D.RECORDS, _T.ATTENTION),
     "mail_seen": (_D.RECORDS, _T.ATTENTION),
     "mail_sync": (_D.RECORDS, _T.ATTENTION),

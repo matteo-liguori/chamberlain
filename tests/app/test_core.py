@@ -159,18 +159,19 @@ def test_t5_a19_a7_g23_every_call_ticks_first_and_is_decorated_after_and_3_relat
     assert reply.ok
     assert hooks.ticks == 1
 
-    # g23_every_call_writes_one_audit_row_without_content
+    # every call writes one tool_calls row: codes, size, guidance ids and no content
     app = app_with(ctx, start=start)
+    audited = len(audit_rows(ctx.db))
     app.call("start", {"agent": "private-agent-label"})
     app.call("do", {"operation": OPERATION, "session": SESSION})
-    rows = audit_rows(ctx.db)[-2:]
-    assert [row.summary.split(" (")[0] for row in rows] == [
-        "start: ok",
-        "do: tool.not_implemented",
+    rows = ctx.db.execute("SELECT * FROM tool_calls ORDER BY id DESC LIMIT 2").fetchall()[::-1]
+    assert [(row["tool"], row["error_code"]) for row in rows] == [
+        ("start", None),
+        ("do", "tool.not_implemented"),
     ]
-    assert all(row.summary.endswith(" chars)") for row in rows)
-    assert rows[1].actor == f"agent:{SESSION}"
-    assert "private-agent-label" not in repr(rows)
+    assert rows[1]["session"] == SESSION
+    assert len(audit_rows(ctx.db)) == audited
+    assert "private-agent-label" not in repr([tuple(row) for row in rows])
 
     # doctor_reports_the_schema_checks
     reply = App(ctx, {ToolName.DOCTOR: make_doctor()}).call("doctor", {"check": "schema"})

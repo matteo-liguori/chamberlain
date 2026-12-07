@@ -126,7 +126,7 @@ def test_the_whole_scenario_confirms_a_send_exactly_once(stack: Stack) -> None:
 
     # the audit chain is intact and recorded the whole story
     assert verify(stack.app.context.db).ok
-    assert audit_kinds(stack.app.context.db, "tool.call") >= 10
+    assert stack.app.context.db.execute("SELECT count(*) FROM tool_calls").fetchone()[0] >= 10
 
     # a scheduled pass: the clock moves past an artifact's expiry, the tick sweeps it away
     kept = stack.ok(
