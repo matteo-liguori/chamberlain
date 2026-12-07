@@ -188,7 +188,7 @@ Unknown keys are rejected. A `mail` entry for a Thunderbird source must carry th
 own mailbox address. `pairs`, `invitee_mail` and `invitee_calendar` may only name sources
 listed here.
 
-Run `chamberlain config add-test-calendar calendar:work` to add an existing calendar
+Run `chamberlain add-test-calendar calendar:work` (needs the developer package) to add an existing calendar
 source to `live_test.calendars`. The command validates the updated profile and prints whether it
 changed the profile. Enrollment leaves the live-test and calendar
 edit approval settings as configured.

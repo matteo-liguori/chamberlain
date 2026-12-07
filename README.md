@@ -252,12 +252,12 @@ runs; Node 18 or later must be on the path.
 One command, which must pass before any work is reported or merged:
 
 ```
-.venv/Scripts/python -m chamberlain.dev check        # Windows
-.venv/bin/python -m chamberlain.dev check            # macOS, Linux
+.venv/Scripts/python -m chamberlain_dev.gate check   # Windows
+.venv/bin/python -m chamberlain_dev.gate check       # macOS, Linux
 ```
 
-It runs the format check, the linter, the type checker and the tests.
-`python -m chamberlain.dev fix` applies the formatter and safe lint fixes.
+It runs the format check, the linter, the type checker and the tests of both packages.
+`python -m chamberlain_dev.gate fix` applies the formatter and safe lint fixes.
 
 ## Try it
 
@@ -280,15 +280,18 @@ src/chamberlain/
   memory/       principle 2: records, artifacts, the sweeper
   attention/    principle 1: events, guidance selection
   writes/       authorisation, the write state machine, audit
-  connectors/   fake/, thunderbird/, calendars
+  connectors/   thunderbird/, calendars
   surface/      cli.py, mcp_server.py, viewer/
   guidance/     one small rule file per rule
-  importer/     resumable migration from v1
   runs/         scheduled passes, reports, update checks
   connections/  the connection profile, setup and onboarding
   cleanup/      the mail clean-up rules
   export/       conversation export
   review/       review of how agents use the harness
+dev/src/chamberlain_dev/   the developer package (`pip install -e . -e ./dev`)
+  fakes/        the fake mail, calendar and contacts the tests use
   livetest/     the live test
+  importer/     the v1 importer, frozen
+  gate.py       the gate
 tests/support/  connector contract suites and rigs
 ```
