@@ -1,11 +1,10 @@
-"""The confirmation channel: the viewer endpoint's logic, without a server (G-17 to G-19).
+"""The confirmation channel: the grant operations behind the viewer's `/api/grants` routes
+(G-17 to G-19).
 
-`chamberlain viewer` mounts `ConfirmationApp` (a WSGI callable) on
-`127.0.0.1` and creates the token with `create_token`. Every request needs the
-token in `X-Chamberlain-Token`; state-changing requests also need an `Origin`
-equal to the viewer's own origin. A request failing either check gets 403 and
-an audit row. The token is never returned, logged or audited. No tool or CLI
-command can activate, keep or edit a grant: this is the only way in.
+`chamberlain viewer` creates the token with `create_token`; the viewer's one gate checks the
+token, the Origin and the rest before a route calls the functions below. The token is never
+returned, logged or audited. No tool or CLI command can activate, keep or edit a grant: this is
+the only way in.
 """
 
 import contextlib
@@ -16,43 +15,26 @@ import secrets
 import stat
 import sys
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import asdict, dataclass
+from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs
 
 from chamberlain.app.context import Context
-from chamberlain.domain.canonical import sha256_text
 from chamberlain.domain.grants import ConfirmedVia, GrantKind, GrantReview, GrantState, Requirement
 from chamberlain.domain.intents import IntentKind
 from chamberlain.domain.operations import OUTSIDE_STATE_WORDS, outside_details
 from chamberlain.domain.permissions import click_reason, recipients_of
 from chamberlain.domain.timefmt import parse
-from chamberlain.schema.errors import ChamberlainError, ErrorCategory, ErrorCode
+from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.writes import repo
 from chamberlain.writes.grants import GrantService
 from chamberlain.writes.held import send_approved
 from chamberlain.writes.models import GrantRow, WritePolicy
 from chamberlain.writes.render import describe_intent, describe_scope
 
-TOKEN_HEADER = "X-Chamberlain-Token"
 ACTOR = "human:viewer"
-REJECT_ACTOR = "system:viewer"
-MAX_BODY = 64 * 1024
 USES_SHOWN = 50
-_HANDLE = r"[a-z]+_[a-z0-9]{8,32}"
-_LOOPBACK = frozenset({"127.0.0.1", "::1"})
-
-_GRANT_ACTION = re.compile(rf"^/api/grants/({_HANDLE})/(confirm|decline|revoke|keep)$")
-_GRANT_ONE = re.compile(rf"^/api/grants/({_HANDLE})$")
-
-
-@dataclass(frozen=True)
-class Response:
-    status: int
-    body: dict[str, Any]
-
 
 TOKEN_FILE = "viewer.token"
 """The viewer token's file in `run/` (G-18)."""
@@ -121,168 +103,23 @@ def _grant_json(grant: GrantRow) -> dict[str, Any]:
     }
 
 
-class ConfirmationApp:
-    """Routes the grant endpoints of G-19 and enforces G-17 and G-18."""
-
-    def __init__(
-        self,
-        context: Callable[[], Context],
-        *,
-        token: str,
-        origin: str,
-        policy: WritePolicy | None = None,
-    ) -> None:
-        self._context = context
-        self._token = token
-        self._origin = origin
-        self._policy = policy
-        self._host = origin.split("://", 1)[-1]
-
-    # --- entry points ---------------------------------------------------------------
-
-    def handle(
-        self,
-        method: str,
-        target: str,
-        headers: Mapping[str, str],
-        body: bytes = b"",
-        *,
-        remote: str = "127.0.0.1",
-    ) -> Response:
-        """Handle one request. `headers` keys are case-insensitive."""
-        path, _, query = target.partition("?")
-        lowered = {key.lower(): value for key, value in headers.items()}
-        ctx = self._context()
-        problem = self._check(method, lowered, remote)
-        if problem is not None:
-            self._reject(ctx, method, path, body, problem)
-            return Response(403, {"error": "forbidden", "message": "Request refused."})
-        try:
-            return self._route(ctx, method, path, query, body)
-        except ChamberlainError as error:
-            return Response(_status(error), {"error": error.code.value, "message": error.message})
-
-    def __call__(
-        self, environ: Mapping[str, Any], start_response: Callable[..., object]
-    ) -> Iterable[bytes]:
-        """WSGI: `(environ, start_response) -> body chunks`."""
-        length = int(environ.get("CONTENT_LENGTH") or 0)
-        if length > MAX_BODY:
-            response = Response(413, {"error": "too_large", "message": "Request too large."})
-        else:
-            body = environ["wsgi.input"].read(length) if length else b""
-            headers = {
-                key[5:].replace("_", "-"): value
-                for key, value in environ.items()
-                if key.startswith("HTTP_") and isinstance(value, str)
-            }
-            query = environ.get("QUERY_STRING") or ""
-            target = environ.get("PATH_INFO", "/") + ("?" + query if query else "")
-            response = self.handle(
-                environ.get("REQUEST_METHOD", "GET"),
-                target,
-                headers,
-                body,
-                remote=environ.get("REMOTE_ADDR", ""),
-            )
-        payload = json.dumps(response.body).encode("utf-8")
-        start_response(
-            f"{response.status} {_REASONS.get(response.status, 'Error')}",
-            [
-                ("Content-Type", "application/json"),
-                ("Content-Length", str(len(payload))),
-                ("Cache-Control", "no-store"),
-            ],
-        )
-        return [payload]
-
-    # --- checks (G-17) --------------------------------------------------------------
-
-    def _check(self, method: str, headers: Mapping[str, str], remote: str) -> str | None:
-        if remote not in _LOOPBACK:
-            return "not from the loopback address"
-        host = headers.get("host")
-        if host is not None and host != self._host:
-            return "unexpected host"
-        supplied = headers.get(TOKEN_HEADER.lower())
-        if not supplied:
-            return "token missing"
-        if not hmac.compare_digest(supplied.encode(), self._token.encode()):
-            return "token invalid"
-        if method != "GET" and headers.get("origin") != self._origin:
-            return "origin mismatch"
-        return None
-
-    def _reject(self, ctx: Context, method: str, path: str, body: bytes, why: str) -> None:
-        known = _GRANT_ACTION.match(path) or _GRANT_ONE.match(path) or path == "/api/grants"
-        shown = path if known else "(unknown path)"
-        ctx.services.audit.append(
-            actor=REJECT_ACTOR,
-            kind="confirm.rejected",
-            subject=None,
-            summary=f"403 {method[:8]} {shown}: {why}.",
-            payload_sha256=sha256_text(body.decode("utf-8", "replace")) if body else None,
-        )
-
-    # --- routing --------------------------------------------------------------------
-
-    def _route(self, ctx: Context, method: str, path: str, query: str, body: bytes) -> Response:
-        if method == "GET" and path == "/api/grants":
-            states = parse_qs(query).get("state", [])
-            return Response(200, {"grants": list_grants(ctx, states)})
-        match = _GRANT_ONE.match(path)
-        if method == "GET" and match:
-            return Response(200, grant_detail(ctx, match.group(1)))
-        match = _GRANT_ACTION.match(path)
-        if method == "POST" and match:
-            handle, action = match.group(1), match.group(2)
-            data = json_body(body)
-            if action == "confirm":
-                grant = confirm_grant(ctx, handle, data, self._policy)
-                sent = send_approved(ctx, grant, self._policy)
-                if sent is not None:
-                    # The approved send went (or was tried) in this request: show its result.
-                    answer = _grant_json(_grant(ctx, handle))
-                    answer["send"] = asdict(sent)
-                    return Response(200, answer)
-            elif action == "decline":
-                grant = decline_grant(ctx, handle, self._policy)
-            elif action == "revoke":
-                grant = revoke_grant(ctx, handle, self._policy)
-            else:
-                grant = keep_grant(ctx, handle, self._policy)
-            return Response(200, _grant_json(grant))
-        return Response(404, {"error": "not_found", "message": "No such endpoint."})
-
-
-_REASONS = {
-    200: "OK",
-    400: "Bad Request",
-    403: "Forbidden",
-    404: "Not Found",
-    409: "Conflict",
-    413: "Payload Too Large",
-}
-
-
-def _status(error: ChamberlainError) -> int:
-    if error.code is ErrorCode.REQUEST_UNKNOWN_HANDLE:
-        return 404
-    if error.category in (ErrorCategory.CONFLICT, ErrorCategory.NOT_AUTHORISED):
-        return 409
-    return 400
-
-
-def json_body(body: bytes) -> dict[str, Any]:
-    if not body:
-        return {}
-    try:
-        data: object = json.loads(body)
-    except ValueError:
-        raise ChamberlainError(ErrorCode.REQUEST_INVALID, "The body is not JSON.") from None
-    if not isinstance(data, dict):
-        raise ChamberlainError(ErrorCode.REQUEST_INVALID, "The body is not an object.")
-    return {str(key): value for key, value in data.items()}  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType]
+def grant_action(
+    ctx: Context, handle: str, action: str, data: Mapping[str, Any], policy: WritePolicy | None
+) -> dict[str, Any]:
+    """`POST /api/grants/{handle}/confirm|decline|revoke|keep`; the reply is the grant."""
+    if action == "confirm":
+        grant = confirm_grant(ctx, handle, data, policy)
+        sent = send_approved(ctx, grant, policy)
+        if sent is not None:
+            # The approved send went (or was tried) in this request: show its result.
+            return _grant_json(_grant(ctx, handle)) | {"send": asdict(sent)}
+    elif action == "decline":
+        grant = decline_grant(ctx, handle, policy)
+    elif action == "revoke":
+        grant = revoke_grant(ctx, handle, policy)
+    else:
+        grant = keep_grant(ctx, handle, policy)
+    return _grant_json(grant)
 
 
 # --- the seven operations (plain functions; tests call them directly) -------------

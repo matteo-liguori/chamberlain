@@ -11,11 +11,12 @@ from typing import Any
 
 import pytest
 from test_server import serving
-from viewer_rig import HOST, ORIGIN, Rig
+from viewer_rig import Rig
 
 from chamberlain.dictation import MAX_WAV_BYTES, DictationStatus, Transcript
 from chamberlain.surface.viewer import server
 from chamberlain.surface.viewer.dictation_api import DictationAPI
+from support.wsgi import HOST, ORIGIN
 
 WAV = b"RIFF" + (36).to_bytes(4, "little") + b"WAVEfmt " + bytes(32)
 READY = DictationStatus(

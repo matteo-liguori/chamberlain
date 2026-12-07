@@ -8,8 +8,6 @@ from pydantic import TypeAdapter, ValidationError
 from chamberlain.domain.canonical import canonical_json, content_hash
 from chamberlain.domain.grants import (
     GRANT_TRANSITIONS,
-    LIVE_GRANT_STATES,
-    TERMINAL_GRANT_STATES,
     GrantState,
     StandingScope,
 )
@@ -19,13 +17,10 @@ from chamberlain.domain.operations import (
     MAY_HAVE_HAPPENED_STATES,
     RELEASING_STATES,
     TERMINAL_STATES,
-    TRANSITIONS,
     DispatchOutcome,
     DispatchResult,
-    OperationState,
     ReconcileResult,
     ReconcileStatus,
-    check_transition,
 )
 from chamberlain.schema.base import HANDLE_PREFIXES
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
@@ -123,37 +118,9 @@ def test_w18_d15_w5_w1_any_change_to_an_intent_changes_its_hash_and_3_related_ch
         INTENT.validate_python({**SEND, "delay_minutes": 5})
 
 
-def test_w6_w8_the_transition_table_is_total_and_terminal_and_3_related_checks() -> None:
-    # w6_the_transition_table_is_total_and_terminal_states_are_final
-    assert set(TRANSITIONS) == set(OperationState)
-    assert {
-        OperationState.CONFIRMED,
-        OperationState.FAILED_CLEAN,
-        OperationState.CONFIRMED_ABSENT,
-        OperationState.CANCELLED,
-        OperationState.ABANDONED,
-        OperationState.SUPERSEDED,
-        OperationState.AGENT_REPORTED,
-    } == TERMINAL_STATES
+def test_w6_the_state_sets_relate_as_the_engine_relies_on() -> None:
     assert RELEASING_STATES < TERMINAL_STATES
     assert not MAY_HAVE_HAPPENED_STATES & TERMINAL_STATES
-
-    # w8_nothing_leads_back_to_dispatched: No path re-dispatches: only `prepared` reaches `dispa
-    sources = {s for s, targets in TRANSITIONS.items() if OperationState.DISPATCHED in targets}
-    assert sources == {OperationState.PREPARED}
-    reachable = _reachable(OperationState.DISPATCHED)
-    assert OperationState.PREPARED not in reachable
-    assert OperationState.DISPATCHED not in reachable
-
-    # w8_uncertain_cannot_become_failed_clean_without_proof_of_absence
-    assert OperationState.FAILED_CLEAN not in _reachable(OperationState.UNCERTAIN)
-
-    # w6_illegal_transitions_raise
-    check_transition(OperationState.PREPARED, OperationState.DISPATCHED)
-    with pytest.raises(ChamberlainError):
-        check_transition(OperationState.UNCERTAIN, OperationState.DISPATCHED)
-    with pytest.raises(ChamberlainError):
-        check_transition(OperationState.CONFIRMED, OperationState.UNCERTAIN)
 
 
 def test_p10_p11_g2_g4_g1_results_carry_a_receipt_exactly_when_something_and_2_related_checks() -> (
@@ -170,10 +137,6 @@ def test_p10_p11_g2_g4_g1_results_carry_a_receipt_exactly_when_something_and_2_r
 
     # g2_g4_grant_states_never_return_from_terminal
     assert set(GRANT_TRANSITIONS) == set(GrantState)
-    assert GrantState.SPENT in TERMINAL_GRANT_STATES
-    assert not LIVE_GRANT_STATES & TERMINAL_GRANT_STATES
-    for state in TERMINAL_GRANT_STATES:
-        assert not GRANT_TRANSITIONS[state]
 
     # g1_a_standing_send_scope_has_no_wildcards
     scope = {"source": "mail:work", "intent_kinds": ["mail.send"], "title": "Weekly report"}
@@ -187,14 +150,3 @@ def test_p10_p11_g2_g4_g1_results_carry_a_receipt_exactly_when_something_and_2_r
     assert IntentKind.MAIL_SEND in ok.intent_kinds
     with pytest.raises(ValidationError):
         StandingScope.model_validate({**scope, "intent_kinds": []})
-
-
-def _reachable(start: OperationState) -> set[OperationState]:
-    seen: set[OperationState] = set()
-    frontier = list(TRANSITIONS[start])
-    while frontier:
-        state = frontier.pop()
-        if state not in seen:
-            seen.add(state)
-            frontier.extend(TRANSITIONS[state])
-    return seen

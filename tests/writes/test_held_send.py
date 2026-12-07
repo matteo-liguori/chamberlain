@@ -1,6 +1,5 @@
 """Held sends: a drafted reply waits for the owner, then goes once on confirmation (W-48, W-49)."""
 
-import json
 from dataclasses import dataclass
 from typing import Any
 
@@ -12,22 +11,22 @@ from chamberlain.domain.intents import IntentKind
 from chamberlain.domain.operations import OperationState
 from chamberlain.memory.cards import CardService
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
+from chamberlain.surface.viewer.app import ViewerApp
 from chamberlain.writes import repo
-from chamberlain.writes.confirm import ConfirmationApp, Response
 from chamberlain.writes.held import ACTOR
 from chamberlain.writes.models import GrantRow, OperationRow, Proposal
 from support.write_rig import MAIL, WriteRig
+from support.wsgi import ORIGIN, Response, call
 
-ORIGIN = "http://127.0.0.1:5555"
 TOKEN = "t" * 43
 
 
 def confirm(rig: WriteRig, grant: str, content_sha256: str) -> Response:
     """The owner's click in the viewer: the real endpoint, with token and origin."""
-    app = ConfirmationApp(lambda: rig.engine().ctx, token=TOKEN, origin=ORIGIN, policy=rig.policy)
-    headers = {"Host": "127.0.0.1:5555", "X-Chamberlain-Token": TOKEN, "Origin": ORIGIN}
-    body = json.dumps({"content_sha256": content_sha256}).encode()
-    return app.handle("POST", f"/api/grants/{grant}/confirm", headers, body)
+    app = ViewerApp(lambda: rig.engine().ctx, token=TOKEN, origin=ORIGIN, policy=rig.policy)
+    return call(
+        app, TOKEN, "POST", f"/api/grants/{grant}/confirm", {"content_sha256": content_sha256}
+    )
 
 
 def owner_action(rig: WriteRig, title: str = "Approve the reply to Sophie: the dates") -> str:

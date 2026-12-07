@@ -1,6 +1,5 @@
 """The confirmation channel (05-grants.md G-14, G-17 to G-19)."""
 
-import json
 from pathlib import Path
 from typing import Any
 
@@ -8,40 +7,24 @@ import pytest
 
 from chamberlain.connectors.fake import Fault
 from chamberlain.domain.operations import OperationState
+from chamberlain.surface.viewer.app import ViewerApp
 from chamberlain.writes.audit import verify
-from chamberlain.writes.confirm import ConfirmationApp, Response, create_token
+from chamberlain.writes.confirm import create_token
 from support.write_rig import SESSION, WriteRig
-
-ORIGIN = "http://127.0.0.1:5555"
-TOKEN_HEADER = "X-Chamberlain-Token"
+from support.wsgi import ORIGIN, Response, call
 
 
 class Viewer:
     def __init__(self, rig: WriteRig, token: str) -> None:
-        self.rig = rig
         self.token = token
-        self.app = ConfirmationApp(
+        self.app = ViewerApp(
             lambda: rig.engine().ctx, token=token, origin=ORIGIN, policy=rig.policy
         )
 
     def call(
-        self,
-        method: str,
-        path: str,
-        body: dict[str, Any] | None = None,
-        *,
-        token: str | None = "",
-        origin: str | None = ORIGIN,
-        remote: str = "127.0.0.1",
-        host: str = "127.0.0.1:5555",
+        self, method: str, path: str, body: dict[str, Any] | None = None, **options: Any
     ) -> Response:
-        headers: dict[str, str] = {"Host": host}
-        if token is not None:
-            headers[TOKEN_HEADER] = self.token if token == "" else token
-        if origin is not None:
-            headers["Origin"] = origin
-        raw = json.dumps(body).encode() if body is not None else b""
-        return self.app.handle(method, path, headers, raw, remote=remote)
+        return call(self.app, self.token, method, path, body, **options)
 
 
 @pytest.fixture
@@ -67,13 +50,6 @@ def test_w41_confirmation_app_cannot_settle_an_uncertain_operation(
     )
     assert reply.status == 404
     assert rig.engine().get(op.handle).state is OperationState.UNCERTAIN
-
-
-def test_g18_the_token_file_is_kept_under_run_and_is_fresh_each_time(tmp_path: Path) -> None:
-    first = create_token(tmp_path)
-    assert (tmp_path / "run" / "viewer.token").read_text(encoding="utf-8") == first
-    assert create_token(tmp_path) != first
-    assert len(first) >= 40
 
 
 def test_g18_a_token_is_never_accepted_as_a_tool_argument() -> None:

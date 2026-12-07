@@ -1,13 +1,11 @@
 """The viewer's WSGI application: one gate in front of the shell, the views and the confirmations.
 
-Contract: docs/contracts/05-grants.md (G-14, G-17 to G-19). A request is one of three things:
+Contract: docs/contracts/05-grants.md (G-14, G-17 to G-19). A request is one of two things:
 
 - the shell: `GET /`, `/icon.svg`, `/manifest.json` and `GET /static/*.js|*.css`
   (`STATIC_FILES`). They hold no records, so they need no token, but they still need a loopback
   peer and the viewer's own Host (a rebinding page gets 403).
-- `/api/grants...`: handed whole to the writes track's `ConfirmationApp` for listing, exact
-  content, confirmation, decline, revocation and review.
-- every other `/api/...` request: a row of `ViewerApp._routes`, the index of the viewer's API.
+- every `/api/...` request: a row of `ViewerApp._routes`, the index of the viewer's API.
   To add a route, write a handler `handler(request) -> dict` (see `routes.py`) in the module that
   owns the feature and add one row there. A path with no row is a 404.
 
@@ -39,6 +37,7 @@ from chamberlain.surface.viewer import (
     chat_api,
     complex_api,
     dictation_api,
+    grants_api,
     owner_api,
     preferences_api,
     presence,
@@ -61,13 +60,13 @@ from chamberlain.surface.viewer.routes import (
     CARD,
     GRANT,
     LOCAL_EVENT,
+    MAX_BODY,
     RUN,
     Request,
     Route,
     find,
     route,
 )
-from chamberlain.writes.confirm import MAX_BODY, ConfirmationApp
 from chamberlain.writes.held import count_standalone_for_pass
 from chamberlain.writes.models import WritePolicy
 
@@ -146,7 +145,6 @@ class ViewerApp:
         self._refused: queue.SimpleQueue[tuple[str, str]] = queue.SimpleQueue()
         self._policy = policy
         self._restart = restart
-        self._confirm = ConfirmationApp(context, token=token, origin=origin, policy=policy)
         self._table = self._routes()
 
     # --- the API ----------------------------------------------------------------------
@@ -198,6 +196,14 @@ class ViewerApp:
                 "POST",
                 rf"/api/owner/(?P<handle>{ACTION})/(?P<response>done|decline)",
                 owner_api.respond,
+            ),
+            # grants: listing, exact content, confirm, decline, revoke, keep
+            route("GET", "/api/grants", grants_api.listing),
+            route("GET", rf"/api/grants/(?P<handle>{GRANT})", grants_api.show),
+            route(
+                "POST",
+                rf"/api/grants/(?P<handle>{GRANT})/(?P<action>confirm|decline|revoke|keep)",
+                grants_api.act,
             ),
             # larger card limits
             route("GET", "/api/complex", complex_api.overview),
@@ -351,13 +357,6 @@ class ViewerApp:
             return self._reply(start_response, refusal.status, _error("forbidden", "Refused."))
         if path in STATIC_FILES:
             return self._static(environ, start_response, path)
-        if path == "/api/grants" or path.startswith("/api/grants/"):
-            try:
-                return self._confirm(environ, _with_headers(start_response))
-            except ChamberlainError as error:
-                return self._reply(
-                    start_response, _status(error), _error(error.code.value, error.message)
-                )
         if path.startswith("/api/"):
             return self._api(environ, start_response, method, found)
         return self._reply(start_response, 404, _error("not_found", "No such page."))
@@ -450,17 +449,6 @@ def _with_code(start_response: StartResponse) -> StartResponse:
 
     def wrapped(status: str, headers: list[tuple[str, str]], *rest: Any) -> object:
         extra = [] if code is None else [(codeprint.CODE_HEADER, code)]
-        return start_response(status, [*headers, *extra], *rest)
-
-    return wrapped
-
-
-def _with_headers(start_response: StartResponse) -> StartResponse:
-    """Add the security headers to what the confirmation app answers."""
-
-    def wrapped(status: str, headers: list[tuple[str, str]], *rest: Any) -> object:
-        present = {name.lower() for name, _ in headers}
-        extra = [(n, v) for n, v in SECURITY_HEADERS if n.lower() not in present]
         return start_response(status, [*headers, *extra], *rest)
 
     return wrapped

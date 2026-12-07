@@ -53,10 +53,6 @@ GRANT_TRANSITIONS: dict[GrantState, frozenset[GrantState]] = {
     _G.LAPSED: frozenset(),
 }
 
-TERMINAL_GRANT_STATES = frozenset(s for s, targets in GRANT_TRANSITIONS.items() if not targets)
-LIVE_GRANT_STATES = frozenset({_G.PROPOSED, _G.ACTIVE, _G.SUSPENDED})
-"""A grant in one of these states is a live owner (M-4)."""
-
 
 class Requirement(StrEnum):
     """What it takes to activate a grant (G-12 to G-14)."""

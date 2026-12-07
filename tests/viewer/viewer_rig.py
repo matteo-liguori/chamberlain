@@ -1,7 +1,5 @@
 """The real wired app behind a `ViewerApp`, called with WSGI environs and no sockets."""
 
-import io
-import json
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -12,15 +10,14 @@ from chamberlain.connectors.fake import FakeProvider
 from chamberlain.domain.intents import MailSend
 from chamberlain.ports.clock import ManualClock
 from chamberlain.surface.viewer.app import ViewerApp
-from chamberlain.writes.confirm import Response, create_token
+from chamberlain.writes.confirm import create_token
 from chamberlain.writes.core import Engine
 from chamberlain.writes.models import Proposal, WritePolicy
 from support.wired import Wired
+from support.wsgi import ORIGIN, Response, call
 
 MAIL = "mail:test"
 CALENDAR = "calendar:test"
-ORIGIN = "http://127.0.0.1:5555"
-HOST = "127.0.0.1:5555"
 
 
 class Rig:
@@ -61,50 +58,9 @@ class Rig:
         return made
 
     def call(
-        self,
-        method: str,
-        path: str,
-        body: dict[str, Any] | None = None,
-        *,
-        token: str | None = "",
-        origin: str | None = ORIGIN,
-        host: str | None = HOST,
-        remote: str = "127.0.0.1",
-        content_type: str | None = "application/json",
-        headers: dict[str, str] | None = None,
+        self, method: str, path: str, body: dict[str, Any] | None = None, **options: Any
     ) -> Response:
         """One request through the WSGI app; returns status and decoded JSON body."""
-        raw = json.dumps(body).encode() if body is not None else b""
-        target, _, query = path.partition("?")
-        environ: dict[str, Any] = {
-            "REQUEST_METHOD": method,
-            "PATH_INFO": target,
-            "QUERY_STRING": query,
-            "REMOTE_ADDR": remote,
-            "CONTENT_LENGTH": str(len(raw)),
-            "wsgi.input": io.BytesIO(raw),
-        }
-        if host is not None:
-            environ["HTTP_HOST"] = host
-        if token is not None:
-            environ["HTTP_X_CHAMBERLAIN_TOKEN"] = self.token if token == "" else token
-        if origin is not None:
-            environ["HTTP_ORIGIN"] = origin
-        if content_type is not None:
-            environ["CONTENT_TYPE"] = content_type
-        for name, value in (headers or {}).items():
-            environ["HTTP_" + name.upper().replace("-", "_")] = value
-        seen: dict[str, Any] = {}
-
-        def start_response(status: str, response_headers: list[tuple[str, str]], *_: Any) -> None:
-            seen["status"] = int(status.split()[0])
-            seen["headers"] = dict(response_headers)
-
-        chunks = b"".join(self.viewer(environ, start_response))
-        self.last_headers: dict[str, str] = seen["headers"]
-        self.last_bytes = chunks
-        try:
-            decoded = json.loads(chunks) if chunks else {}
-        except ValueError:
-            decoded = {}
-        return Response(seen["status"], decoded)
+        reply = call(self.viewer, self.token, method, path, body, **options)
+        self.last_headers, self.last_bytes = reply.headers, reply.raw
+        return reply

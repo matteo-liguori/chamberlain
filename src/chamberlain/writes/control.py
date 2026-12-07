@@ -7,7 +7,7 @@ before it is prepared, and a dispatched one can never be touched here.
 
 import logging
 import sqlite3
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 
 from chamberlain.domain.intents import attachments_of
 from chamberlain.domain.operations import (
@@ -28,12 +28,11 @@ from chamberlain.writes.transitions import build_receipt, move_operation
 log = logging.getLogger("chamberlain.writes")
 
 
-def release_holds(artifacts: ArtifactService | None, op: OperationRow) -> None:
+def release_holds(artifacts: ArtifactService, op: OperationRow) -> None:
     """Let go of the attachments an operation held (M-11)."""
-    if artifacts is None or op.intent_json is None:
+    if op.intent_json is None:
         return
-    intent = op.intent()
-    for attachment in attachments_of(intent):
+    for attachment in attachments_of(op.intent()):
         try:
             artifacts.release_owner(attachment.artifact, op.handle)
         except ChamberlainError:
@@ -48,7 +47,7 @@ def cancel_operation(
     handle: str,
     *,
     actor: str,
-    release: Callable[[OperationRow], None],
+    artifacts: ArtifactService,
 ) -> OperationRow:
     """`proposed | authorised -> cancelled`; a waiting proposal is withdrawn with it."""
     op = repo.get_operation(db, handle)
@@ -91,7 +90,7 @@ def cancel_operation(
     waiting = repo.proposed_one_off(db, op.source_id, op.intent_sha256)
     if waiting is not None:
         grants.revoke(waiting.handle, actor=actor)
-    release(moved)
+    release_holds(artifacts, moved)
     return moved
 
 
@@ -104,7 +103,7 @@ class Control:
         clock: Clock,
         audit: AuditChain,
         policy: WritePolicy,
-        artifacts: ArtifactService | None = None,
+        artifacts: ArtifactService,
     ) -> None:
         self._db = db
         self._clock = clock
@@ -133,5 +132,5 @@ class Control:
             self._grants,
             handle,
             actor=actor,
-            release=lambda op: release_holds(self._artifacts, op),
+            artifacts=self._artifacts,
         )

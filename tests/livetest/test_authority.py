@@ -28,7 +28,7 @@ FORBIDDEN_NAMES = {
     "revoke_grant",
     "keep_grant",
     "resolve_operation",
-    "ConfirmationApp",
+    "grant_action",
     "Engine",
 }
 
