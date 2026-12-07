@@ -7,7 +7,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from conn_support import MemorySecrets
+from support.memory_secrets import MemorySecrets
 
 
 @pytest.fixture

@@ -8,10 +8,10 @@ from pathlib import Path
 import pytest
 
 from chamberlain.connections.setup import provider_setup
-from chamberlain.connectors.calendar_support.secrets import FileStore
 from chamberlain.connectors.google_calendar import auth
 from chamberlain.connectors.google_calendar import setup as google_setup
 from chamberlain.connectors.thunderbird import setup as thunderbird_setup
+from support.memory_secrets import MemorySecrets
 
 
 @pytest.mark.parametrize("explicit_bridge", [False, True])
@@ -44,11 +44,11 @@ def test_google_setup_preserves_terminal_credential_entry(
     data_root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     out = StringIO()
-    store = FileStore(data_root)
+    store = MemorySecrets()
     client_id = "fixture.apps.googleusercontent.com"
     client_secret = "fixture-secret"
 
-    def select_store(data: str) -> FileStore:
+    def select_store(data: str) -> MemorySecrets:
         assert Path(data) == data_root
         return store
 

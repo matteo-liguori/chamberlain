@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 import yaml
-from conn_support import MemorySecrets, full_profile, write_profile
+from conn_support import full_profile, write_profile
 
 from chamberlain.connections import (
     load_connections,
@@ -21,6 +21,7 @@ from chamberlain.connections.load import dump_connections, profile_path
 from chamberlain.domain.grants import Requirement
 from chamberlain.ports.clock import ManualClock
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
+from support.memory_secrets import MemorySecrets
 
 
 def test_s16_s17_a_missing_profile_is_an_empty_one_and_3_related_checks(

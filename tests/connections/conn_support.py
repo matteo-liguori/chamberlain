@@ -6,22 +6,6 @@ from typing import Any
 import yaml
 
 
-class MemorySecrets:
-    """A `SecretStore` that keeps everything in a dict (never the real credential store)."""
-
-    def __init__(self) -> None:
-        self.items: dict[tuple[str, str], str] = {}
-
-    def get(self, service: str, name: str) -> str | None:
-        return self.items.get((service, name))
-
-    def set(self, service: str, name: str, value: str) -> None:
-        self.items[(service, name)] = value
-
-    def delete(self, service: str, name: str) -> bool:
-        return self.items.pop((service, name), None) is not None
-
-
 def full_profile() -> dict[str, Any]:
     """One source of every kind, with synthetic ids."""
     return {
