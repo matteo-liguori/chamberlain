@@ -160,27 +160,16 @@ class CompletedOwnerPass:
 
 
 def completed_owner_passes(
-    db: sqlite3.Connection, after: str, now: str, *, unchecked_toast_only: bool = False
+    db: sqlite3.Connection, after: str, now: str
 ) -> list[CompletedOwnerPass]:
     rows = db.execute(
         "SELECT handle, schedule, session, started_at, finished_at FROM runs "
-        "WHERE state = 'finished' AND (? = 0 OR owner_toast_checked_at IS NULL) "
+        "WHERE state = 'finished' "
         "AND session IS NOT NULL AND started_at IS NOT NULL AND finished_at BETWEEN ? AND ? "
         "ORDER BY finished_at, handle",
-        (unchecked_toast_only, after, now),
+        (after, now),
     )
     return [CompletedOwnerPass(*row) for row in rows]
-
-
-def claim_owner_toast(db: sqlite3.Connection, run: str, now: str) -> bool:
-    return (
-        db.execute(
-            "UPDATE runs SET owner_toast_checked_at = ? "
-            "WHERE handle = ? AND state = 'finished' AND owner_toast_checked_at IS NULL",
-            (now, run),
-        ).rowcount
-        == 1
-    )
 
 
 def new_open_owner_action_count(db: sqlite3.Connection, run: str, now: str) -> int:

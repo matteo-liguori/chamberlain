@@ -169,13 +169,6 @@ The open viewer flashes its title once per recently finished pass with new pendi
 requests. A gold dot stays visible while those requests are still waiting, for up to 24 hours
 after the pass. Older requests remain in Needs you.
 
-With `viewer.notify_owner_on_pass: true`, the Windows operator tick announces each finished
-pass with new requests still waiting for you. The notification contains the schedule label
-and count. It uses the built-in Windows PowerShell Start menu identity, with Chamberlain
-attribution in the notification. The tick checks completed passes up to 24 hours old and
-records its claim before giving each toast to Windows. Rehearsals and interactive sessions
-do not produce these notifications.
-
 ## Installing the tick and the agent automations
 
 ```text

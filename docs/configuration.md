@@ -60,7 +60,6 @@ tick:                            # the operating system tick (`chamberlain sched
 
 viewer:
   open_on_start: false           # open the viewer whenever an agent session starts (its own app window, reused)
-  notify_owner_on_pass: false    # Windows toast when a finished scheduled pass leaves new things for you
   voice: local                   # dictation engine: local (on this computer) or browser; unset until you choose
   theme: system                  # system (default), light or dark
   # voice and theme are the viewer's remembered choices: picking one in the viewer writes it here
