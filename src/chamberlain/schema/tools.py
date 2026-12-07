@@ -17,16 +17,9 @@ from chamberlain.domain.mail import FolderRole
 from chamberlain.domain.operations import OperationState
 from chamberlain.limits import (
     ACTION_TITLE_MAX,
-    CARD_GOAL_MAX,
-    CARD_RECOGNISE_MAX,
-    CARD_RULES_MAX,
-    CARD_TITLE_MAX,
-    COMPLEX_POSITION_MAX,
     COMPLEX_REASON_MAX,
     DIGEST_MAX_CHARS,
     EVIDENCE_MAX,
-    FACT_FIELD_MAX,
-    FACT_SUBJECT_MAX,
     FIND_LIMIT_MAX,
     FIX_MAX,
     NEXT_WORK_ITEMS_MAX,
@@ -606,8 +599,8 @@ class KeepRequest(ToolRequest):
     kind: KeepKind
     owner: Handle | None = Field(default=None, description="Not for a fact.")
     reason: str | None = Field(default=None, min_length=1, max_length=REASON_MAX)
-    subject: str | None = Field(default=None, max_length=FACT_SUBJECT_MAX)
-    field: str | None = Field(default=None, max_length=FACT_FIELD_MAX)
+    subject: str | None = None
+    field: str | None = None
     text: str | None = Field(default=None, max_length=PAGE_CHARS)
     from_handle: Handle | None = None
     attachment: str | None = Field(default=None, pattern=r"^[A-Za-z0-9._-]{1,64}$")
@@ -686,14 +679,13 @@ class CardOp(StrEnum):
 class CardFields(Model):
     """Replaces the named fields; there is no append (T-12, M-14)."""
 
-    title: str | None = Field(default=None, min_length=1, max_length=CARD_TITLE_MAX)
-    goal: str | None = Field(default=None, max_length=CARD_GOAL_MAX)
-    position: str | None = Field(default=None, max_length=COMPLEX_POSITION_MAX)
-    """A normal card holds 1,500 characters here; only an approved complex card may use the rest."""
-    rules: str | None = Field(default=None, max_length=CARD_RULES_MAX)
+    title: str | None = Field(default=None, min_length=1)
+    goal: str | None = None
+    position: str | None = None
+    """A normal card holds 1,500 characters here; only an approved complex card may use more."""
+    rules: str | None = None
     recognise: str | None = Field(
         default=None,
-        max_length=CARD_RECOGNISE_MAX,
         description=(
             "Who and what identifies this matter: people, organisations, reference numbers, "
             "topics. Used to recognise new mail."

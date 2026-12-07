@@ -129,20 +129,6 @@ def insert(
     return db.execute(_insert_sql(table, values, verb), tuple(values.values()))
 
 
-def insert_many(
-    db: sqlite3.Connection,
-    table: str,
-    columns: Sequence[str],
-    rows: Iterable[Sequence[object]],
-    *,
-    or_ignore: bool = False,
-) -> None:
-    """INSERT many rows that share their columns."""
-    verb = "INSERT OR IGNORE" if or_ignore else "INSERT"
-    sql = _insert_sql(table, dict.fromkeys(columns), verb)
-    db.executemany(sql, rows)
-
-
 def insert_if_absent(
     db: sqlite3.Connection, table: str, values: Mapping[str, object], key: Sequence[str]
 ) -> sqlite3.Cursor:
@@ -162,11 +148,6 @@ def upsert(
 
 def _key(key: Sequence[str]) -> str:
     return ", ".join(_name(column) for column in key)
-
-
-def integrity_ok(connection: sqlite3.Connection) -> bool:
-    """SQLite's quick check."""
-    return connection.execute("PRAGMA quick_check(1)").fetchone()[0] == "ok"
 
 
 def connect(path: Path | str, *, must_exist: bool = False) -> sqlite3.Connection:

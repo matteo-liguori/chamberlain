@@ -249,14 +249,14 @@ def sweep(ctx, now) -> SweepReport
   rows; scan for orphans; rotate system files.
 - **M-23** A deletion that fails (file locked) is recorded and retried next
   sweep; it is reported in `doctor`, never ignored.
-- **M-24** Backups MUST exclude the artifact folder's released content and
-  MUST NOT be able to revive an expired artifact, a closed card's body or a
-  compacted record: restore replays the sweeper before the store is used.
+- **M-24** Backups MUST exclude the artifact folder's released content: a backup is the
+  database file only, so it cannot revive an expired artifact's bytes. There is no restore
+  command; the owner brings a backup back by hand.
   The rolling backup (`memory.sweeper.daily_backup`) runs right after the tick's sweep, at most
   once a day: not on the same local day as `memory.last_backup_at` (the profile's zone) nor
   within 20 hours of it. It writes the day's slot (`daily-<n>`, plus `weekly-<n>` on Mondays;
   2 of each) with SQLite's online backup, then prunes slots beyond those counts. A rehearsal
-  copy and a restore take none.
+  copy takes none.
 
 ## Orphans and quarantine
 
@@ -269,7 +269,7 @@ def sweep(ctx, now) -> SweepReport
   | --- | --- |
   | root | `chamberlain.sqlite3` (`-wal`, `-shm`), the rehearsal markers, and the folders below |
   | `config/` | `connections.yaml`, `owner-instructions.yaml`, `report-template.yaml`, v1's `*.as-imported-*` copies; `guidance/*.yaml` |
-  | `backups/` | the slots `daily-*.sqlite3`, `weekly-*.sqlite3`; kept: `seed-recognise-*/` (the store before v1's hints were applied: owner ruling) |
+  | `backups/` | the slots `daily-*.sqlite3`, `weekly-*.sqlite3` |
   | `logs/` | `tick.err`, `*.log`; `live-test/*.json`, `*.md` |
   | `run/` | the viewer's `viewer.json`, `viewer.token`, `viewer-{page,requests,launch,restart}.json`, `*.tmp`, `thunderbird-closed`, `livetest-fault.json`, `tick-task.xml`, a rehearsal's `codex-running`, `transcript.jsonl`, `codex.stderr.log`; `owl-freshness/*.lock`; kept: `viewer-browser/`, `codex-fallback-*/` |
   | `bridge/` | `runtime.json`, `native-host(.cmd)`, `chamberlain-bridge-*.xpi`, the host manifest (also in `manifest/`); kept: `build/` |
