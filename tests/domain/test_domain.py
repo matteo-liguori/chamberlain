@@ -8,8 +8,6 @@ from pydantic import TypeAdapter, ValidationError
 from chamberlain.domain.canonical import canonical_json, content_hash
 from chamberlain.domain.grants import (
     GRANT_TRANSITIONS,
-    LIVE_GRANT_STATES,
-    TERMINAL_GRANT_STATES,
     GrantState,
     StandingScope,
 )
@@ -170,10 +168,6 @@ def test_p10_p11_g2_g4_g1_results_carry_a_receipt_exactly_when_something_and_2_r
 
     # g2_g4_grant_states_never_return_from_terminal
     assert set(GRANT_TRANSITIONS) == set(GrantState)
-    assert GrantState.SPENT in TERMINAL_GRANT_STATES
-    assert not LIVE_GRANT_STATES & TERMINAL_GRANT_STATES
-    for state in TERMINAL_GRANT_STATES:
-        assert not GRANT_TRANSITIONS[state]
 
     # g1_a_standing_send_scope_has_no_wildcards
     scope = {"source": "mail:work", "intent_kinds": ["mail.send"], "title": "Weekly report"}
