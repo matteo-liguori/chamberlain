@@ -565,6 +565,17 @@ def stale_uncertain(db: sqlite3.Connection, before: str) -> list[OperationRow]:
     return [_operation(row) for row in rows]
 
 
+def unverified_confirmed(db: sqlite3.Connection, since: str) -> list[OperationRow]:
+    """Confirmed writes since `since` that no server read has verified (W-14)."""
+    rows = db.execute(
+        "SELECT * FROM operations WHERE state = 'confirmed' AND server_verified = 0 "
+        "AND intent_json IS NOT NULL AND prepared_json IS NOT NULL AND updated_at >= ? "
+        "ORDER BY updated_at, handle",
+        (since,),
+    ).fetchall()
+    return [_operation(row) for row in rows]
+
+
 def sends_due_recheck(db: sqlite3.Connection, before: str) -> list[OperationRow]:
     """Uncertain writes dispatched at or before `before` that have not had their re-check (W-37)."""
     rows = db.execute(

@@ -62,6 +62,7 @@ def maintain(ctx: Context, policy: WritePolicy | None = None) -> MaintenanceRepo
     recovered = engine.recover()
     outside.close_unreported_outside(engine)
     rechecked = resend.recheck_sends(engine)
+    engine.upgrade_verification()
     changed = engine.grants.sweep()
     compacted = compact_operations(ctx)
     abandoned = abandon_stale(engine)
