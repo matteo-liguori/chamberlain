@@ -287,9 +287,9 @@ For each rule: approve it, edit the wording, or strike it. Write notes directly 
 
 ## harness.review: Reviewing how you work
 
-- Trigger: `{'event': 'harness.review'}`; shown event; priority 30; cap 320 chars (new). Raised every few weeks, only when the harness logged a new way of working outside its tools. It comes after all other items and the pass report.
+- Trigger: `{'event': 'harness.review'}`; shown event; priority 30; cap 320 chars (new). Raised every few weeks, only when the harness logged a new way of working outside its tools. In a staged pass it runs in the maintenance stage, before the report; otherwise it comes after all other items.
 
-> Do this last. The list is what you ran outside these tools. Which repeated workarounds should a harness feature replace? Does anything worry you? Keep each as a finding: idea or worrying, a bar, one sentence. Then mark it handled. Leave it out of every report.
+> Do this last. Review work done outside these tools. Which workarounds should a harness feature replace? What worries you? Keep a note on this event for each: idea or worrying, a bar, one sentence. Then mark it handled. Leave it out of every report.
 
 
 ## storage.orphans: Unknown files set aside

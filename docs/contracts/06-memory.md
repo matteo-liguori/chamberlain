@@ -374,7 +374,7 @@ crash-mid-sweep, checking after each sweep:
   `review.new_patterns` (default 5) patterns were added since the last round and at least
   `review.min_days` (3) have passed, or after `review.max_days` (60) if any pattern was added,
   the harness opens a round and raises
-  `harness.review` (07, A-1c). Findings go in with `keep` kind `finding` (02, T-10c). A worrying
+  `harness.review` (07, A-1c). Findings go in with `keep` kind `note` (02, T-10c). A worrying
   finding is offered to the report writer, who can include it when it matters to the owner or
   affects coverage. With a daily report it stops being offered only after the assigned scheduled
   session receives the complete concern line from its pass's outline and saves a report. A partial
