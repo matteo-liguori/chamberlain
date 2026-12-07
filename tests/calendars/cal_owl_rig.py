@@ -4,10 +4,10 @@ from cal_bridge import FakeCalendarBridge
 from cal_rigs import new_uid
 
 from chamberlain.connectors.calendar_support import ics
-from chamberlain.connectors.fake.world import Fault
 from chamberlain.domain.calendar import EventFields, EventStatus
 from chamberlain.ports.calendar import CalendarPort
 from chamberlain.ports.clock import ManualClock
+from chamberlain_dev.fakes.world import Fault
 
 
 class OwlRig:

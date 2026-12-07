@@ -8,7 +8,6 @@ from cal_bridge import FakeCalendarBridge
 
 from chamberlain.connectors.calendar_support import ics
 from chamberlain.connectors.calendar_support.port import payload
-from chamberlain.connectors.fake.world import Fault
 from chamberlain.connectors.thunderbird.calendar import (
     OwlBinding,
     ThunderbirdCalendar,
@@ -21,6 +20,7 @@ from chamberlain.domain.intents import CalendarCreate, CalendarDelete, CalendarU
 from chamberlain.domain.operations import DispatchOutcome, ReconcileStatus
 from chamberlain.ports.clock import ManualClock
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
+from chamberlain_dev.fakes.world import Fault
 
 SOURCE = "calendar:test"
 START = datetime(2027, 3, 1, 10, 0, tzinfo=UTC)

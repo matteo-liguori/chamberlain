@@ -8,12 +8,12 @@ it are then skipped, visibly.
 
 from typing import Protocol
 
-from chamberlain.connectors.fake.world import Fault
 from chamberlain.domain.calendar import EventFields
 from chamberlain.domain.mail import FolderRole
 from chamberlain.ports.calendar import CalendarPort
 from chamberlain.ports.contacts import ContactsPort
 from chamberlain.ports.mail import MailPort
+from chamberlain_dev.fakes.world import Fault
 
 __all__ = ["CalendarRig", "ContactsRig", "Fault", "MailRig"]
 

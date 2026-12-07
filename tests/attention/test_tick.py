@@ -18,14 +18,14 @@ from chamberlain.attention.models import (
     MailBatch,
     SourceSnapshot,
 )
-from chamberlain.connectors.fake import FakeProvider, Fault
-from chamberlain.connectors.fake.world import FAKE_SIGN_IN_FIX
 from chamberlain.domain.capabilities import HealthState
 from chamberlain.domain.events import EventKind
 from chamberlain.memory.repo import ActionLine, CardRow
 from chamberlain.ports.clock import ManualClock
 from chamberlain.writes.repo import GrantAlert as GrantRow
 from chamberlain.writes.repo import OperationAlert as OperationRow
+from chamberlain_dev.fakes import FakeProvider, Fault
+from chamberlain_dev.fakes.world import FAKE_SIGN_IN_FIX
 
 
 def kinds(ctx: Context) -> list[str]:

@@ -10,10 +10,10 @@ from chamberlain.app.core import App
 from chamberlain.attention import repo
 from chamberlain.attention.handlers import HANDLERS, HOOKS
 from chamberlain.attention.models import draft
-from chamberlain.connectors.fake import FakeProvider
 from chamberlain.domain.events import EventKind
 from chamberlain.domain.mail import Folder, FolderRole
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
+from chamberlain_dev.fakes import FakeProvider
 
 
 @pytest.mark.parametrize("listing_unavailable", [False, True])

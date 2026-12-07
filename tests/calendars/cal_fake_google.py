@@ -14,10 +14,10 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from chamberlain.connectors.calendar_support.http import HttpReply, TransportFailure
 from chamberlain.connectors.calendar_support.rrule import parse_rrule
-from chamberlain.connectors.fake.world import Fault
 from chamberlain.connectors.google_calendar import mapping
 from chamberlain.domain.recurrence import expand, occurrence_id, parse_occurrence_id
 from chamberlain.ports.clock import ManualClock
+from chamberlain_dev.fakes.world import Fault
 
 Json = dict[str, Any]
 PREFIX = "/calendar/v3"

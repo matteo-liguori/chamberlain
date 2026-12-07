@@ -16,7 +16,7 @@ from chamberlain.connections import (
     to_document,
 )
 from chamberlain.connections.build import build_router, build_runtime
-from chamberlain.connections.load import dump_connections, profile_path
+from chamberlain.connections.load import dump_connections, profile_path, set_agent
 from chamberlain.domain.grants import Requirement
 from chamberlain.ports.clock import ManualClock
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
@@ -294,3 +294,15 @@ def test_s16_the_stored_binding_of_every_kind_keeps_its_field_order() -> None:
         "calendar:dav": '{"label":"",' + head + ',"kind":"caldav","url":"https://h/u/cal/",'
         '"username":"u","credential":"cr","address":"a@b.c"}',
     }
+
+
+def test_a_section_the_core_does_not_know_loads_and_survives_an_edit(data_root: Path) -> None:
+    """The dev package keeps `live_test` here; the core must neither refuse nor drop it."""
+    path = profile_path(data_root)
+    path.parent.mkdir(parents=True)
+    path.write_text("version: 1\nlive_test: {enabled: true} # theirs\n", encoding="utf-8")
+
+    assert load_connections(data_root).sources == {}
+    assert set_agent(data_root, "claude")
+
+    assert "live_test: {enabled: true} # theirs" in path.read_text(encoding="utf-8")

@@ -7,7 +7,6 @@ import pytest
 from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
 
-from chamberlain.connectors.fake import Fault
 from chamberlain.domain.canonical import sha256_bytes
 from chamberlain.domain.handles import HandleKind
 from chamberlain.domain.intents import (
@@ -28,6 +27,7 @@ from chamberlain.limits import (
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.writes import control, repo
 from chamberlain.writes.maintenance import maintain
+from chamberlain_dev.fakes import Fault
 from support.write_rig import (
     CALENDAR,
     MAIL,

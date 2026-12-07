@@ -85,7 +85,6 @@ STATIC_FILES: dict[str, tuple[str, str]] = {
     "/static/calendar.js": ("calendar.js", "text/javascript; charset=utf-8"),
     "/static/calendar.css": ("calendar.css", "text/css; charset=utf-8"),
     "/static/complex.js": ("complex.js", "text/javascript; charset=utf-8"),
-    "/static/livetest.js": ("livetest.js", "text/javascript; charset=utf-8"),
     "/static/report.js": ("report.js", "text/javascript; charset=utf-8"),
     "/static/owner.js": ("owner.js", "text/javascript; charset=utf-8"),
     "/static/owner.css": ("owner.css", "text/css; charset=utf-8"),
@@ -172,7 +171,6 @@ class ViewerApp:
             route("GET", "/api/cards", read_api.cards),
             route("GET", "/api/timeline", read_api.timeline),
             route("GET", "/api/activity", read_api.activity),
-            route("GET", "/api/live-test", read_api.live_test),
             route("GET", "/api/storage", read_api.storage),
             # scheduled passes: show them, operate the opt-in dispatcher
             route("GET", "/api/runs", self._runs),

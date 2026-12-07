@@ -14,7 +14,6 @@ import pytest
 from chamberlain.app.context import SourceRouter
 from chamberlain.app.wiring import run_tick
 from chamberlain.attention import delivery_check
-from chamberlain.connectors.fake import FakeProvider
 from chamberlain.domain.capabilities import HealthState
 from chamberlain.domain.grants import GrantState
 from chamberlain.domain.testmark import DELIVERY_MARK, carries_delivery_mark
@@ -26,6 +25,7 @@ from chamberlain.writes import delivery_check as grants
 from chamberlain.writes import repo
 from chamberlain.writes.confirm import confirm_grant
 from chamberlain.writes.models import WritePolicy
+from chamberlain_dev.fakes import FakeProvider
 from support.wired import Wired
 
 MAIL = "mail:test"

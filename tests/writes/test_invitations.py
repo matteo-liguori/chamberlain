@@ -4,7 +4,6 @@ from datetime import UTC, datetime
 
 import pytest
 
-from chamberlain.connectors.fake.world import StoredEvent
 from chamberlain.domain.calendar import EventFields, EventStatus, Response
 from chamberlain.domain.grants import StandingScope
 from chamberlain.domain.handles import HandleKind
@@ -23,6 +22,7 @@ from chamberlain.schema.tools import OpenRequest, OpenResponse
 from chamberlain.writes.authorise import authorise, requirement_needed
 from chamberlain.writes.confirm import confirm_grant
 from chamberlain.writes.render import EVENT_ATTENDEES_REF, describe_intent
+from chamberlain_dev.fakes.world import StoredEvent
 from support.write_rig import (
     CALENDAR,
     CALENDAR_B,

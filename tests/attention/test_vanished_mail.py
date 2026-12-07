@@ -7,8 +7,8 @@ import pytest
 
 from chamberlain.app.context import Context
 from chamberlain.attention import repo, tick, vanished
-from chamberlain.connectors.fake import FakeProvider
 from chamberlain.ports.clock import ManualClock
+from chamberlain_dev.fakes import FakeProvider
 
 SOURCE = "mail:test"
 

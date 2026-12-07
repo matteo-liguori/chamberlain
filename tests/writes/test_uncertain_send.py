@@ -12,7 +12,6 @@ import pytest
 
 from chamberlain.attention.detectors.operations import send_missing
 from chamberlain.attention.models import DetectorInput
-from chamberlain.connectors.fake import Fault
 from chamberlain.domain.events import EventKind
 from chamberlain.domain.operations import OperationState
 from chamberlain.limits import UNCERTAIN_ABANDON_DAYS, UNCERTAIN_SEND_RECHECK_HOURS
@@ -21,6 +20,7 @@ from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.writes import repo
 from chamberlain.writes.maintenance import maintain
 from chamberlain.writes.resend import propose_redo
+from chamberlain_dev.fakes import Fault
 from support.write_rig import MAIL, OWNER, OWNER_B, WriteRig, make_rig
 
 MAIL_B = "mail:two"

@@ -19,13 +19,13 @@ import pytest
 from chamberlain.app.context import Context
 from chamberlain.attention import older, repo, tick, watermark
 from chamberlain.attention.suggest import Suggester
-from chamberlain.connectors.fake import FakeProvider
-from chamberlain.connectors.fake.mail import FakeMail
-from chamberlain.connectors.fake.world import Fault
 from chamberlain.domain.capabilities import HealthState
 from chamberlain.domain.mail import FolderRole, MailQuery, MessageSummary, message_key
 from chamberlain.ports.clock import ManualClock
 from chamberlain.ports.page import Gap, Page
+from chamberlain_dev.fakes import FakeProvider
+from chamberlain_dev.fakes.mail import FakeMail
+from chamberlain_dev.fakes.world import Fault
 
 SOURCE = "mail:test"
 OWNER = "owner@example.org"

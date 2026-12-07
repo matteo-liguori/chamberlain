@@ -83,47 +83,13 @@ def _parse_profile(text: str) -> Connections:
     return parse_connections(raw)  # pyright: ignore[reportUnknownArgumentType]
 
 
-def _member(mapping: MappingNode, name: str) -> MappingNode | None:
+def yaml_member(mapping: MappingNode, name: str) -> MappingNode | None:
     for key, value in reversed(mapping.value):
         if isinstance(key, ScalarNode) and key.value == name:
             if not isinstance(value, MappingNode):
                 raise _invalid(f"The {name} section must be a mapping.", field=name)
             return value
     return None
-
-
-def _insert_calendar(text: str, source: str) -> str:
-    """Use YAML node positions to insert a mapping entry and preserve surrounding text."""
-    top = yaml.compose(text, Loader=yaml.SafeLoader)  # pyright: ignore[reportUnknownMemberType]
-    if not isinstance(top, MappingNode):
-        raise _invalid("The connection profile must be a mapping.")
-    keys = [json.dumps(source)]
-    live = _member(top, "live_test")
-    if live is None:
-        keys[:0] = ["live_test", "calendars"]
-        target = top
-    else:
-        calendars = _member(live, "calendars")
-        if calendars is None:
-            keys.insert(0, "calendars")
-        target = live if calendars is None else calendars
-
-    if target.flow_style:
-        start = text.index("{", target.start_mark.index, target.end_mark.index) + 1
-        entry = "{}"
-        for key in reversed(keys):
-            entry = f"{{{key}: {entry}}}"
-        insert = entry[1:-1] + (", " if target.value else "")
-    else:
-        mark = target.value[0][0].start_mark
-        start = mark.index - mark.column
-        if text[start : mark.index].strip():
-            raise _invalid("The calendar could not be added to this YAML layout.")
-        newline = "\r\n" if "\r\n" in text else "\n"
-        lines = [" " * (mark.column + depth * 2) + key + ":" for depth, key in enumerate(keys)]
-        lines[-1] += " {}"
-        insert = newline.join(lines) + newline
-    return text[:start] + insert + text[start:]
 
 
 def _with_setting(text: str, section: str, name: str, value: str) -> str:
@@ -134,7 +100,7 @@ def _with_setting(text: str, section: str, name: str, value: str) -> str:
         return f"version: 1{newline}{section}:{newline}  {name}: {value}{newline}"
     if not isinstance(top, MappingNode):
         raise _invalid("The connection profile must be a mapping.")
-    found = _member(top, section)
+    found = yaml_member(top, section)
     if found is None:
         gap = "" if text.endswith(("\n", "\r")) or not text else newline
         return f"{text}{gap}{section}:{newline}  {name}: {value}{newline}"
@@ -154,7 +120,7 @@ def _with_setting(text: str, section: str, name: str, value: str) -> str:
     return text[:start] + " " * mark.column + f"{name}: {value}" + newline + text[start:]
 
 
-def _replace_profile(path: Path, before: bytes, changed: str) -> None:
+def replace_profile(path: Path, before: bytes, changed: str) -> None:
     """Swap in the edited text.
 
     `before` is what the edit was made from: the swap is refused if the file no longer holds
@@ -177,7 +143,7 @@ def _replace_profile(path: Path, before: bytes, changed: str) -> None:
         ) from None
 
 
-def _read_bytes(path: Path, *, missing_ok: bool) -> tuple[bytes, str]:
+def read_profile_bytes(path: Path, *, missing_ok: bool) -> tuple[bytes, str]:
     """The profile's exact bytes and its text, or `config.invalid` when it cannot be read."""
     try:
         before = path.read_bytes() if path.is_file() or not missing_ok else b""
@@ -190,7 +156,7 @@ def set_agent(data_root: Path, agent: str) -> bool:
     """Choose `tick.agent` in the profile. True when the file changed."""
     refuse_inside_checkout(data_root)
     path = profile_path(data_root)
-    before, text = _read_bytes(path, missing_ok=True)
+    before, text = read_profile_bytes(path, missing_ok=True)
     current = _parse_profile(text)
     if current.tick.agent == agent:
         return False
@@ -199,7 +165,7 @@ def set_agent(data_root: Path, agent: str) -> bool:
     expected.setdefault("tick", {})["agent"] = agent
     if _parse_profile(changed) != parse_connections(expected):
         raise _invalid("Setting the agent would also change other settings.")
-    _replace_profile(path, before, changed)
+    replace_profile(path, before, changed)
     return True
 
 
@@ -217,7 +183,7 @@ def set_viewer_preferences(data_root: Path, choices: Mapping[str, str]) -> Path 
     if unknown:
         raise _invalid(f"{unknown[0]} is not a viewer preference.", field=f"viewer.{unknown[0]}")
     path = profile_path(data_root)
-    before, text = _read_bytes(path, missing_ok=True)
+    before, text = read_profile_bytes(path, missing_ok=True)
     current = _parse_profile(text)
     expected = to_document(current)
     expected.setdefault("viewer", {}).update(choices)
@@ -230,30 +196,8 @@ def set_viewer_preferences(data_root: Path, choices: Mapping[str, str]) -> Path 
         return None
     if _parse_profile(changed) != wanted:
         raise _invalid("Setting the viewer preferences would also change other settings.")
-    _replace_profile(path, before, changed)
+    replace_profile(path, before, changed)
     return path
-
-
-def add_test_calendar(data_root: Path, source: str) -> bool:
-    """Enroll an existing calendar. True when the file changed."""
-    refuse_inside_checkout(data_root)
-    path = profile_path(data_root)
-    before, text = _read_bytes(path, missing_ok=False)
-    current = _parse_profile(text)
-    if not source.startswith("calendar:") or source not in current.sources:
-        raise _invalid("Choose a configured calendar source ID.", field="source")
-    if source in current.live_test.calendars:
-        return False
-
-    changed = _insert_calendar(text, source)
-    after = _parse_profile(changed)
-    expected = to_document(current)
-    expected["live_test"]["calendars"][source] = {}
-    if after != parse_connections(expected):
-        raise _invalid("Adding the test calendar would also change other settings.")
-
-    _replace_profile(path, before, changed)
-    return True
 
 
 def _last_end(node: Node) -> int:
@@ -275,7 +219,7 @@ def _with_sources(text: str, entries: dict[str, dict[str, Any]]) -> str:
         return f"version: 1{newline}sources:{newline}{body}"
     if not isinstance(top, MappingNode):
         raise _invalid("The connection profile must be a mapping.")
-    sources = _member(top, "sources")
+    sources = yaml_member(top, "sources")
     if sources is None:
         gap = "" if text.endswith(("\n", "\r")) or not text else newline
         body = "".join(f"  {line}{newline}" for line in lines.values())
@@ -338,7 +282,7 @@ def write_sources(path: Path, entries: dict[str, dict[str, Any]]) -> bool:
         after = None
     if after != expected:
         raise _invalid("Adding the sources would also change other settings.")
-    _replace_profile(path, before, changed)
+    replace_profile(path, before, changed)
     return True
 
 

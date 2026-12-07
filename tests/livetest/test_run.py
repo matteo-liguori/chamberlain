@@ -8,9 +8,9 @@ from tests.livetest.conftest import confirm_all, seed_owner_state
 
 from chamberlain.app.core import App
 from chamberlain.app.wiring import build_app
-from chamberlain.connectors.fake import Fault
 from chamberlain.domain.mail import FolderRole
-from chamberlain.livetest.fakeworld import (
+from chamberlain_dev.fakes import Fault
+from chamberlain_dev.livetest.fakeworld import (
     ADDRESS_A,
     ADDRESS_B,
     FAKE_CAL_A,
@@ -18,9 +18,9 @@ from chamberlain.livetest.fakeworld import (
     FAKE_MAIL_B,
     FakeLab,
 )
-from chamberlain.livetest.markers import carries_marker
-from chamberlain.livetest.model import RunReport, Status
-from chamberlain.livetest.runner import RunOptions, execute
+from chamberlain_dev.livetest.markers import carries_marker
+from chamberlain_dev.livetest.model import RunReport, Status
+from chamberlain_dev.livetest.runner import RunOptions, execute
 
 OWNED = {ADDRESS_A, ADDRESS_B}
 
@@ -174,7 +174,7 @@ def test_each_scenario_lands_in_the_report_at_once_and_a_retry_runs_only_the_res
     lab: FakeLab,
 ) -> None:
     """Owner, 2026-11-25: a stopped run keeps every result so far; retry only what is left."""
-    from chamberlain.livetest.runner import NOT_RUN_YET, retry_ids
+    from chamberlain_dev.livetest.runner import NOT_RUN_YET, retry_ids
 
     seen: list[RunReport] = []
     report = run_all(lab, only=("mail.self_send", "mail.cross_send"), progress=seen.append)

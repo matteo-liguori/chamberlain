@@ -5,8 +5,8 @@ from pathlib import Path
 from typing import Any
 
 from chamberlain.app.context import SourceRouter
-from chamberlain.connectors.fake import FakeProvider
 from chamberlain.ports.clock import ManualClock
+from chamberlain_dev.fakes import FakeProvider
 from support.wired import Wired
 
 MAIL = "mail:test"

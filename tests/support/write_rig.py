@@ -14,7 +14,6 @@ from pathlib import Path
 from typing import Any, cast
 
 from chamberlain.app.context import Context, Services, SourceRouter
-from chamberlain.connectors.fake import FakeProvider
 from chamberlain.domain.canonical import sha256_bytes
 from chamberlain.domain.grants import StandingScope
 from chamberlain.domain.handles import HandleKind, new_handle
@@ -40,6 +39,7 @@ from chamberlain.writes.confirm import confirm_grant
 from chamberlain.writes.control import Control
 from chamberlain.writes.core import Engine
 from chamberlain.writes.models import GrantRow, OperationRow, Proposal, WritePolicy
+from chamberlain_dev.fakes import FakeProvider
 
 _NO_ROOT = Path("unused-data-root")
 MAIL = "mail:test"

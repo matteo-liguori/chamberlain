@@ -7,7 +7,6 @@ from cal_fake_google import FakeGoogleApi
 from cal_helpers import prepare_answer
 from test_google_contract import build
 
-from chamberlain.connectors.fake.world import Fault
 from chamberlain.connectors.google_calendar.calendar import GoogleCalendar, event_id_for
 from chamberlain.domain.calendar import EventFields, Response
 from chamberlain.domain.handles import HandleKind, ref_handle
@@ -19,6 +18,7 @@ from chamberlain.domain.intents import (
 from chamberlain.domain.operations import DispatchOutcome, Prepared, ReconcileStatus
 from chamberlain.ports.clock import ManualClock
 from chamberlain.schema.errors import ChamberlainError
+from chamberlain_dev.fakes.world import Fault
 
 SOURCE = "calendar:test"
 START = datetime(2027, 3, 1, 10, 0, tzinfo=UTC)

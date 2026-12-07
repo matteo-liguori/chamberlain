@@ -8,18 +8,18 @@ from tests.livetest.conftest import confirm_all
 
 from chamberlain.domain.grants import GrantKind, GrantState
 from chamberlain.domain.intents import IntentKind
-from chamberlain.livetest import authority
-from chamberlain.livetest.fakeworld import (
+from chamberlain.writes import repo
+from chamberlain_dev.livetest import authority
+from chamberlain_dev.livetest.fakeworld import (
     ADDRESS_A,
     ADDRESS_B,
     FAKE_MAIL_A,
     FAKE_MAIL_B,
     FakeLab,
 )
-from chamberlain.livetest.markers import CARD_TITLE, grant_title
-from chamberlain.livetest.model import Status
-from chamberlain.livetest.runner import RunOptions, execute, open_lab
-from chamberlain.writes import repo
+from chamberlain_dev.livetest.markers import CARD_TITLE, grant_title
+from chamberlain_dev.livetest.model import Status
+from chamberlain_dev.livetest.runner import RunOptions, execute, open_lab
 
 LIVETEST = Path(__file__).resolve().parents[2] / "src" / "chamberlain" / "livetest"
 FORBIDDEN_NAMES = {

@@ -6,13 +6,13 @@ from typing import Any
 
 from pydantic import JsonValue
 
-from chamberlain.connectors.fake.world import Fault
 from chamberlain.connectors.thunderbird import protocol as wire
 from chamberlain.connectors.thunderbird.calendar import Json
 from chamberlain.connectors.thunderbird.client import BridgeClient, BridgeFailure, Reply
 from chamberlain.ports.clock import ManualClock
 from chamberlain.schema.base import Model
 from chamberlain.schema.errors import ErrorCode
+from chamberlain_dev.fakes.world import Fault
 
 
 class FakeCalendarBridge(BridgeClient):

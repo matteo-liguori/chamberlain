@@ -8,10 +8,10 @@ from cal_fake_google import FakeGoogleApi
 from chamberlain.connectors.caldav import dav
 from chamberlain.connectors.calendar_support import ics
 from chamberlain.connectors.calendar_support.http import HttpReply, HttpTransport, TransportFailure
-from chamberlain.connectors.fake.world import Fault
 from chamberlain.domain.calendar import EventFields, EventStatus
 from chamberlain.ports.calendar import CalendarPort
 from chamberlain.ports.clock import ManualClock
+from chamberlain_dev.fakes.world import Fault
 
 _SERIAL = iter(range(1, 1_000_000))
 CALDAV_ADDRESS = "alice@example.test"

@@ -4,10 +4,10 @@ import json
 from typing import Any
 
 from chamberlain.app.core import App
-from chamberlain.connectors.fake import Fault
 from chamberlain.domain.grants import Requirement
 from chamberlain.writes.handlers import make_handlers
 from chamberlain.writes.models import WritePolicy
+from chamberlain_dev.fakes import Fault
 from support.write_rig import MAIL, SESSION, WriteRig, make_rig
 
 INTENT = {

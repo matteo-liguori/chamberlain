@@ -11,13 +11,13 @@ import pytest
 from memory_helpers import SESSION
 
 from chamberlain.app.core import App
-from chamberlain.connectors.fake import FakeProvider
 from chamberlain.domain.mail import MailQuery
 from chamberlain.limits import MAX_REPLY_CHARS
 from chamberlain.memory import attachment_text
 from chamberlain.schema.base import Model
 from chamberlain.schema.envelope import Reply
 from chamberlain.schema.tools import FindResponse, KeepResponse, OpenResponse
+from chamberlain_dev.fakes import FakeProvider
 
 pytestmark = pytest.mark.usefixtures("session")
 

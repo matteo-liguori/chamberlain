@@ -7,7 +7,6 @@ row in `ViewerApp._routes`.
 from typing import Any
 
 from chamberlain.agents import agent_model, agent_name
-from chamberlain.livetest.viewer import recent_runs
 from chamberlain.surface.viewer import complex_api, pages, preferences_api, views
 from chamberlain.surface.viewer.routes import Request
 from chamberlain.writes import permission_tidy
@@ -59,10 +58,6 @@ def timeline(request: Request) -> dict[str, Any]:
 
 def activity(request: Request) -> dict[str, Any]:
     return views.activity(request.ctx, request.zone, request.arg("day"))
-
-
-def live_test(request: Request) -> dict[str, Any]:
-    return recent_runs(request.ctx.data_root)
 
 
 def storage(request: Request) -> dict[str, Any]:

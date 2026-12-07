@@ -10,7 +10,6 @@ from pathlib import Path
 
 import pytest
 
-from chamberlain.connectors.fake import Fault
 from chamberlain.domain.calendar import EventFields
 from chamberlain.domain.canonical import sha256_bytes
 from chamberlain.domain.grants import GrantState
@@ -27,6 +26,7 @@ from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.writes import repo
 from chamberlain.writes.confirm import create_token
 from chamberlain.writes.maintenance import maintain
+from chamberlain_dev.fakes import Fault
 from support.write_rig import CALENDAR, MAIL, WriteRig
 
 S = OperationState

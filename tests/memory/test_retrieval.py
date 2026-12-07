@@ -16,7 +16,6 @@ from memory_helpers import (
 
 from chamberlain.app.context import Context, SourceRouter
 from chamberlain.app.core import App
-from chamberlain.connectors.fake import FakeProvider, Fault
 from chamberlain.domain.calendar import EventFields
 from chamberlain.limits import MAX_REPLY_CHARS, PAGE_CHARS
 from chamberlain.memory.artifacts import ArtifactService
@@ -27,6 +26,7 @@ from chamberlain.schema.base import Model
 from chamberlain.schema.envelope import Reply
 from chamberlain.schema.errors import ErrorCode
 from chamberlain.schema.tools import FindResponse, OpenResponse
+from chamberlain_dev.fakes import FakeProvider, Fault
 
 pytestmark = pytest.mark.usefixtures("session")
 

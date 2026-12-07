@@ -7,7 +7,6 @@ import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
-from chamberlain.connectors.fake import Fault
 from chamberlain.domain.canonical import sha256_text
 from chamberlain.domain.grant_rules import intent_hash
 from chamberlain.domain.grants import StandingScope
@@ -33,6 +32,7 @@ from chamberlain.writes.core import (
     MAIL_SETTLE_ATTEMPTS,
     MAIL_SETTLE_WINDOW_SECONDS,
 )
+from chamberlain_dev.fakes import Fault
 from support.write_rig import MAIL, WriteRig, make_rig
 
 S = OperationState

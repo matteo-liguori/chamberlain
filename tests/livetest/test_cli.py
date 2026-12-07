@@ -11,9 +11,9 @@ from chamberlain.app.context import SourceRouter
 from chamberlain.connections import build
 from chamberlain.connections.load import dump_connections, profile_path
 from chamberlain.connections.model import Connections, ThunderbirdMailSource
-from chamberlain.connectors.fake import FakeProvider
 from chamberlain.ports.clock import ManualClock
 from chamberlain.surface.cli import main
+from chamberlain_dev.fakes import FakeProvider
 
 ADDRESS = "you@example.invalid"
 

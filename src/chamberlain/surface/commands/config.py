@@ -5,7 +5,6 @@ from pathlib import Path
 from typing import TextIO
 
 from chamberlain.connections import build_runtime, load_connections, to_document
-from chamberlain.connections.load import add_test_calendar
 from chamberlain.ports.clock import SystemClock
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.surface.commands.base import EXIT_OK, Command, print_json, rooted
@@ -33,10 +32,6 @@ def _config_arguments(parser: argparse.ArgumentParser) -> None:
     guide.add_argument("--apply", action="store_true", help="upgrade the private layout")
     migration = actions.add_parser("migrate", help="preview or apply the local store upgrade")
     migration.add_argument("--apply", action="store_true")
-    enroll = actions.add_parser(
-        "add-test-calendar", help="enroll an existing calendar for live tests"
-    )
-    enroll.add_argument("source", help="configured calendar source ID, such as calendar:work")
 
 
 @rooted()
@@ -45,10 +40,6 @@ def _config(root: Path, args: argparse.Namespace, out: TextIO) -> int:
         return config_migrate(root, apply=args.apply, out=out)
     if args.action == "report-guide":
         return report_guide(root, apply=args.apply, out=out)
-    if args.action == "add-test-calendar":
-        changed = add_test_calendar(root, args.source)
-        print_json(out, {"ok": True, "source": args.source, "changed": changed})
-        return EXIT_OK
     connections = load_connections(root)
     if args.action == "show":
         print_json(out, to_document(connections))

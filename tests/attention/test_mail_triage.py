@@ -9,10 +9,10 @@ from typing import Any
 from chamberlain.app.context import Context
 from chamberlain.app.core import App
 from chamberlain.attention import tick
-from chamberlain.connectors.fake import FakeProvider
 from chamberlain.memory.cards import CardService
 from chamberlain.ports.clock import ManualClock
 from chamberlain.writes.repo import known_recipients
+from chamberlain_dev.fakes import FakeProvider
 
 SOURCE = "mail:test"
 

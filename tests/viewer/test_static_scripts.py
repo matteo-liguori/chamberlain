@@ -26,7 +26,6 @@ def test_viewer_scripts_parse_and_acknowledgement_requires_a_continuous_hold() -
         "owner.js",
         "appointments.js",
         "complex.js",
-        "livetest.js",
     ]:
         done = subprocess.run(
             [node, "--check", str(STATIC / name)], capture_output=True, text=True, check=False
