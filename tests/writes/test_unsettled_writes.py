@@ -41,7 +41,7 @@ def test_a_lost_calendar_write_goes_to_the_agent_after_a_day_and_may_be_done_aga
     rig: WriteRig,
 ) -> None:
     proposal = rig.engine().propose_intent(rig.event("Lunch"))
-    op = rig.agent_approves(proposal).operation
+    op = rig.approve(proposal).operation
     assert op is not None
     rig.fake.arm(Fault.LOSE_BEFORE_APPLY)
     with pytest.raises(ChamberlainError) as lost:

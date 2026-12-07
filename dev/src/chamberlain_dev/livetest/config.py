@@ -54,11 +54,9 @@ class LiveTestConfig(Model):
     calendars: dict[SourceId, LiveCalendar] = Field(default_factory=dict)
     pairs: tuple[LivePair, ...] = ()
     approve_calendar_edits: bool = False
-    """The owner's standing word that a run may change and delete the calendar events it made.
-
-    Calendar update and delete are never covered by a standing grant, so each needs
-    per-operation `agent_evidence`. When this is true the runner records evidence that cites
-    this setting and the run id. `--approve-calendar-edits` does the same for one run."""
+    """The owner's switch that a run may create, change and delete calendar events it made.
+    Without it the calendar scenarios are skipped. `--approve-calendar-edits` does the same for
+    one run."""
     arrival_wait_seconds: int = Field(default=ARRIVAL_WAIT_DEFAULT, ge=5, le=900)
     """How long a scenario waits for a sent message to arrive in a mailbox."""
 

@@ -23,7 +23,7 @@ from chamberlain.domain.operations import MAY_HAVE_HAPPENED_STATES, TERMINAL_STA
 from chamberlain.schema.errors import ChamberlainError
 from chamberlain_dev.livetest.config import LiveTestConfig
 from chamberlain_dev.livetest.env import CalendarCopy, Environment, MailCopy, strip_reply_prefix
-from chamberlain_dev.livetest.markers import MARKER, carries_marker, run_marker
+from chamberlain_dev.livetest.markers import carries_marker, run_marker
 from chamberlain_dev.livetest.model import Timing
 
 JSON = dict[str, Any]
@@ -82,9 +82,9 @@ class Lab:
     config: LiveTestConfig
     run_id: str
     approve_edits: bool
-    approval_source: str
+    """The owner's switch for the calendar scenarios (`live_test.approve_calendar_edits`)."""
     sweeping: bool = False
-    """A sweep removes marked items of any run, so its approval names the marker, not one run."""
+    """A sweep removes marked items of any run."""
     session: str = ""
     card: str = ""
     action: str = ""
@@ -115,10 +115,6 @@ class Lab:
     @property
     def marker(self) -> str:
         return run_marker(self.run_id)
-
-    @property
-    def approval_prefix(self) -> str:
-        return MARKER if self.sweeping else self.marker
 
     def subject(self, scenario: str) -> str:
         return f"{self.marker} {scenario}"
@@ -232,10 +228,11 @@ class Lab:
     # --- writes ---------------------------------------------------------------------
 
     def prepare(self, intent: JSON) -> str:
-        """propose, then attach the permission that already exists. Returns the operation.
+        """propose, and check the permission that already exists. Returns the operation.
 
-        A standing grant covers mail. Calendar writes need the owner's recorded approval
-        (config or option); without it the scenario is skipped, never approved here.
+        A standing grant covers mail. A calendar write that tells no one but the owner's own
+        accounts needs nothing. Anything else waits for the owner's click, which a run never
+        gives: the scenario fails and says why.
         """
         kind = str(intent["kind"])
         first = self.call("propose", intent=intent, card=self.card)
@@ -254,39 +251,11 @@ class Lab:
                 raise ScenarioFailure(f"{kind} matched a settled operation ({state.value})")
             code = self._refused(operation, kind)
             raise ScenarioFailure(f"{kind} is not ready ({code})")
-        if proposed["requirement"] != "agent_evidence" or not kind.startswith("calendar."):
-            self._refused(operation, kind)
-            raise ScenarioFailure(
-                f"{kind} is not covered by a confirmed grant "
-                f"(needs {proposed['requirement']}); run `chamberlain live-test grant`"
-            )
-        if not self.approve_edits:
-            raise ScenarioSkip(
-                "calendar writes need the owner's approval: set "
-                "live_test.approve_calendar_edits or pass --approve-calendar-edits"
-            )
-        text = (
-            f"Owner approval (from {self.approval_source}) for live test "
-            f"{'sweep' if self.sweeping else 'run'} {self.run_id}: change or delete only "
-            f"calendar events whose title starts with '{self.approval_prefix}'. "
-            f"Operation {operation}."
+        self._refused(operation, kind)
+        raise ScenarioFailure(
+            f"{kind} is not covered by a confirmed grant "
+            f"(needs {proposed['requirement']}); run `chamberlain live-test grant`"
         )
-        evidence = self.ok(
-            "keep",
-            kind="evidence",
-            owner=operation,
-            text=text,
-            reason="Owner's standing approval for the live test.",
-        )
-        approved = self.ok(
-            "propose",
-            operation=operation,
-            approval_evidence=evidence["handle"],
-            card=self.card,
-        )
-        if not approved["ready"]:
-            raise ScenarioFailure(f"the approval did not make {operation} ready")
-        return operation
 
     def _refused(self, operation: str, kind: str) -> str:
         """A not-ready write: ask `do` why (it re-checks authority and refuses to send).

@@ -1,10 +1,11 @@
-"""Held sends: a drafted reply waits in Chamberlain until the owner approves it (W-48, W-49).
+"""Held sends: a send waits in Chamberlain, in the viewer's Needs you, until the owner approves it.
 
-The agent proposes the exact `mail.send` with `action`: the owner's card action that asks them
-to approve it. That makes a one-off grant bound to the exact content, which only the owner's
-confirmation in the viewer can activate; no standing grant releases it. When the owner
-confirms, `send_approved` sends exactly the stored intent once, as `system:approved-send`, and
-finishes the action. A failure or an uncertain outcome leaves the action open with a note.
+Every send no standing permission covers is held (D1). The agent may also hold one on purpose,
+with `hold_for_owner` or `action` (the owner's card action that asks them to approve it); then
+no standing permission releases it. Either way a one-off grant is bound to the exact content,
+which only the owner's confirmation in the viewer can activate. When the owner confirms,
+`send_approved` sends exactly the stored intent once, as `system:approved-send`, and finishes
+the action. A failure or an uncertain outcome leaves the action open with a note.
 """
 
 from __future__ import annotations
@@ -17,17 +18,17 @@ from typing import Final, Literal
 
 from chamberlain.app.context import Context
 from chamberlain.domain.actors import agent_actor
-from chamberlain.domain.grant_rules import intent_hash
 from chamberlain.domain.grants import GrantKind, GrantState, Requirement
 from chamberlain.domain.intents import IntentKind, MailSend, WriteIntent, attachments_of
 from chamberlain.domain.operations import MAY_HAVE_HAPPENED_STATES, OperationState
 from chamberlain.domain.timefmt import parse
 from chamberlain.limits import PROPOSAL_LAPSE_DAYS
 from chamberlain.memory.cards import CardService
+from chamberlain.safety.authorise import Deny
+from chamberlain.safety.policy import intent_hash
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import transaction
 from chamberlain.writes import core, kinds, repo
-from chamberlain.writes.authorise import Deny
 from chamberlain.writes.models import GrantRow, OperationRow, Proposal, WritePolicy
 from chamberlain.writes.render import grant_summary, grant_title
 
@@ -91,7 +92,6 @@ def propose_held(
         intent_sha256=sha,
         title=grant_title(intent),
         summary=grant_summary(intent),
-        requirement=Requirement.HUMAN_CONFIRMATION,
         card=card,
         actor=engine.actor(),
         action=action,

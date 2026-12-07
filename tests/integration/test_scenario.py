@@ -1,20 +1,21 @@
 """One end-to-end scenario over the fake provider, through the real wiring.
 
-start, find, open, card, keep, propose, confirm with the user's words, do with a lost
+start, find, open, card, keep, propose, the owner's approval in the viewer, do with a lost
 response, reconcile, a scheduled tick and the sweep. Every step goes through `App.call`,
 the way the CLI and the MCP face do."""
 
 import sqlite3
 from pathlib import Path
+from typing import Any
 
 from tests.integration.conftest import MAIL, Stack, UnknownReconciles, build_stack
 
 from chamberlain.app.wiring import run_tick
 from chamberlain.domain.mail import FolderRole
 from chamberlain.domain.operations import OperationState
+from chamberlain.safety.approvals import confirm_grant
 from chamberlain.writes import repo
 from chamberlain.writes.audit import verify
-from chamberlain.writes.confirm import confirm_grant
 from chamberlain.writes.models import OperationRow
 from chamberlain_dev.fakes import Fault
 
@@ -78,7 +79,7 @@ def test_the_whole_scenario_confirms_a_send_exactly_once(stack: Stack) -> None:
     )
     assert note["handle"].startswith("note_")
 
-    # propose a send; the known recipient needs only the user's own words
+    # propose a send; it waits for the owner, who approves it in the viewer
     intent = {
         "kind": "mail.send",
         "source": MAIL,
@@ -88,20 +89,10 @@ def test_the_whole_scenario_confirms_a_send_exactly_once(stack: Stack) -> None:
         "reply_to": message,
     }
     proposal = stack.ok("propose", intent=intent, card=card_handle)
-    assert proposal["requirement"] == "agent_evidence"
+    assert proposal["requirement"] == "human_confirmation"
     assert proposal["ready"] is False
     operation = proposal["operation"]
-    words = stack.ok(
-        "keep",
-        kind="evidence",
-        owner=operation,
-        text="Owner: yes, tell them 7pm works.",
-        reason="The owner's approval.",
-    )
-    approved = stack.ok(
-        "propose", operation=operation, approval_evidence=words["handle"], card=card_handle
-    )
-    assert approved["ready"] is True
+    approve(stack, proposal)
 
     # do with a lost response: the send applied, the answer never arrived
     stack.fake.arm(Fault.LOSE_RESPONSE_AFTER_APPLY)
@@ -153,8 +144,14 @@ def test_the_whole_scenario_confirms_a_send_exactly_once(stack: Stack) -> None:
     assert verify(stack.app.context.db).ok
 
 
+def approve(stack: Stack, proposal: dict[str, Any]) -> None:
+    """The owner confirms exactly what they were shown (without the viewer's immediate send)."""
+    shown = {"content_sha256": proposal["content_sha256"]}
+    confirm_grant(stack.app.context, proposal["grant"], shown)
+
+
 def propose_ready_send(stack: Stack) -> str:
-    """A send to a known recipient, approved with the user's words; returns the operation."""
+    """A send the owner approved; returns the operation, not yet sent."""
     stack.know(FRIEND)
     stack.start()
     intent = {
@@ -164,12 +161,9 @@ def propose_ready_send(stack: Stack) -> str:
         "subject": "Lunch",
         "body": "Noon works.",
     }
-    operation = stack.ok("propose", intent=intent)["operation"]
-    words = stack.ok(
-        "keep", kind="evidence", owner=operation, text="Owner: yes, send it.", reason="Approval."
-    )
-    assert stack.ok("propose", operation=operation, approval_evidence=words["handle"])["ready"]
-    return operation
+    proposal = stack.ok("propose", intent=intent)
+    approve(stack, proposal)
+    return str(proposal["operation"])
 
 
 def test_an_unanswered_reconcile_keeps_the_operation_uncertain_until_it_is_read(
@@ -199,7 +193,7 @@ def test_an_unanswered_reconcile_keeps_the_operation_uncertain_until_it_is_read(
         stack.app.close()
 
 
-def test_an_unknown_recipient_needs_the_human_and_becomes_known_afterwards(stack: Stack) -> None:
+def test_a_new_recipient_becomes_known_once_the_owner_approves_a_send(stack: Stack) -> None:
     stack.start()
     intent = {
         "kind": "mail.send",
@@ -210,26 +204,10 @@ def test_an_unknown_recipient_needs_the_human_and_becomes_known_afterwards(stack
     }
     proposal = stack.ok("propose", intent=intent)
     assert proposal["requirement"] == "human_confirmation"
-    words = stack.ok(
-        "keep",
-        kind="evidence",
-        owner=proposal["operation"],
-        text="Owner: yes.",
-        reason="Approval.",
-    )
-    refused = stack.call(
-        "propose", operation=proposal["operation"], approval_evidence=words["handle"]
-    )
-    assert refused["error"]["code"] == "grant.human_confirmation_required"
-
-    confirm_grant(
-        stack.app.context, proposal["grant"], {"content_sha256": proposal["content_sha256"]}
-    )
+    approve(stack, proposal)
     sent = stack.ok("do", operation=proposal["operation"])["operation"]
     assert sent["state"] == "confirmed"
-
-    second = stack.ok("propose", intent={**intent, "subject": "Hello again"})
-    assert second["requirement"] == "agent_evidence"
+    assert "new@example.org" in repo.known_recipients(stack.app.context.db, MAIL)
 
 
 def test_the_same_scenario_through_the_thunderbird_connector(thunderbird_stack: Stack) -> None:
@@ -255,11 +233,9 @@ def test_the_same_scenario_through_the_thunderbird_connector(thunderbird_stack: 
         "subject": "Re: Dinner on Friday?",
         "body": "7pm works for me.",
     }
-    operation = thunderbird_stack.ok("propose", intent=intent)["operation"]
-    words = thunderbird_stack.ok(
-        "keep", kind="evidence", owner=operation, text="Owner: yes, send it.", reason="Approval."
-    )
-    thunderbird_stack.ok("propose", operation=operation, approval_evidence=words["handle"])
+    proposal = thunderbird_stack.ok("propose", intent=intent)
+    operation = proposal["operation"]
+    approve(thunderbird_stack, proposal)
 
     assert rig.inject(Fault.LOSE_RESPONSE_AFTER_APPLY)
     done = thunderbird_stack.call("do", operation=operation)
@@ -275,14 +251,12 @@ def test_the_same_scenario_through_the_thunderbird_connector(thunderbird_stack: 
     assert verify(thunderbird_stack.app.context.db).ok
 
 
-def test_a_proposal_waiting_for_the_owners_word_tells_any_agent_what_to_call_next(
-    stack: Stack,
-) -> None:
+def test_a_send_waiting_for_the_owner_tells_any_agent_where_it_waits(stack: Stack) -> None:
     """Without this reply an agent sees no grant, takes the change for forbidden and drops it."""
     stack.know(FRIEND)
     stack.start()
     intent = {"kind": "mail.send", "source": MAIL, "to": [FRIEND], "subject": "Hi", "body": "Hi."}
     reply = stack.call("propose", intent=intent)
-    assert reply["data"]["requirement"] == "agent_evidence"
+    assert reply["data"]["requirement"] == "human_confirmation"
     assert reply["data"]["ready"] is False
-    assert "propose.evidence" in [item["id"] for item in reply["guidance"]]
+    assert reply["data"]["owner_card"] == reply["data"]["grant"]  # held in Needs you

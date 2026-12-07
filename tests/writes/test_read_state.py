@@ -51,15 +51,15 @@ def test_filing_marks_read_only_with_the_option_and_a_confirmed_grant(rig: Write
     assert grant.requirement.value == "human_confirmation"
 
     # The owner's click confirms it: now a filing move marks the message read.
-    from chamberlain.writes.confirm import confirm_grant
+    from chamberlain.safety.approvals import confirm_grant
 
-    confirm_grant(rig.engine().ctx, waiting, {"content_sha256": grant.content_sha256}, rig.policy)
+    confirm_grant(rig.engine().ctx, waiting, {"content_sha256": grant.content_sha256})
     assert _file(rig, "<d@x>")[1] == "True"
     handle = rig.seed_message("<e@x>")
     proposal = rig.engine().propose_intent(
         MailMove(source=MAIL, messages=(handle,), to_folder="f-archive")
     )
-    approved = rig.agent_approves(proposal, "Yes, file it.")
+    approved = rig.approve(proposal)
     assert approved.operation is not None
     rig.engine().do(approved.operation.handle)
     moved = [m for m in rig.fake.world.mail[MAIL] if m.internet_message_id == "<e@x>"]
@@ -74,7 +74,7 @@ def test_filing_marks_read_only_with_the_option_and_a_confirmed_grant(rig: Write
 @pytest.mark.parametrize("case", ["revoked", "expired", "suspended", "wrong card", "other covers"])
 def test_engine_run_uses_only_the_covering_pinned_grant(rig: WriteRig, case: str) -> None:
     from chamberlain.domain.intents import MailMarkRead
-    from chamberlain.writes.confirm import confirm_grant
+    from chamberlain.safety.approvals import confirm_grant
 
     handle = rig.seed_message()
     engine = rig.engine()
@@ -87,7 +87,6 @@ def test_engine_run_uses_only_the_covering_pinned_grant(rig: WriteRig, case: str
             engine.ctx,
             proposal.grant.handle,
             {"content_sha256": proposal.content_sha256},
-            rig.policy,
         )
         return g.handle
 

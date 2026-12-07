@@ -1,11 +1,11 @@
 id: outside.act
-version: 2
+version: 3
 title: Acting outside these tools
 when: {tool: start}
 text: >
-  Before acting outside these tools in a way that changes something or acts as
-  the owner, propose outside.action. Never enter passwords or payment details,
-  pay, or accept terms. form_submit_confirmed: ask in chat first, every send.
+  Before acting outside these tools to change something or act as the owner,
+  propose outside.action; it waits for the owner unless a standing permission
+  covers it. Never enter passwords or payment details, pay, or accept terms.
 max_chars: 230
 once_per: session
 priority: 68

@@ -11,18 +11,18 @@ import sqlite3
 from datetime import timedelta
 
 from chamberlain.app.context import Context
-from chamberlain.domain.grant_rules import intent_hash
 from chamberlain.domain.grants import GrantKind, GrantState, StandingScope
 from chamberlain.domain.intents import IntentKind, MailMarkRead
 from chamberlain.domain.read_state import ReadStateConfig
 from chamberlain.domain.timefmt import ts
 from chamberlain.ports.clock import Clock
+from chamberlain.safety.authorise import Allow, OperationFacts, Usage, authorise
+from chamberlain.safety.grants import GrantService
+from chamberlain.safety.policy import intent_hash
 from chamberlain.store.schema import READ_STATE_KEY, get_state
 from chamberlain.writes import repo
 from chamberlain.writes.audit import AuditChain
-from chamberlain.writes.authorise import Allow, OperationFacts, Usage, authorise
-from chamberlain.writes.grants import GrantService
-from chamberlain.writes.models import GrantRow, WritePolicy
+from chamberlain.writes.models import GrantRow
 
 log = logging.getLogger("chamberlain.writes")
 
@@ -81,7 +81,7 @@ def active_grant(
     decision = authorise(
         intent, OperationFacts("", intent_hash(intent), card), pool, usage, ctx.write_policy, now
     )
-    if isinstance(decision, Allow):
+    if isinstance(decision, Allow) and decision.grant is not None:
         return next(g for g in pool if g.handle == decision.grant)
     log.info(
         "No standing read-state grant covers %d message(s) on %s",
@@ -96,8 +96,6 @@ def propose_missing(
     clock: Clock,
     audit: AuditChain,
     sources: list[str],
-    *,
-    policy: WritePolicy,
 ) -> list[str]:
     """Propose the standing grant for each listed mailbox that has never had one proposed.
 
@@ -105,7 +103,7 @@ def propose_missing(
     (a declined or revoked one is not proposed again). Returns the handles proposed.
     """
     proposed: list[str] = []
-    service = GrantService(db, clock, audit, policy)
+    service = GrantService(db, clock, audit)
     for source in sources:
         handle = service.propose_standing_once(scope_for(source), ACTOR)
         if handle is not None:

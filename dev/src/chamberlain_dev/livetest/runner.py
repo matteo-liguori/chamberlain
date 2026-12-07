@@ -42,8 +42,6 @@ from chamberlain_dev.livetest.scenarios_harness import doctor_states
 
 NOT_RUN_YET = "not run yet"
 """The reason on a scenario a report lists before it has run (or after the run was stopped)."""
-APPROVAL_CONFIG = "live_test.approve_calendar_edits in connections.yaml"
-APPROVAL_OPTION = "the --approve-calendar-edits option of this run"
 RUN_ACTION_PREFIX = "Live test run "
 
 
@@ -70,15 +68,6 @@ class RunOptions:
     """Opens another app on the same data root, one per extra worker (needed for workers > 1)."""
 
 
-def approval(config: LiveTestConfig, options: RunOptions) -> tuple[bool, str]:
-    """`(approved, where the owner said so)`."""
-    if config.approve_calendar_edits:
-        return True, APPROVAL_CONFIG
-    if options.approve_calendar_edits:
-        return True, APPROVAL_OPTION
-    return False, ""
-
-
 def make_run_id(env: Environment, options: RunOptions) -> str:
     return options.run_id or new_run_id(env.clock.now(), secrets.token_hex(2))
 
@@ -93,14 +82,12 @@ def open_lab(
     sweeping: bool = False,
 ) -> Lab:
     """Start a session and find the test card. Writes nothing but the session row."""
-    approved, source = approval(config, options)
     lab = Lab(
         app=app,
         env=env,
         config=config,
         run_id=run_id,
-        approve_edits=approved,
-        approval_source=source,
+        approve_edits=config.approve_calendar_edits or options.approve_calendar_edits,
         sweeping=sweeping,
     )
     started = lab.ok("start", agent="live-test")
@@ -409,7 +396,6 @@ __all__ = [
     "MARKER",
     "NOT_RUN_YET",
     "RunOptions",
-    "approval",
     "execute",
     "open_lab",
     "retry_ids",

@@ -253,7 +253,7 @@ def _propose_read_grants(
     if not (state.filing_marks_read or state.reporting_marks_read):
         return
     mailboxes = sorted(s for s in mapped.connections.sources if s.startswith("mail:"))
-    for handle in read_state.propose_missing(db, the_clock, audit, mailboxes, policy=policy):
+    for handle in read_state.propose_missing(db, the_clock, audit, mailboxes):
         report.count("read_state_grants", new=True)
         report.read_state.setdefault("grants_proposed", []).append(handle)
     report.read_state["note"] = (

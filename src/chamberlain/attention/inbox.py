@@ -2,11 +2,11 @@
 
 import sqlite3
 from collections.abc import Iterable
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from chamberlain.attention import repo
 from chamberlain.attention.models import EventDraft, EventRow
-from chamberlain.attention.tuning import RERAISE, RERAISE_AT_PASS
+from chamberlain.attention.tuning import RERAISE_AT_PASS
 from chamberlain.domain.events import NOT_AGENT_HANDLEABLE, EventKind
 from chamberlain.domain.handles import HandleKind, new_handle
 from chamberlain.domain.timefmt import ts
@@ -16,7 +16,7 @@ from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
 
 
-def _suppressed(handled: EventRow, now: datetime, *, new_pass: bool) -> bool:
+def _suppressed(handled: EventRow, *, new_pass: bool) -> bool:
     """A handled event whose condition is still true stays quiet (A-3)."""
     if handled.kind is EventKind.MAIL_NEW_UNMATCHED:
         # The rows themselves are deferred. An eligible draft now represents pending work.
@@ -24,9 +24,7 @@ def _suppressed(handled: EventRow, now: datetime, *, new_pass: bool) -> bool:
     if new_pass and handled.kind in RERAISE_AT_PASS:
         # An owner's answer about a card limit is information, not a waiting commitment.
         return (handled.attrs.reason or "").startswith("complex_")
-    if handled.quiet_until is None:
-        return True
-    return now < datetime.fromisoformat(handled.quiet_until)
+    return True
 
 
 def reconcile(
@@ -45,7 +43,6 @@ def reconcile(
     events alone. Mail events of a source that could not be read are kept, and so are events of the
     kinds in `hold` (their data was not fully read, so silence proves nothing).
     """
-    now = clock.now()
     stamped = stamp(clock)
     reported = {draft.dedupe_key: draft for draft in drafts if draft.kind in evaluated}
     with transaction(db):
@@ -54,7 +51,7 @@ def reconcile(
         for key, draft in sorted(reported.items()):
             quiet = handled.get(key)
             if quiet is not None:
-                if _suppressed(quiet, now, new_pass=new_pass):
+                if _suppressed(quiet, new_pass=new_pass):
                     continue
                 repo.delete_event(db, quiet.handle)
             existing = live.get(key)
@@ -98,14 +95,11 @@ def handle_events(db: sqlite3.Connection, clock: Clock, handles: Iterable[str]) 
                 fix="List only event handles that start or next returned.",
             )
         closed: list[str] = []
-        now = clock.now()
         for handle in wanted:
             event = found[handle]
             if event.kind in NOT_AGENT_HANDLEABLE or event.state.value not in ("new", "delivered"):
                 continue
-            interval = RERAISE.get(event.kind)
-            quiet = None if interval is None else ts(now + interval)
-            repo.mark_handled(db, handle, stamp(clock), quiet)
+            repo.mark_handled(db, handle, stamp(clock))
             if event.kind is EventKind.MAIL_NEW_UNMATCHED:
                 repo.defer_delivered(db, handle)
             closed.append(handle)

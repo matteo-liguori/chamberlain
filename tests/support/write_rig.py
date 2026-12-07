@@ -30,12 +30,12 @@ from chamberlain.memory.refs import RefService
 from chamberlain.ports.calendar import CalendarPort
 from chamberlain.ports.clock import ManualClock
 from chamberlain.ports.mail import MailPort
+from chamberlain.safety.approvals import confirm_grant
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import MEMORY, connect
 from chamberlain.store.migrate import migrate, stamp
 from chamberlain.writes import repo
 from chamberlain.writes.audit import AuditChain
-from chamberlain.writes.confirm import confirm_grant
 from chamberlain.writes.control import Control
 from chamberlain.writes.core import Engine
 from chamberlain.writes.models import GrantRow, OperationRow, Proposal, WritePolicy
@@ -241,15 +241,15 @@ class WriteRig:
             self.engine().ctx if engine is None else engine.ctx,
             proposal.grant.handle,
             {"content_sha256": proposal.content_sha256},
-            self.policy,
         )
 
-    def agent_approves(self, proposal: Proposal, words: str = "Yes, send it.") -> Proposal:
-        """The agent records the user's words and attaches them (G-13)."""
+    def approve(self, proposal: Proposal) -> Proposal:
+        """What it takes for the proposal to go: the owner's click if it needs one (D1)."""
         assert proposal.operation is not None
-        eng = self.engine()
-        evidence = self.evidence.add(text=words, owner=proposal.operation.handle, session=SESSION)
-        return eng.attach_approval(proposal.operation.handle, evidence)
+        if not proposal.ready:
+            self.human_approves(proposal)
+        op = self.engine().get(proposal.operation.handle)
+        return self.engine().proposal_for(op, op.intent())
 
     def standing_grant(
         self,
@@ -275,16 +275,16 @@ class WriteRig:
             self.engine().ctx,
             proposal.grant.handle,
             {"content_sha256": proposal.content_sha256},
-            self.policy,
         )
 
     def ready_send(self, **kwargs: Any) -> OperationRow:
-        """Propose a send to a known recipient, approve it, and return the ready operation."""
+        """Propose a send to a known recipient, have the owner approve it, return the ready
+        operation (not yet sent: the viewer's own route would send it at once)."""
         intent = self.send(**kwargs)
         self.know(*intent.to)
         eng = self.engine()
         proposal = eng.propose_intent(intent)
-        approved = self.agent_approves(proposal)
+        approved = self.approve(proposal)
         assert approved.ready
         assert approved.operation is not None
         return approved.operation
@@ -330,7 +330,7 @@ def make_rig(*, send_absence_provable: bool = False, policy: WritePolicy | None 
     refs = RefService(db, clock)
     configured_policy = policy if policy is not None else WritePolicy()
     audit = AuditChain(db, clock)
-    control = Control(db, clock, audit, configured_policy, artifacts)
+    control = Control(db, clock, audit, artifacts)
     ctx = Context(
         db=db,
         clock=clock,

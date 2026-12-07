@@ -394,7 +394,6 @@ class GrantView(Model):
     card: CardHandle | None = None
     granted_at: Timestamp | None = None
     expires_at: Timestamp | None = None
-    review_at: Timestamp | None = None
 
 
 class OperationView(Model):
@@ -649,12 +648,8 @@ class KeepRequest(ToolRequest):
         given = [v for v in (self.text, self.from_handle, self.import_path) if v is not None]
         if len(given) != 1:
             raise ValueError("text, from_handle and import_path: give exactly one")
-        if self.kind in (KeepKind.NOTE, KeepKind.LABEL) and self.text is None:
-            raise ValueError(f"{self.kind.value}s are given as text")
-        if self.kind is KeepKind.EVIDENCE and (
-            self.import_path is not None or self.attachment is not None
-        ):
-            raise ValueError("evidence is given as text, or from an email handle")
+        if self.kind in (KeepKind.NOTE, KeepKind.LABEL, KeepKind.EVIDENCE) and self.text is None:
+            raise ValueError(f"{self.kind.value} is given as text")
         if self.attachment is not None and self.from_handle is None:
             raise ValueError("attachment names a part of from_handle")
         return self
@@ -885,11 +880,6 @@ class ProposeRequest(ToolRequest):
             "recipients or recipient_domains, max_per_day."
         ),
     )
-    operation: OperationHandle | None = None
-    approval_evidence: EvidenceHandle | None = Field(
-        default=None,
-        description="The evidence handle `keep` returned for the owner's approval; with operation.",
-    )
     redo_of: OperationHandle | None = None
     """Send an uncertain send again after the harness reported it missing (W-38)."""
     replaces: OperationHandle | None = Field(
@@ -914,18 +904,14 @@ class ProposeRequest(ToolRequest):
 
     @model_validator(mode="after")
     def _one_mode(self) -> Self:
-        modes = [
-            v for v in (self.intent, self.standing, self.operation, self.redo_of) if v is not None
-        ]
+        modes = [v for v in (self.intent, self.standing, self.redo_of) if v is not None]
         if len(modes) != 1:
             hint = (
                 ". To change a held send, propose the new mail.send with replaces: its op_ handle"
                 if self.redo_of is not None
                 else ""
             )
-            raise ValueError(f"give exactly one of intent, standing, operation or redo_of{hint}")
-        if (self.operation is None) != (self.approval_evidence is None):
-            raise ValueError("operation and approval_evidence go together")
+            raise ValueError(f"give exactly one of intent, standing or redo_of{hint}")
         if (self.action or self.replaces) is not None and self.intent is None:
             raise ValueError("action and replaces go with intent")
         if self.hold_for_owner and not isinstance(self.intent, MailSend):

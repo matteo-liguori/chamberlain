@@ -15,14 +15,7 @@ from chamberlain.app.context import Context
 from chamberlain.domain.actors import agent_actor
 from chamberlain.domain.canonical import sha256_bytes, sha256_text
 from chamberlain.domain.capabilities import CapabilityName
-from chamberlain.domain.grant_rules import intent_hash, scope_mismatch
-from chamberlain.domain.grants import (
-    ConfirmedVia,
-    GrantKind,
-    GrantState,
-    Requirement,
-    StandingScope,
-)
+from chamberlain.domain.grants import GrantKind, GrantState, Requirement, StandingScope
 from chamberlain.domain.handles import HandleKind, new_handle
 from chamberlain.domain.intents import (
     IntentKind,
@@ -44,7 +37,6 @@ from chamberlain.domain.operations import (
     ReconcileStatus,
     recheck_text,
 )
-from chamberlain.domain.senders import parse_instruction_ref
 from chamberlain.domain.timefmt import ts
 from chamberlain.limits import (
     ABSENCE_MARGIN_SECONDS,
@@ -53,23 +45,16 @@ from chamberlain.limits import (
     SETTLE_AFTER_MINUTES,
 )
 from chamberlain.ports.clock import ManualClock
+from chamberlain.safety.authorise import Allow, Decision, Deny, OperationFacts, Usage, authorise
+from chamberlain.safety.grants import GrantService
+from chamberlain.safety.policy import intent_hash, scope_mismatch
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.schema.safelog import log_failure
 from chamberlain.schema.tools import OperationView
 from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
 from chamberlain.writes import held, kinds, outside, repo, resend
-from chamberlain.writes.authorise import (
-    Allow,
-    Decision,
-    Deny,
-    OperationFacts,
-    Usage,
-    authorise,
-    requirement_needed,
-)
 from chamberlain.writes.control import release_holds
-from chamberlain.writes.grants import GrantService
 from chamberlain.writes.models import (
     GrantRow,
     OperationRow,
@@ -160,7 +145,7 @@ class Engine:
         self._only_grant = only_grant
         self.pause = pause or clock_pause(ctx)
         self.worker = worker or process_token()
-        self.grants = GrantService(ctx.db, ctx.clock, ctx.services.audit, self.policy)
+        self.grants = GrantService(ctx.db, ctx.clock, ctx.services.audit)
         self.audit = ctx.services.audit
 
     # Both the compare-and-set and its audit row commit in move_operation (W-7).
@@ -347,8 +332,10 @@ class Engine:
             raise ChamberlainError(
                 decision.code,
                 "The permission behind the first send no longer covers sending it again.",
-                fix="Ask the owner, in chat, whether to send it again.",
+                fix="Tell the owner it may not have gone; only they can approve it again.",
             )
+        # A send the owner must approve waits for them in Needs you, as an editable draft.
+        holding = holding or (isinstance(decision, Deny) and isinstance(intent, MailSend))
         if self._only_grant is not None and isinstance(decision, Deny):
             return Proposal(
                 operation=None,
@@ -392,7 +379,6 @@ class Engine:
                     intent_sha256=sha,
                     title=grant_title(intent),
                     summary=grant_summary(intent),
-                    requirement=decision.requirement,
                     card=card,
                     actor=self.actor(),
                 )
@@ -505,52 +491,11 @@ class Engine:
             origin=grant.handle,
         )
 
-    def attach_approval(self, operation: str, evidence: str) -> Proposal:
-        """Attach the user's in-chat approval to an earlier proposal (G-13, G-14)."""
-        op = self.get(operation)
-        intent = op.intent()
-        if op.state is not OperationState.PROPOSED:
-            return self.proposal_for(op, intent)
-        grant = repo.proposed_one_off(self.db, op.source_id, op.intent_sha256)
-        if grant is not None:
-            needed = requirement_needed(
-                intent, self._recipients(intent, self.located(op)), self.policy
-            )
-            if grant.requirement is Requirement.HUMAN_CONFIRMATION or (
-                needed is Requirement.HUMAN_CONFIRMATION
-            ):
-                raise ChamberlainError(ErrorCode.GRANT_HUMAN_CONFIRMATION_REQUIRED)
-            self._check_evidence(evidence, intent)
-            activated = self.grants.activate(
-                grant.handle, via=ConfirmedVia.AGENT_EVIDENCE, actor=self.actor()
-            )
-            self.ctx.services.evidence.link(evidence, activated.handle)
-        return self.proposal_for(self.get(operation), intent)
-
     def _recorded_in_session(self, evidence: str) -> bool:
         session = self.ctx.session
         return session is not None and self.ctx.services.evidence.created_in_session(
             evidence, session
         )
-
-    def _check_evidence(self, evidence: str, intent: WriteIntent) -> None:
-        """Approval evidence: the user's own words or an authorised sender's (G-13, G-13a)."""
-        facts = repo.evidence_facts(self.db, evidence)
-        ref = None if facts is None else facts[1]
-        instruction = parse_instruction_ref(ref)
-        if not self._recorded_in_session(evidence) or (ref is not None and instruction is None):
-            raise ChamberlainError(
-                ErrorCode.REQUEST_INVALID,
-                "Approval must be evidence recording the user's own words in this session.",
-                field="approval_evidence",
-            )
-        if instruction is not None and not instruction.covers(intent.kind.value):
-            raise ChamberlainError(
-                ErrorCode.REQUEST_INVALID,
-                "That sender's email does not cover this kind of change.",
-                fix="Ask the user in chat.",
-                field="approval_evidence",
-            )
 
     def proposal_for(
         self, op: OperationRow, intent: WriteIntent, *, decision: Decision | None = None
@@ -558,11 +503,10 @@ class Engine:
         """The current picture for an operation that already exists."""
         if decision is None and op.state in _RESERVABLE_STATES:
             decision, _ = self._reservation_decision(op, intent)
-        grant = (
-            repo.get_grant(self.db, decision.grant)
-            if isinstance(decision, Allow)
-            else repo.proposed_one_off(self.db, op.source_id, op.intent_sha256)
-        )
+        if not isinstance(decision, Allow):
+            grant = repo.proposed_one_off(self.db, op.source_id, op.intent_sha256)
+        else:
+            grant = None if decision.grant is None else repo.get_grant(self.db, decision.grant)
         text, cut = kinds.describe_write(intent, self.located(op))
         return Proposal(
             operation=op,
@@ -619,24 +563,15 @@ class Engine:
                 port.folder_of(intent.source, located.refs[h]) for h in intent.messages
             )
         uses = repo.grant_usage(self.db, names, ts(now - timedelta(hours=24)), skip)
-        return replace(
-            self._recipients(intent, located),
+        return Usage(
+            event_attendees=located.event_attendees,
+            owner_addresses=repo.owner_addresses(self.db),
             mail_folders=folders,
             live_uses=uses.reserved_or_spent,
             recent_uses=uses.recent,
             source_sends_last_hour=repo.sends_since(
                 self.db, intent.source, ts(now - timedelta(hours=1)), handle
             ),
-        )
-
-    def _recipients(self, intent: WriteIntent, located: kinds.Located) -> Usage:
-        known = repo.known_recipients(self.db, intent.source)
-        if kinds.KINDS[intent.kind].calendar:
-            known |= repo.known_recipients_anywhere(self.db)
-        return Usage(
-            known_recipients=known,
-            event_attendees=located.event_attendees,
-            owner_addresses=repo.owner_addresses(self.db),
         )
 
     def _grants_for(
@@ -676,7 +611,7 @@ class Engine:
         redo: OperationRow | None = None,
     ) -> Decision:
         grants = self._grants_for(intent.source, reserved, redo)
-        pinned = reserved if redo is None else redo.grant
+        pinned = self._only_grant or (reserved if redo is None else redo.grant)
         holding = None if redo is not None else repo.held_one_off(self.db, intent.source, sha)
         if holding is not None:
             # A held send waits for the owner: no standing grant may release it (W-48).
@@ -786,11 +721,14 @@ class Engine:
                 if current.state is not OperationState.PROPOSED:
                     self._fail_clean(current, decision.code)
             elif current.state is OperationState.PROPOSED:
-                attempt = repo.attempts_under(
-                    self.db, decision.grant, current.intent_sha256, current.handle
-                )
-                seed = f"{decision.grant}:{current.intent_sha256}"
-                key = sha256_text(seed if attempt == 0 else f"{seed}:{attempt}")
+                if decision.grant is None:  # no permission to share a key under: one per write
+                    key = sha256_text(f"{current.handle}:{current.intent_sha256}")
+                else:
+                    attempt = repo.attempts_under(
+                        self.db, decision.grant, current.intent_sha256, current.handle
+                    )
+                    seed = f"{decision.grant}:{current.intent_sha256}"
+                    key = sha256_text(seed if attempt == 0 else f"{seed}:{attempt}")
                 completed, token = kinds.with_token(intent, key)
                 if original is not None:
                     resend.supersede(self, original, current.handle)

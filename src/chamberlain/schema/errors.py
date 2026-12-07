@@ -45,12 +45,10 @@ class ErrorCode(StrEnum):
     TOOL_NOT_IMPLEMENTED = "tool.not_implemented"
     # not_authorised
     GRANT_REQUIRED = "grant.required"
-    GRANT_HUMAN_CONFIRMATION_REQUIRED = "grant.human_confirmation_required"
     GRANT_NOT_ACTIVE = "grant.not_active"
     GRANT_SCOPE_MISMATCH = "grant.scope_mismatch"
     GRANT_CONTENT_MISMATCH = "grant.content_mismatch"
     GRANT_LIMIT_REACHED = "grant.limit_reached"
-    RECIPIENT_UNKNOWN = "recipient.unknown"
     # conflict
     CARD_VERSION_CONFLICT = "card.version_conflict"
     OPERATION_ALREADY_SETTLED = "operation.already_settled"
@@ -131,17 +129,13 @@ ERROR_TABLE: dict[ErrorCode, ErrorSpec] = {
     **_group(
         _C.NOT_AUTHORISED,
         {
-            _E.GRANT_REQUIRED: "Propose the write and obtain the user's permission.",
-            _E.GRANT_HUMAN_CONFIRMATION_REQUIRED: (
-                "Ask the user to confirm this in the Chamberlain viewer."
-            ),
+            _E.GRANT_REQUIRED: "It waits for the owner's approval in the viewer. Tell them.",
             _E.GRANT_NOT_ACTIVE: "That permission is not active. Propose again if still wanted.",
             _E.GRANT_SCOPE_MISMATCH: "The permission does not cover this. Propose it separately.",
             _E.GRANT_CONTENT_MISMATCH: (
                 "The content differs from what was approved. Propose the new one."
             ),
             _E.GRANT_LIMIT_REACHED: "A limit was reached. Tell the user; do not work around it.",
-            _E.RECIPIENT_UNKNOWN: "A recipient is new. The user must confirm in the viewer.",
         },
     ),
     **_group(

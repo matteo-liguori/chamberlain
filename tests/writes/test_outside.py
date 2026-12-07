@@ -5,17 +5,17 @@ import pytest
 from pydantic import ValidationError
 
 from chamberlain.domain.canonical import content_hash
-from chamberlain.domain.grants import ConfirmedVia, GrantState, Requirement, StandingScope
+from chamberlain.domain.grants import GrantState, Requirement, StandingScope
 from chamberlain.domain.intents import CalendarCreate, IntentKind, OutsideAction, OutsideCategory
 from chamberlain.domain.operations import OperationState
 from chamberlain.runs.facts import change_lines
+from chamberlain.safety.approvals import grant_detail, list_grants
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.migrate import stamp
 from chamberlain.surface.viewer import pages
 from chamberlain.writes import repo
-from chamberlain.writes.confirm import grant_detail, list_grants
 from chamberlain.writes.maintenance import maintain
-from support.write_rig import CALENDAR, CALENDAR_B, CALENDAR_PLAIN, MAIL, WriteRig
+from support.write_rig import CALENDAR, CALENDAR_B, MAIL, WriteRig
 
 CARD = "card_0123456789abcdef"
 FORM = OutsideCategory.FORM_FILL
@@ -58,11 +58,6 @@ def standing_outside(rig: WriteRig, **more: object) -> str:
     proposal = rig.engine().propose_standing(scope, card=scope.card)
     assert proposal.requirement is Requirement.HUMAN_CONFIRMATION
     assert proposal.grant is not None
-    with pytest.raises(ChamberlainError) as refused:  # the agent cannot say yes for the owner
-        rig.engine().grants.activate(
-            proposal.grant.handle, via=ConfirmedVia.AGENT_EVIDENCE, actor="agent:test"
-        )
-    assert refused.value.code is ErrorCode.GRANT_HUMAN_CONFIRMATION_REQUIRED
     rig.human_approves(proposal)
     return proposal.grant.handle
 
@@ -71,13 +66,13 @@ def pass_changes(rig: WriteRig) -> str:
     return " ".join(change_lines(rig.ctx, "2026-01-05T08:00:00Z", stamp(rig.ctx.clock)))
 
 
-def test_one_outside_action_by_the_owners_word_is_recorded_never_verified(rig: WriteRig) -> None:
+def test_one_outside_action_by_the_owners_click_is_recorded_never_verified(rig: WriteRig) -> None:
     eng = rig.engine()
     proposal = eng.propose_intent(outside())
-    assert proposal.requirement is Requirement.AGENT_EVIDENCE
+    assert proposal.requirement is Requirement.HUMAN_CONFIRMATION
     assert not proposal.ready
     assert "cannot check it" in proposal.preview
-    ready = rig.agent_approves(proposal, "Yes, fill in the bins form.")
+    ready = rig.approve(proposal)
     assert ready.ready
     assert ready.operation is not None
     handle = ready.operation.handle
@@ -107,7 +102,7 @@ def test_one_outside_action_by_the_owners_word_is_recorded_never_verified(rig: W
 
     # Allowed but never reported: closed after a day, and the report says so.
     second = eng.propose_intent(outside(what="Download the bin calendar", category="download"))
-    approved = rig.agent_approves(second, "Yes, download it.")
+    approved = rig.approve(second)
     assert approved.operation is not None
     eng.do(approved.operation.handle)
     rig.clock.advance(hours=25)
@@ -242,6 +237,7 @@ def test_one_standing_permission_covers_each_of_several_calendars_and_nothing_el
         sources=frozenset({CALENDAR, CALENDAR_B}),
         intent_kinds=frozenset({IntentKind.CALENDAR_CREATE}),
         title="Add appointments I committed to",
+        recipients=frozenset({"guest@example.org"}),
     )
     assert scope.source == CALENDAR, "the same set always gives the same scope"
     assert content_hash(scope) == content_hash(
@@ -250,6 +246,7 @@ def test_one_standing_permission_covers_each_of_several_calendars_and_nothing_el
             sources=frozenset({CALENDAR_B, CALENDAR}),
             intent_kinds=frozenset({IntentKind.CALENDAR_CREATE}),
             title="Add appointments I committed to",
+            recipients=frozenset({"guest@example.org"}),
         )
     )
     with pytest.raises(ValidationError):  # one role only
@@ -268,14 +265,15 @@ def test_one_standing_permission_covers_each_of_several_calendars_and_nothing_el
     assert live[0]["sources"] == [CALENDAR, CALENDAR_B]
     assert "calendar:two" in grant_detail(rig.ctx, proposal.grant.handle)["rendered"]
 
-    base: CalendarCreate = rig.event()
+    base: CalendarCreate = rig.event(attendees=("guest@example.org",))
     for source in (CALENDAR, CALENDAR_B):
         ready = rig.engine().propose_intent(base.model_copy(update={"source": source}))
         assert ready.ready
         assert ready.grant is not None
         assert ready.grant.handle == proposal.grant.handle, source
-    other = rig.engine().propose_intent(base.model_copy(update={"source": CALENDAR_PLAIN}))
-    assert not other.ready, "a calendar the click did not name is not covered"
+    stranger = base.event.model_copy(update={"attendees": ("other@example.org",)})
+    other = rig.engine().propose_intent(base.model_copy(update={"event": stranger}))
+    assert not other.ready, "a guest the click did not name is not covered"
     withdrawn = rig.engine().grants.revoke(proposal.grant.handle, actor="human:viewer")
     assert withdrawn.state is GrantState.REVOKED
     for source in (CALENDAR, CALENDAR_B):

@@ -6,9 +6,9 @@ from typing import Any
 import pytest
 
 from chamberlain.domain.operations import OperationState
+from chamberlain.safety.approvals import create_token
 from chamberlain.surface.viewer.app import ViewerApp
 from chamberlain.writes.audit import verify
-from chamberlain.writes.confirm import create_token
 from chamberlain_dev.fakes import Fault
 from support.write_rig import SESSION, WriteRig
 from support.wsgi import ORIGIN, Response, call

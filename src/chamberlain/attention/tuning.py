@@ -19,7 +19,6 @@ PRIORITY: Final[dict[EventKind, int]] = {
     EventKind.STORAGE_OVER_BUDGET: 70,
     EventKind.REMINDER_DUE: 65,
     EventKind.SOURCE_STALE: 60,
-    EventKind.GRANT_REVIEW_DUE: 60,
     EventKind.GRANT_TIDY_DUE: 6,
     EventKind.CARD_REVIEW_DUE: 50,
     EventKind.CARD_ROTATION_DUE: 38,
@@ -33,11 +32,6 @@ PRIORITY: Final[dict[EventKind, int]] = {
     EventKind.REPORT_DUE: 5,
     EventKind.HARNESS_REVIEW: 4,
 }
-
-RERAISE: Final[dict[EventKind, timedelta]] = {
-    EventKind.GRANT_REVIEW_DUE: timedelta(days=7),
-}
-"""Kinds with a time-based re-raise after acknowledgement (A-3)."""
 
 RERAISE_AT_PASS: Final = frozenset(
     {

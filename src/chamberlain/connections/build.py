@@ -127,11 +127,7 @@ def build_router(
 def policy_of(connections: Connections) -> WritePolicy:
     """The write policy the profile configures, in the profile's time zone."""
     return WritePolicy(
-        send_known=connections.write_policy.send_known,
-        other=connections.write_policy.other,
-        sends_per_hour=connections.write_policy.sends_per_hour,
-        grant_review=connections.grants.review,
-        zone=connections.timezone,
+        sends_per_hour=connections.write_policy.sends_per_hour, zone=connections.timezone
     )
 
 

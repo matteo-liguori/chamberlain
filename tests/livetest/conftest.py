@@ -10,7 +10,7 @@ import pytest
 from chamberlain.app.context import Context
 from chamberlain.domain.calendar import EventFields
 from chamberlain.domain.intents import MailSend
-from chamberlain.writes.confirm import confirm_grant, grant_action
+from chamberlain.safety.approvals import confirm_grant, grant_action
 from chamberlain.writes.core import Engine
 from chamberlain_dev.livetest.authority import start_standing_proposals
 from chamberlain_dev.livetest.fakeworld import (

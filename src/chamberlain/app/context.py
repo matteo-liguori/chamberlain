@@ -148,7 +148,7 @@ class Services:
             artifacts=artifacts,
             evidence=EvidenceService(db, clock),
             refs=RefService(db, clock),
-            writes=Control(db, clock, audit, policy, artifacts),
+            writes=Control(db, clock, audit, artifacts),
         )
 
 

@@ -2,8 +2,8 @@
 
 from pathlib import Path
 
+from chamberlain.safety.approvals import create_token
 from chamberlain.surface.viewer import server
-from chamberlain.writes.confirm import create_token
 
 
 def test_the_run_folder_is_restricted_before_the_token_is_written(tmp_path: Path) -> None:

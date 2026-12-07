@@ -22,8 +22,9 @@ from chamberlain.domain.intents import MailSend
 from chamberlain.domain.timefmt import ts
 from chamberlain.memory.cards import CardService
 from chamberlain.runs import repo as runs_repo
+from chamberlain.safety import approvals
 from chamberlain.store.db import transaction
-from chamberlain.writes import confirm, held
+from chamberlain.writes import held
 from chamberlain.writes import repo as writes_repo
 from chamberlain_dev.fakes import FakeProvider, FakeWorld
 from chamberlain_dev.scenarios.world import HOME, MAIL, OWNER, PEOPLE, WORK
@@ -95,8 +96,8 @@ def approve_held_drafts(app: App) -> None:
         if held.pending_draft(ctx, grant) is None:
             continue
         with transaction(ctx.db):
-            approved = confirm.confirm_grant(
-                ctx, grant.handle, {"content_sha256": grant.content_sha256}, ctx.write_policy
+            approved = approvals.confirm_grant(
+                ctx, grant.handle, {"content_sha256": grant.content_sha256}
             )
         held.send_approved(ctx, approved, ctx.write_policy)
 

@@ -154,8 +154,8 @@ _FIELD_FIXES = {
         "For a date range use since and until."
     ),
     (ToolName.PROPOSE, "operation"): (
-        "operation is only the op_ handle of a held draft you are revising. Name what a new "
-        "proposal does in intent.kind, for example mail.send."
+        "propose takes no operation: only the owner approves, in the viewer. To revise a held "
+        "send, give the new intent with replaces: its op_ handle."
     ),
 }
 

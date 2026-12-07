@@ -139,25 +139,18 @@ def test_events_are_swept_only_with_approval_and_foreign_ones_never(lab: FakeLab
     assert live() == ["Dentist (CHAMBERLAIN LIVE TEST)"]
 
 
-def test_calendar_approval_is_the_owners_setting_or_option_and_is_recorded(lab: FakeLab) -> None:
+def test_calendar_scenarios_run_only_with_the_owners_setting_or_option(lab: FakeLab) -> None:
     confirm_all(lab)
     off = lab.config.model_copy(update={"approve_calendar_edits": False})
     skipped = execute(lab.app, lab.env, off, RunOptions(only=("calendar.",)))
     assert all(r.status.value == "skipped" for r in skipped.results)
     assert any("approval" in r.reason for r in skipped.results)
-    query = "SELECT text FROM evidence WHERE text LIKE '%live test%'"
-    assert lab.app.context.db.execute(query).fetchall() == []  # nothing approved on its own
 
     one = ("all_day[calendar:laba]",)
     by_option = execute(lab.app, lab.env, off, RunOptions(only=one, approve_calendar_edits=True))
     assert by_option.results[0].status.value == "pass"
     by_setting = execute(lab.app, lab.env, lab.config, RunOptions(only=one))
-    texts = [row["text"] for row in lab.app.context.db.execute(query)]
-    assert len(texts) == 4  # a create and a delete per run
-    assert "--approve-calendar-edits" in texts[0]
-    assert by_option.run_id in texts[0]
-    assert "live_test.approve_calendar_edits" in texts[-1]
-    assert by_setting.run_id in texts[-1]
+    assert by_setting.results[0].status.value == "pass"
 
 
 def test_final_doctor_settles_delayed_trash_only_when_the_provider_can_prove_it(

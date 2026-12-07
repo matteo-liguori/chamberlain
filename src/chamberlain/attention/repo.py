@@ -391,11 +391,11 @@ def delete_event(db: sqlite3.Connection, handle: str) -> None:
     db.execute("DELETE FROM events WHERE handle = ?", (handle,))
 
 
-def mark_handled(db: sqlite3.Connection, handle: str, now: str, quiet_until: str | None) -> None:
+def mark_handled(db: sqlite3.Connection, handle: str, now: str) -> None:
     db.execute(
-        "UPDATE events SET state = 'handled', closed_at = ?, quiet_until = ? WHERE handle = ? "
+        "UPDATE events SET state = 'handled', closed_at = ? WHERE handle = ? "
         "AND state IN ('new', 'delivered')",
-        (now, quiet_until, handle),
+        (now, handle),
     )
 
 
@@ -448,13 +448,8 @@ def count_undelivered(db: sqlite3.Connection) -> int:
 
 
 def trim_terminal(db: sqlite3.Connection, before: str) -> None:
-    """Drop old terminal rows. A handled row that still suppresses (A-3) is kept."""
+    """Drop old expired rows. A handled row that still suppresses (A-3) is kept."""
     db.execute("DELETE FROM events WHERE state = 'expired' AND closed_at < ?", (before,))
-    db.execute(
-        "DELETE FROM events WHERE state = 'handled' AND quiet_until IS NOT NULL "
-        "AND quiet_until < ?",
-        (before,),
-    )
 
 
 # --- source health ----------------------------------------------------------

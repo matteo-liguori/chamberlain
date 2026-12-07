@@ -95,9 +95,7 @@ def _dispatch(ctx: Context, engine: Engine, source: str, rows: list[ReportRead])
     intent = MailMarkRead(source=source, messages=tuple(row.handle for row in rows))
     grant = read_state.active_grant(ctx, intent)
     if grant is None:
-        read_state.propose_missing(
-            ctx.db, ctx.clock, ctx.services.audit, [source], policy=ctx.write_policy
-        )
+        read_state.propose_missing(ctx.db, ctx.clock, ctx.services.audit, [source])
         _finish(ctx, rows)
         return
     seqs = [row.seq for row in rows]

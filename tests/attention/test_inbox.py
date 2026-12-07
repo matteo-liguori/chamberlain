@@ -31,7 +31,7 @@ def draft(n: int, discriminator: str | None = None) -> EventDraft:
 
 
 def reconcile(db: sqlite3.Connection, clock: ManualClock, drafts: list[EventDraft]) -> None:
-    inbox.reconcile(db, clock, drafts, evaluated=ACTION | {EventKind.GRANT_REVIEW_DUE})
+    inbox.reconcile(db, clock, drafts, evaluated=ACTION)
 
 
 def live(db: sqlite3.Connection) -> list[str]:
@@ -114,20 +114,6 @@ def test_a3_it_returns_once_the_condition_has_been_false(
     assert len(live(db)) == 1
 
 
-def test_a3_a_review_due_grant_comes_back_after_seven_days(
-    db: sqlite3.Connection, clock: ManualClock
-):
-    grant = EventDraft(EventKind.GRANT_REVIEW_DUE, "grant_0000000000000001", "g", 60)
-    reconcile(db, clock, [grant])
-    handle_all(db, clock)
-    clock.advance(hours=144)
-    reconcile(db, clock, [grant])
-    assert live(db) == []
-    clock.advance(hours=48)
-    reconcile(db, clock, [grant])
-    assert len(live(db)) == 1
-
-
 def test_a4_a_sign_in_event_cannot_be_handled_by_the_agent(
     db: sqlite3.Connection, clock: ManualClock
 ):
@@ -137,7 +123,7 @@ def test_a4_a_sign_in_event_cannot_be_handled_by_the_agent(
     assert len(live(db)) == 1
 
 
-def test_a4_a2_g8_unknown_event_handles_change_nothing_and_2_related_checks(
+def test_a4_a2_unknown_event_handles_change_nothing_and_a_related_check(
     db: sqlite3.Connection, clock: ManualClock, ctx: Context
 ) -> None:
     # a4_unknown_event_handles_change_nothing
@@ -147,23 +133,6 @@ def test_a4_a2_g8_unknown_event_handles_change_nothing_and_2_related_checks(
         inbox.handle_events(db, clock, [real, "evt_ffffffffffffffff"])
     assert raised.value.code is ErrorCode.REQUEST_UNKNOWN_HANDLE
     assert len(live(db)) == 1
-
-    # a2_g8_a_reviewed_grant_stops_being_due
-    ctx.db.execute(
-        "INSERT INTO sources (id, kind, connector, created_at, updated_at) "
-        "VALUES ('mail:test', 'mail', 'fake', 'x', 'x')"
-    )
-    ctx.db.execute(
-        "INSERT INTO grants (handle, kind, state, source_id, title, requirement, content_sha256, "
-        "proposed_at, review_at) VALUES ('grant_0000000000000001', 'standing', 'active', "
-        "'mail:test', 'g', 'none', ?, 'x', '2026-01-01T00:00:00Z')",
-        ("a" * 64,),
-    )
-    tick.tick(ctx, force=True)
-    assert [e.kind.value for e in repo.live_events(ctx.db)] == ["grant.review_due"]
-    ctx.db.execute("UPDATE grants SET review_at = '2027-01-01T00:00:00Z'")
-    tick.tick(ctx, force=True)
-    assert repo.live_events(ctx.db) == []
 
     # a2_a_storage_warning_clears_when_the_budget_is_met
     def set_budget(value: str) -> None:
@@ -232,9 +201,9 @@ def test_a1_a3_random_sequences_never_duplicate_or_lose_a_true_condition(
         db.close()
 
 
-GRANT = EventDraft(EventKind.GRANT_REVIEW_DUE, "grant_0000000000000001", "g", 60)
+DUE = draft(1)
 OP = EventDraft(EventKind.SOURCE_SIGN_IN_NEEDED, "mail:test", "o", 95)
-BOTH = frozenset({EventKind.GRANT_REVIEW_DUE, EventKind.SOURCE_SIGN_IN_NEEDED})
+BOTH = frozenset({EventKind.ACTION_DUE, EventKind.SOURCE_SIGN_IN_NEEDED})
 steps_strategy = st.lists(
     st.sampled_from(["on", "off", "deliver", "handle", "wait", "wait_long"]), max_size=40
 )
@@ -242,7 +211,9 @@ steps_strategy = st.lists(
 
 @settings(max_examples=80, deadline=None)
 @given(steps_strategy)
-def test_a3_a4_quiet_periods_and_unhandleable_events_hold_in_random_runs(steps: list[str]):
+def test_a3_a4_handled_events_stay_quiet_and_unhandleable_ones_stay_in_random_runs(
+    steps: list[str],
+):
     clock = ManualClock()
     db = connect(MEMORY)
     migrate(db, clock)
@@ -253,15 +224,14 @@ def test_a3_a4_quiet_periods_and_unhandleable_events_hold_in_random_runs(steps: 
         for step in steps:
             if step in ("on", "off"):
                 is_true = step == "on"
-                drafts = [OP, GRANT] if is_true else []
+                drafts = [OP, DUE] if is_true else []
                 inbox.reconcile(db, clock, drafts, evaluated=BOTH)
                 if not is_true:
                     handled_at_hours = None
                 keys = {e.kind for e in repo.live_events(db)}
                 if is_true:
                     assert EventKind.SOURCE_SIGN_IN_NEEDED in keys
-                    quiet = handled_at_hours is not None and elapsed - handled_at_hours < 168
-                    assert (EventKind.GRANT_REVIEW_DUE in keys) is not quiet
+                    assert (EventKind.ACTION_DUE in keys) is (handled_at_hours is None)
                 else:
                     assert keys == set()
             elif step == "deliver":
@@ -269,7 +239,7 @@ def test_a3_a4_quiet_periods_and_unhandleable_events_hold_in_random_runs(steps: 
             elif step == "handle":
                 for event in repo.live_events(db):
                     closed = inbox.handle_events(db, clock, [event.handle])
-                    assert (event.kind is EventKind.GRANT_REVIEW_DUE) == bool(closed)
+                    assert (event.kind is EventKind.ACTION_DUE) == bool(closed)
                     if closed:
                         handled_at_hours = elapsed
             else:

@@ -20,12 +20,12 @@ from chamberlain.domain.operations import (
 from chamberlain.memory.artifacts import ArtifactService
 from chamberlain.memory.cards import CardService
 from chamberlain.ports.clock import Clock
+from chamberlain.safety.grants import GrantService
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.migrate import stamp
 from chamberlain.writes import repo
 from chamberlain.writes.audit import AuditChain
-from chamberlain.writes.grants import GrantService
-from chamberlain.writes.models import GrantRow, OperationRow, WritePolicy
+from chamberlain.writes.models import GrantRow, OperationRow
 from chamberlain.writes.transitions import build_receipt, move_operation
 
 log = logging.getLogger("chamberlain.writes")
@@ -114,14 +114,13 @@ class Control:
         db: sqlite3.Connection,
         clock: Clock,
         audit: AuditChain,
-        policy: WritePolicy,
         artifacts: ArtifactService,
     ) -> None:
         self._db = db
         self._clock = clock
         self._audit = audit
         self._artifacts = artifacts
-        self._grants = GrantService(db, clock, audit, policy)
+        self._grants = GrantService(db, clock, audit)
 
     def revoke_grant(self, handle: str, *, actor: str) -> None:
         self._grants.revoke(handle, actor=actor)

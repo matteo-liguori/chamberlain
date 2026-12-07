@@ -31,7 +31,6 @@ from chamberlain.attention.tuning import (
 from chamberlain.attention.watermark import scan
 from chamberlain.domain.calendar import CalendarEvent, CalendarQuery, Response
 from chamberlain.domain.capabilities import HealthState, SourceHealth
-from chamberlain.domain.grants import GrantReview
 from chamberlain.domain.timefmt import parse, ts
 from chamberlain.limits import TOTAL_ARTIFACT_BYTES, UNCERTAIN_SEND_RECHECK_HOURS
 from chamberlain.memory import repo as memory_repo
@@ -318,11 +317,6 @@ def collect(ctx: Context) -> Collected:
                     "SELECT handle, title, review_at, over_cap FROM cards WHERE state = 'open'"
                 )
             )
-        ),
-        review_grants=(
-            tuple(writes_repo.grants_for_review(ctx.db, now))
-            if ctx.write_policy.grant_review is GrantReview.MONTHLY
-            else ()
         ),
         runs_due=tuple(runs_repo.due_runs(ctx.db)),
         calendar_slots=slots,

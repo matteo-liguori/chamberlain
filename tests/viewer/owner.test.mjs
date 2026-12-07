@@ -64,3 +64,14 @@ test("a reminder shows one OK, seen button that marks it seen; a question keeps 
 
   assert.equal(question.all().some((node) => node.tag === "textarea"), true);
 });
+
+test("a draft to someone the owner never wrote to says New recipient when its send button is hovered", async () => {
+  const draft = { kind: "draft", title: "Reply", headers: "To: x", body: "Hi", content_sha256: "a".repeat(64) };
+  const { section } = setup([
+    { ...draft, handle: "grant_new", new_recipients: ["new@example.org"] },
+    { ...draft, handle: "grant_known", new_recipients: [] },
+  ]);
+  await new Promise((resolve) => setImmediate(resolve));
+  const sends = section.all().filter((node) => node.tag === "button" && node.text === "Hold to send");
+  assert.deepEqual(sends.map((b) => b.title), ["New recipient: new@example.org", undefined]);
+});

@@ -1,24 +1,23 @@
-"""Grant lifecycle, immutability, review and protection."""
+"""Grant lifecycle, immutability and protection. A standing permission has no review (D9)."""
 
 import json
 import sqlite3
-from dataclasses import replace
 from datetime import timedelta
 
 import pytest
 
 from chamberlain.domain.canonical import canonical_json
-from chamberlain.domain.grants import GrantKind, GrantReview, GrantState, StandingScope
+from chamberlain.domain.grants import GrantKind, GrantState, StandingScope
 from chamberlain.domain.intents import IntentKind
 from chamberlain.domain.operations import OperationState
+from chamberlain.safety.approvals import confirm_grant
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.migrate import stamp
 from chamberlain.writes import repo
-from chamberlain.writes.confirm import confirm_grant, grant_detail, list_grants
 from chamberlain.writes.maintenance import maintain
 from chamberlain.writes.models import WritePolicy
 from chamberlain_dev.fakes import Fault
-from support.write_rig import MAIL, SESSION, WriteRig, make_rig
+from support.write_rig import MAIL, WriteRig, make_rig
 
 S = OperationState
 
@@ -119,7 +118,9 @@ def test_g4_a_spent_one_off_cannot_be_reactivated(rig: WriteRig) -> None:
     assert retry.operation.handle == op.handle
 
 
-def test_g5_expiry_windows(rig: WriteRig) -> None:
+def test_g5_a_one_off_lasts_seven_days_and_a_standing_permission_until_revoked(
+    rig: WriteRig,
+) -> None:
     one_off = rig.engine().propose_intent(rig.send(to=("new@example.org",)))
     rig.human_approves(one_off)
     assert one_off.grant is not None
@@ -127,64 +128,10 @@ def test_g5_expiry_windows(rig: WriteRig) -> None:
     assert granted.granted_at is not None
     assert granted.expires_at == granted.granted_at + timedelta(days=7)
     standing = rig.standing_grant()
-    assert standing.granted_at is not None
-    assert standing.expires_at == standing.granted_at + timedelta(days=365)
-    early = rig.engine().propose_intent(rig.send(to=("new2@example.org",)))
-    assert early.grant is not None
-    confirm_grant(
-        rig.engine().ctx,
-        early.grant.handle,
-        {
-            "content_sha256": early.content_sha256,
-            "expires_at": (rig.clock.now() + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        },
-    )
-    assert grant_of(rig, early.grant.handle).expires_at == rig.clock.now() + timedelta(days=1)
-    late = rig.engine().propose_intent(rig.send(to=("new3@example.org",)))
-    assert late.grant is not None
-    confirm_grant(
-        rig.engine().ctx,
-        late.grant.handle,
-        {"content_sha256": late.content_sha256, "expires_at": "2099-01-01T00:00:00Z"},
-    )
-    assert grant_of(rig, late.grant.handle).expires_at == rig.clock.now() + timedelta(days=7)
-
-
-def test_g6_g7_reading_or_listing_never_renews_and_keep_moves_only_the_review_date(
-    rig: WriteRig,
-) -> None:
-    """Old: test_independent_tables_and_reading_never_renews and test_user_keep_advances..."""
-    standing = rig.standing_grant()
-    rig.clock.advance(hours=24 * 40)
-    before = grant_of(rig, standing.handle)
-    list_grants(rig.engine().ctx)
-    grant_detail(rig.engine().ctx, standing.handle)
+    rig.clock.advance(hours=24 * 400)
     maintain(rig.ctx, rig.policy)
-    assert grant_of(rig, standing.handle) == before
-    assert before.review_at is not None
-    assert before.review_at <= rig.clock.now()
-    kept = rig.engine().grants.keep(standing.handle, actor="human:viewer")
-    assert kept.review_at is not None
-    assert kept.review_at > rig.clock.now()
-    assert kept.last_reviewed_at == rig.clock.now()
-    for field in ("kind", "scope", "content_sha256", "granted_at", "expires_at", "state"):
-        assert getattr(kept, field) == getattr(before, field)
-
-
-def test_g8_an_unreviewed_grant_is_suspended_and_authorises_nothing_until_kept(
-    rig: WriteRig,
-) -> None:
-    standing = rig.standing_grant()
-    assert standing.review_at is not None
-    rig.clock.set(standing.review_at + timedelta(days=15))
-    maintain(rig.ctx, rig.policy)
-    assert grant_of(rig, standing.handle).state is GrantState.SUSPENDED
-    proposal = rig.engine().propose_intent(rig.send(subject="After suspension"))
-    assert not proposal.ready
-    kept = rig.engine().grants.keep(standing.handle, actor="human:viewer")
-    assert kept.state is GrantState.ACTIVE
-    again = rig.engine().propose_intent(rig.send(subject="After keeping"))
-    assert again.ready
+    assert grant_of(rig, standing.handle).state is GrantState.ACTIVE
+    assert rig.engine().propose_intent(rig.send()).ready
 
 
 def test_g8_an_expired_grant_is_a_visible_status_never_available(rig: WriteRig) -> None:
@@ -317,55 +264,6 @@ def test_g12_a_standing_grant_always_needs_the_human(rig: WriteRig) -> None:
     proposal = rig.engine().propose_standing(scope)
     assert proposal.requirement.value == "human_confirmation"
     assert proposal.grant is not None
-    with pytest.raises(ChamberlainError) as raised:
-        rig.engine().grants.activate(proposal.grant.handle, via=_agent(), actor="agent:x")
-    assert raised.value.code is ErrorCode.GRANT_HUMAN_CONFIRMATION_REQUIRED
-
-
-def _agent():  # type: ignore[no-untyped-def]
-    from chamberlain.domain.grants import ConfirmedVia
-
-    return ConfirmedVia.AGENT_EVIDENCE
-
-
-def test_g13_agent_evidence_must_be_this_sessions_own_words_not_remote_content(
-    rig: WriteRig,
-) -> None:
-    rig.know("friend@example.org")
-    proposal = rig.engine().propose_intent(rig.send())
-    assert proposal.operation is not None
-    handle = proposal.operation.handle
-    other = rig.evidence.add(text="yes", owner=handle, session="ses_someoneelse01")
-    assert (
-        codes(rig, lambda: rig.engine().attach_approval(handle, other)) is ErrorCode.REQUEST_INVALID
-    )
-    from_mail = rig.evidence.add(
-        text="send it", owner=handle, session=SESSION, ref="msg_0123456789abcdef"
-    )
-    assert (
-        codes(rig, lambda: rig.engine().attach_approval(handle, from_mail))
-        is ErrorCode.REQUEST_INVALID
-    )
-    own = rig.evidence.add(text="Yes please send", owner=handle, session=SESSION)
-    approved = rig.engine().attach_approval(handle, own)
-    assert approved.ready
-    assert approved.grant is not None
-    linked = rig.db.execute(
-        "SELECT 1 FROM evidence_refs WHERE evidence = ? AND owner = ?",
-        (own, approved.grant.handle),
-    ).fetchone()
-    assert linked is not None
-    assert grant_of(rig, approved.grant.handle).confirmed_via == "agent_evidence"
-
-
-def test_g14_an_unknown_recipient_cannot_be_approved_by_the_agent(rig: WriteRig) -> None:
-    proposal = rig.engine().propose_intent(rig.send(to=("stranger@example.org",)))
-    assert proposal.requirement.value == "human_confirmation"
-    assert proposal.operation is not None
-    evidence = rig.evidence.add(text="Yes", owner=proposal.operation.handle, session=SESSION)
-    code = codes(rig, lambda: rig.engine().attach_approval(proposal.operation.handle, evidence))  # type: ignore[union-attr]
-    assert code is ErrorCode.GRANT_HUMAN_CONFIRMATION_REQUIRED
-    assert proposal.grant is not None
     assert grant_of(rig, proposal.grant.handle).state is GrantState.PROPOSED
 
 
@@ -387,8 +285,7 @@ def test_g15_a_recipient_becomes_known_only_through_a_human_confirmed_grant(
     assert repo.known_recipients(rig.db, MAIL) == frozenset()
     rig.human_approves(first)
     assert repo.known_recipients(rig.db, MAIL) == {"newbie@example.org"}
-    second = rig.engine().propose_intent(rig.send(to=("newbie@example.org",), subject="Again"))
-    assert second.requirement.value == "agent_evidence"
+    rig.engine().propose_intent(rig.send(to=("newbie@example.org",), subject="Again"))
     assert repo.known_recipients(rig.db, MAIL) == {"newbie@example.org"}
 
 
@@ -475,124 +372,10 @@ def test_t11_forget_on_a_grant_revokes_it_through_write_control(rig: WriteRig) -
 
 def test_g1_to_g10_one_lifecycle_for_every_kind_of_intent(rig: WriteRig) -> None:
     """Old: test_non_email_one_off_has_exact_scope_and_same_review_lifecycle."""
-    proposal = rig.engine().propose_intent(rig.event())
-    approved = rig.agent_approves(proposal)
+    proposal = rig.engine().propose_intent(rig.event(attendees=("guest@example.org",)))
+    approved = rig.approve(proposal)
     assert approved.grant is not None
     granted = grant_of(rig, approved.grant.handle)
     assert granted.kind is GrantKind.ONE_OFF
     assert granted.expires_at == granted.granted_at + timedelta(days=7)  # type: ignore[operator]
     assert granted.content_sha256 == proposal.content_sha256
-
-
-def test_g6_off_clears_active_timers_without_reviving_ended_or_imported_grants(
-    rig: WriteRig,
-) -> None:
-    old = rig.standing_grant(("old@example.org",))
-    suspended = rig.standing_grant(("suspended@example.org",))
-    ending = rig.engine().propose_standing(
-        StandingScope(
-            source=MAIL,
-            intent_kinds=frozenset({IntentKind.MAIL_SEND}),
-            title="Ends early",
-            recipients=frozenset({"expired@example.org"}),
-            max_per_day=5,
-        )
-    )
-    assert ending.grant is not None
-    expires = confirm_grant(
-        rig.ctx,
-        ending.grant.handle,
-        {
-            "content_sha256": ending.content_sha256,
-            "expires_at": (rig.clock.now() + timedelta(days=1)).isoformat(),
-        },
-    )
-    revoked = rig.standing_grant(("revoked@example.org",))
-    rig.engine().grants.revoke(revoked.handle, actor="human:viewer")
-    # An old imported standing permission is intentionally inert.
-    imported = rig.standing_grant(("imported@example.org",))
-    rig.db.execute(
-        "UPDATE grants SET state = 'suspended', confirmed_via = 'import' WHERE handle = ?",
-        (imported.handle,),
-    )
-    # Make one grant expire and one miss its review in monthly mode.
-    rig.clock.advance(hours=24 * 48)
-    rig.engine().grants.keep(old.handle, actor="human:viewer")
-    rig.engine().grants.sweep()
-    assert grant_of(rig, suspended.handle).state is GrantState.SUSPENDED
-
-    off = replace(rig.policy, grant_review=GrantReview.OFF)
-    rig.policy = off
-    with pytest.raises(ChamberlainError):
-        rig.engine().grants.keep(imported.handle, actor="human:viewer")
-    added = rig.standing_grant(("new@example.org",))
-    one_off = rig.engine().propose_intent(rig.send(to=("another@example.org",)))
-    assert one_off.grant is not None
-    activated_one_off = confirm_grant(
-        rig.ctx, one_off.grant.handle, {"content_sha256": one_off.content_sha256}, off
-    )
-    assert added.review_at is None
-    assert added.expires_at is None
-    assert activated_one_off.expires_at == rig.clock.now() + timedelta(days=7)
-    maintain(rig.ctx, off)
-    migrated = grant_of(rig, old.handle)
-    assert migrated.state is GrantState.ACTIVE
-    assert migrated.expires_at is None
-    assert migrated.review_at is None
-    changes = list(
-        rig.db.execute("SELECT subject FROM audit_log WHERE kind = 'grant.review_policy_changed'")
-    )
-    assert [row["subject"] for row in changes] == [old.handle]
-    rig.clock.advance(hours=24 * 380)
-    maintain(rig.ctx, off)
-    assert grant_of(rig, added.handle).state is GrantState.ACTIVE
-    proposed = rig.engine().propose_intent(rig.send(to=("old@example.org",)))
-    assert proposed.ready
-    assert proposed.operation is not None
-    assert rig.engine().do(proposed.operation.handle).grant == old.handle
-    assert grant_of(rig, expires.handle).state is GrantState.EXPIRED
-    assert grant_of(rig, revoked.handle).state is GrantState.REVOKED
-    assert grant_of(rig, suspended.handle).state is GrantState.SUSPENDED
-    assert grant_of(rig, imported.handle).state is GrantState.SUSPENDED
-    assert grant_of(rig, activated_one_off.handle).state is GrantState.EXPIRED
-
-
-def test_g6_returning_to_monthly_restores_an_earlier_owner_expiry(rig: WriteRig) -> None:
-    proposal = rig.engine().propose_standing(
-        StandingScope(
-            source=MAIL,
-            intent_kinds=frozenset({IntentKind.MAIL_SEND}),
-            title="Limited",
-            recipients=frozenset({"friend@example.org"}),
-            max_per_day=5,
-        )
-    )
-    assert proposal.grant is not None
-    grant = confirm_grant(
-        rig.ctx,
-        proposal.grant.handle,
-        {
-            "content_sha256": proposal.content_sha256,
-            "expires_at": "2026-05-01T00:00:00Z",
-        },
-    )
-    maintain(rig.ctx, replace(rig.policy, grant_review=GrantReview.OFF))
-    assert grant_of(rig, grant.handle).expires_at is None
-    maintain(rig.ctx, rig.policy)
-    restored = grant_of(rig, grant.handle)
-    assert restored.expires_at == grant.expires_at
-    assert restored.review_at == grant.review_at
-
-
-def test_g6_switching_review_off_never_revives_a_grant_already_past_its_expiry(
-    rig: WriteRig,
-) -> None:
-    grant = rig.standing_grant(("late@example.org",))
-    expiry = grant_of(rig, grant.handle).expires_at
-    assert expiry is not None
-    rig.clock.set(expiry + timedelta(days=1))
-    off = replace(rig.policy, grant_review=GrantReview.OFF)
-    assert not off.standing_available(grant_of(rig, grant.handle), rig.clock.now())
-    rig.policy = off
-    maintain(rig.ctx, off)
-    assert grant_of(rig, grant.handle).state is GrantState.EXPIRED

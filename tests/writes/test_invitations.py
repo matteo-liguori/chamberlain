@@ -17,10 +17,9 @@ from chamberlain.domain.intents import (
 from chamberlain.domain.operations import DispatchResult, OperationState
 from chamberlain.memory.cards import CardService
 from chamberlain.memory.reading import open_handle
+from chamberlain.safety.approvals import confirm_grant
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.schema.tools import OpenRequest, OpenResponse
-from chamberlain.writes.authorise import authorise, requirement_needed
-from chamberlain.writes.confirm import confirm_grant
 from chamberlain.writes.render import EVENT_ATTENDEES_REF, describe_intent
 from chamberlain_dev.fakes.world import StoredEvent
 from support.write_rig import (
@@ -35,6 +34,7 @@ from support.write_rig import (
 START = datetime(2026, 2, 1, 12, tzinfo=UTC)
 END = datetime(2026, 2, 1, 13, tzinfo=UTC)
 OUTSIDER = "stranger@elsewhere.example"
+PAL = "pal@elsewhere.example"
 
 
 def fields(*attendees: str, title: str = "Lunch", start: datetime = START) -> EventFields:
@@ -58,10 +58,8 @@ def owned(rig: WriteRig) -> WriteRig:
 
 
 def send_invitation(rig: WriteRig, *attendees: str) -> str:
-    """Propose, approve as the agent, do. Returns the uid of the organiser's event."""
-    proposal = rig.engine().propose_intent(invite(*attendees))
-    assert proposal.requirement.value == "agent_evidence"
-    approved = rig.agent_approves(proposal, "Yes, invite me.")
+    """Propose, approve if it needs the owner, do. Returns the uid of the organiser's event."""
+    approved = rig.approve(rig.engine().propose_intent(invite(*attendees)))
     assert approved.ready
     assert approved.operation is not None
     done = rig.engine().do(approved.operation.handle)
@@ -86,29 +84,13 @@ def invitation(owned: WriteRig) -> tuple[str, StoredEvent, StoredEvent]:
     return uid, mine, theirs
 
 
-def test_g12b_an_invitation_to_the_owners_own_address_needs_only_agent_evidence(
+def test_d1_an_invitation_that_reaches_only_the_owners_own_calendars_needs_nobody(
     owned: WriteRig,
 ) -> None:
-    proposal = owned.engine().propose_intent(invite(OWNER_B))
-    assert proposal.requirement.value == "agent_evidence"
-
-
-def test_g12b_an_unknown_or_mixed_attendee_list_needs_the_human(owned: WriteRig) -> None:
+    assert owned.engine().propose_intent(invite(OWNER_B)).ready
     for attendees in ((OUTSIDER,), (OWNER_B, OUTSIDER)):
         proposal = owned.engine().propose_intent(invite(*attendees))
         assert proposal.requirement.value == "human_confirmation"
-
-
-def test_g12b_authorised_senders_owner_addresses_count_as_the_owners(rig: WriteRig) -> None:
-    other = "me.third@example.net"
-    first = rig.engine().propose_intent(invite(other))
-    assert first.requirement.value == "human_confirmation"
-    rig.db.execute(
-        "INSERT INTO system_state (key, value, updated_at) VALUES ('app.authorised_senders', ?, ?)",
-        ('{"owner": ["' + other + '"]}', "2026-01-05T09:00:00Z"),
-    )
-    second = rig.engine().propose_intent(invite(other))
-    assert second.requirement.value == "agent_evidence"
 
 
 def test_w33_the_invitation_reaches_the_invitees_calendar_and_the_answer_comes_back(
@@ -134,9 +116,9 @@ def test_w33_the_invitation_reaches_the_invitees_calendar_and_the_answer_comes_b
         organiser="spoofed@example.org",
     )
     proposal = owned.engine().propose_intent(reply)
-    assert proposal.requirement.value == "agent_evidence"
+    assert proposal.ready
     assert "Sent to the organiser: " + OWNER in proposal.preview
-    approved = owned.agent_approves(proposal, "Yes, accept it.")
+    approved = owned.approve(proposal)
     assert approved.operation is not None
     assert owned.engine().do(approved.operation.handle).state is OperationState.CONFIRMED
 
@@ -167,9 +149,9 @@ def test_w33_changing_the_time_resets_answers_and_cancelling_removes_the_copy(
         event=later,
     )
     proposal = owned.engine().propose_intent(update)
-    assert proposal.requirement.value == "agent_evidence"
+    assert proposal.ready
     assert "Also told of the change: " + OWNER_B in proposal.preview
-    approved = owned.agent_approves(proposal, "Yes, move it.")
+    approved = owned.approve(proposal)
     assert approved.operation is not None
 
     def repoint_updated_event(result: DispatchResult) -> DispatchResult:
@@ -203,7 +185,7 @@ def test_w33_changing_the_time_resets_answers_and_cancelling_removes_the_copy(
     )
     proposal = owned.engine().propose_intent(delete)
     assert "Cancellation sent to: " + OWNER_B in proposal.preview
-    approved = owned.agent_approves(proposal, "Yes, cancel it.")
+    approved = owned.approve(proposal)
     assert approved.operation is not None
     assert owned.engine().do(approved.operation.handle).state is OperationState.CONFIRMED
     assert mine.status is EventStatus.CANCELLED
@@ -227,8 +209,8 @@ def test_w33_removing_an_attendee_cancels_that_persons_copy(
         event=fields(),
     )
     proposal = owned.engine().propose_intent(update)
-    assert proposal.requirement.value == "agent_evidence"
-    approved = owned.agent_approves(proposal, "Yes, remove them.")
+    assert proposal.ready
+    approved = owned.approve(proposal)
     assert approved.operation is not None
     owned.engine().do(approved.operation.handle)
     assert theirs.status is EventStatus.CANCELLED
@@ -285,10 +267,10 @@ def test_w33_a_source_that_cannot_invite_refuses_at_propose(owned: WriteRig) -> 
     assert raised.value.detail == "invitations-not-supported"
     # Without attendees the same source writes as before.
     plain = owned.engine().propose_intent(invite(source=CALENDAR_PLAIN))
-    assert plain.requirement.value == "agent_evidence"
+    assert plain.ready
 
 
-def test_g12c_answering_any_organiser_needs_only_the_owners_word_and_is_recorded(
+def test_g12c_answering_an_outside_organiser_needs_the_owner_and_is_recorded(
     owned: WriteRig,
 ) -> None:
     locator = owned.fake.calendar.add_event(
@@ -305,7 +287,7 @@ def test_g12c_answering_any_organiser_needs_only_the_owners_word_and_is_recorded
         response="tentative",
     )
     proposal = owned.engine().propose_intent(reply)
-    assert proposal.requirement.value == "agent_evidence"
+    assert proposal.requirement.value == "human_confirmation"
     owned.human_approves(proposal)
     assert proposal.operation is not None
     assert owned.engine().do(proposal.operation.handle).state is OperationState.CONFIRMED
@@ -327,17 +309,16 @@ def _standing(owned: WriteRig, kinds: set[IntentKind], recipients: tuple[str, ..
         owned.engine().ctx,
         proposal.grant.handle,
         {"content_sha256": proposal.content_sha256},
-        owned.policy,
     )
 
 
 def test_w22_a_standing_grant_covers_invitations_inside_its_exact_recipients_only(
     owned: WriteRig,
 ) -> None:
-    _standing(owned, {IntentKind.CALENDAR_CREATE}, (OWNER_B,))
-    inside = owned.engine().propose_intent(invite(OWNER_B))
+    _standing(owned, {IntentKind.CALENDAR_CREATE}, (PAL,))
+    inside = owned.engine().propose_intent(invite(PAL))
     assert inside.ready
-    outside = owned.engine().propose_intent(invite(OWNER_B, OUTSIDER))
+    outside = owned.engine().propose_intent(invite(PAL, OUTSIDER))
     assert not outside.ready
     assert outside.requirement.value == "human_confirmation"
 
@@ -355,9 +336,8 @@ def test_w22_a_domain_in_a_standing_grant_never_covers_invitations(owned: WriteR
         owned.engine().ctx,
         proposal.grant.handle,
         {"content_sha256": proposal.content_sha256},
-        owned.policy,
     )
-    assert not owned.engine().propose_intent(invite(OWNER_B)).ready
+    assert not owned.engine().propose_intent(invite("someone@example.org")).ready
 
 
 def test_w22_a_standing_grant_covers_answers_to_its_exact_organisers(owned: WriteRig) -> None:
@@ -386,8 +366,8 @@ def test_w22_a_standing_grant_covers_answers_to_its_exact_organisers(owned: Writ
 
 
 def test_w22_a_standing_grant_never_covers_update_or_delete(owned: WriteRig) -> None:
-    _standing(owned, {IntentKind.CALENDAR_UPDATE, IntentKind.CALENDAR_DELETE}, (OWNER_B,))
-    uid = send_invitation(owned, OWNER_B)
+    _standing(owned, {IntentKind.CALENDAR_UPDATE, IntentKind.CALENDAR_DELETE}, (PAL,))
+    uid = send_invitation(owned, PAL)
     mine = owned.fake.calendar.copy_for(CALENDAR, uid)
     assert mine is not None
     etag = owned.fake.calendar.read(CALENDAR, mine.id).etag
@@ -409,19 +389,6 @@ def test_w2_an_agent_supplied_organiser_is_replaced_before_hashing(owned: WriteR
     first = owned.engine().propose_intent(honest)
     second = owned.engine().propose_intent(lying)
     assert first.content_sha256 == second.content_sha256
-
-
-def test_g12b_requirement_is_a_pure_function_of_the_facts(owned: WriteRig) -> None:
-    """`authorise` stays pure: the same facts give the same answer, no store involved."""
-    from chamberlain.writes.authorise import OperationFacts, Usage
-    from chamberlain.writes.models import WritePolicy
-
-    intent = invite(OWNER_B)
-    usage = Usage(owner_addresses=frozenset({OWNER_B}))
-    assert requirement_needed(intent, usage, WritePolicy()).value == "agent_evidence"
-    assert requirement_needed(intent, Usage(), WritePolicy()).value == "human_confirmation"
-    decision = authorise(intent, OperationFacts("op_x", "0" * 64), [], usage, WritePolicy(), START)
-    assert decision.__class__.__name__ == "Deny"
 
 
 def test_w34_a_standing_answer_grant_needs_a_source_that_can_answer(owned: WriteRig) -> None:

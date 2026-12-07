@@ -31,10 +31,10 @@ from chamberlain.domain.operations import (
     ReconcileResult,
     ReconcileStatus,
 )
-from chamberlain.domain.permissions import recipients_of
 from chamberlain.domain.recurrence import describe
 from chamberlain.ports.calendar import CalendarPort
 from chamberlain.ports.mail import MailPort
+from chamberlain.safety.policy import recipients_of
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.schema.safelog import log_failure
 from chamberlain.writes import read_state
@@ -220,9 +220,7 @@ def _filing_marks_read(ctx: Context, move: MailMove, card: str | None) -> bool:
         is not None
     ):
         return True
-    read_state.propose_missing(
-        ctx.db, ctx.clock, ctx.services.audit, [source], policy=ctx.write_policy
-    )
+    read_state.propose_missing(ctx.db, ctx.clock, ctx.services.audit, [source])
     return False
 
 

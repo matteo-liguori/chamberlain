@@ -20,11 +20,10 @@ from chamberlain.domain.testmark import DELIVERY_MARK, carries_delivery_mark
 from chamberlain.ports.clock import ManualClock
 from chamberlain.runs.facts import report_facts
 from chamberlain.runs.models import RunRow, RunState
+from chamberlain.safety.approvals import confirm_grant
 from chamberlain.store.schema import MAIL_SYNC_KEY, set_state
 from chamberlain.writes import delivery_check as grants
 from chamberlain.writes import repo
-from chamberlain.writes.confirm import confirm_grant
-from chamberlain.writes.models import WritePolicy
 from chamberlain_dev.fakes import FakeProvider
 from support.wired import Wired
 
@@ -61,7 +60,7 @@ class Rig(Wired):
         assert handle is not None
         row = repo.get_grant(self.ctx.db, handle)
         assert row is not None
-        confirm_grant(self.ctx, handle, {"content_sha256": row.content_sha256}, WritePolicy())
+        confirm_grant(self.ctx, handle, {"content_sha256": row.content_sha256})
         return handle
 
     def health(self) -> str:

@@ -17,19 +17,16 @@ from chamberlain.runs import plan
 from chamberlain.runs import repo as runs_repo
 from chamberlain.runs.models import PassKind, RunState
 from chamberlain.runs.schedule import ScheduleSpec, set_schedule
+from chamberlain.safety.approvals import confirm_grant
 from chamberlain.store.migrate import stamp
 from chamberlain.store.schema import READ_STATE_KEY, set_state
 from chamberlain.writes import read_state, repo
-from chamberlain.writes.confirm import confirm_grant
-from chamberlain.writes.models import WritePolicy
 
 MORNING = ScheduleSpec("morning", PassKind.MAIL, "08:00", "UTC")
 
 
 def _grant(rig: Rig) -> list[str]:
-    return read_state.propose_missing(
-        rig.ctx.db, rig.clock, rig.ctx.services.audit, [MAIL], policy=rig.ctx.write_policy
-    )
+    return read_state.propose_missing(rig.ctx.db, rig.clock, rig.ctx.services.audit, [MAIL])
 
 
 def _enable_report_reads(rig: Rig) -> None:
@@ -42,7 +39,7 @@ def _enable_report_reads(rig: Rig) -> None:
     (handle,) = _grant(rig)
     row = repo.get_grant(rig.ctx.db, handle)
     assert row is not None
-    confirm_grant(rig.ctx, handle, {"content_sha256": row.content_sha256}, WritePolicy())
+    confirm_grant(rig.ctx, handle, {"content_sha256": row.content_sha256})
 
 
 @pytest.mark.parametrize(
@@ -61,7 +58,7 @@ def test_reported_mail_is_marked_read_only_with_the_option_and_the_owners_grant(
         (handle,) = _grant(rig)
         row = repo.get_grant(db, handle)
         assert row is not None
-        confirm_grant(rig.ctx, handle, {"content_sha256": row.content_sha256}, WritePolicy())
+        confirm_grant(rig.ctx, handle, {"content_sha256": row.content_sha256})
 
     handled = [
         rig.fake.mail.add_message(MAIL, internet_message_id=f"<seen{n}@x>") for n in range(2)
