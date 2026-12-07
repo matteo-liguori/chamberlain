@@ -57,7 +57,7 @@ def _activity(thread: Thread) -> tuple[float, datetime, str]:
 
 def registry(ctx: Context, key: str = CHAT_DAYS_KEY) -> dict[date, str]:
     raw = get_state(ctx.db, key)
-    if raw is None or ctx.rehearsal:
+    if raw is None:
         return {}
     try:
         data: object = json.loads(raw)
@@ -137,7 +137,7 @@ class DayChats:
         that a page polling every second does not re-read the sessions folder each time."""
         today = local_date(ctx.clock.now(), zone)
         checkout = self.checkout
-        if ctx.rehearsal or checkout is None or not today - RETENTION < day <= today:
+        if checkout is None or not today - RETENTION < day <= today:
             return None
         key = (day, ctx.dispatch_passes, zone.key)
         now = self._elapsed()
@@ -237,7 +237,7 @@ class DayChats:
         return previous if rollout.can_continue_quiet_day(previous.path) else None
 
     def history(self, ctx: Context, zone: ZoneInfo) -> list[str]:
-        if ctx.rehearsal or self.checkout is None:
+        if self.checkout is None:
             return []
         today = local_date(ctx.clock.now(), zone)
         first_day = today - RETENTION + timedelta(days=1)
@@ -304,7 +304,7 @@ class DayChats:
         return True
 
     def archive_expired(self, ctx: Context, zone: ZoneInfo) -> None:
-        if ctx.rehearsal or self.checkout is None:
+        if self.checkout is None:
             return
         today = local_date(ctx.clock.now(), zone)
         if not self._discover_retained_days(ctx, self.checkout, today, zone):

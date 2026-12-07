@@ -10,7 +10,6 @@ from dataclasses import replace
 from typing import Any
 
 from chamberlain.app.context import Context, Handler, Hooks, SyncBudget
-from chamberlain.dataroot import RehearsalInfo, rehearsal_info
 from chamberlain.limits import MAX_REPLY_CHARS
 from chamberlain.schema.base import Model, ToolName
 from chamberlain.schema.envelope import Reply, error_reply
@@ -36,13 +35,10 @@ class App:
         context: Context,
         handlers: Mapping[ToolName, Handler],
         hooks: Hooks | None = None,
-        *,
-        rehearsal: RehearsalInfo | None = None,
     ) -> None:
         self._context = context
         self._handlers = dict(handlers)
         self._hooks = hooks
-        self._rehearsal = rehearsal
 
     @property
     def context(self) -> Context:
@@ -53,26 +49,8 @@ class App:
         """Close the store. The app is unusable afterwards."""
         self._context.db.close()
 
-    def require_active(self) -> None:
-        """Fail closed if a long-lived app's rehearsal has expired or been replaced."""
-        if self._rehearsal is None:
-            return
-        ctx = self.context
-        current = rehearsal_info(ctx.data_root, clock=ctx.clock)
-        if current is None or current.id != self._rehearsal.id:
-            raise ChamberlainError(
-                ErrorCode.CONFIG_INVALID, "This rehearsal has been replaced. Reopen it to continue."
-            )
-
     def call(self, tool: str, raw: Mapping[str, Any]) -> Reply[Model]:
         """Run one tool call and return the envelope. Never raises."""
-        try:
-            self.require_active()
-        except ChamberlainError as error:
-            return error_reply(error)
-        except Exception:
-            log_failure(log, "rehearsal validation failed")
-            return _harness_fault()
         started = time.monotonic()  # a duration, not the current time
         spec: ToolSpec | None = None
         on_reply: Callable[[], None] | None = None

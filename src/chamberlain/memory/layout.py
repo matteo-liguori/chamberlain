@@ -13,7 +13,7 @@ import os
 from fnmatch import fnmatchcase
 from pathlib import Path
 
-from chamberlain.dataroot import AGENTS_DIR, MODELS_DIR, PENDING_REHEARSAL_MARKER, REHEARSAL_MARKER
+from chamberlain.dataroot import AGENTS_DIR, MODELS_DIR
 from chamberlain.memory.artifacts import ARTIFACTS_DIR, LEASES_DIR, RUN_DIR
 from chamberlain.store.db import DB_NAME
 
@@ -22,7 +22,7 @@ YOUNG_FILE_MINUTES = 10
 through an atomic write (`*.tmp`, `*.partial`, `*.staged`), or the agent may still be at work."""
 
 FILES: dict[str, tuple[str, ...]] = {
-    "": (DB_NAME, f"{DB_NAME}-wal", f"{DB_NAME}-shm", REHEARSAL_MARKER, PENDING_REHEARSAL_MARKER),
+    "": (DB_NAME, f"{DB_NAME}-wal", f"{DB_NAME}-shm"),
     "config": (
         "connections.yaml",  # connections/load.py
         "owner-instructions.yaml",  # attention/owner_rules.py
@@ -47,9 +47,6 @@ FILES: dict[str, tuple[str, ...]] = {
         "thunderbird-closed",  # connectors/thunderbird/update.py
         "livetest-fault.json",  # livetest/env.py, consumed by the native host
         "tick-task.xml",  # surface/schedule_install.py (Windows task definition)
-        "codex-running",  # surface/rehearsal.py, in a rehearsal copy only
-        "transcript.jsonl",
-        "codex.stderr.log",
     ),
     f"{RUN_DIR}/owl-freshness": ("*.lock",),  # connections/owl_freshness.py
     "bridge": (

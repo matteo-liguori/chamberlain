@@ -16,7 +16,6 @@ def startup(request: Request) -> dict[str, Any]:
     """The agent that runs the passes and its model: the page names them to the owner."""
     ctx = request.ctx
     return {
-        "rehearsal": ctx.rehearsal,
         "agent": ctx.agent,
         "agent_name": agent_name(ctx.agent),
         "model": agent_model(ctx.agent),

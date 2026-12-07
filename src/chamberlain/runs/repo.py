@@ -295,7 +295,7 @@ def delete_runs_before(db: sqlite3.Connection, day: str) -> int:
 
 
 def scheduled_session_between(
-    db: sqlite3.Connection, since: str, before: str, *, agent: str | None = None
+    db: sqlite3.Connection, since: str, before: str
 ) -> tuple[str, str] | None:
     """The first scheduled session in `[since, before)` that no run owns yet.
 
@@ -304,10 +304,10 @@ def scheduled_session_between(
     """
     row = db.execute(
         "SELECT handle, started_at FROM sessions WHERE purpose = 'scheduled' AND started_at >= ? "
-        "AND started_at < ? AND (? IS NULL OR agent = ?) "
+        "AND started_at < ? "
         "AND handle NOT IN (SELECT session FROM runs WHERE session IS NOT NULL) "
         "ORDER BY started_at, handle LIMIT 1",
-        (since, before, agent, agent),
+        (since, before),
     ).fetchone()
     return None if row is None else (str(row["handle"]), str(row["started_at"]))
 

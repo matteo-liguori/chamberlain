@@ -1,7 +1,7 @@
 """What a command is, and what every command handler shares.
 
 A command is declared once, as a `Command`:
-its name and help, how it adds its arguments, its handler, and its rehearsal rule. `cli.py`
+its name and help, how it adds its arguments, and its handler. `cli.py`
 builds the parser and dispatches from those declarations and holds no command logic.
 """
 
@@ -33,10 +33,6 @@ def no_arguments(parser: argparse.ArgumentParser) -> None:
     """For a command that takes nothing."""
 
 
-def never(args: argparse.Namespace) -> bool:
-    return False
-
-
 @dataclass(frozen=True)
 class Command:
     """One command line command: everything `cli.py` needs to parse, guard and run it."""
@@ -47,10 +43,6 @@ class Command:
     add_arguments: Callable[[argparse.ArgumentParser], None] = no_arguments
     checks_data_root: bool = True
     """False for commands that never touch a data root (they run before the data-root checks)."""
-    blocked_in_rehearsal: bool = False
-    """An operator command: refused while the data root is a rehearsal copy (T-14)."""
-    rehearsal_exempt: Callable[[argparse.Namespace], bool] = never
-    """Arguments that stay allowed in rehearsal although the command is blocked."""
 
 
 def print_json(out: TextIO, value: Any) -> None:

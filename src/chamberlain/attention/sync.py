@@ -111,12 +111,10 @@ def sync_source(ctx: Context, source: str, *, max_age: timedelta | None = None) 
     """Sync the folders of `source` that were last in sync more than `max_age` ago (the profile's
     freshness by default), plus any that failed last time, and wait for the answer.
 
-    None in a rehearsal or when the connector has nothing to sync (it reads the server directly).
+    None when the connector has nothing to sync (it reads the server directly).
     Never raises for a folder that would not sync: it is recorded as failed and named by
     `source.stale`.
     """
-    if ctx.rehearsal:
-        return None
     config = settings(ctx)
     age = config.fresh if max_age is None else max_age
     port = ctx.sources.mail_port(source)

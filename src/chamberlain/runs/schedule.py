@@ -18,9 +18,6 @@ from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
 
-REHEARSAL_SCHEDULE = "rehearsal"
-REHEARSAL_AGENT = "rehearsal"
-
 _NAME = re.compile(r"^[a-z0-9_.-]{1,40}$")
 _TIME = re.compile(r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
 
@@ -104,8 +101,6 @@ def apply_schedules(ctx: Context, specs: Sequence[ScheduleSpec]) -> list[Schedul
         for spec in valid:
             set_schedule(ctx, spec)
         for row in repo.schedules(ctx.db):
-            if ctx.rehearsal and row.name == REHEARSAL_SCHEDULE:
-                continue
             if row.name not in names:
                 repo.delete_schedule(ctx.db, row.name)
     return repo.schedules(ctx.db)

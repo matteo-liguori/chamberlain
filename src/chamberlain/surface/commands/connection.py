@@ -92,7 +92,6 @@ SETUP = Command(
     "configure a calendar or Thunderbird connection",
     _setup,
     _setup_arguments,
-    blocked_in_rehearsal=True,
 )
 
 AGENT = Command(
@@ -100,7 +99,6 @@ AGENT = Command(
     "show or choose the agent that runs the passes",
     _agent,
     _agent_arguments,
-    blocked_in_rehearsal=True,
 )
 
 STATUS = Command(

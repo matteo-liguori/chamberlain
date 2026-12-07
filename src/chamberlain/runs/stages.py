@@ -167,7 +167,7 @@ class Plan:
 
     @staticmethod
     def open_ended() -> "Plan":
-        """The plan of a session that was given none (a rehearsal): every stage, in one turn."""
+        """The plan of a session that was given none: every stage, in one turn."""
         return Plan(tuple(Entry(stage, "") for stage in STAGES), True)
 
     @property

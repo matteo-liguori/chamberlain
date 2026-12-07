@@ -121,7 +121,6 @@ test("dictated text lands at the cursor in the draft and is never sent", async (
   document.addEventListener = () => {};
   const V = {
     el,
-    rehearsal: false,
     preferences: { voice: "browser" },
     register: () => {},
     openView: () => {},

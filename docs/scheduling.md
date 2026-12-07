@@ -136,8 +136,7 @@ the report stage or the next pass picks up what is left, and the owner is told n
 own rules for a stage arrive when the stage first asks for work.
 
 The private server route sends one turn per stage in order. Run now and Run again queue the same
-stages. A rehearsal is one `codex exec` turn, so it works the stages in that turn. A pass of
-several queued turns is settled as ended by the desktop only after its session has been quiet for
+stages. A pass of several queued turns is settled as ended by the desktop only after its session has been quiet for
 30 minutes; a turn that never runs otherwise holds the next pass back until the session idles out
 (4 hours).
 
@@ -282,25 +281,3 @@ configuration and need only your word in chat.
 The tag checker looks at the remote's tags at most once a day, only when the configuration passes
 it a lister (`build_app(..., update_lister=git_tag_lister("origin"))`). It never pulls. When a
 newer well-formed tag exists, the agent gets an `update.available` event to mention to you.
-
-## Rehearse a pass
-
-Use the real data root for the operator commands:
-
-```text
-chamberlain --data ROOT rehearsal start
-chamberlain --data ROOT rehearsal run --pass NAME
-chamberlain --data ROOT rehearsal summary
-chamberlain --data ROOT rehearsal reset
-chamberlain --data ROOT-rehearsal viewer
-```
-
-`run` creates the copy if needed and runs one enabled schedule on demand. Use the
-name from the connection profile with `--pass`. Codex defaults to GPT-6.2 Sol at
-medium effort and keeps its transcript in the copy's `run/` folder. The rehearsal reads the current
-Thunderbird cache and the configured calendars. It records connector writes with
-simulated receipts and keeps replies that need approval held in the copy. The summary
-shows simulated writes, new actions, held replies and the written report. The
-rehearsal viewer has its own loopback session and displays a Rehearsal banner.
-
-The copy expires after 24 hours. Reset removes it earlier.

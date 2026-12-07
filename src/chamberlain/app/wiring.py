@@ -1,7 +1,7 @@
 """Assemble the app, its handlers and tick steps over one store (S-18, A-6)."""
 
 import logging
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
@@ -22,7 +22,6 @@ from chamberlain.attention import handlers as attention_handlers
 from chamberlain.attention import tick as attention_tick
 from chamberlain.cleanup.rules import CleanupConfig
 from chamberlain.cleanup.run import daily_cleanup
-from chamberlain.dataroot import RehearsalInfo
 from chamberlain.memory import handlers as memory_handlers
 from chamberlain.memory.artifacts import Budgets
 from chamberlain.memory.sweeper import Compactor, daily_backup, sweep
@@ -45,8 +44,6 @@ from chamberlain.writes import maintenance as write_maintenance
 from chamberlain.writes.handlers import DOCTOR_CHECKS as WRITE_DOCTOR_CHECKS
 from chamberlain.writes.handlers import make_handlers
 from chamberlain.writes.models import WritePolicy
-from chamberlain.writes.rehearsal_calendar import RehearsalCalendar
-from chamberlain.writes.rehearsal_mail import RehearsalMail
 
 COMPACTORS: tuple[tuple[str, Compactor], ...] = (
     *write_maintenance.COMPACTORS,
@@ -86,15 +83,13 @@ def tick_steps(
     review: ReviewSettings | None = None,
     cleanup: CleanupConfig | None = None,
     open_viewer: bool = False,
-    compactors: Sequence[tuple[str, Compactor]] = (),
 ) -> TickSteps:
     """What the tick runs on every call (`always`), when due (`extra`) and what `start`
     runs before offering work (`on_start`)."""
 
     def sweep_everything(ctx: Context) -> None:
-        sweep(ctx, ctx.clock.now(), compactors=(*COMPACTORS, *compactors))
-        if not ctx.rehearsal:
-            daily_backup(ctx)
+        sweep(ctx, ctx.clock.now(), compactors=COMPACTORS)
+        daily_backup(ctx)
 
     def maintain_writes(ctx: Context) -> None:
         write_maintenance.maintain(ctx)
@@ -156,10 +151,8 @@ def build_app(
     review: ReviewSettings | None = None,
     cleanup: CleanupConfig | None = None,
     open_viewer: bool = False,
-    rehearsal: RehearsalInfo | None = None,
     dispatch_passes: bool = False,
     agent: AgentId = DEFAULT_AGENT,
-    compactors: Sequence[tuple[str, Compactor]] = (),
 ) -> App:
     """Open the store under `data_root` and assemble the app (S-18).
 
@@ -167,36 +160,23 @@ def build_app(
     check on (`runs.updates`); without it no tick ever touches the network.
     """
     the_clock = clock or SystemClock()
-    dispatching = dispatch_passes and rehearsal is None
     db = open_store(data_root, the_clock)
     configured_policy = policy if policy is not None else WritePolicy()
     services = Services.bind(db, the_clock, data_root, policy=configured_policy, budgets=budgets)
-    routed = sources or SourceRouter()
-    if rehearsal is not None:
-        routed = replace(
-            routed,
-            mail={
-                key: RehearsalMail(port, db, services.artifacts)
-                for key, port in routed.mail.items()
-            },
-            calendar={key: RehearsalCalendar(port, db) for key, port in routed.calendar.items()},
-        )
     context = Context(
         db=db,
         clock=the_clock,
         data_root=data_root,
-        sources=routed,
+        sources=sources or SourceRouter(),
         services=services,
         write_policy=configured_policy,
         tick_steps=tick_steps(
             update_lister=update_lister,
             review=review,
             cleanup=cleanup,
-            open_viewer=open_viewer and rehearsal is None,
-            compactors=compactors,
+            open_viewer=open_viewer,
         ),
-        rehearsal=rehearsal is not None,
-        dispatch_passes=dispatching,
+        dispatch_passes=dispatch_passes,
         agent=agent,
         dispatch_turn_ended=(
             (
@@ -204,11 +184,11 @@ def build_app(
                 if agent == "claude"
                 else CodexAdapter().dispatch_turn_ended
             )
-            if dispatching
+            if dispatch_passes
             else None
         ),
     )
-    return App(context, app_handlers(), attention_handlers.HOOKS, rehearsal=rehearsal)
+    return App(context, app_handlers(), attention_handlers.HOOKS)
 
 
 def run_tick(app: App, *, force: bool = True) -> tuple[bool, int]:
@@ -217,7 +197,6 @@ def run_tick(app: App, *, force: bool = True) -> tuple[bool, int]:
     The wake status is 10 when events wait for a session and none is active, so a
     scheduler can start one; 0 otherwise.
     """
-    app.require_active()
     ran = attention_tick.tick(
         replace(app.context, sync_budget=SyncBudget(), health_memo={}), force=force
     )

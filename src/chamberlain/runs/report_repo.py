@@ -143,7 +143,6 @@ def change_facts(db: sqlite3.Connection, since: str, until: str) -> list[ChangeF
         " (o.state IN ('confirmed', 'failed_clean', 'confirmed_absent') "
         "AND o.settled_at BETWEEN ? AND ?) OR "
         f" (o.state IN ({marks}) AND o.dispatched_at BETWEEN ? AND ?)) "
-        "AND NOT EXISTS (SELECT 1 FROM rehearsal_writes r WHERE r.operation = o.handle) "
         "AND NOT EXISTS (SELECT 1 FROM audit_log a WHERE a.subject = o.handle "
         "AND a.actor = ? AND a.kind = 'operation.dispatched') "
         "ORDER BY o.settled_at, o.dispatched_at, o.handle",

@@ -103,7 +103,7 @@ def agent_restart_note(agent: AgentId) -> str | None:
 
 
 def viewer_restart_note() -> str | None:
-    """For the owner, in a viewer that cannot restart itself (a rehearsal, a test's): the viewer
+    """For the owner, in a viewer that cannot restart itself (a test's): the viewer
     is the process that is out of date. A viewer that can is described by `SelfRestart.note`."""
     if not out_of_date():
         return None

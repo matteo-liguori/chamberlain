@@ -13,7 +13,6 @@ from datetime import datetime, timedelta
 from chamberlain.attention.tuning import ROTATION_DAYS, STALE_CHECK_DAYS
 from chamberlain.domain.timefmt import parse, ts
 from chamberlain.runs import repo as runs_repo
-from chamberlain.runs.schedule import REHEARSAL_SCHEDULE
 from chamberlain.schema.tools import CardUpkeep
 from chamberlain.store.db import placeholders, scalar
 
@@ -38,13 +37,9 @@ class RotationCard:
 
 
 def passes_in_cycle(db: sqlite3.Connection) -> int:
-    """Scheduled passes expected in `ROTATION_DAYS`, from the enabled, unpaused schedules (not
-    the rehearsal one; at least 1): each runs on its weekdays, so it counts `weekdays / 7` a day."""
-    per_week = sum(
-        len(s.weekdays)
-        for s in runs_repo.schedules(db)
-        if s.enabled and not s.paused and s.name != REHEARSAL_SCHEDULE
-    )
+    """Scheduled passes expected in `ROTATION_DAYS`, from the enabled, unpaused schedules (at
+    least 1): each runs on its weekdays, so it counts `weekdays / 7` a day."""
+    per_week = sum(len(s.weekdays) for s in runs_repo.schedules(db) if s.enabled and not s.paused)
     return max(1, int(per_week * ROTATION_DAYS / 7))
 
 

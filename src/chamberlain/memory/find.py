@@ -286,8 +286,6 @@ def _mail(ctx: Context, request: FindRequest) -> Snapshot:
         return port.search(source, query), folders
 
     for source, page, folders in _over_sources(request, ctx.sources.daily_mail(), read, gaps):
-        if ctx.rehearsal:
-            gaps.append(_gap(source, "This rehearsal reads the Thunderbird cache."))
         # One hit per message: copies in several folders share a Message-ID (P-7).
         copies: dict[str, list[MessageSummary]] = {}
         for item in page.items:

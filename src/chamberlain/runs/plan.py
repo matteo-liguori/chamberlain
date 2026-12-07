@@ -30,7 +30,7 @@ from chamberlain.runs import compose, dispatch_repo, repo
 from chamberlain.runs.dispatch_repo import Dispatch
 from chamberlain.runs.models import RunRow, RunState, ScheduleRow
 from chamberlain.runs.read_state import finish_report_reads
-from chamberlain.runs.schedule import REHEARSAL_AGENT, REHEARSAL_SCHEDULE, due_instant
+from chamberlain.runs.schedule import due_instant
 from chamberlain.runs.stages import Plan
 from chamberlain.runs.tuning import MAX_LATE, MIN_PASS_GAP, STAGE_GRACE, earliest_retained_run_day
 from chamberlain.schema.safelog import log_failure
@@ -118,10 +118,7 @@ def _attach_sessions(ctx: Context) -> None:
         if zone is None:
             continue
         match = repo.scheduled_session_between(
-            ctx.db,
-            run.due_at,
-            _day_end(run.day, ZoneInfo(zone)),
-            agent=REHEARSAL_AGENT if ctx.rehearsal and run.schedule == REHEARSAL_SCHEDULE else None,
+            ctx.db, run.due_at, _day_end(run.day, ZoneInfo(zone))
         )
         if match is None:
             continue
@@ -182,7 +179,7 @@ def _miss_late(ctx: Context, now: datetime) -> None:
     for run in waiting:
         if pending is not None and pending.run == run.handle:
             continue
-        skip = not ctx.rehearsal and (newest[run.day] != run.handle or _folded(ctx.db, run, now))
+        skip = newest[run.day] != run.handle or _folded(ctx.db, run, now)
         if skip or now - parse(run.due_at) > MAX_LATE:
             repo.set_run_state(
                 ctx.db, run.handle, RunState.MISSED.value, finished_at=stamp(ctx.clock)
@@ -193,7 +190,7 @@ def _ended_by_desktop(ctx: Context) -> dict[str, Dispatch]:
     """Read Codex logs before taking the store's write lock."""
     probe = ctx.dispatch_turn_ended
     ended: dict[str, Dispatch] = {}
-    if probe is None or not ctx.dispatch_passes or ctx.rehearsal:
+    if probe is None or not ctx.dispatch_passes:
         return ended
     for run in repo.runs_in_states(ctx.db, (RunState.RUNNING.value,)):
         if run.session is None or repo.report_kept_at(ctx.db, run.handle) is not None:
@@ -254,8 +251,7 @@ def plan_runs(ctx: Context) -> None:
     now = ctx.clock.now()
     desktop_ended = _ended_by_desktop(ctx)
     with transaction(ctx.db):
-        if not ctx.rehearsal:
-            _create_due(ctx, now)
+        _create_due(ctx, now)
         if not ctx.dispatch_passes:
             _attach_sessions(ctx)
         _miss_late(ctx, now)

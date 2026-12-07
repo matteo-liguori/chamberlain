@@ -14,19 +14,17 @@ import contextlib
 import socket
 import socketserver
 import time
-import webbrowser
 from collections.abc import Callable
 from pathlib import Path
-from threading import Thread, Timer
+from threading import Thread
 from typing import Any, TextIO
 from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 
-from chamberlain.app.context import Context
 from chamberlain.app.core import App
 from chamberlain.connections import load_connections, open_app, policy_of
 from chamberlain.connectors.thunderbird.native_host import private_directory
-from chamberlain.dataroot import refuse_inside_checkout, rehearsal_info
-from chamberlain.ports.clock import Clock, SystemClock
+from chamberlain.dataroot import refuse_inside_checkout
+from chamberlain.ports.clock import Clock
 from chamberlain.surface.agent.runtime import show_desktop
 from chamberlain.surface.viewer import presence
 from chamberlain.surface.viewer.app import ViewerApp
@@ -147,17 +145,10 @@ class Viewer:
     def serve_forever(self) -> None:
         """Serve until `shutdown`. Opens the store in this thread and closes it afterwards."""
         app = self._open_app()
-        expiry: Timer | None = None
-
-        def current_context() -> Context:
-            app.require_active()
-            return app.context
-
         try:
-            info = rehearsal_info(self._data_root, clock=app.context.clock)
             activity = Activity()
             viewer_app = ViewerApp(
-                current_context,
+                lambda: app.context,
                 token=self._token,
                 origin=self.origin,
                 policy=self._policy,
@@ -169,15 +160,8 @@ class Viewer:
             if isinstance(self._server, _Server):
                 self._server.on_idle = lambda: self._idle(viewer_app)
                 self._server.activity = activity
-            if info is not None:
-                seconds = (info.expires_at - app.context.clock.now()).total_seconds()
-                expiry = Timer(max(0.0, seconds), self.shutdown)
-                expiry.daemon = True
-                expiry.start()
             self._server.serve_forever(poll_interval=0.2)
         finally:
-            if expiry is not None:
-                expiry.cancel()
             app.close()
 
     def _idle(self, viewer_app: ViewerApp) -> None:
@@ -261,13 +245,12 @@ def launch(
     cannot have both it starts as a normal viewer on a free port and opens the window.
 
     A viewer restarts itself on new code (A-41) when given a `restart`, or when
-    `restarts_itself` is true and it is not a rehearsal (that expires on its own).
+    `restarts_itself` is true.
 
     The app is built by `connections.open_app`, so the viewer runs on the configured write
     policy, schedules and update check. Without `policy` the profile's own is used.
     """
     refuse_inside_checkout(data_root)
-    rehearsal = rehearsal_info(data_root, clock=clock or SystemClock())
     if policy is None and app_factory is None:
         policy = policy_of(load_connections(data_root))
     server: WSGIServer | None = None
@@ -282,7 +265,7 @@ def launch(
         token = create_token(data_root, restrict=private_directory)
         open_browser = open_browser or resume
     assert token is not None
-    if restart is None and restarts_itself and rehearsal is None:
+    if restart is None and restarts_itself:
         restart = SelfRestart(data_root)
 
     def configured_app() -> App:
@@ -292,11 +275,10 @@ def launch(
     presence.record(data_root, viewer.port, same_token=resumed)
     if out is not None and not print_url:
         out.write(f"Viewer: {viewer.url}\n")
-    show = opener or (webbrowser.open if rehearsal else presence.window_opener(data_root))
+    show = opener or presence.window_opener(data_root)
     opened = open_browser and bool(show(viewer.url_with_token))
     if (
         opened
-        and rehearsal is None
         and opener is None
         and app_factory is None
         and load_connections(data_root).tick.agent == "codex"
