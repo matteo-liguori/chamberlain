@@ -269,7 +269,7 @@ def sweep(ctx, now) -> SweepReport
   | --- | --- |
   | root | `chamberlain.sqlite3` (`-wal`, `-shm`), the rehearsal markers, and the folders below |
   | `config/` | `connections.yaml`, `owner-instructions.yaml`, `report-template.yaml`, v1's `*.as-imported-*` copies; `guidance/*.yaml` |
-  | `backups/` | the slots `daily-*.sqlite3`, `weekly-*.sqlite3`; kept: `seed-recognise-*/` (the store before v1's hints were applied: owner ruling) |
+  | `backups/` | the slots `daily-*.sqlite3`, `weekly-*.sqlite3` |
   | `logs/` | `tick.err`, `*.log`; `live-test/*.json`, `*.md` |
   | `run/` | the viewer's `viewer.json`, `viewer.token`, `viewer-{page,requests,launch,restart}.json`, `*.tmp`, `thunderbird-closed`, `livetest-fault.json`, `tick-task.xml`, a rehearsal's `codex-running`, `transcript.jsonl`, `codex.stderr.log`; `owl-freshness/*.lock`; kept: `viewer-browser/`, `codex-fallback-*/` |
   | `bridge/` | `runtime.json`, `native-host(.cmd)`, `chamberlain-bridge-*.xpi`, the host manifest (also in `manifest/`); kept: `build/` |

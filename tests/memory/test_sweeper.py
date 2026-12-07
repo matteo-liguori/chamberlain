@@ -1,5 +1,6 @@
 """The sweeper: docs/contracts/06-memory.md (M-21 to M-26, lifetime table)."""
 
+import math
 import os
 import sqlite3
 import subprocess
@@ -11,6 +12,7 @@ import pytest
 from memory_helpers import blobs, keep_text, make_context, table_dump
 
 from chamberlain.app.context import Context
+from chamberlain.dictation.model import model_dir
 from chamberlain.domain.canonical import sha256_bytes
 from chamberlain.limits import BACKUP_DAILY_SLOTS, BACKUP_WEEKLY_SLOTS
 from chamberlain.memory import backups, layout, repo
@@ -188,11 +190,16 @@ def test_m26_a_symlink_is_moved_but_its_target_is_never_followed(
     assert (target / "keep.txt").read_text() == "precious"
 
 
-def test_m25_the_fixed_layout_is_never_quarantined(ctx: Context, clock: ManualClock) -> None:
-    for name in layout.ROOT.folders:
-        (ctx.data_root / name).mkdir(parents=True, exist_ok=True)
-    report = sweep(ctx, clock.now())
-    assert report.orphans_found == 0
+def test_m25_the_fixed_layout_is_never_quarantined(ctx: Context) -> None:
+    root = ctx.data_root
+    for kept in (
+        model_dir(root) / "encoder.onnx.part",
+        root / "run" / "viewer-browser" / "Default" / "cache",
+        root / "agents" / "claude" / "loose.txt",
+    ):
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        kept.write_text("x")
+    assert layout.strays(root, math.inf) == [root / "agents" / "claude" / "loose.txt"]
 
 
 def test_m21_p3_a_row_without_a_file_is_cleared_and_a_file_without_a_row_is_quarantined(
