@@ -9,7 +9,7 @@ from typing import Annotated, Literal, Self
 
 from pydantic import Field, StringConstraints, model_validator
 
-from chamberlain.domain.capabilities import HealthState
+from chamberlain.domain.capabilities import CapabilityName, HealthState
 from chamberlain.domain.events import EventKind, EventState
 from chamberlain.domain.grants import GrantKind, GrantState, Requirement, StandingScope
 from chamberlain.domain.intents import IntentKind, MailSend, WriteIntent
@@ -74,8 +74,8 @@ class SourceStatus(Model):
     id: SourceId
     kind: Literal["mail", "calendar", "contacts"]
     state: HealthState
-    capabilities: tuple[str, ...] | None = None
-    """Only when this source differs from `StartResponse.capabilities` for its kind."""
+    cannot: tuple[CapabilityName, ...] | None = None
+    """What this source cannot do that its kind can, when it is short of anything."""
     fix: str | None = None
     """For `sign_in_needed`: what to tell the owner to do to sign in again."""
 
@@ -150,8 +150,9 @@ class StartResponse(TriageIndex):
     session: SessionHandle
     now: Timestamp
     sources: tuple[SourceStatus, ...] = ()
-    capabilities: dict[str, tuple[str, ...]] | None = None
-    """The capabilities of the sources of each kind, once per kind; absent on a resumed session."""
+    """Only the sources that are not ok or cannot do everything their kind can."""
+    ok_sources: tuple[SourceId, ...] = ()
+    """The rest: ok and able to do everything their kind can (on a resumed session: ok)."""
     work: tuple[WorkItem, ...] = Field(default=(), max_length=START_WORK_ITEMS)
     more_work: int = Field(default=0, ge=0)
     housekeeping: tuple[Annotated[str, StringConstraints(max_length=SUMMARY_MAX)], ...] = Field(

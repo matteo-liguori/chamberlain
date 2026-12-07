@@ -23,7 +23,7 @@ from chamberlain.attention.rules import load_rules, rule_problems
 from chamberlain.attention.sent_copies import sent_copy_checks
 from chamberlain.attention.tuning import GUIDE_PAGE
 from chamberlain.attention.work import work_item
-from chamberlain.domain.capabilities import HealthState
+from chamberlain.domain.capabilities import CapabilityName, HealthState
 from chamberlain.domain.events import EventKind
 from chamberlain.domain.timefmt import parse
 from chamberlain.limits import FIX_MAX, MAX_REPLY_CHARS, START_WORK_ITEMS, SUMMARY_MAX
@@ -159,41 +159,42 @@ def _kind(source: str) -> SourceKind:
     return "mail" if role == "mail" else "calendar" if role == "calendar" else "contacts"
 
 
-def _capabilities(ctx: Context, source: str) -> tuple[SourceKind, list[str]]:
+def _cannot(ctx: Context, source: str) -> tuple[CapabilityName, ...]:
     kind = _kind(source)
     try:
-        return kind, ctx.sources.port(source).capabilities(source).names()
+        has = set(ctx.sources.port(source).capabilities(source).names())
     except Exception:
-        return kind, []
+        has = set[str]()
+    return tuple(n for n in CapabilityName if n.value.startswith(f"{kind}.") and n not in has)
 
 
 def _sources(
     ctx: Context, *, capabilities: bool
-) -> tuple[tuple[SourceStatus, ...], dict[str, tuple[str, ...]] | None]:
-    """Each source's id, kind and state, and its kind's capabilities once.
+) -> tuple[tuple[SourceStatus, ...], tuple[str, ...]]:
+    """The sources needing a mention (not ok, or short of a capability), and the ids of the rest.
 
-    A source whose capabilities differ from the most common list of its kind carries its own.
     A source that needs sign-in carries the fix to give the owner."""
-    rows: list[tuple[SourceStatus, tuple[str, ...]]] = []
+    shown: list[SourceStatus] = []
+    fine: list[str] = []
     sources = ctx.sources.daily_source_ids()
     healths = source_healths(ctx, sources)
     for source in sources:
         health = healths[source]
         state = HealthState.UNAVAILABLE if health is None else health.state
-        fix = None if health is None else health.fix
-        kind, names = _capabilities(ctx, source) if capabilities else (_kind(source), [])
-        rows.append((SourceStatus(id=source, kind=kind, state=state, fix=fix), tuple(names)))
-    if not capabilities:
-        return tuple(status for status, _ in rows), None
-    shared: dict[str, tuple[str, ...]] = {}
-    for kind in {status.kind for status, _ in rows}:
-        lists = [names for status, names in rows if status.kind == kind]
-        shared[kind] = max(lists, key=lists.count)
-    found = tuple(
-        status.model_copy(update={"capabilities": None if names == shared[status.kind] else names})
-        for status, names in rows
-    )
-    return found, shared
+        cannot = _cannot(ctx, source) if capabilities else ()
+        if state is HealthState.OK and not cannot:
+            fine.append(source)
+            continue
+        shown.append(
+            SourceStatus(
+                id=source,
+                kind=_kind(source),
+                state=state,
+                cannot=cannot or None,
+                fix=None if health is None else health.fix,
+            )
+        )
+    return tuple(shown), tuple(fine)
 
 
 def start(ctx: Context, request: StartRequest) -> Result:
@@ -231,12 +232,12 @@ def start(ctx: Context, request: StartRequest) -> Result:
     housekeeping = _on_start(ctx, request.agent or "")
     asks = report_repo.waiting_for_owner(ctx.db, stamp(ctx.clock))
     live = None if request.purpose == "scheduled" else runs_repo.live_run(ctx.db)
-    sources, shared_capabilities = _sources(ctx, capabilities=row.handle != request.resume)
+    sources, ok_sources = _sources(ctx, capabilities=row.handle != request.resume)
     response = StartResponse(
         session=row.handle,
         now=ctx.clock.now(),
         sources=sources,
-        capabilities=shared_capabilities,
+        ok_sources=ok_sources,
         housekeeping=housekeeping,
         waiting_for_you=tuple(
             OwnerAsk(action=a.action, card=a.card, title=a.title, since=parse(a.since))

@@ -22,13 +22,10 @@ def test_t3_t7_a9_next_needs_a_session_but_start_and_guide_do_not_and_3_related_
     assert reply.error is not None
     assert reply.error.code is ErrorCode.SESSION_REQUIRED
 
-    # t7_start_lists_sources_with_capabilities
+    # t7_start_names_healthy_sources_only_by_id
     reply = app.call("start", {"agent": "test"})
-    sources = {s.id: s for s in reply.data.sources}
-    assert set(sources) == {"mail:test", "calendar:test", "contacts:test"}
-    assert "mail.read" in reply.data.capabilities["mail"]
-    assert all(s.capabilities is None for s in sources.values())  # none differs from its kind
-    assert sources["mail:test"].state.value == "ok"
+    assert reply.data.sources == ()
+    assert set(reply.data.ok_sources) == {"mail:test", "calendar:test", "contacts:test"}
 
     # a9_next_marks_handled_and_does_not_repeat
     seed.grant()
@@ -152,4 +149,4 @@ def test_start_asks_each_source_for_its_health_once(app: App, seed: Any, fake: A
     reply = app.call("start", {})
     assert reply.ok
     assert sorted(asked) == ["calendar:test", "contacts:test", "mail:test"]
-    assert {s.id for s in reply.data.sources} == set(asked)
+    assert set(reply.data.ok_sources) == set(asked)
