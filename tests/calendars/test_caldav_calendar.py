@@ -1,5 +1,6 @@
 """CalDAV connector behaviour beyond the shared contract, against real Radicale."""
 
+import re
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -16,7 +17,7 @@ from chamberlain.connections import rehearsal
 from chamberlain.connectors.caldav.calendar import CalDavCalendar, resource_name
 from chamberlain.connectors.caldav.config import CalDavBinding
 from chamberlain.connectors.calendar_support import ics
-from chamberlain.connectors.calendar_support.http import UrllibTransport
+from chamberlain.connectors.calendar_support.http import HttpReply, UrllibTransport
 from chamberlain.connectors.calendar_support.port import payload
 from chamberlain.dataroot import rehearsal_info
 from chamberlain.domain.calendar import (
@@ -448,3 +449,26 @@ def test_rehearsal_cadence_change_reports_unverified_provider_exceptions(
 
     assert all(method not in {"PUT", "PATCH", "POST", "DELETE"} for method, _ in rig.transport.sent)
     assert live.read(SOURCE, locator).etag == original_master.etag
+
+
+def test_a_report_answer_without_event_data_makes_the_listing_incomplete(world: World) -> None:
+    port, rig = world
+    put(rig, "whole.ics", raw("Whole", "whole@t"))
+    put(rig, "cut.ics", raw("Cut", "cut@t"))
+    real = rig.transport.inner.send
+
+    def strip_data(method: str, url: str, **kwargs: object) -> object:
+        reply = real(method, url, **kwargs)  # type: ignore[arg-type]
+        if method != "REPORT":
+            return reply
+        text = reply.body.decode()
+        parts = re.split(r"(?=<[^<>/]*response>)", text)
+        data = r"<[^<>]*calendar-data[^>]*>[^<]*</[^<>]*calendar-data>"
+        parts = [re.sub(data, "", p) if "cut.ics" in p else p for p in parts]
+        return HttpReply(reply.status, reply.headers, "".join(parts).encode())
+
+    rig.transport.inner.send = strip_data  # type: ignore[method-assign]
+    page = port.events(SOURCE, window())
+    assert not page.complete
+    assert [e.fields.title for e in page.items] == ["Whole"]
+    assert [gap.source for gap in page.gaps] == [SOURCE]
