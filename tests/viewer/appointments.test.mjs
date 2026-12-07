@@ -8,11 +8,19 @@ const script = readFileSync(
   "utf8",
 );
 
+// The shared helper lives in page.js; load just that function.
+const page = readFileSync(
+  new URL("../../src/chamberlain/surface/viewer/static/page.js", import.meta.url),
+  "utf8",
+);
+const helper = page.slice(page.indexOf("  function hold("), page.indexOf("  // end hold"));
+
 class Element {
   constructor() {
     this.children = [];
     this.listeners = new Map();
     this.open = false;
+    this.isConnected = true;
   }
   addEventListener(name, listener) { this.listeners.set(name, listener); }
   emit(name, details = {}) {
@@ -54,9 +62,10 @@ function setup() {
     render() { renders += 1; },
   };
   window.ChamberlainViewer = viewer;
-  vm.runInNewContext(script, {
+  const context = vm.createContext({
     window,
     document,
+    AbortController,
     performance: { now: () => now },
     requestAnimationFrame(callback) {
       frames.set(++nextFrame, callback);
@@ -64,6 +73,8 @@ function setup() {
     },
     cancelAnimationFrame(id) { frames.delete(id); },
   });
+  viewer.hold = vm.runInContext(`(function () {${helper}; return hold; })()`, context);
+  vm.runInContext(script, context);
   viewer.appointments.check([{ action: "act_fixture", title: "Check-up", due: true }]);
   return {
     button,

@@ -43,24 +43,18 @@ test("the recording the page builds is a 16 kHz mono 16-bit WAV with a correct h
   assert.equal(wavFromChunks([over], 48000).byteLength, 44 + 16000 * 2);
 });
 
-test("a recording that never rose above room noise is called silent, and warns only after five quiet seconds", () => {
+test("the meter warns only after five seconds without audible input", () => {
   const source = dictation.slice(dictation.indexOf("// METER START"), dictation.indexOf("// METER END"));
-  const { rms, levelWatch } = new Function(`${source}; return { rms, levelWatch };`)();
+  const { rms, reading } = new Function(`${source}; return { rms, reading };`)();
 
   assert.equal(rms(new Float32Array(100)), 0);
   assert.ok(Math.abs(rms(new Float32Array(100).fill(-0.5)) - 0.5) < 1e-9);
 
-  const dead = levelWatch(0);
-  dead.feed(0.0005, 1000);
-  assert.equal(dead.quiet(4999), false);
-  assert.equal(dead.quiet(5000), true);
-  assert.equal(dead.silent(), true, "no sound at all is a microphone problem");
-
-  const spoken = levelWatch(0);
-  spoken.feed(0.05, 4000);
-  assert.equal(spoken.quiet(8999), false, "speech restarts the five seconds");
-  assert.equal(spoken.quiet(9000), true);
-  assert.equal(spoken.silent(), false, "sound with no words is a different problem");
+  assert.equal(reading(0.0005, 0, 4999).quiet, false);
+  assert.equal(reading(0.0005, 0, 5000).quiet, true);
+  const spoken = reading(0.05, 0, 4000);
+  assert.equal(reading(0.0005, spoken.lastSound, 8999).quiet, false, "speech restarts the five seconds");
+  assert.equal(reading(0.0005, spoken.lastSound, 9000).quiet, true);
 });
 
 class Node {

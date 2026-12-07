@@ -681,9 +681,72 @@
     if (pendingGrant) openGrant(pendingGrant);
   }
 
+  // Hold-to-confirm: a click alone does nothing. Hold `button` for `ms` with the pointer, Space or
+  // Enter, filling `progress` (max `ms`), then call `send`. Releasing, leaving the button, losing focus
+  // or hiding the tab cancels.
+  function hold(button, progress, ms, send) {
+    var input = null;
+    var animation = 0;
+    function cancel() {
+      if (!input) return;
+      input.events.abort();
+      input = null;
+      cancelAnimationFrame(animation);
+      progress.value = 0;
+    }
+    function begin(pointer, key) {
+      if (input || button.disabled) return;
+      var events = new AbortController();
+      var start = performance.now();
+      input = { pointer: pointer, key: key, events: events };
+      window.addEventListener("blur", cancel, { signal: events.signal });
+      document.addEventListener("visibilitychange", function () {
+        if (document.hidden) cancel();
+      }, { signal: events.signal });
+      function tick(now) {
+        if (!input) return;
+        if (!button.isConnected || document.hidden) { cancel(); return; }
+        progress.value = Math.min(now - start, ms);
+        if (now - start < ms) { animation = requestAnimationFrame(tick); return; }
+        cancel();
+        send();
+      }
+      animation = requestAnimationFrame(tick);
+    }
+    button.addEventListener("pointerdown", function (event) {
+      if (!event.isPrimary || event.button !== 0 || input) return;
+      event.preventDefault();
+      button.focus();
+      try { button.setPointerCapture(event.pointerId); } catch (_) { /* pointer already released */ }
+      begin(event.pointerId, null);
+    });
+    button.addEventListener("pointermove", function (event) {
+      if (!input || input.pointer !== event.pointerId) return;
+      var bounds = button.getBoundingClientRect();
+      if (event.clientX < bounds.left || event.clientX > bounds.right ||
+          event.clientY < bounds.top || event.clientY > bounds.bottom) cancel();
+    });
+    ["pointerup", "pointercancel", "pointerleave", "lostpointercapture"].forEach(function (type) {
+      button.addEventListener(type, function (event) {
+        if (input && input.pointer === event.pointerId) cancel();
+      });
+    });
+    button.addEventListener("keydown", function (event) {
+      if (event.key !== " " && event.key !== "Enter") return;
+      event.preventDefault();
+      if (!event.repeat) begin(null, event.key);
+    });
+    button.addEventListener("keyup", function (event) {
+      if (input && input.key === event.key) cancel();
+    });
+    button.addEventListener("blur", cancel);
+  }
+  // end hold
+
   // calendar.js registers its page here, after the second tab (`after` names the tab before it).
   window.ChamberlainViewer = {
     el: el,
+    hold: hold,
     api: api,
     dayLabel: dayLabel,
     failureText: failureText,
