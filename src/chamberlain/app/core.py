@@ -4,15 +4,14 @@ Shared file.
 """
 
 import logging
+import time
 from collections.abc import Callable, Mapping
 from dataclasses import replace
 from typing import Any
 
 from chamberlain.app.context import Context, Handler, Hooks, SyncBudget
 from chamberlain.dataroot import RehearsalInfo, rehearsal_info
-from chamberlain.domain.actors import agent_actor
-from chamberlain.domain.canonical import sha256_text
-from chamberlain.limits import MAX_REPLY_CHARS, SUMMARY_MAX
+from chamberlain.limits import MAX_REPLY_CHARS
 from chamberlain.schema.base import Model, ToolName
 from chamberlain.schema.envelope import Reply, error_reply
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
@@ -20,16 +19,13 @@ from chamberlain.schema.registry import ToolSpec, check_next_step, get_tool, par
 from chamberlain.schema.safelog import log_failure
 from chamberlain.schema.tools import ToolRequest
 from chamberlain.store.db import transaction
+from chamberlain.writes import tool_calls
 
 log = logging.getLogger("chamberlain.app")
 
 
 def _harness_fault() -> Reply[Model]:
     return error_reply(ChamberlainError(ErrorCode.INTERNAL_UNEXPECTED, "Harness fault."))
-
-
-REPLY_SIZE_PATTERN = r"^[a-z]+: \S+ \((\d+) chars\)$"
-"""The audit summary of a `tool.call` row; `app/metrics.py` parses the size from it."""
 
 
 class App:
@@ -77,12 +73,16 @@ class App:
         except Exception:
             log_failure(log, "rehearsal validation failed")
             return _harness_fault()
+        started = time.monotonic()  # a duration, not the current time
         spec: ToolSpec | None = None
         on_reply: Callable[[], None] | None = None
+        session = raw.get("session")
+        session = session if isinstance(session, str) else None
         try:
             spec = get_tool(tool)
             request = parse_request(spec, dict(raw))
-            reply, on_reply = self._run(spec, request)
+            session = request.session
+            reply, on_reply, session = self._run(spec, request)
         except ChamberlainError as error:
             reply = error_reply(error)
         except Exception:
@@ -98,12 +98,12 @@ class App:
             except Exception:
                 log_failure(log, "recording delivery for %s failed", tool)
                 reply = _harness_fault()
-        self._audit(spec, raw, reply, size)
+        self._record(spec, session, reply, size, started)
         return reply
 
     def _run(
         self, spec: ToolSpec, request: ToolRequest
-    ) -> tuple[Reply[Model], Callable[[], None] | None]:
+    ) -> tuple[Reply[Model], Callable[[], None] | None, str | None]:
         if request.session is None and self._hooks is not None:
             named = self._hooks.resolve_session(self._context, request)
             if named is not None:
@@ -137,7 +137,7 @@ class App:
             on_reply = result.on_reply
         if self._hooks is not None:
             reply = self._hooks.decorate(ctx, spec, request, reply)
-        return reply, on_reply
+        return reply, on_reply, request.session
 
     def _tick(self, ctx: Context) -> None:
         """A tick never fails a tool call (A-7)."""
@@ -158,25 +158,27 @@ class App:
             ChamberlainError(ErrorCode.REPLY_TOO_LARGE, "The reply was too large to return.")
         )
 
-    def _audit(
-        self, spec: ToolSpec | None, raw: Mapping[str, Any], reply: Reply[Model], size: int
+    def _record(
+        self,
+        spec: ToolSpec | None,
+        session: str | None,
+        reply: Reply[Model],
+        size: int,
+        started: float,
     ) -> None:
-        """One `tool.call` row per call (G-23): hashes, codes and the reply size, never content.
-
-        The size (before the cap) is what `doctor --metrics` reads for `largest_reply_chars_7d`.
-        """
-        name = spec.name.value if spec is not None else "unknown"
-        outcome = "ok" if reply.error is None else reply.error.code.value
-        session = raw.get("session")
-        actor = agent_actor(session if isinstance(session, str) else None)
+        """One `tool_calls` row per call: codes, sizes and guidance ids, never content."""
+        error = None if reply.error is None else (reply.error.code.value, reply.error.field)
         try:
             with transaction(self._context.db):
-                self._context.services.audit.append(
-                    actor=actor[:SUMMARY_MAX],
-                    kind="tool.call",
-                    subject=None,
-                    summary=f"{name}: {outcome} ({size} chars)",
-                    payload_sha256=sha256_text(repr(sorted(raw.items(), key=lambda kv: kv[0]))),
+                tool_calls.record(
+                    self._context.db,
+                    self._context.clock,
+                    session=session,
+                    tool="unknown" if spec is None else spec.name.value,
+                    error=error,
+                    reply_chars=size,
+                    guidance=tuple(item.id for item in reply.guidance),
+                    ms=round((time.monotonic() - started) * 1000),
                 )
         except Exception:
-            log_failure(log, "could not write the audit row for %s", name)
+            log_failure(log, "could not record the tool call")

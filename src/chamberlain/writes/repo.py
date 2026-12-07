@@ -836,15 +836,6 @@ def audit_between(db: sqlite3.Connection, start: str, end: str, limit: int) -> l
     return [_audit(r) for r in rows]
 
 
-def tool_call_summaries(db: sqlite3.Connection, start: str, end: str | None = None) -> list[str]:
-    sql = "SELECT summary FROM audit_log WHERE kind = 'tool.call' AND at >= ?"
-    params = (start,)
-    if end is not None:
-        sql += " AND at < ?"
-        params = (start, end)
-    return [str(row["summary"]) for row in db.execute(sql, params)]
-
-
 def permission_metric_counts(db: sqlite3.Connection) -> tuple[int, int, int]:
     row = db.execute(
         "SELECT "

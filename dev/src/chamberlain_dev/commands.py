@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import TextIO
 
 from chamberlain.surface.commands.base import EXIT_OK, Command, print_json, rooted
+from chamberlain_dev.agentview.commands import COMMANDS as AGENT_VIEW
 from chamberlain_dev.importer.commands import CARDS, IMPORT, MIGRATE
 from chamberlain_dev.livetest.model import DEFAULT_WORKERS
 
@@ -90,4 +91,5 @@ COMMANDS: tuple[Command, ...] = (
     IMPORT,
     CARDS,
     MIGRATE,
+    *AGENT_VIEW,
 )

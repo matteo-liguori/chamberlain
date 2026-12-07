@@ -26,6 +26,7 @@ from chamberlain.store.migrate import stamp
 from chamberlain.surface.agent.days import DayChats
 from chamberlain.surface.viewer import schedule_api
 from chamberlain.writes import repo as writes_repo
+from chamberlain.writes import tool_calls
 from chamberlain.writes.models import OperationRow
 from chamberlain.writes.render import describe_intent
 
@@ -155,9 +156,7 @@ def _day_window(ctx: Context, zone: str, day: str | None) -> tuple[str, str, str
 def activity(ctx: Context, zone: str, day: str | None) -> dict[str, Any]:
     """What the assistant and the harness did on one local day, from the audit log."""
     shown, start, end = _day_window(ctx, zone, day)
-    calls: Counter[str] = Counter()
-    for summary in writes_repo.tool_call_summaries(ctx.db, start, end):
-        calls[summary.partition(":")[0]] += 1
+    calls = Counter(call["tool"] for call in tool_calls.calls_since(ctx.db, start, end))
     rows = writes_repo.audit_between(ctx.db, start, end, ACTIVITY_LIMIT)
     return {
         "day": shown,

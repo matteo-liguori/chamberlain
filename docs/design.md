@@ -55,7 +55,7 @@ All under `src/chamberlain/`.
 | `app/` | `App.call`, the one entry point for a tool call; the context a handler receives; wiring. |
 | `memory/` | Cards, actions, notes, facts, kept files, `find`, `open`, the sweeper and backups. |
 | `attention/` | Sync, scan, triage, the event inbox, calendar checks, guidance selection, sessions, the tick. |
-| `writes/` | The write engine: propose, hold, approve, send once, read back; grants, audit log, outside actions. |
+| `writes/` | The write engine: propose, hold, approve, send once, read back; grants, audit log, outside actions; the content-free `tool_calls` table (one row per tool call: tool, session, error code and field, reply size, guidance ids, milliseconds). |
 | `runs/` | Pass schedule, staging, the report, the digest, appointments, local events, update notices. |
 | `guidance/` | One YAML file per guidance rule, with a lock file of their hashes. |
 | `connectors/` | `thunderbird` (mail, contacts, calendar through an add-on), `google_calendar`, `caldav`, `calendar_support`. |
@@ -72,8 +72,9 @@ not sit inside the checkout), `codeprint.py` (detects a tool server running old 
 Two installable packages live in this repository. `chamberlain` (above) is all a user installs.
 `chamberlain_dev`, in `dev/`, is for the owner as developer (`pip install -e . -e ./dev`; see
 `dev/README.md`): `fakes/` (the fake mail, calendar and contacts), `livetest/`, `importer/` (the
-v1 carry-over, frozen) and `gate.py`. Nothing in `chamberlain` imports it. It adds commands
-(`live-test`, `add-test-calendar`, `migrate`, `import`, `cards`) through the
+v1 carry-over, frozen), `agentview/` (what the agent saw and where it struggled, from its own
+transcripts and the `tool_calls` table) and `gate.py`. Nothing in `chamberlain` imports it. It adds commands
+(`live-test`, `add-test-calendar`, `migrate`, `import`, `cards`, `agent-view`, `agent-friction`) through the
 `chamberlain.commands` entry-point group, and reads its own `live_test` section of the profile,
 which the core loads and leaves untouched.
 

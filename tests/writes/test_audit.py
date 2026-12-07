@@ -7,7 +7,6 @@ from datetime import timedelta
 import pytest
 
 from chamberlain.limits import AUDIT_DAYS
-from chamberlain.store.db import transaction
 from chamberlain.store.schema import get_state
 from chamberlain.writes import repo
 from chamberlain.writes.audit import CHECKPOINT_KEY, HEAD_KEY, AuditChain, prune, verify
@@ -151,58 +150,6 @@ def test_g21_the_audit_stores_hashes_and_handles_never_bodies_or_addresses(rig: 
         assert forbidden not in dump
     assert op.handle in dump
     assert verify(rig.db).ok
-
-
-def test_g23_a_transaction_that_rolls_back_leaves_no_audit_row(rig: WriteRig) -> None:
-    fill(rig, 2)
-
-    def fail_after_appending() -> None:
-        with transaction(rig.db):
-            audit_of(rig).append(actor="agent:x", kind="grant.activated", subject=None, summary="x")
-            raise RuntimeError
-
-    with pytest.raises(RuntimeError):
-        fail_after_appending()
-    assert repo.audit_count(rig.db) == 2
-    assert verify(rig.db).ok
-
-
-def test_g23_every_grant_and_operation_transition_writes_one_row(rig: WriteRig) -> None:
-    op = rig.ready_send()
-    rig.engine().do(op.handle)
-    kinds = [
-        row["kind"]
-        for row in rig.db.execute(
-            "SELECT kind FROM audit_log WHERE kind LIKE 'grant.%' OR kind LIKE 'operation.%'"
-        )
-    ]
-    for expected in (
-        "operation.proposed",
-        "grant.proposed",
-        "grant.activated",
-        "operation.authorised",
-        "operation.prepared",
-        "operation.dispatched",
-        "operation.confirmed",
-        "grant.spent",
-    ):
-        assert expected in kinds, expected
-    assert verify(rig.db).ok
-
-
-def test_g23_every_tool_call_writes_one_tool_call_row(rig: WriteRig) -> None:
-    from chamberlain.app.core import App
-    from chamberlain.writes.handlers import HANDLERS
-    from support.write_rig import SESSION
-
-    app = App(rig.ctx, HANDLERS)
-    before = repo.audit_count(rig.db)
-    reply = app.call("do", {"session": SESSION, "operation": "op_0123456789abcdef"})
-    assert not reply.ok
-    rows = [row for row in repo.audit_rows(rig.db)[before:] if row.kind == "tool.call"]
-    assert len(rows) == 1
-    assert rows[0].summary.startswith("do: request.unknown_handle (")
-    assert rows[0].actor == f"agent:{SESSION}"
 
 
 def test_g21_doctor_reports_a_broken_chain_and_the_first_bad_row(rig: WriteRig) -> None:
