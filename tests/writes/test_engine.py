@@ -206,6 +206,8 @@ def test_w13_the_agent_can_confirm_an_uncertain_write_with_observed_evidence(rig
 def test_w14_a_client_verified_send_is_upgraded_by_reading_back(rig: WriteRig) -> None:
     op = rig.ready_send()
     done = rig.engine().do(op.handle)
+    assert not rig.pauses  # the owner's request never waits for the read-back
+    assert rig.engine().upgrade_verification() == 1
     view = rig.engine().view(rig.engine().get(done.handle))
     assert view.check is None
     assert rig.engine().get(done.handle).server_verified
@@ -216,6 +218,7 @@ def test_w14_failure_to_upgrade_never_changes_the_state(rig: WriteRig) -> None:
     rig.fake.arm(Fault.STALE, 10)
     done = rig.engine().do(op.handle)
     assert done.state is S.CONFIRMED
+    assert rig.engine().upgrade_verification() == 0
     assert not rig.engine().get(op.handle).server_verified
 
 

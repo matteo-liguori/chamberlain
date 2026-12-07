@@ -2,7 +2,7 @@
 (function () {
   var V = window.ChamberlainViewer;
   var el = V.el;
-  var HOLD_MS = 5000;
+  var HOLD_MS = 2000;
   var focusedList = null;
   var drafts = new Map();
   var activeDialog = null;
@@ -142,7 +142,7 @@
         V.chat.edit(editing, readText, ask.title);
       });
       button("Discard", function () { submit("discard", { content_sha256: state.digest }); });
-      node.appendChild(el("p", { class: "muted", text: "Hold for five seconds using your pointer, Space or Enter." }));
+      node.appendChild(el("p", { class: "muted", text: "Hold for two seconds using your pointer, Space or Enter." }));
       hold(send, progress, function () {
         var request = { content_sha256: state.digest };
         if (state.text !== state.original) request.body = state.text;

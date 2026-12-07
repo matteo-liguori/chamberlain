@@ -102,6 +102,7 @@ _SENT_STATES: Final = frozenset(
 LEASE_SECONDS: Final = 300
 """Longer than a connector deadline plus the immediate-settle budget (R5, R6)."""
 SETTLE_INTERVAL_SECONDS: Final = 10
+VERIFY_UPGRADE_WITHIN: Final = timedelta(hours=24)
 MAIL_SETTLE_ATTEMPTS: Final = 3
 MAIL_SETTLE_WINDOW_SECONDS: Final = 30
 CALENDAR_SETTLE_ATTEMPTS: Final = 7
@@ -941,7 +942,6 @@ class Engine:
             )
             if row is None:
                 return self._late_applied(journal, result.receipt)
-            self._upgrade_verification(row, prepared)
             return self.get(row.handle)
         if result.outcome is DispatchOutcome.NOT_APPLIED:
             row = self._fail_clean(
@@ -1004,30 +1004,34 @@ class Engine:
             kinds.after_confirmed(self.ctx, moved, moved.intent(), self.located(moved), receipt)
         return moved
 
-    def _upgrade_verification(self, op: OperationRow, prepared: Prepared) -> None:
-        """Try to upgrade a client-verified result by reading back (W-14, R6).
+    def upgrade_verification(self) -> int:
+        """The tick's step: read back recent writes that are only client-verified (W-14).
 
-        Never changes the state; failure is silent.
-        """
-        if self.ctx.rehearsal or op.server_verified or op.intent_json is None:
-            return
-        intent = op.intent()
-        try:
-            reading = self._reconcile_loop(op, intent, prepared, self._window(op))
-        except Exception:
-            log_failure(log, "verification upgrade failed for %s", op.handle)
-            return
-        found = reading.receipt
-        if found is not None and found.verification.server_verified:
+        One read each, never in the owner's request. Never changes the state; a failed read
+        is silent and tried again on the next tick."""
+        if self.ctx.rehearsal:
+            return 0
+        upgraded = 0
+        since = ts(self.ctx.clock.now() - VERIFY_UPGRADE_WITHIN)
+        for op in repo.unverified_confirmed(self.db, since):
+            try:
+                prepared = Prepared.model_validate_json(op.prepared_json or "")
+                reading = kinds.port_reconcile(self.ctx, op.intent(), prepared, op.idempotency_key)
+            except Exception:
+                log_failure(log, "verification upgrade failed for %s", op.handle)
+                continue
+            found = reading.receipt
+            if found is None or not found.verification.server_verified:
+                continue
             with transaction(self.db):
-                upgraded = repo.update_operation(
+                if repo.update_operation(
                     self.db,
                     op.handle,
                     expected_state=OperationState.CONFIRMED,
                     server_verified=1,
                     updated_at=self.now(),
-                )
-                if upgraded:
+                ):
+                    upgraded += 1
                     self.audit.append(
                         actor="system:tick",
                         kind="operation.verified",
@@ -1035,6 +1039,7 @@ class Engine:
                         summary="Read back from the server; verification upgraded.",
                         payload_sha256=op.intent_sha256,
                     )
+        return upgraded
 
     # --- reconcile ----------------------------------------------------------------
 
