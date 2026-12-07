@@ -292,6 +292,7 @@ def test_t8_m18_within_a_message_and_a_card_and_1_related_checks(
     assert not last.data.content.truncated
     # Asking for more than the most is served at the most, not refused.
     too_big = call(app, "open", handle=handle, part="body", length=9000)
+    assert isinstance(too_big.data, OpenResponse)
     assert too_big.data.content is not None
     assert len(too_big.data.content.text) == 4000
 
