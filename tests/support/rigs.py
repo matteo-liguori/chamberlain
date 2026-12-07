@@ -1,6 +1,6 @@
 """What a connector provides to plug into the contract suites.
 
-Contract: docs/contracts/08-ports.md (Contract suites). A rig wraps one port
+A rig wraps one port
 and one disposable source, with helpers to seed and inspect it. `inject` and
 `restart` return False when the connector cannot do that; the tests that need
 it are then skipped, visibly.

@@ -1,6 +1,6 @@
 """Reading tool calls out of an agent's own session transcripts, and nothing else.
 
-Contract: docs/contracts/06-memory.md (M-40). Claude Code writes `projects/<project>/*.jsonl`
+Claude Code writes `projects/<project>/*.jsonl`
 (an assistant line carries `tool_use` blocks) and Codex `sessions/**/*.jsonl` (a `response_item`
 line carries a `function_call`, `custom_tool_call` or `local_shell_call`). Only the tool name and,
 for a shell tool, the command line are read, and the command line is reduced at once to a short

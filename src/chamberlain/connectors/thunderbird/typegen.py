@@ -1,6 +1,6 @@
 """Generate the add-on's TypeScript types and constants from `protocol.py`.
 
-Contract: docs/contracts/12-bridge-v2.md section 9. `python -m
+`python -m
 chamberlain.connectors.thunderbird.typegen` rewrites
 `addon/build/protocol.generated.ts`. The bundle can use `--stdout` instead.
 Only the JSON Schema subset Pydantic emits for these models is handled.

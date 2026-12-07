@@ -1,6 +1,6 @@
 """The viewer's request checks: token, Origin, Host, peer, method, content type (G-17).
 
-Rules: docs/contracts/05-grants.md (G-17, G-18).
+Rules.
 """
 
 from typing import Any

@@ -1,7 +1,4 @@
-"""Contact types exchanged across ContactsPort.
-
-Contract: docs/contracts/08-ports.md.
-"""
+"""Contact types exchanged across ContactsPort."""
 
 from pydantic import Field
 

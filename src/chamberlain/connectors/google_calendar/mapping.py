@@ -1,6 +1,6 @@
 """Google Calendar event resources to and from the harness event types.
 
-Contract: docs/contracts/08-ports.md (P-16). A PUT replaces the whole resource, so
+A PUT replaces the whole resource, so
 `merge_update` carries over everything `EventFields` does not describe (reminders,
 colour, the recurrence rules and their EXDATE/RDATE lines, guest settings).
 """

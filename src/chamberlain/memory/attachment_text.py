@@ -1,6 +1,6 @@
 """Text out of an attachment's bytes, in memory only.
 
-Contract: docs/contracts/02-tools.md (T-9a). The kind is found from the bytes,
+The kind is found from the bytes,
 never from the file name or the media type the sender gave. Nothing is written
 to disk. The result is untrusted text like a mail body (E-7).
 """

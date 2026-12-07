@@ -1,7 +1,4 @@
-"""`tools`, `schema`, `prompt` and one command per tool: the agent's face on `App.call`.
-
-Contract: docs/contracts/02-tools.md (T-14, T-16).
-"""
+"""`tools`, `schema`, `prompt` and one command per tool: the agent's face on `App.call`."""
 
 import argparse
 import json

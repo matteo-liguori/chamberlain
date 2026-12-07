@@ -1,6 +1,6 @@
 """The upkeep numbers: how fresh the cards are and how many upcoming events lack a category.
 
-Contract: docs/contracts/06-memory.md (Upkeep rotation). One function for the report and the
+One function for the report and the
 viewer. The card figures are store reads; the event count reads the calendars (bounded pages).
 """
 

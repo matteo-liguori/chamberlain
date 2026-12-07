@@ -1,6 +1,5 @@
 """What the tick does for writes: recovery, grant timers, compaction, audit pruning.
 
-Contract: docs/contracts/04-writes.md (W-9, W-25), 05-grants.md (G-2, G-8, G-22).
 Attention's tick calls `maintain(ctx)`; it never raises into a tool call.
 """
 

@@ -1,7 +1,6 @@
 """What the viewer shows, as plain JSON-ready dicts built from the store and the services.
 
-Contract: docs/contracts/06-memory.md (read-only views), 10-targets.md (storage figures),
-04-writes.md (uncertain operations, W-41). Operation text is available in the
+Operation text is available in the
 read-only history.
 """
 

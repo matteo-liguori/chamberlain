@@ -1,7 +1,6 @@
 """CalendarPort for the Microsoft 365 calendar through Thunderbird with Owl.
 
-Contract: docs/contracts/08-ports.md and docs/contracts/12-bridge-v2.md (calendar commands
-are an optional capability). Mail and calendar use the same typed bridge client.
+Mail and calendar use the same typed bridge client.
 Thunderbird keeps no version of an event, so the etag is a hash of its iCalendar text.
 The capability set is narrow: no invitations (not declared, so a write that reaches other
 people is refused when proposed; the add-on has no documented, tested way to send, change,

@@ -1,7 +1,4 @@
-"""Lifetime rules of the review track's own tables, run inside the sweeper's records step.
-
-Contract: docs/contracts/06-memory.md (lifetime table; M-3, M-40).
-"""
+"""Lifetime rules of the review track's own tables, run inside the sweeper's records step."""
 
 from datetime import datetime
 

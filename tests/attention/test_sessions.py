@@ -1,5 +1,5 @@
 # pyright: reportAttributeAccessIssue=false, reportOptionalMemberAccess=false, reportArgumentType=false, reportUnknownMemberType=false
-"""Sessions: docs/contracts/07-attention.md (A-10) and board ruling R10."""
+"""Sessions: board ruling R10."""
 
 from datetime import UTC, datetime
 from pathlib import Path

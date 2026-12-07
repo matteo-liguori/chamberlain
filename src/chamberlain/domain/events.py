@@ -1,7 +1,4 @@
-"""Event kinds and states.
-
-Contract: docs/contracts/07-attention.md (Events).
-"""
+"""Event kinds and states."""
 
 from enum import StrEnum
 

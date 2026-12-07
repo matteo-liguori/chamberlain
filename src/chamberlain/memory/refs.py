@@ -1,7 +1,6 @@
 """Refs: stable handles for remote messages, events and contacts.
 
-Contract: docs/contracts/01-domain.md (D-5, D-6), 06-memory.md (M-20) and the
-board ruling R4 (`repoint`). A ref
+Board ruling R4 (`repoint`). A ref
 is a pointer, never content: it maps a handle to a source and a stable locator.
 """
 

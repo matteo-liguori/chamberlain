@@ -1,6 +1,6 @@
 """Notes the person leaves for the assistant (the `user.note` event).
 
-Contract: docs/contracts/07-attention.md. General notes fit in the event summary. A card note
+General notes fit in the event summary. A card note
 is read by opening its card and stays until acknowledged or withdrawn. The audit stores a hash,
 not the note text (G-21).
 """

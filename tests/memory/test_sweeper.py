@@ -1,4 +1,4 @@
-"""The sweeper: docs/contracts/06-memory.md (M-21 to M-26, lifetime table)."""
+"""The sweeper."""
 
 import math
 import os

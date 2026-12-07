@@ -1,6 +1,6 @@
 """The tick: collect, detect, reconcile, then the other tracks' steps.
 
-Contract: docs/contracts/07-attention.md (A-6, A-7). A tick never raises.
+A tick never raises.
 """
 
 import logging

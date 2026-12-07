@@ -1,6 +1,6 @@
 """Never-raising mapping from remote event values to `EventFields`.
 
-Contract: docs/contracts/08-ports.md (P-18). A real calendar holds untitled,
+A real calendar holds untitled,
 oversized and odd events; reading one must not raise a validation error, so
 values are clipped to the field limits instead.
 """

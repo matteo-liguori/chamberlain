@@ -1,6 +1,6 @@
 """Reading, validating and writing `config/connections.yaml`.
 
-Contract: docs/contracts/09-storage.md (S-16). No module reads this at import (D-12).
+No module reads this at import (D-12).
 A missing file is an empty profile (no sources); a malformed one is `config.invalid`
 with the offending field named, never a traceback.
 """

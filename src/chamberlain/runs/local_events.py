@@ -1,6 +1,6 @@
 """Events the owner adds in the viewer. They exist only here: no calendar is written.
 
-Contract: docs/contracts/06-memory.md (the report section). They show on the viewer's calendar
+They show on the viewer's calendar
 as local events and are invisible to the agent's availability checks, which read the real
 calendars. Adding is idempotent by a key the page makes (a double click saves one event).
 Each add and remove is audited as the owner.

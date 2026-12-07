@@ -1,6 +1,6 @@
 """The local speech engine: download once, then turn WAV recordings into text on this computer.
 
-Contract: docs/contracts/13-dictation.md (V-1 to V-8). The viewer imports `LocalDictation`
+The viewer imports `LocalDictation`
 lazily; the speech runtime itself is imported only when a model is first loaded.
 """
 

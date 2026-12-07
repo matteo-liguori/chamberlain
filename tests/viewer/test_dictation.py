@@ -1,5 +1,5 @@
 """Voice input in the viewer: what the transcribe route refuses, and that a long transcription
-leaves the rest of the viewer answering (05-grants.md G-23). A fake engine stands in for speech.
+leaves the rest of the viewer answering. A fake engine stands in for speech.
 """
 
 import http.client

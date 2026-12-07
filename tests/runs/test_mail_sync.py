@@ -1,6 +1,6 @@
 """Folders are synced and waited for before mail is read; one that will not sync is never silent.
 
-Contract: docs/contracts/07-attention.md (A-24 to A-27) and 08-ports.md (P-20 to P-22). The fake
+The fake
 provider models a client whose local index lags (`unsynced=True` mail is hidden until its folder
 syncs) and a folder whose sync never finishes (`stick_folder`).
 """

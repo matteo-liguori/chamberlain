@@ -1,4 +1,4 @@
-"""The migration runner: docs/contracts/09-storage.md (S-8 to S-12)."""
+"""The migration runner."""
 
 import sqlite3
 from collections.abc import Iterator

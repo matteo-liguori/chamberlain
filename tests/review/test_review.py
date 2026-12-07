@@ -1,4 +1,4 @@
-"""The improvisation log and the review round (docs/contracts M-40)."""
+"""The improvisation log and the review round."""
 
 import json
 from collections.abc import Iterator

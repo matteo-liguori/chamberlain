@@ -1,6 +1,6 @@
 """A category for a calendar event, given by the agent with `keep` (kind `label`).
 
-Contract: docs/contracts/02-tools.md (T-10) and 06-memory.md (event labels). The agent names a
+The agent names a
 calendar event handle and writes `category` or `category | short title`. The category is one of
 seven fixed words; the short title stands in for a vague invite title in the viewer only (the
 calendar itself is never changed). A label belongs to the event as a person sees it (title,

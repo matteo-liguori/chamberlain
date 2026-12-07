@@ -1,7 +1,4 @@
-"""Canonical JSON and content hashes.
-
-Contract: docs/contracts/01-domain.md (D-14).
-"""
+"""Canonical JSON and content hashes."""
 
 import hashlib
 import json

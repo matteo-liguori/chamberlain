@@ -1,4 +1,4 @@
-"""The CLI and MCP faces run on the configured app: docs/contracts/02-tools.md (T-14 to T-16)."""
+"""The CLI and MCP faces run on the configured app."""
 
 import io
 import json

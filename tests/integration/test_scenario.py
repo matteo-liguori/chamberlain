@@ -2,8 +2,7 @@
 
 start, find, open, card, keep, propose, confirm with the user's words, do with a lost
 response, reconcile, a scheduled tick and the sweep. Every step goes through `App.call`,
-the way the CLI and the MCP face do. Contract: docs/contracts/10-targets.md (Safety).
-"""
+the way the CLI and the MCP face do."""
 
 import sqlite3
 from pathlib import Path

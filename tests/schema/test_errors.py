@@ -1,4 +1,4 @@
-"""Error taxonomy: docs/contracts/03-envelope-errors.md (E-10 to E-15)."""
+"""Error taxonomy."""
 
 import re
 

@@ -1,5 +1,5 @@
 """The real server and `chamberlain viewer`: loopback only, the token goes to the browser
-alone, and a request over a socket meets the same gate (05-grants.md G-17, G-18).
+alone, and a request over a socket meets the same gate.
 """
 
 import http.client

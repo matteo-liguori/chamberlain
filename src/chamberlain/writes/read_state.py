@@ -1,6 +1,6 @@
 """The owner's read-state options and the standing grant they need.
 
-Contract: docs/contracts/05-grants.md (G-24) and 04-writes.md (W-43). An option in the profile
+An option in the profile
 (`read_state`) never authorises marking mail read by itself. It acts only through a standing grant
 for the mailbox with `allow_mark_read`, which the owner confirms with a click in the viewer. The
 harness proposes that grant once and never confirms it.

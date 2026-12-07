@@ -1,6 +1,6 @@
 """The storage figures of `doctor --metrics` that memory supplies.
 
-Contract: docs/contracts/10-targets.md (`doctor --metrics` output). Keys owned
+Keys owned
 by other tracks (replies, guidance, operations, grants) stay at their defaults
 here; the app merges the tracks' figures.
 """

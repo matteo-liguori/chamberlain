@@ -1,7 +1,5 @@
 """The pinned speech model and its download.
 
-Contract: docs/contracts/13-dictation.md (V-3, V-4).
-
 NVIDIA Parakeet TDT 0.6B v3 (CC-BY-4.0), converted to ONNX by istupakov for the `onnx-asr`
 package. Only the int8 files that `onnx-asr` loads are fetched; its audio preprocessor ships
 inside the package. Every file is fetched from a fixed commit and refused unless its size and

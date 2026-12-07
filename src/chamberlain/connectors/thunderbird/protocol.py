@@ -1,6 +1,6 @@
 """Bridge protocol v3: every message as a Pydantic model.
 
-Contract: docs/contracts/12-bridge-v2.md. The JSON Schema these models emit
+The JSON Schema these models emit
 is the source of the add-on's generated TypeScript types (`typegen.py`).
 
 A frame carries one JSON object. Handshake, request, chunk and response

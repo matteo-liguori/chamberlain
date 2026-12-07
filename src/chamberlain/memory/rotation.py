@@ -1,6 +1,6 @@
 """Upkeep rotation: which open cards a scheduled pass should check.
 
-Contract: docs/contracts/06-memory.md (Upkeep rotation). A card's clock is `cards.checked_at`
+A card's clock is `cards.checked_at`
 (the reset rule is in `repo.bump_card`). Each scheduled pass is offered the open cards checked
 longest ago, enough that the passes of the target cycle together cover every open card.
 """

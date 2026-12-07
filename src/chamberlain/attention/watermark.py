@@ -1,6 +1,6 @@
 """Per-source new-mail watermark over every folder: each message is seen once, or a gap is named.
 
-Contract: docs/contracts/07-attention.md (A-6, A-7, A-20 to A-23). A scan lists the whole mailbox
+A scan lists the whole mailbox
 (every folder except Trash, Junk and Drafts) from a little before the watermark, oldest first, in
 time slices that shrink until each one is read to the end. The watermark moves only over slices
 that were read completely; a scan that cannot finish keeps what it found and records the span still

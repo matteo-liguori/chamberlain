@@ -1,7 +1,4 @@
-"""All SQL of the review track (S-4): its own four tables, and SELECTs on `events` and `runs`.
-
-Contract: docs/contracts/09-storage.md (S-3, S-4), 06-memory.md (M-40).
-"""
+"""All SQL of the review track (S-4): its own four tables, and SELECTs on `events` and `runs`."""
 
 import json
 import sqlite3

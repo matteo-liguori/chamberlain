@@ -1,7 +1,4 @@
-"""Grant kinds, states and the standing scope.
-
-Contract: docs/contracts/05-grants.md (Kinds, Lifecycle, G-1, G-12).
-"""
+"""Grant kinds, states and the standing scope."""
 
 from enum import StrEnum
 from typing import Any, Self, cast

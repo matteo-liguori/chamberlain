@@ -1,6 +1,6 @@
 """Where the CalDAV password lives: the credential store, under a name the binding holds.
 
-Contract: docs/contracts/09-storage.md (S-17). The password is never in the binding,
+The password is never in the binding,
 the connection profile, the database or a log.
 """
 

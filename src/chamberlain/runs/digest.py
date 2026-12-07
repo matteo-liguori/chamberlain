@@ -1,6 +1,6 @@
 """What this pass did, from the store, for the report stage to start from.
 
-Contract: docs/contracts/07-attention.md (A-42). A long pass loses what it did early on, so when the
+A long pass loses what it did early on, so when the
 report stage begins `next` carries this short digest: mail decided, replies held and sends made,
 card changes, calendar categories given, items left undecided or rolled over, and what waits for
 the owner. It is read from rows the session wrote, never from the agent's memory, and it is

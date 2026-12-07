@@ -1,4 +1,4 @@
-"""`authorise` is pure and never allows what it should not (04-writes.md W-20 to W-22, G-16)."""
+"""`authorise` is pure and never allows what it should not."""
 
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta

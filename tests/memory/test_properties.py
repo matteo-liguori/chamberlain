@@ -1,6 +1,6 @@
 """The four sweeper properties, as a Hypothesis state machine.
 
-Contract: docs/contracts/06-memory.md ("Property tests that define done"). Random
+Random
 sequences of create, own, keep, finish, close, expire, sweep and crash-mid-sweep.
 After every clean sweep:
 

@@ -1,4 +1,4 @@
-"""Weekly stored-bytes history: docs/contracts/10-targets.md (4, 12 and 26 weeks)."""
+"""Weekly stored-bytes history."""
 
 from chamberlain.app.context import Context
 from chamberlain.memory.history import (

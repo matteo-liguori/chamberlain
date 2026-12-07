@@ -1,6 +1,6 @@
 """FolderSync: ask a mail client to bring folders up to date, and wait until it says it has.
 
-Contract: docs/contracts/08-ports.md (P-20 to P-22). A connector that reads from a client's own
+A connector that reads from a client's own
 local index (Thunderbird) implements this next to `MailPort`; a connector that reads the server
 directly does not need it. `run_sync` is the one loop both the Thunderbird connector and the fake
 provider use, so batching, the time limit and the answer for a folder that would not finish are

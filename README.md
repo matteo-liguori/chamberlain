@@ -89,11 +89,9 @@ v1 folder is only read, never changed, and it stays the fallback until you switc
 
 ## More
 
-- Why and how: [docs/rebuild-plan.md](docs/rebuild-plan.md)
-- The binding specification (the contracts): [docs/contracts/](docs/contracts/00-index.md)
+- How it works: [docs/design.md](docs/design.md)
+- What the agent may never do, and why mail cannot talk it into anything: [docs/safety.md](docs/safety.md)
 - When you need to click, standing permissions, known recipients and authorised senders: [docs/permissions.md](docs/permissions.md)
-- The guidance rules, as one page for your review: [docs/guidance-review.md](docs/guidance-review.md)
-- Capability preservation and proof: [docs/capability-checklist.md](docs/capability-checklist.md)
 - Working with an agent: [docs/agents.md](docs/agents.md)
 - Third-party notices (the optional voice-input model is CC-BY-4.0): [NOTICE.md](NOTICE.md)
 

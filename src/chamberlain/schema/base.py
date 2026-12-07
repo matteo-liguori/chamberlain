@@ -1,7 +1,4 @@
-"""Base model, shared field types and the tool names.
-
-Contract: docs/contracts/01-domain.md (handles, time) and 02-tools.md.
-"""
+"""Base model, shared field types and the tool names."""
 
 from datetime import UTC, datetime
 from enum import StrEnum

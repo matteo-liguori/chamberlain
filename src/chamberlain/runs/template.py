@@ -1,4 +1,4 @@
-"""The editable guide for an agent-written daily report (06-memory.md)."""
+"""The editable guide for an agent-written daily report."""
 
 from functools import cache
 from importlib import resources

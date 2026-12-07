@@ -1,4 +1,4 @@
-"""The initial schema: docs/contracts/09-storage.md (S-2, S-6) and 06-memory.md (M-1, M-2)."""
+"""The initial schema."""
 
 import sqlite3
 

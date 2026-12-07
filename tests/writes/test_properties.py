@@ -1,4 +1,4 @@
-"""The three engine properties of 04-writes.md, as Hypothesis state machines.
+"""The three engine properties, as Hypothesis state machines.
 
 Random sequences of propose, approve, confirm, do, fault, crash, restart,
 reconcile, agent evidence, revocation, expiry and maintenance, against the

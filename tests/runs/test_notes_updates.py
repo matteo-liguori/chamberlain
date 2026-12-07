@@ -1,4 +1,4 @@
-"""Viewer notes (`user.note`) and the tag checker (`update.available`): 07-attention.md."""
+"""Viewer notes (`user.note`) and the tag checker (`update.available`)."""
 
 import subprocess
 from typing import Any

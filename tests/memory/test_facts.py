@@ -1,4 +1,4 @@
-"""Lasting facts: docs/contracts/06-memory.md (M-43) and 02-tools.md (T-10d)."""
+"""Lasting facts."""
 
 import sqlite3
 from typing import Any

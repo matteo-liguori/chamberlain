@@ -1,4 +1,4 @@
-"""Read the facts an agent needs when it writes the report (06-memory.md)."""
+"""Read the facts an agent needs when it writes the report."""
 
 from collections import Counter
 from dataclasses import dataclass

@@ -1,6 +1,5 @@
 """The schedule record: which passes are due, when, in which zone.
 
-Contract: docs/contracts/07-attention.md (`schedule.pass_due`) and docs/contracts/09-storage.md.
 The operating system scheduler only wakes `chamberlain tick`; what is due is decided here,
 so a missed wake-up shows as a missed run rather than silently disappearing.
 """

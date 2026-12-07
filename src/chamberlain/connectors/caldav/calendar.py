@@ -1,6 +1,6 @@
 """CalendarPort over CalDAV, for iCloud and any standard server.
 
-Contract: docs/contracts/08-ports.md (P-1 to P-18) and 04-writes.md. Writes are one HTTP
+Writes are one HTTP
 request made conditional: `If-None-Match: *` for a create (so a repeat cannot duplicate)
 and `If-Match: <etag>` for update and delete (so a changed event is never overwritten).
 A 4xx answer or an unopened connection means nothing happened; a timeout, 5xx, 408 or 429

@@ -1,6 +1,6 @@
 """A small HTTP transport that says whether a request may have reached the server.
 
-Contract: docs/contracts/08-ports.md (P-10, P-17). `TransportFailure.sent` is
+`TransportFailure.sent` is
 False only when no byte of the request can have been delivered (connection
 refused, name not found); a timeout or reset after connecting is `sent=True`.
 """

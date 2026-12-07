@@ -1,7 +1,4 @@
-"""The only place that reads the system time.
-
-Contract: docs/contracts/01-domain.md (D-7, D-8).
-"""
+"""The only place that reads the system time."""
 
 from datetime import UTC, datetime, timedelta
 from typing import Protocol

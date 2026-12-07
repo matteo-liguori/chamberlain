@@ -1,6 +1,6 @@
 """All SQL of the memory track (S-4). Nothing else in the track writes a statement.
 
-Contract: docs/contracts/09-storage.md. Tables written here: cards, actions,
+Tables written here: cards, actions,
 card_links, notes, evidence, evidence_refs, artifacts, artifact_owners, refs,
 leases, cursors, quarantine, facts. Tables of other tracks are only read (S-3).
 Callers wrap writes in `store.db.transaction`; timestamps arrive as D-7 strings.
@@ -262,7 +262,7 @@ def update_card(
     )
 
 
-# The reset rule (docs/contracts/06-memory.md, upkeep rotation): a card's `checked_at` moves to now
+# The reset rule: a card's `checked_at` moves to now
 # when the card is written (create, update, an action added, changed, finished or moved, reopen,
 # close) and when the agent records a keep decision. Opening a card and linking or unlinking mail
 # only bump the version: they are not a review. This is the one place that rule lives.

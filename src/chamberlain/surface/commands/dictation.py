@@ -1,4 +1,4 @@
-"""`dictation`: the local speech engine, to check it by hand (docs/contracts/13-dictation.md)."""
+"""`dictation`: the local speech engine, to check it by hand."""
 
 import argparse
 from pathlib import Path

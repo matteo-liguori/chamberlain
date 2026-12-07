@@ -1,5 +1,5 @@
 // Calendar commands against a scripted Thunderbird calendar provider. Names carry the rule
-// they enforce (docs/contracts/12-bridge-v2.md section 5, calendar; error rules in section 7).
+// they enforce.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createWorld } from "./fake_thunderbird.mjs";

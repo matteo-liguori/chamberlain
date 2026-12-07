@@ -1,7 +1,7 @@
 # pyright: reportAttributeAccessIssue=false, reportOptionalMemberAccess=false, reportArgumentType=false, reportUnknownMemberType=false
 """One triage item per source, with suggestions only: the agent decides every card link.
 
-Contract: docs/contracts/07-attention.md. Owner ruling: the harness never writes `card_links`.
+Owner ruling: the harness never writes `card_links`.
 """
 
 from typing import Any

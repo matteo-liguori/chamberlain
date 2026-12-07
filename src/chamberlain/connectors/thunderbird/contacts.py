@@ -1,6 +1,6 @@
 """ContactsPort over the Thunderbird bridge: explicitly bound address books only.
 
-Contract: docs/contracts/08-ports.md. The connector searches the address books
+The connector searches the address books
 named in its binding and nothing else; it does not reach a university or
 global directory, and it reports an incomplete scan as a gap (P-4).
 """

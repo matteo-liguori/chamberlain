@@ -1,9 +1,8 @@
 """The one gate every builder must pass before reporting.
 
-    python -m chamberlain.dev check     format check, lint, types, the add-on's types, tests
-    python -m chamberlain.dev fix       apply the formatter and safe lint fixes
+python -m chamberlain.dev check     format check, lint, types, the add-on's types, tests
+python -m chamberlain.dev fix       apply the formatter and safe lint fixes
 
-Contract: docs/contracts/10-targets.md (Engineering).
 """
 
 import argparse

@@ -1,6 +1,6 @@
 """Request and response shapes of the twelve tools.
 
-Contract: docs/contracts/02-tools.md. One request and one response model per
+One request and one response model per
 tool; the registry (`schema/registry.py`) pairs them.
 """
 
@@ -171,7 +171,7 @@ class StartResponse(TriageIndex):
     """How many lasting facts are on file and about whom (find, scope facts, reads them)."""
     restart_needed: str | None = Field(default=None, max_length=300)
     """Only when Chamberlain was updated after this tool server started: tell the owner that
-    the configured agent's app (`tick.agent`) needs restarting (07-attention.md A-40, A-41)."""
+    the configured agent's app (`tick.agent`) needs restarting."""
 
 
 MailDecisionKind = Literal["linked", "handled", "dismissed"]
@@ -240,7 +240,7 @@ class NextResponse(TriageIndex):
     """With a stage: what to do next (continue, end the turn, or keep the report)."""
     digest: str | None = Field(default=None, max_length=DIGEST_MAX_CHARS)
     """Only on the first call of the report stage: what this pass did, from the store, so the
-    report does not rest on your memory of a long chat (07-attention.md A-42)."""
+    report does not rest on your memory of a long chat."""
 
 
 class GuideRequest(ToolRequest):
@@ -994,7 +994,7 @@ class CheckResult(Model):
 
 
 class Metrics(Model):
-    """The fixed keys of docs/contracts/10-targets.md."""
+    """The fixed keys of the metrics reply."""
 
     open_cards: int = 0
     open_card_chars_avg: int = 0

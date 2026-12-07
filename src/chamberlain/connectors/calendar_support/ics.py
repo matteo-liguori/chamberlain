@@ -1,6 +1,6 @@
 """iCalendar text to and from `EventFields`, for CalDAV and the Owl bridge.
 
-Contract: docs/contracts/08-ports.md (P-16). Reading never raises on odd data
+Reading never raises on odd data
 (floating times are read as UTC). Writing changes only what `EventFields`
 describes and keeps every other property, alarm, recurrence rule and exception
 exactly as the server sent them.

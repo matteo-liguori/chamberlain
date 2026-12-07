@@ -1,4 +1,4 @@
-"""Upkeep rotation: docs/contracts/06-memory.md (Upkeep rotation)."""
+"""Upkeep rotation."""
 
 import sqlite3
 from datetime import timedelta

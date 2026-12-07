@@ -1,4 +1,4 @@
-"""The writes handlers through `App.call`, with golden replies (02-tools.md)."""
+"""The writes handlers through `App.call`, with golden replies."""
 
 import json
 from typing import Any

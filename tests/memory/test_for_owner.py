@@ -1,4 +1,4 @@
-"""Actions that wait for the owner: docs/contracts/02-tools.md (`card`) and 09-storage.md."""
+"""Actions that wait for the owner."""
 
 import sqlite3
 from pathlib import Path

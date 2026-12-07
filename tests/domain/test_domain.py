@@ -1,4 +1,4 @@
-"""Handles, canonical form, intents and state tables: 01-domain.md, 04-writes.md, 05-grants.md."""
+"""Handles, canonical form, intents and state tables."""
 
 import pytest
 from hypothesis import given

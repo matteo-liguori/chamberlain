@@ -1,6 +1,6 @@
 """Planning runs: which passes are due now, and what became of the ones in flight.
 
-Contract: docs/contracts/07-attention.md (`schedule.pass_due`, A-10, R10). `plan_runs` is a
+`plan_runs` is a
 tick step that runs on every call, before detection, so a pass that has come due is an
 event in the same call. Attention raises the event from the `runs` rows; nothing here
 writes `events`.

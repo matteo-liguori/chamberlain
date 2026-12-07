@@ -1,6 +1,6 @@
 """The owner's side of larger card limits: see the requests, approve, decline or take one back.
 
-Contract: docs/contracts/06-memory.md (M-36 to M-38). Kept apart from the other viewer pages so a
+Kept apart from the other viewer pages so a
 merge with other viewer work stays easy. The routes are:
 
 - `GET /api/complex`: pending requests and the cards that hold a larger limit.

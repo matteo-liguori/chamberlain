@@ -1,7 +1,6 @@
 """Cards, actions and notes: bounded records that hold current state only.
 
-Contract: docs/contracts/06-memory.md (Bounded records M-12 to M-16, lifetime
-table) and 02-tools.md (`card`, T-12). Updating replaces fields; there is no
+Updating replaces fields; there is no
 append and no history on the card (M-14).
 """
 

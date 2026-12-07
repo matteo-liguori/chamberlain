@@ -1,6 +1,6 @@
 """The one sweeper: applies the whole lifetime table (M-3, M-21 to M-27).
 
-Contract: docs/contracts/06-memory.md. `sweep(ctx, now)` is idempotent and safe
+`sweep(ctx, now)` is idempotent and safe
 to interrupt at any point: each rule commits on its own, marks the database
 before it touches a file, and a second run finishes what a first began. Only
 this module deletes rows or files for lifetime reasons.

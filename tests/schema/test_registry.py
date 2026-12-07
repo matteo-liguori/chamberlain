@@ -1,4 +1,4 @@
-"""The tool list: docs/contracts/02-tools.md and 10-targets.md."""
+"""The tool list."""
 
 import json
 from typing import Annotated, Any, Literal, get_args, get_origin

@@ -1,4 +1,4 @@
-"""Reply envelope: docs/contracts/03-envelope-errors.md (E-1 to E-6)."""
+"""Reply envelope."""
 
 from datetime import UTC, datetime, timedelta, timezone
 

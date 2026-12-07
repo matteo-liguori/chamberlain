@@ -1,7 +1,6 @@
 """The five tools through App.call, with golden replies.
 
-Contract: docs/contracts/02-tools.md (find, open, keep, forget, card) and
-03-envelope-errors.md. Random handles are numbered in order of appearance before
+Random handles are numbered in order of appearance before
 a reply is compared with its golden file; set CHAMBERLAIN_UPDATE_GOLDEN=1 to
 rewrite the files after an intended change.
 """

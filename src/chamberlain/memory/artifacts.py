@@ -1,6 +1,6 @@
 """The artifact store: content-addressed bytes, owners, leases and budgets.
 
-Contract: docs/contracts/06-memory.md (M-4 to M-11, M-27). Bytes live in
+Bytes live in
 `<data root>/artifacts/<aa>/<sha256>`; the agent never sees a path there (M-6).
 Only the sweeper deletes bytes for lifetime reasons (M-3).
 """

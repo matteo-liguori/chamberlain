@@ -1,6 +1,6 @@
 """Build the add-on package and write the native host manifest into a directory.
 
-Contract: docs/contracts/12-bridge-v2.md section 10. Nothing is registered
+Nothing is registered
 system-wide unless `--register --apply` is given (the Windows registry value or the
 Mac manifest folder; without `--apply` it only shows the plan). No Thunderbird profile
 is touched and nothing is installed. The caller names the bridge directory

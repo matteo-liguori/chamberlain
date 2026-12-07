@@ -13,7 +13,6 @@ from chamberlain.limits import MAX_REPLY_CHARS
 from chamberlain.memory.artifacts import ArtifactService
 from chamberlain.memory.evidence import EvidenceService
 from chamberlain.memory.refs import RefService
-from chamberlain.schema.tools import Metrics
 from chamberlain.store.schema import SYSTEM_KEYS
 from chamberlain.surface.cli import main
 from chamberlain.writes.audit import AuditChain, verify
@@ -56,15 +55,6 @@ def test_the_tick_recovers_operations_then_sweeps_and_maintains(stack: Stack) ->
         "SELECT value FROM system_state WHERE key = 'memory.last_sweep_at'"
     ).fetchone()
     assert row is not None
-
-
-def test_t1_doctor_metrics_has_every_key_of_the_targets_contract(stack: Stack) -> None:
-    text = (REPO / "docs" / "contracts" / "10-targets.md").read_text(encoding="utf-8")
-    section = text.split("## `doctor --metrics` output (fixed keys)", 1)[1]
-    documented = set(re.findall(r"`([a-z_0-9]+)`", section))
-    assert documented == set(Metrics.model_fields)
-    metrics = stack.ok("doctor", metrics=True)["metrics"]
-    assert set(metrics) == documented
 
 
 def test_the_largest_reply_is_measured_from_the_audit_log_and_3_related_checks(

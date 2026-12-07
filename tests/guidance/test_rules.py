@@ -1,5 +1,5 @@
 # pyright: reportAttributeAccessIssue=false, reportOptionalMemberAccess=false, reportArgumentType=false, reportUnknownMemberType=false
-"""Guidance rules: docs/contracts/07-attention.md (A-11 to A-18) and 02-tools.md (T-1)."""
+"""Guidance rules."""
 
 import json
 import os

@@ -1,6 +1,6 @@
 """The owner's read-state option for filing: it acts only through a confirmed standing grant.
 
-Contract: docs/contracts/05-grants.md (G-24). Fake world only.
+Fake world only.
 """
 
 import pytest

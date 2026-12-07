@@ -1,7 +1,4 @@
-"""The numbered-migration runner.
-
-Contract: docs/contracts/09-storage.md (S-8 to S-15).
-"""
+"""The numbered-migration runner."""
 
 import hashlib
 import re

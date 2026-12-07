@@ -1,4 +1,4 @@
-"""`doctor --metrics`: every fixed key of docs/contracts/10-targets.md.
+"""`doctor --metrics`: every fixed key of the metrics reply.
 
 Memory supplies the storage figures (`memory.metrics`); the rest are plain reads of
 other tracks' tables (S-3) and of the audit log. Nothing here writes.

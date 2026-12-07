@@ -1,6 +1,6 @@
 """All SQL of the writes track (S-4): grants, known recipients, operations, audit log.
 
-Contract: docs/contracts/09-storage.md. Functions take the connection and
+Functions take the connection and
 plain strings; timestamps are the stored D-7 text. Nothing here decides
 anything: rules live in `authorise.py`, `grants.py` and `engine.py`.
 """

@@ -1,6 +1,6 @@
 """The private connection profile: which sources exist and how each is bound.
 
-Contract: docs/contracts/09-storage.md (S-16, S-17). `<data root>/config/connections.yaml`
+`<data root>/config/connections.yaml`
 is a versioned Pydantic model. It names bindings (account, folder and calendar ids) and
 credential names, never a secret: every model forbids unknown keys, so a pasted password
 fails validation instead of being stored.
@@ -114,7 +114,7 @@ class ScheduleConfig(Model):
 
 
 class MailSyncConfig(Model):
-    """How the harness keeps Thunderbird's mail folders fresh (07-attention.md A-24, A-25)."""
+    """How the harness keeps Thunderbird's mail folders fresh."""
 
     fresh_minutes: float = Field(default=10, gt=0, le=1440)
     """A folder last synced longer ago than this is synced again when the scan or the agent

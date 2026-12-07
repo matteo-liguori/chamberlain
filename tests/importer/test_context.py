@@ -1,6 +1,6 @@
 """Old card context: kept as a stored text item under the card, once, and due for review.
 
-Contract: docs/contracts/06-memory.md (M-35). Synthetic old data only.
+Synthetic old data only.
 """
 
 import json

@@ -1,6 +1,6 @@
 """Numbers that belong to the review track alone.
 
-Contract: docs/contracts/06-memory.md (M-40). When a review opens is set by the owner (the
+When a review opens is set by the owner (the
 profile's `review` section, `rounds.RoundRule`); the rest are the track's own.
 """
 

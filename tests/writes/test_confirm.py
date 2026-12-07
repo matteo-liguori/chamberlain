@@ -1,4 +1,4 @@
-"""The confirmation channel (05-grants.md G-14, G-17 to G-19)."""
+"""The confirmation channel."""
 
 from pathlib import Path
 from typing import Any

@@ -1,6 +1,6 @@
 """The tick and the reply decorator.
 
-Contract: docs/contracts/07-attention.md (A-6, A-7, A-19). `decorate` sets only
+`decorate` sets only
 `next` (when empty), `guidance` and `notices`, never fails, and keeps the reply
 within `MAX_REPLY_CHARS` by dropping guidance to pointers before anything else.
 """

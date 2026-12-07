@@ -1,8 +1,6 @@
 """Cards, actions and evidence from the old harness, written through memory's repository.
 
-Contract: docs/rebuild-plan.md ("Migrating current users' private data") and
-06-memory.md (M-13: an imported card over a cap is stored as it is, flagged, and due for
-review). Open cards keep their review clocks; closed cards keep one outcome line; evidence
+Open cards keep their review clocks; closed cards keep one outcome line; evidence
 comes across only when an imported card refers to it, newest 15 per card (M-12 target).
 """
 

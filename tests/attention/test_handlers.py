@@ -1,5 +1,5 @@
 # pyright: reportAttributeAccessIssue=false, reportOptionalMemberAccess=false, reportArgumentType=false, reportUnknownMemberType=false
-"""`start`, `next` and `guide` through `App.call`: docs/contracts/02-tools.md (T-3, T-7)."""
+"""`start`, `next` and `guide` through `App.call`."""
 
 from typing import Any
 

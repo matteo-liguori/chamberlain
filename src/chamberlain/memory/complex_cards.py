@@ -1,6 +1,6 @@
 """Larger limits for a genuinely demanding card, only with the owner's approval.
 
-Contract: docs/contracts/06-memory.md (M-36 to M-38). The agent can only `request`; approving,
+The agent can only `request`; approving,
 declining and revoking are called by the viewer alone (never from a tool handler), so the agent
 cannot grant itself a larger card. Every step writes one audit row.
 """

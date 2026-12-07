@@ -1,7 +1,6 @@
 """What each table is for: its data class, its one writer, and the system keys.
 
-Contract: docs/contracts/09-storage.md (S-3, S-6) and docs/contracts/06-memory.md
-(M-1, M-2). A test compares this with the live schema in both directions, so a
+A test compares this with the live schema in both directions, so a
 migration that adds a table must add it here, with a lifetime line in 06.
 """
 

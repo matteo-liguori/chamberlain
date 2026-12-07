@@ -1,7 +1,6 @@
 """Signing a source in again from the front page.
 
-Contract: docs/contracts/05-grants.md (G-17: every route is behind the viewer's token and Origin
-checks) and 09-storage.md (S-17: tokens live only in the credential store). Route:
+Route:
 
 - `POST /api/sign-in` `{"source": id}`: for a Google source that needs sign-in, start the
   loopback sign-in for its account in the background and answer with Google's sign-in address,

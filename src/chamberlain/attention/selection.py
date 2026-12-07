@@ -1,6 +1,6 @@
-"""Rule selection for one reply: the six steps of the contract.
+"""Rule selection for one reply: the six steps.
 
-Contract: docs/contracts/07-attention.md (Selection, A-15, A-16). Pure and
+Pure and
 deterministic: the same situation and ledger give the same rules in the same order.
 """
 

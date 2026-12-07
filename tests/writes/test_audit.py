@@ -1,4 +1,4 @@
-"""The audit log: append-only hash chain, tamper evidence, pruning (05-grants.md G-20 to G-23)."""
+"""The audit log: append-only hash chain, tamper evidence, pruning."""
 
 import itertools
 import sqlite3

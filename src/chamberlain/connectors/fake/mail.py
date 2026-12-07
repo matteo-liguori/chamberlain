@@ -3,7 +3,6 @@
 Folders, session-scoped integer IDs that change on restart, and stable
 locators (`<folder id>/<Message-ID>`) that do not.
 
-Contract: docs/contracts/08-ports.md.
 """
 
 from collections.abc import Collection, Mapping, Sequence

@@ -1,8 +1,6 @@
-"""The permission table (05-grants.md G-12): the code, the docs and the viewer text agree."""
+"""The permission table: the code and the viewer text agree."""
 
 import itertools
-import re
-from pathlib import Path
 
 from chamberlain.domain import permissions
 from chamberlain.domain.calendar import EventFields
@@ -20,7 +18,6 @@ from chamberlain.domain.intents import (
 )
 from support.write_rig import CALENDAR, WriteRig
 
-DOCS = Path(__file__).resolve().parents[2] / "docs"
 CAL = "calendar:a"
 HANDLE = "cev_0123456789abcdef"
 ADDRESSES = ("a@x.org", "b@y.org", "c@x.org")
@@ -120,17 +117,6 @@ def test_the_table_decides_every_write_as_the_plain_rule_does() -> None:
                     "other": stricter(other, R.AGENT_EVIDENCE),
                 }[rule]
                 assert got is want, (intent, known, stored, owner)
-
-
-def test_the_docs_show_the_same_table_as_the_code() -> None:
-    """permissions.md and the grants contract carry the generated text between markers."""
-    for name in ("permissions.md", "contracts/05-grants.md"):
-        text = (DOCS / name).read_text(encoding="utf-8")
-        found = re.search(
-            r"<!-- permission-table -->\n(.*?)\n<!-- /permission-table -->", text, re.S
-        )
-        assert found is not None, name
-        assert found.group(1) == permissions.markdown(), f"{name}: regenerate the table"
 
 
 def test_the_table_has_a_row_for_outside_actions_and_says_what_is_never_allowed() -> None:

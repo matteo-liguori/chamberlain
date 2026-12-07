@@ -1,4 +1,4 @@
-"""A fake Thunderbird calendar bridge: the commands of docs/contracts/12-bridge-v2.md (calendar)."""
+"""A fake Thunderbird calendar bridge: the calendar commands."""
 
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, timedelta

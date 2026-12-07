@@ -1,6 +1,6 @@
 """Evidence: small immutable statements, deleted when nothing refers to them.
 
-Contract: docs/contracts/06-memory.md (M-15). Implements `EvidenceStore`
+Implements `EvidenceStore`
 Evidence never holds a mail body, a card dump or a file.
 """
 

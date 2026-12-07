@@ -1,6 +1,6 @@
 """Starting the viewer: bind loopback, make the token, open the page.
 
-Contract: docs/contracts/05-grants.md (G-17, G-18). The server is the standard library's
+The server is the standard library's
 single-threaded WSGI server bound to 127.0.0.1 on a random port; there is no option to bind
 anything else. The token is created here (a replacement after a self-restart, 07 A-41, takes
 the port and the token of the viewer it replaces instead), kept in memory and in

@@ -1,7 +1,4 @@
-"""Calendar types exchanged across CalendarPort.
-
-Contract: docs/contracts/08-ports.md (P-16).
-"""
+"""Calendar types exchanged across CalendarPort."""
 
 from enum import StrEnum
 from typing import Literal, Self

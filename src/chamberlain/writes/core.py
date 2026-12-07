@@ -1,4 +1,4 @@
-"""The write state machine: propose, do, reconcile (docs/contracts/04-writes.md, R1 to R7)."""
+"""The write state machine: propose, do, reconcile."""
 
 import json
 import logging

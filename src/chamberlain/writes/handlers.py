@@ -1,7 +1,4 @@
-"""Tool handlers of the writes track: propose, do, reconcile; and the audit check.
-
-Contract: docs/contracts/04-writes.md, 05-grants.md, 02-tools.md.
-"""
+"""Tool handlers of the writes track: propose, do, reconcile; and the audit check."""
 
 import re
 from collections.abc import Callable

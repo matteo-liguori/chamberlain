@@ -1,9 +1,7 @@
 """The fake provider: in-memory mail, calendar and contacts with fault switches.
 
 The reference implementation of the ports and the thing every track tests
-against. Contract: docs/contracts/08-ports.md (The fake provider).
-
-    fake = FakeProvider()
+against.     fake = FakeProvider()
     fake.mail.add_source("mail:work")
     fake.arm(Fault.LOSE_RESPONSE_AFTER_APPLY)
 """

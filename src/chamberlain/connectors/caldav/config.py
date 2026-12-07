@@ -1,6 +1,6 @@
 """Configuration of the CalDAV connector (iCloud and any standard server).
 
-Contract: docs/contracts/09-storage.md (S-16, S-17). A source is bound to one calendar
+A source is bound to one calendar
 collection. The password is never here: `credential` names it in the credential store.
 """
 

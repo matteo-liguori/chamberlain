@@ -1,7 +1,7 @@
 # pyright: reportAttributeAccessIssue=false, reportOptionalMemberAccess=false
 """A span of more than a day is read for the last day only; the owner decides about the rest.
 
-Contract: docs/contracts/07-attention.md (A-23). Yes: the older mail is read over the next ticks and
+Yes: the older mail is read over the next ticks and
 the question ends. No: it stays unread and visible, and a later yes still works.
 """
 

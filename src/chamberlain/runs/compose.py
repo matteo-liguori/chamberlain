@@ -1,4 +1,4 @@
-"""Agent-written daily reports and their outlines (06-memory.md)."""
+"""Agent-written daily reports and their outlines."""
 
 from dataclasses import dataclass
 from datetime import date

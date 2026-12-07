@@ -1,6 +1,6 @@
 """The viewer's WSGI application: one gate in front of the shell, the views and the confirmations.
 
-Contract: docs/contracts/05-grants.md (G-14, G-17 to G-19). A request is one of two things:
+A request is one of two things:
 
 - the shell: `GET /`, `/icon.svg`, `/manifest.json` and `GET /static/*.js|*.css`
   (`STATIC_FILES`). They hold no records, so they need no token, but they still need a loopback

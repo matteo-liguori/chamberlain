@@ -1,7 +1,6 @@
 """The one entry point both surfaces call.
 
-Contract: docs/contracts/02-tools.md (T-3, T-5, T-16) and
-docs/contracts/03-envelope-errors.md (E-1, E-2, E-14). Shared file.
+Shared file.
 """
 
 import logging

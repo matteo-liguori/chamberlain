@@ -1,6 +1,6 @@
 """Google Calendar API backend for the shared calendar write lifecycle.
 
-Contract: docs/contracts/08-ports.md (P-1 to P-18) and 04-writes.md. A 5xx, 408 or
+A 5xx, 408 or
 429 answer to a write, or a lost connection after sending, means the write may have
 happened; any other 4xx and a connection that never opened mean nothing happened.
 The connector never retries a write and never reports `not_applied` on a timeout.

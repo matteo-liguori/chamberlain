@@ -1,4 +1,4 @@
-"""Every state pair not in TRANSITIONS is refused (04-writes.md W-6, W-7)."""
+"""Every state pair not in TRANSITIONS is refused."""
 
 import itertools
 

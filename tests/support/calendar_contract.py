@@ -1,6 +1,6 @@
 """The CalendarPort contract suite.
 
-Contract: docs/contracts/08-ports.md (P-16, P-23 to P-27). Subclass and provide a `rig`
+Subclass and provide a `rig`
 fixture returning a fresh `CalendarRig`.
 """
 

@@ -1,6 +1,6 @@
 """The native messaging host: relays authenticated local clients to the add-on.
 
-Contract: docs/contracts/12-bridge-v2.md sections 3, 4, 7 and 10. Thunderbird
+Thunderbird
 starts this process and talks to it over stdin and stdout. Local clients
 connect over loopback TCP and must present the session token. The host checks
 the handshake, refuses commands outside the closed list, relays frames and

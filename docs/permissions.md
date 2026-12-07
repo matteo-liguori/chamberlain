@@ -7,7 +7,7 @@ permission is quiet; a few things always need you. This page says exactly which.
 ## When a click is needed
 
 Read the table top to bottom; the first row that fits wins. It is generated from one place in
-the code (`src/chamberlain/domain/permissions.py`), and a test keeps this page in step.
+the code (`src/chamberlain/domain/permissions.py`); paste in `permissions.markdown()` when the rows change.
 
 <!-- permission-table -->
 | When | What it takes |

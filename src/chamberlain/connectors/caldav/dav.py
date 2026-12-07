@@ -1,6 +1,6 @@
 """The WebDAV and CalDAV requests and answers this connector needs, as plain XML.
 
-Contract: docs/contracts/08-ports.md. Only what is used: PROPFIND for discovery and
+Only what is used: PROPFIND for discovery and
 health, and the calendar-query REPORT (time range with server-side expansion, or by UID).
 """
 

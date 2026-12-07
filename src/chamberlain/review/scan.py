@@ -1,6 +1,6 @@
 """The improvisation log: read the agent's transcripts and count what it ran outside Chamberlain.
 
-Contract: docs/contracts/06-memory.md (M-40). A session counts when it ran in this installation's
+A session counts when it ran in this installation's
 checkout or called a Chamberlain tool. Each transcript file is read once, from a stored byte
 position, so a rescan never counts a line twice. Nothing but tool names and short summaries is kept.
 """

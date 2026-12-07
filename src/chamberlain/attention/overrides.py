@@ -1,6 +1,6 @@
 """Private overrides: a patch to one rule, never a wholesale copy.
 
-Contract: docs/contracts/07-attention.md (A-18). Patch files live in
+Patch files live in
 `<data root>/config/guidance/`. A patch whose `base_version` is behind the shared
 rule still applies; `doctor` reports it for re-checking.
 """

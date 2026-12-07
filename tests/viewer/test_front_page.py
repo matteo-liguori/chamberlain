@@ -1,4 +1,4 @@
-"""The report is the viewer's front page (docs/contracts/06-memory.md, "The pass report").
+"""The report is the viewer's front page.
 
 Two scenarios over the real wired app and the fake world:
 

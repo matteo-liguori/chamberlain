@@ -1,6 +1,6 @@
 """Configuration of the Google calendar connector.
 
-Contract: docs/contracts/09-storage.md (S-16). A source is bound to one Google
+A source is bound to one Google
 account (the sign-in) and one calendar id (`primary` for the main one).
 """
 
