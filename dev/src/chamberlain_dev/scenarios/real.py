@@ -22,6 +22,8 @@ from random import Random
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
+from pydantic import BaseModel
+
 from chamberlain.attention.tuning import MAIL_SKIPPED_ROLES
 from chamberlain.connections import build_router, load_connections
 from chamberlain.connections.model import (
@@ -39,7 +41,7 @@ from chamberlain.domain.mail import folded_message_id as folded
 from chamberlain.domain.senders import AuthorisedSenders
 from chamberlain.domain.testmark import is_delivery_check
 from chamberlain.ports.clock import Clock, SystemClock
-from chamberlain.ports.page import pages
+from chamberlain.ports.page import Page, pages
 from chamberlain.schema.errors import ChamberlainError
 from chamberlain_dev.fakes import FakeProvider
 from chamberlain_dev.scenarios import world
@@ -94,6 +96,10 @@ class Snapshot:
     calendars: dict[str, Calendar] = field(default_factory=dict[str, Calendar])
     contacts: dict[str, list[Contact]] = field(default_factory=dict[str, list[Contact]])
     unreadable: int = 0
+    gaps: int = 0
+    """Pages a source said it could not read completely."""
+    skipped: list[str] = field(default_factory=list[str])
+    """Calendar and contacts sources that could not be read at all."""
 
     def received(self, source: str) -> list[Message]:
         """A mailbox's mail that came in: not in Sent, not the harness's own delivery check."""
@@ -141,35 +147,44 @@ def take(live_root: Path, days: int, clock: Clock | None = None) -> Snapshot:
             if f.role in MAIL_SKIPPED_ROLES:
                 continue
             query = MailQuery(folder_id=f.id, since=since, limit=200)
-            for page in pages(partial(port.search, sid, query)):
-                for item in page.items:
-                    try:
-                        message = port.read(sid, item.locator)
-                    except ChamberlainError:
-                        snap.unreadable += 1
-                        continue
-                    if f.role is FolderRole.SENT:
-                        message = message.model_copy(update={"body_text": ""})
-                    messages.append(message)
+            for item in _all(snap, partial(port.search, sid, query)):
+                try:
+                    message = port.read(sid, item.locator)
+                except ChamberlainError:
+                    snap.unreadable += 1
+                    continue
+                if f.role is FolderRole.SENT:
+                    message = message.model_copy(update={"body_text": ""})
+                messages.append(message)
         snap.mail[sid] = Mailbox(binding, folders, messages)
     window = CalendarQuery(start=since, end=now + CALENDAR_AHEAD, limit=250)
     for sid in router.daily_calendars():
         port = router.calendar[sid]
         source = connections.sources[sid]
-        events = [
-            e
-            for page in pages(partial(port.events, sid, window))
-            for e in page.items
-            if not e.is_series
-        ]
+        try:
+            events = [e for e in _all(snap, partial(port.events, sid, window)) if not e.is_series]
+        except ChamberlainError:
+            snap.skipped.append(sid)
+            continue
         address = getattr(source, "account", None) or getattr(source, "address", None)
         snap.calendars[sid] = Calendar(address, source.commitments, source.kind == "owl", events)
     for sid in router.daily_contacts():
         port = router.contacts[sid]
         query = ContactQuery(text="@", limit=50)
-        found = pages(partial(port.search, sid, query))
-        snap.contacts[sid] = [c for page in found for c in page.items]
+        try:
+            snap.contacts[sid] = _all(snap, partial(port.search, sid, query))
+        except ChamberlainError:
+            snap.skipped.append(sid)
     return snap
+
+
+def _all[T: BaseModel](snap: Snapshot, read: Callable[[str | None], Page[T]]) -> list[T]:
+    """Every item of every page, counting the pages that admit a gap."""
+    found: list[T] = []
+    for page in pages(read):
+        snap.gaps += bool(page.gaps)
+        found += page.items
+    return found
 
 
 def save(live_root: Path, snap: Snapshot) -> Path:
@@ -199,6 +214,9 @@ def counts(snap: Snapshot) -> str:
     lines += [f"{sid}: {len(found)} contacts" for sid, found in snap.contacts.items()]
     if snap.unreadable:
         lines.append(f"{snap.unreadable} messages could not be read and were left out")
+    if snap.gaps:
+        lines.append(f"{snap.gaps} pages were incomplete: the snapshot may miss some items")
+    lines += [f"{sid} could not be read" for sid in snap.skipped]
     return "\n".join(lines) + "\n"
 
 
