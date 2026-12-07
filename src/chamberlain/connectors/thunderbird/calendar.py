@@ -258,9 +258,6 @@ class ThunderbirdCalendar(CalendarWritePort):
             {**payload(prepared), "calendar_id": self._binding(prepared.source).calendar_id}
         )
 
-    def preflight(self, prepared: Prepared) -> None:
-        self._wire_args(prepared)
-
     def write(self, prepared: Prepared) -> WriteReply:
         try:
             args = self._wire_args(prepared)

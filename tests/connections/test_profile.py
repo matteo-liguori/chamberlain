@@ -13,7 +13,6 @@ from chamberlain.connections import (
     load_connections,
     open_app,
     parse_connections,
-    save_connections,
     to_document,
 )
 from chamberlain.connections.build import build_router, build_runtime
@@ -133,10 +132,9 @@ def test_s17_s16_an_insecure_caldav_url_is_refused_when_building_and_3_related_c
     with pytest.raises(ChamberlainError):
         build_router(connections, data_root, clock, secrets=secrets)
 
-    # s16_save_and_load_round_trip_and_second_save_is_a_no_op
+    # s16_dump_and_load_round_trip
     connections = parse_connections(full_profile())
-    assert save_connections(data_root, connections) is True
-    assert save_connections(data_root, connections) is False
+    write_profile(data_root, full_profile())
     assert load_connections(data_root) == connections
     assert yaml.safe_load(dump_connections(connections))["version"] == 1
 

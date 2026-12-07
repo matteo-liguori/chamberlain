@@ -108,8 +108,6 @@ def read_rehearsal_marker(root: Path, *, pending: bool = False) -> RehearsalInfo
         if started_at.tzinfo is None or ts(started_at) != started:
             raise ValueError
         info = RehearsalInfo(original, started_at, generation)
-        if info.expires_at <= started_at:
-            raise ValueError
         return info
     except (OSError, ValueError, OverflowError) as error:
         raise ChamberlainError(
@@ -145,11 +143,6 @@ def rehearsal_info(root: Path, *, clock: Clock | None = None) -> RehearsalInfo |
             field="data",
         )
     return info
-
-
-def is_rehearsal(root: Path, *, clock: Clock | None = None) -> bool:
-    """Whether this root contains an active rehearsal, with failed checks raised."""
-    return rehearsal_info(root, clock=clock) is not None
 
 
 def checkout_root() -> Path | None:

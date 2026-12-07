@@ -397,7 +397,6 @@ class MailReads:
         until_ms: int | None = None,
         after: protocol.QueryCursor | None = None,
         limit: int | None = None,
-        max_scan: int = 2000,
     ) -> protocol.QueryResult:
         args = protocol.QueryArgs(
             **binding.account,
@@ -411,7 +410,6 @@ class MailReads:
             until_ms=_ms_opt(query.until) if until_ms is None else until_ms,
             limit=limit or min(query.limit, self.limits.page_size),
             after=after,
-            max_scan=max_scan,
         )
         return self.client.request(Command.QUERY, args, protocol.QueryResult)
 
