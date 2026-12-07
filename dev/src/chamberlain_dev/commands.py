@@ -12,6 +12,7 @@ from chamberlain.surface.commands.base import EXIT_OK, Command, print_json, root
 from chamberlain_dev.agentview.commands import COMMANDS as AGENT_VIEW
 from chamberlain_dev.importer.commands import CARDS, IMPORT, MIGRATE
 from chamberlain_dev.livetest.model import DEFAULT_WORKERS
+from chamberlain_dev.scenarios.commands import COMMANDS as SCENARIOS
 
 
 def _live_test_arguments(parser: argparse.ArgumentParser) -> None:
@@ -92,4 +93,5 @@ COMMANDS: tuple[Command, ...] = (
     CARDS,
     MIGRATE,
     *AGENT_VIEW,
+    *SCENARIOS,
 )

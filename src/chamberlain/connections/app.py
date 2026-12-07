@@ -7,7 +7,7 @@ installation behaves the same from each of them.
 from datetime import datetime
 from pathlib import Path
 
-from chamberlain.app.context import Context
+from chamberlain.app.context import Context, SourceRouter
 from chamberlain.app.core import App
 from chamberlain.app.wiring import build_app
 from chamberlain.connections.build import build_runtime
@@ -76,8 +76,12 @@ def open_app(
     clock: Clock | None = None,
     secrets: SecretStore | None = None,
     include_test: bool = False,
+    sources: SourceRouter | None = None,
 ) -> App:
     """Load `config/connections.yaml`, build the connectors and assemble the app.
+
+    `sources` replaces the connectors the profile would build (the developer package's scenario
+    runs serve fake ones); the profile still says which sources exist.
 
     Raises `ChamberlainError(config.invalid)` before the store is touched when the
     profile is malformed. `include_test` is for the live test: its `test_only` sources behave
@@ -97,7 +101,7 @@ def open_app(
     app = build_app(
         data_root,
         clock=the_clock,
-        sources=runtime.sources,
+        sources=runtime.sources if sources is None else sources,
         policy=runtime.policy,
         budgets=runtime.budgets,
         update_lister=_update_lister(connections),
