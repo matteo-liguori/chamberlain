@@ -27,7 +27,6 @@ from chamberlain.store.db import (
     exists,
     fetch_one,
     insert,
-    insert_many,
     placeholders,
     scalar,
     transaction,
@@ -634,20 +633,10 @@ def add_seen(
     """One row per message, as (key, locator, handle, received, suggested card, sent).
 
     Sent mail with no suggested card needs no triage."""
-    insert_many(
-        db,
-        "mail_seen",
-        (
-            "source_id",
-            "locator",
-            "handle",
-            "received_at",
-            "first_seen_at",
-            "suggested_card",
-            "message_key",
-            "sent",
-            "triaged",
-        ),
+    db.executemany(
+        "INSERT OR IGNORE INTO mail_seen (source_id, locator, handle, received_at, "
+        "first_seen_at, suggested_card, message_key, sent, triaged) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             (
                 source,
@@ -662,7 +651,6 @@ def add_seen(
             )
             for key, locator, handle, received, suggested, sent in rows
         ),
-        or_ignore=True,
     )
 
 
