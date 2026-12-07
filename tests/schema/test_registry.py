@@ -177,7 +177,7 @@ def test_a_broken_whole_request_rule_is_named_with_an_example_of_the_same_kind()
     with pytest.raises(ChamberlainError) as raised:
         parse_request(spec, label)
     info = raised.value.to_info()
-    assert info.message == "keep: owner and reason are needed"
+    assert info.message == 'keep: reason is needed: one line on why it is kept at "reason"'
     assert info.example is not None
     assert info.example["kind"] == "label"
     parse_request(spec, info.example)

@@ -19,6 +19,7 @@ from chamberlain.attention.work import work_item
 from chamberlain.domain.events import NOT_AGENT_HANDLEABLE
 from chamberlain.limits import NEXT_WORK_ITEMS_MAX
 from chamberlain.runs import digest, dispatch_repo
+from chamberlain.runs import repo as runs_repo
 from chamberlain.runs import stages as st
 from chamberlain.runs.tuning import MAIL_BATCH
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
@@ -164,13 +165,22 @@ def next_staged(
         )
     undecided = _undecided(ctx, session, scope)
     short = _shortfall(left, entry) if mail else 0
+    run = runs_repo.running_pass_for_session(ctx.db, session) if entry.stage == st.REPORT else None
+    no_report = run is not None and runs_repo.report_kept_at(ctx.db, run) is None
     now = stamp(ctx.clock)
     note = ""
     with transaction(ctx.db):
-        if undecided or short:
+        if undecided or short or no_report:
             if repo.mark_stage(ctx.db, session, repo.STAGE_ASKED, entry.key, now):
                 return Result(
-                    _ask(session if named_by_code else None, entry, undecided, short, lead)
+                    _ask(
+                        session if named_by_code else None,
+                        entry,
+                        undecided,
+                        short,
+                        lead,
+                        _report_owner(ctx, run) if run and no_report else None,
+                    )
                 )
             if undecided and entry.stage != st.REPORT:
                 repo.roll_stage_offers(ctx.db, session, [e.handle for e in undecided], now)
@@ -181,6 +191,8 @@ def next_staged(
                 note = f"{len(undecided)} item(s) stay open for the next pass. "
             if short:
                 note += f"{short} message(s) still have no decision and wait for the next pass. "
+            if no_report:
+                note += "No report was kept, so this run ends incomplete. "
         repo.mark_stage(ctx.db, session, repo.STAGE_DONE, entry.key, now)
     return Result(
         NextResponse(
@@ -191,6 +203,12 @@ def next_staged(
             digest=lead,
         )
     )
+
+
+def _report_owner(ctx: Context, run: str) -> str:
+    """The run the report is kept under: the daily report's first pass, else this one."""
+    row = runs_repo.get_run(ctx.db, run)
+    return (row.report_owner if row else None) or run
 
 
 def _digest(ctx: Context, session: str, entry: st.Entry) -> str | None:
@@ -208,7 +226,12 @@ def _digest(ctx: Context, session: str, entry: st.Entry) -> str | None:
 
 
 def _ask(
-    session: str | None, entry: st.Entry, undecided: list[EventRow], short: int, lead: str | None
+    session: str | None,
+    entry: st.Entry,
+    undecided: list[EventRow],
+    short: int,
+    lead: str | None,
+    unreported: str | None = None,
 ) -> NextResponse:
     """The one re-ask: the items with no disposition, listed again."""
     parts: list[str] = []
@@ -221,6 +244,11 @@ def _ask(
         parts.append(
             f"{short} message(s) of this part still have no decision: find them with pending_only "
             "and decide each, or leave them for the next part."
+        )
+    if unreported:
+        parts.append(
+            "No report is kept for this pass yet. Keep it with keep {kind: artifact, owner: "
+            f"{unreported}, reason, text: the report in markdown}}."
         )
     shown = undecided[:NEXT_WORK_ITEMS_MAX]
     return NextResponse(

@@ -55,6 +55,14 @@ def keep(ctx: Context, request: KeepRequest) -> Result:
         return keep_label(ctx, request)
     if request.kind is KeepKind.PAIR:
         return keep_pair(ctx, request)
+    if request.kind in (KeepKind.NOTE, KeepKind.EVIDENCE) and handle_kind(owner) is HandleKind.RUN:
+        raise ChamberlainError(
+            ErrorCode.REQUEST_INVALID,
+            "A run holds a report, which is kept as kind artifact.",
+            fix=f"To keep the report: keep {{kind: artifact, owner: {owner}, reason: why, "
+            "text: the report in markdown}.",
+            field="kind",
+        )
     if request.kind is KeepKind.NOTE:
         if handle_kind(owner) is HandleKind.EVENT:
             return keep_finding(ctx, request)
