@@ -62,7 +62,8 @@ def build_router(
     include_test: bool = False,
     live_root: Path | None = None,
 ) -> SourceRouter:
-    """Bind enabled sources. A rehearsal borrows the live bridge and credential lookup."""
+    """Bind enabled sources. With `live_root` the router is a read-only snapshot of that root:
+    Thunderbird reads its cache only, through the live bridge and credential lookup."""
     mail_sources = connections.of_kind(ThunderbirdMailSource)
     contacts_sources = connections.of_kind(ThunderbirdContactsSource)
     owl_sources = connections.of_kind(OwlCalendarSource)
@@ -141,7 +142,6 @@ def build_runtime(
     *,
     secrets: SecretStore | None = None,
     include_test: bool = False,
-    live_root: Path | None = None,
 ) -> Runtime:
     return Runtime(
         sources=build_router(
@@ -150,7 +150,6 @@ def build_runtime(
             clock,
             secrets=secrets,
             include_test=include_test,
-            live_root=live_root,
         ),
         policy=policy_of(connections),
         budgets=Budgets(

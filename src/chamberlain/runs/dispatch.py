@@ -22,7 +22,7 @@ from chamberlain.writes.repo import has_operation_since
 
 
 def enabled(ctx: Context) -> bool:
-    return ctx.dispatch_passes and not ctx.rehearsal
+    return ctx.dispatch_passes
 
 
 def guard_start(ctx: Context, request: StartRequest) -> None:

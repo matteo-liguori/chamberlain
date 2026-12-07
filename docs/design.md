@@ -78,9 +78,6 @@ transcripts and the `tool_calls` table) and `gate.py`. Nothing in `chamberlain` 
 `chamberlain.commands` entry-point group, and reads its own `live_test` section of the profile,
 which the core loads and leaves untouched.
 
-`writes/` and `connections/` still hold test-only "rehearsal" branches; the redesign moves them
-out.
-
 ## The data flow
 
 ```

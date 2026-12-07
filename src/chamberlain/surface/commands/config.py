@@ -64,18 +64,11 @@ def _updates_arguments(parser: argparse.ArgumentParser) -> None:
     actions.add_parser("notes", help="read an annotated release tag").add_argument("tag")
 
 
-def _private_guide(args: argparse.Namespace) -> bool:
-    """The private report layout stays upgradable in rehearsal."""
-    return args.action == "report-guide"
-
-
 CONFIG = Command(
     "config",
     "check or manage the connection profile",
     _config,
     _config_arguments,
-    blocked_in_rehearsal=True,
-    rehearsal_exempt=_private_guide,
 )
 
 UPDATES = Command(

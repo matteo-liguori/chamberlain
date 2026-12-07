@@ -47,5 +47,4 @@ SCHEDULE = Command(
     "install the operating system tick, or print the agent automations",
     _schedule,
     _arguments,
-    blocked_in_rehearsal=True,
 )

@@ -23,7 +23,7 @@ def _parser_options(step: argparse.ArgumentParser, name: str) -> None:
     if name == "switch":
         targets = step.add_mutually_exclusive_group(required=False)
         targets.add_argument("--old-task", help="full name of the installed v1 scheduled task")
-        targets.add_argument("--sandbox-manifest", type=Path, help="isolated rehearsal schedule")
+        targets.add_argument("--sandbox-manifest", type=Path, help="isolated sandbox schedule")
         step.add_argument("--expected-sha256")
         step.add_argument("--new-task")
         step.add_argument("--old-command")
@@ -98,7 +98,6 @@ IMPORT = Command(
     "import the old harness's data (the old folder is only read)",
     _import,
     _import_arguments,
-    blocked_in_rehearsal=True,
 )
 
 CARDS = Command(
@@ -113,5 +112,4 @@ MIGRATE = Command(
     "move a v1 installation to v2",
     _migrate,
     migration_parser,
-    blocked_in_rehearsal=True,
 )

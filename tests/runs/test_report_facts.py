@@ -1,7 +1,6 @@
 """Facts follow the actual pass and the agent's markdown supplies the whole daily report."""
 
 import json
-from dataclasses import replace
 
 import pytest
 from runs_rig import MAIL, Rig
@@ -91,7 +90,7 @@ def _write(rig: Rig, key: str, kind: str, at: str, *, detail: str = "", count: i
     )
 
 
-def test_facts_count_messages_in_this_pass_and_distinguish_simulated_writes(rig: Rig) -> None:
+def test_facts_count_messages_in_this_pass(rig: Rig) -> None:
     now = stamp(rig.clock)
     prior = "2026-01-05T05:00:00Z"
     run = RunRow("run_today", "morning", "2026-01-05", RunState.RUNNING, now, now, None, None)
@@ -99,22 +98,9 @@ def test_facts_count_messages_in_this_pass_and_distinguish_simulated_writes(rig:
     _write(rig, "old", "mail.send", prior, detail="Previous pass")
     _write(rig, "send", "mail.send", now, detail="Quote accepted")
     _write(rig, "batch", "mail.move", now, count=4)
-    _write(rig, "sim", "mail.send", now, detail="Rehearsed reply")
-    rig.ctx.db.execute(
-        "INSERT INTO rehearsal_writes (operation, kind, source, summary_json, receipt_json, at) "
-        "VALUES ('sim', 'mail.send', ?, ?, '{}', ?)",
-        (
-            MAIL,
-            json.dumps({"summary": "Would send rehearsed reply", "count": 1, "recipients": []}),
-            now,
-        ),
-    )
     assert [fact.text for fact in report_facts(rig.ctx, run)] == [
         "This pass — email send confirmed: Quote accepted.",
         "This pass — filing: 4 filed",
-    ]
-    assert [fact.text for fact in report_facts(replace(rig.ctx, rehearsal=True), run)] == [
-        "Simulated this pass — Would send rehearsed reply."
     ]
 
 

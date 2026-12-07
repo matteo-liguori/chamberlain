@@ -130,10 +130,6 @@ class ChatAPI:
         self, ctx: Context, body: dict[str, Any], *, allow_fallback: bool = True
     ) -> dict[str, object]:
         """Accept a message and return at once; its status flows through `read`'s `delivery`."""
-        if ctx.rehearsal:
-            raise ChamberlainError(
-                ErrorCode.CAPABILITY_UNSUPPORTED, "Chat is unavailable in a rehearsal."
-            )
         timezone = report_zone(ctx)
         today = ctx.clock.now().astimezone(timezone).date()
         day = _day(body.get("day"), today)

@@ -27,7 +27,7 @@ class DispatchProblem(Model):
 
 
 def read(ctx: Context) -> DispatchProblem | None:
-    if not ctx.dispatch_passes or ctx.rehearsal:
+    if not ctx.dispatch_passes:
         return None
     saved = get_state(ctx.db, DISPATCH_PROBLEM_KEY)
     if not saved:

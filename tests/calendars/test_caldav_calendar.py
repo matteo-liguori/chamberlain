@@ -1,9 +1,7 @@
 """CalDAV connector behaviour beyond the shared contract, against real Radicale."""
 
 import re
-from contextlib import closing
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from typing import Literal
 
 import pytest
@@ -11,30 +9,21 @@ from cal_radicale import RadicaleServer
 from cal_rigs import CalDavRig, FaultyTransport
 from test_caldav_contract import basic, build
 
-from chamberlain.app.context import SourceRouter
-from chamberlain.app.wiring import build_app
-from chamberlain.connections import rehearsal
 from chamberlain.connectors.caldav.calendar import CalDavCalendar, resource_name
 from chamberlain.connectors.caldav.config import CalDavBinding
 from chamberlain.connectors.calendar_support import ics
 from chamberlain.connectors.calendar_support.http import HttpReply, UrllibTransport
 from chamberlain.connectors.calendar_support.port import payload
-from chamberlain.dataroot import rehearsal_info
 from chamberlain.domain.calendar import (
     CalendarQuery,
     EventFields,
     EventStatus,
-    Frequency,
-    Recurrence,
-    Weekday,
 )
 from chamberlain.domain.handles import HandleKind, ref_handle
 from chamberlain.domain.intents import CalendarCreate, CalendarDelete, CalendarUpdate
 from chamberlain.domain.operations import DispatchOutcome, Prepared, ReconcileStatus
-from chamberlain.domain.recurrence import occurrence_id
 from chamberlain.ports.clock import ManualClock
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
-from chamberlain.writes.confirm import confirm_grant
 from support.rigs import Fault
 
 SOURCE = "calendar:test"
@@ -350,105 +339,6 @@ def test_p27_create_reconcile_checks_requested_privacy_or_rule(
     assert found.status is ReconcileStatus.PRESENT
     assert found.receipt is not None
     assert found.receipt.verification.server_verified
-
-
-def test_rehearsal_cadence_change_reports_unverified_provider_exceptions(
-    world: World,
-    radicale: RadicaleServer,
-    data_root: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    live, rig = world  # Synthetic loopback-calendar fixture.
-    prior = fields("Daily", recurrence=Recurrence(frequency=Frequency.DAILY, count=4, zone="UTC"))
-    third = START + timedelta(days=2)
-    detached = fields(
-        "Detached visit", start=third + timedelta(hours=2), end=third + timedelta(hours=3)
-    )
-    uid = rig.new_uid()
-    locator = resource_name(uid)
-    original = ics.apply_occurrence(
-        ics.build_new(uid, prior, rig.clock.now()),
-        occurrence_id(third, all_day=False),
-        detached,
-        rig.clock.now(),
-    )
-    put(rig, locator, original)
-    query = window()
-    original_master = live.read(SOURCE, locator)
-    new = fields(
-        "Weekly",
-        recurrence=Recurrence(
-            frequency=Frequency.WEEKLY,
-            weekdays=(Weekday.MON, Weekday.WED),
-            count=4,
-            zone="UTC",
-        ),
-    )
-    prepared = prepare_edit(live, locator, original_master.etag, new, scope="series")
-    encoded = payload(prepared)["ics"]
-    assert isinstance(encoded, str)
-    control, transport, collection = build(radicale, rig.clock)
-    put(CalDavRig(control, transport, rig.clock, collection, basic()), locator, encoded)
-    [exception] = [
-        event
-        for event in control.events(SOURCE, query).items
-        if event.fields.title == detached.title
-    ]
-    assert exception.fields.start == detached.start
-    assert exception.series_locator == locator
-
-    monkeypatch.setattr(rehearsal, "schedule_expiry", lambda *_: None)
-    with closing(build_app(data_root, clock=rig.clock)):
-        pass
-    copy = rehearsal.start(data_root, clock=rig.clock)
-    marker = rehearsal_info(copy, clock=rig.clock)
-    assert marker is not None
-    sources = SourceRouter(calendar={SOURCE: live})
-    with closing(build_app(copy, clock=rig.clock, sources=sources, rehearsal=marker)) as app:
-        session = app.call("start", {}).model_dump(mode="json")["data"]["session"]
-        lookup = {
-            "session": session,
-            "scope": "calendar",
-            "source": SOURCE,
-            "since": query.start,
-            "until": query.end,
-        }
-        before = app.call("find", lookup).model_dump(mode="json")["data"]["hits"]
-        [hit] = [hit for hit in before if hit["content"]["text"] == detached.title]
-        opened = app.call("open", {"session": session, "handle": hit["handle"]})
-        assert opened.ok
-        handle = opened.model_dump(mode="json")["data"]["view"]["series"]
-        proposed = app.call(
-            "propose",
-            {
-                "session": session,
-                "intent": {
-                    "kind": "calendar.update",
-                    "source": SOURCE,
-                    "event_ref": handle,
-                    "expected_etag": original_master.etag,
-                    "scope": "series",
-                    "event": new.model_dump(mode="json"),
-                },
-            },
-        )
-        assert proposed.ok, proposed.error
-        decision = proposed.model_dump(mode="json")["data"]
-        confirm_grant(
-            app.context, decision["grant"], {"content_sha256": decision["content_sha256"]}
-        )
-        settled = app.call("do", {"session": session, "operation": decision["operation"]})
-        assert settled.ok, settled.error
-        result = app.call("find", lookup)
-        assert result.ok
-        assert result.coverage is not None
-        assert not result.coverage.complete
-        assert [gap.source for gap in result.coverage.gaps] == [SOURCE]
-        provisional = result.model_dump(mode="json")["data"]["hits"]
-        assert [item["content"]["text"] for item in provisional] == [new.title] * 4
-
-    assert all(method not in {"PUT", "PATCH", "POST", "DELETE"} for method, _ in rig.transport.sent)
-    assert live.read(SOURCE, locator).etag == original_master.etag
 
 
 def test_a_report_answer_without_event_data_makes_the_listing_incomplete(world: World) -> None:

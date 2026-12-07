@@ -47,5 +47,4 @@ RECIPIENTS = Command(
     "known recipients: seed them from each mail source's Sent folder",
     _recipients,
     _arguments,
-    blocked_in_rehearsal=True,
 )

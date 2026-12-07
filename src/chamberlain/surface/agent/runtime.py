@@ -28,7 +28,7 @@ def show_desktop() -> None:
 
 
 def archive_expired(ctx: Context) -> None:
-    if ctx.rehearsal or ctx.agent == "claude":
+    if ctx.agent == "claude":
         return
     try:
         DayChats(checkout_root(), CodexAdapter()).archive_expired(ctx, report_zone(ctx))

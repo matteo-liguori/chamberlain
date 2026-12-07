@@ -169,8 +169,6 @@ class Context:
     health_memo: dict[str, SourceHealth | None] | None = None
     """Set per tool call and per operator tick: the health each source gave in this call, so a
     tick and the `start` reply that follows it ask each source once. None: nothing is kept."""
-    rehearsal: bool = False
-    """The app is working in a private snapshot with simulated provider writes."""
     dispatch_passes: bool = False
     """This profile has moved its scheduled starts from Codex automations to the tick."""
     agent: AgentId = DEFAULT_AGENT

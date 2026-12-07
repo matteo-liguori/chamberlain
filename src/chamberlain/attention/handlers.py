@@ -487,18 +487,16 @@ def source_checks(ctx: Context) -> list[CheckResult]:
         ),
         CheckResult(
             id="sources.sync",
-            status="warn" if unsynced or ctx.rehearsal else "ok",
+            status="warn" if unsynced else "ok",
             summary=_sync_summary(ctx, unsynced),
             fix="Say the report is partly verified; the folders are tried again every tick."
-            if unsynced and not ctx.rehearsal
+            if unsynced
             else None,
         ),
     ]
 
 
 def _sync_summary(ctx: Context, unsynced: list[tuple[str, repo.SyncFolder]]) -> str:
-    if ctx.rehearsal:
-        return "Rehearsal reads the Thunderbird cache without refreshing folders."
     if unsynced:
         counts = Counter(source for source, _ in unsynced)
         return "; ".join(f"{s}: {n} folder(s) not synced" for s, n in counts.items())[:160]

@@ -324,7 +324,7 @@ class BridgeClient:
         ):
             raise BridgeFailure(
                 ErrorCode.CAPABILITY_UNSUPPORTED,
-                "A rehearsal can only read the Thunderbird cache.",
+                "A read-only snapshot can only read the Thunderbird cache.",
                 sent=False,
             )
         is_write = cmd in protocol.WRITE_COMMANDS

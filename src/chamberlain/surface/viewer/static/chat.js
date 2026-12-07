@@ -84,24 +84,24 @@
     }
 
     function canSend() {
-      return sendingAllowed && !!thread && day === today && !selection && !V.rehearsal;
+      return sendingAllowed && !!thread && day === today && !selection;
     }
 
     function updateComposer() {
-      form.hidden = !!selection || !!V.rehearsal;
+      form.hidden = !!selection;
       contextLine.hidden = !editing;
       if (editing) contextLabel.textContent = editing.label ? "You’re editing: " + editing.label : "You’re editing a draft.";
       if (input.value !== draft) input.value = draft;
       send.disabled = !canSend() || sending || !draft.trim();
       notice.className = sendFailed ? "warn" : "muted";
       if (notice.textContent !== sendStatus) notice.textContent = sendStatus;
-      signIn.hidden = V.rehearsal || !!selection || (sendCode !== "source.sign_in_needed" &&
+      signIn.hidden = !!selection || (sendCode !== "source.sign_in_needed" &&
         !(delivery && delivery.code === "source.sign_in_needed") &&
         (!dispatchProblem || dispatchProblem.code !== "source.sign_in_needed"));
     }
 
     function updateStatus() {
-      desktop.hidden = V.rehearsal || !codexChat || !thread || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(thread);
+      desktop.hidden = !codexChat || !thread || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(thread);
       if (desktop.hidden) desktop.removeAttribute("href");
       else desktop.href = "codex://threads/" + thread;
       var text = "";
@@ -109,8 +109,6 @@
       if (readError) {
         text = readError;
         warning = true;
-      } else if (V.rehearsal) {
-        text = "Chat is unavailable in rehearsal.";
       } else if (fallback) {
         warning = fallback !== "running" && fallback !== "finished";
         text = fallback === "running" ? "The fallback is running. Browser control is unavailable." :

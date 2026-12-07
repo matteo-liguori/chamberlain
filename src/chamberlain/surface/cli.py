@@ -2,7 +2,7 @@
 
 No business logic here: each command is
 declared once as a `Command` in `surface/commands/`, and this module builds the parser from
-that list, applies the data-root and rehearsal rules, and dispatches. `chamberlain --help`
+that list, applies the data-root rule, and dispatches. `chamberlain --help`
 lists the commands and what each is for.
 """
 
@@ -13,12 +13,11 @@ import os
 import sys
 from collections.abc import Sequence
 from importlib.metadata import entry_points
-from pathlib import Path
 from typing import Any, TextIO
 
 from chamberlain import __version__
-from chamberlain.dataroot import refuse_inside_checkout, rehearsal_info
-from chamberlain.schema.errors import ChamberlainError, ErrorCode
+from chamberlain.dataroot import refuse_inside_checkout
+from chamberlain.schema.errors import ChamberlainError
 from chamberlain.surface.commands import (
     cleanup,
     config,
@@ -75,7 +74,6 @@ COMMANDS: tuple[Command, ...] = (
     harness.TICK,
     thunderbird.THUNDERBIRD,
     schedule.SCHEDULE,
-    harness.REHEARSAL,
     viewer.VIEWER,
     *tools.TOOL_COMMANDS,
     *_extra_commands(),
@@ -93,20 +91,11 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _check_data_root(command: Command, args: argparse.Namespace) -> None:
-    """Refuse a data root inside the checkout, and operator commands on a rehearsal copy."""
+def _check_data_root(args: argparse.Namespace) -> None:
+    """Refuse a data root inside the checkout."""
     data = args.data or os.environ.get(DATA_ENV)
-    if not data:
-        return
-    refuse_inside_checkout(data)
-    if (
-        command.blocked_in_rehearsal
-        and not command.rehearsal_exempt(args)
-        and rehearsal_info(Path(data)) is not None
-    ):
-        raise ChamberlainError(
-            ErrorCode.REQUEST_INVALID, "This operator command is unavailable in rehearsal."
-        )
+    if data:
+        refuse_inside_checkout(data)
 
 
 def main(argv: Sequence[str] | None = None, out: TextIO | None = None) -> int:
@@ -120,7 +109,7 @@ def main(argv: Sequence[str] | None = None, out: TextIO | None = None) -> int:
     command = _BY_NAME[args.command]
     if command.checks_data_root:
         try:
-            _check_data_root(command, args)
+            _check_data_root(args)
         except ChamberlainError as error:
             return fail(stream, error)
     return command.run(args, stream)

@@ -34,13 +34,11 @@ def test_tick_starts_thunderbird_only_for_daily_sources(tmp_path: Path) -> None:
 """
     desktop = Desktop()
     cfg.write_bytes(daily + b"    test_only: true\n")
-    ensure_thunderbird(root, rehearsal=False, desktop=desktop)
+    ensure_thunderbird(root, desktop=desktop)
     assert desktop.started == 0
     cfg.write_bytes(daily)
-    ensure_thunderbird(root, rehearsal=True, desktop=desktop)
-    assert desktop.started == 0
-    ensure_thunderbird(root, rehearsal=False, desktop=desktop)
-    ensure_thunderbird(root, rehearsal=False, desktop=desktop)
+    ensure_thunderbird(root, desktop=desktop)
+    ensure_thunderbird(root, desktop=desktop)
     assert desktop.started == 1
 
 
@@ -67,11 +65,7 @@ def test_tick_leaves_thunderbird_closed_after_a_deliberate_close(tmp_path: Path)
     closed = datetime(2026, 1, 5, 9, 0, tzinfo=UTC)
     mark_closed(root / "run", closed)
     desktop = Desktop()
-    ensure_thunderbird(
-        root, rehearsal=False, desktop=desktop, now=lambda: closed + timedelta(hours=1)
-    )
+    ensure_thunderbird(root, desktop=desktop, now=lambda: closed + timedelta(hours=1))
     assert desktop.started == 0
-    ensure_thunderbird(
-        root, rehearsal=False, desktop=desktop, now=lambda: closed + timedelta(hours=13)
-    )
+    ensure_thunderbird(root, desktop=desktop, now=lambda: closed + timedelta(hours=13))
     assert desktop.started == 1

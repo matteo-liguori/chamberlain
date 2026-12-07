@@ -26,6 +26,7 @@ from chamberlain.store.schema import get_state, set_state
 log = logging.getLogger("chamberlain.attention")
 
 WAKE_EXIT_STATUS = 10
+_TICK_KEY = "attention.last_tick_at"
 
 
 def _run_steps(ctx: Context, steps: Iterable[TickStep]) -> None:
@@ -36,12 +37,8 @@ def _run_steps(ctx: Context, steps: Iterable[TickStep]) -> None:
             log_failure(log, "tick step %s failed", getattr(step, "__name__", "step"))
 
 
-def _tick_key(ctx: Context) -> str:
-    return "attention.rehearsal_last_tick_at" if ctx.rehearsal else "attention.last_tick_at"
-
-
 def _due(ctx: Context) -> bool:
-    last = get_state(ctx.db, _tick_key(ctx))
+    last = get_state(ctx.db, _TICK_KEY)
     if last is None:
         return True
     elapsed = ctx.clock.now() - parse(last)
@@ -56,7 +53,7 @@ def _claim(ctx: Context) -> bool:
     with transaction(ctx.db):
         if not _due(ctx):
             return False
-        set_state(ctx.db, ctx.clock, _tick_key(ctx), stamp(ctx.clock))
+        set_state(ctx.db, ctx.clock, _TICK_KEY, stamp(ctx.clock))
     return True
 
 
@@ -202,7 +199,7 @@ def tick(ctx: Context, *, force: bool = False) -> bool:
             else frozenset(),
         )
         with transaction(ctx.db):
-            set_state(ctx.db, ctx.clock, _tick_key(ctx), stamp(ctx.clock))
+            set_state(ctx.db, ctx.clock, _TICK_KEY, stamp(ctx.clock))
         if not codeprint.out_of_date():  # old code must not run maintenance by new rules (A-40)
             _run_steps(ctx, ctx.tick_steps.extra)
         _run_steps(ctx, (vanished.clear_gone, refresh_mail_work, grant_tidy.raise_when_due))

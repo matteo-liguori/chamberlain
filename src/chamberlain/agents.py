@@ -19,9 +19,9 @@ DEFAULT_AGENT: AgentId = "codex"
 
 CLAUDE_MODEL = "sonnet"
 CODEX_MODEL = "gpt-6.2-sol"
-"""The one model policy: the passes, the day chat, the rehearsal default and the page all read
-these. A chat keeps the model it was created with, so the day chat names the model rather than
-taking whatever the agent's own default is that day."""
+"""The one model policy: the passes, the day chat and the page all read these. A chat keeps the
+model it was created with, so the day chat names the model rather than taking whatever the
+agent's own default is that day."""
 
 
 def agent_model(agent: AgentId) -> str:

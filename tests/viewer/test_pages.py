@@ -4,11 +4,9 @@ Each page's data is a read-only view built from the store (and, for the calendar
 `events` call of each calendar source). No sockets, no browser.
 """
 
-from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-import pytest
 from viewer_rig import CALENDAR, Rig
 
 from chamberlain.app.wiring import run_tick
@@ -65,26 +63,14 @@ def add_action(
     )
 
 
-def test_startup_labels_only_the_rehearsal_viewer(
-    rig: Rig, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_startup_names_the_agent_and_needs_the_token(rig: Rig) -> None:
     assert get(rig, "/api/startup") == {
-        "rehearsal": False,
         "agent": "codex",
         "agent_name": "Codex",
         "model": CODEX_MODEL,
         "preferences": {"voice": None, "theme": None},
     }
     assert rig.call("GET", "/api/startup", token="wrong").status == 403
-    ctx = replace(rig.app.context, rehearsal=True)
-    monkeypatch.setattr(rig.viewer, "_context", lambda: ctx)
-    assert get(rig, "/api/startup") == {
-        "rehearsal": True,
-        "agent": "codex",
-        "agent_name": "Codex",
-        "model": CODEX_MODEL,
-        "preferences": {"voice": None, "theme": None},
-    }
 
 
 # --- calendar ---------------------------------------------------------------------------------

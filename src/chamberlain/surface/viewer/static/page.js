@@ -656,15 +656,9 @@
     api("GET", "/api/startup").then(function (data) {
       window.ChamberlainViewer.preferences = data.preferences || {};
       document.dispatchEvent(new CustomEvent("chamberlain:preferences"));
-      window.ChamberlainViewer.rehearsal = data.rehearsal;
       window.ChamberlainViewer.model = data.model || "";
       window.ChamberlainViewer.agentName = data.agent_name || "The agent";
-      if (data.rehearsal) {
-        document.body.prepend(el("div", { class: "rehearsal-banner", text: "Rehearsal" }));
-        document.title = "Rehearsal | " + baseTitle;
-      } else {
-        startHeartbeat();
-      }
+      startHeartbeat();
       showViews();
     }, function (error) {
       if (error.status === 403) askToken("Paste the current viewer token.");

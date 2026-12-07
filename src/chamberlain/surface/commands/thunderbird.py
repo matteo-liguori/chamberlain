@@ -63,7 +63,6 @@ THUNDERBIRD = Command(
     "close, start or check Thunderbird",
     _thunderbird,
     _thunderbird_arguments,
-    blocked_in_rehearsal=True,
 )
 
 ADDON = Command(
@@ -71,5 +70,4 @@ ADDON = Command(
     "update the Thunderbird add-on by replacing its file in the profile (not the UI)",
     _addon,
     _addon_arguments,
-    blocked_in_rehearsal=True,
 )

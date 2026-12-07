@@ -186,7 +186,7 @@ def _calendars(
     unreadable: set[str] = set()
     for source in ctx.sources.daily_calendars():
         state = states.get(source)
-        if state is not HealthState.OK and not (ctx.rehearsal and state is HealthState.STALE):
+        if state is not HealthState.OK:
             unreadable.add(source)
             continue
         try:

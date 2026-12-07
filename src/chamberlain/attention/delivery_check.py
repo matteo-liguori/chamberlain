@@ -64,7 +64,7 @@ class Record:
     pending: str | None = None
     """The subject of a probe message not yet confirmed removed: recovery only cleans up."""
     result: str | None = None
-    """`arrived`, `missing` (did not arrive in time), `not_sent` or `simulated`."""
+    """`arrived`, `missing` (did not arrive in time) or `not_sent`."""
     result_at: str | None = None
     """For `arrived`, the arrival time: the `fresh_as_of` the check vouched for."""
 
@@ -104,8 +104,7 @@ def confirm(ctx: Context, source: str, health: SourceHealth) -> SourceHealth:
             or not active_health_checks_allowed()
         ):
             return health
-        if not ctx.rehearsal:
-            _sweep(ctx, source)
+        _sweep(ctx, source)
         if health.state is not HealthState.STALE:
             return health
         return _probe(ctx, source, health, wait.delivery_seconds)
@@ -127,20 +126,15 @@ def _probe(ctx: Context, source: str, health: SourceHealth, limit: timedelta) ->
     with transaction(ctx.db):
         before = records(ctx.db).get(source, Record())
         if before.last_at and started - parse(before.last_at) < PROBE_EVERY:
-            return health if ctx.rehearsal else _held(ctx, source, health, before)
-        reserved = (
-            Record(ts(started))
-            if ctx.rehearsal
-            else Record(ts(started), before.pending, before.result, before.result_at)
-        )
+            return _held(ctx, source, health, before)
+        reserved = Record(ts(started), before.pending, before.result, before.result_at)
         _save(ctx, source, reserved)
     engine = Engine(ctx)
     if reserved.pending and not _clean(ctx, engine, source, grant.handle)[0]:
         log.info("The earlier delivery-check message in %s is still not in Trash", source)
         return health  # recovery only cleans up: never another send on top of it
     subject = f"{DELIVERY_MARK} {source} {started:%Y%m%dT%H%M%SZ}"
-    if not ctx.rehearsal:
-        _save(ctx, source, Record(ts(started), subject, before.result, before.result_at))
+    _save(ctx, source, Record(ts(started), subject, before.result, before.result_at))
     intent = MailSend(
         source=source,
         to=(address,),
@@ -153,17 +147,6 @@ def _probe(ctx: Context, source: str, health: SourceHealth, limit: timedelta) ->
     )
     sent = engine.run(intent, actor=grants.ACTOR, grant=grant.handle)
     confirmed = sent is not None and sent.state is OperationState.CONFIRMED
-    if ctx.rehearsal:
-        _save(
-            ctx,
-            source,
-            Record(
-                ts(started),
-                result="simulated" if confirmed else "not_sent",
-                result_at=ts(ctx.clock.now()),
-            ),
-        )
-        return health
     if not confirmed:
         log.info("The delivery-check message from %s was not confirmed as sent", source)
         _save(ctx, source, Record(ts(started), subject, "not_sent", ts(ctx.clock.now())))

@@ -19,7 +19,6 @@ from chamberlain.runs import report_repo as repo
 from chamberlain.runs.models import RunRow
 from chamberlain.runs.repo import schedules
 from chamberlain.store.migrate import stamp
-from chamberlain.writes.rehearsal import list_intents
 
 HEALTH_TEXT = {
     "stale": "its data may be out of date",
@@ -78,9 +77,8 @@ class Facts:
         self.since = run.started_at or run.due_at
         self.sources = repo.source_facts(ctx.db, ctx.sources.test_only)
         self.sync_failures: dict[str, list[attention_repo.SyncFolder]] = {}
-        if not ctx.rehearsal:
-            for source, folder in attention_repo.sync_failures(ctx.db):
-                self.sync_failures.setdefault(source, []).append(folder)
+        for source, folder in attention_repo.sync_failures(ctx.db):
+            self.sync_failures.setdefault(source, []).append(folder)
         self.checks = delivery_check.records(ctx.db)
 
     @cached_property
@@ -104,8 +102,6 @@ def _coverage(facts: Facts) -> list[str]:
             problems.append("no check recorded")
         elif source.health != "ok":
             cause = HEALTH_TEXT.get(source.health, source.health)
-            if facts.ctx.rehearsal and source.kind == "mail" and source.health == "stale":
-                cause = "read from the Thunderbird cache"
             checked = when(source.checked_at, facts.zone)
             through = source.fresh_as_of or source.covered_through
             coverage = "no earlier confirmation recorded"
@@ -178,8 +174,6 @@ def _dates(facts: Facts) -> list[str]:
 def change_lines(ctx: Context, since: str, until: str) -> list[str]:
     """What the pass changed outside (sends, drafts, calendar, filing), one line each, from the
     operation ledger between `since` and `until`: the same reading the report facts use."""
-    if ctx.rehearsal:
-        return _simulated_changes(ctx, since, until)
     lines: list[str] = []
     filing: Counter[str] = Counter()
     for change in repo.change_facts(ctx.db, since, until):
@@ -222,24 +216,6 @@ def _delivery_checks(facts: Facts) -> list[str]:
                 f"This pass — delivery check for {_source_label(source)} arrived at "
                 f"{when(record.result_at, facts.zone)}."
             )
-    return lines
-
-
-def _simulated_changes(ctx: Context, since: str, until: str) -> list[str]:
-    lines: list[str] = []
-    filing: Counter[str] = Counter()
-    for item in list_intents(ctx.db):
-        if not since <= item["at"] <= until:
-            continue
-        if item["kind"] in _FILING:
-            filing[_FILING[item["kind"]]] += item["count"]
-        else:
-            lines.append(f"Simulated this pass — {_one_line(item['summary'])}.")
-    if filing:
-        lines.append(
-            "Simulated this pass — filing: "
-            + ", ".join(f"{n} {name}" for name, n in filing.items())
-        )
     return lines
 
 

@@ -2,11 +2,9 @@
 
 import argparse
 import os
-import webbrowser
 from pathlib import Path
 from typing import TextIO
 
-from chamberlain.dataroot import rehearsal_info
 from chamberlain.surface.commands.base import EXIT_OK, Command, rooted
 from chamberlain.surface.viewer import presence as viewer_presence
 from chamberlain.surface.viewer.server import launch
@@ -47,10 +45,7 @@ def _viewer(root: Path, args: argparse.Namespace, out: TextIO) -> int:
             if viewer_presence.page_alive(root):
                 out.write("The viewer is already running and its window is open.\n")
             else:
-                if rehearsal_info(root) is not None:
-                    webbrowser.open(running)
-                else:
-                    viewer_presence.window_opener(root)(running)
+                viewer_presence.window_opener(root)(running)
                 out.write("The viewer is already running; it has been opened in the browser.\n")
         else:
             out.write("The viewer is already running.\n")
