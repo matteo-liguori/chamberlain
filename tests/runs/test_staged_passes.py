@@ -387,3 +387,43 @@ def test_the_digest_comes_once_at_the_report_stage_from_what_the_session_wrote(
     ):
         assert expected in digest
     assert "digest" not in large.next(session=session, stage="report")
+
+
+def test_a_later_mail_part_offers_the_mail_shown_but_left_undecided_and_cannot_complete_early(
+    world: World,
+) -> None:
+    db = world.ctx.db
+    now = stamp(world.clock)
+    for number in range(20):
+        db.execute(
+            "INSERT INTO mail_seen (source_id, locator, handle, received_at, first_seen_at, "
+            "message_key) VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                MAIL,
+                f"loc{number}",
+                ref_handle(HandleKind.MESSAGE, MAIL, f"loc{number}"),
+                f"2026-01-05T08:{number:02d}:00Z",
+                now,
+                f"k{number}",
+            ),
+        )
+    world.at(9)
+    assert (world.dispatch() or {}).get("state") == "queued"
+    started = world.start(0)["data"]
+    session = started["session"]
+    [batch] = [w["event"] for w in started["work"] if w["kind"] == "mail.new_unmatched"]
+    # The agent decides the 15 of this part and acknowledges the batch, as it did on 3 Dec.
+    for seq in range(1, 16):
+        attention_repo.save_mail_decision(db, seq, "handled", stamp(world.clock), session)
+    first = world.next(session=session, stage="mail", handled=[batch])
+    assert first["stage_complete"] is True
+
+    second = world.next(session=session, stage="mail")
+
+    assert [w["kind"] for w in second["work"]] == ["mail.new_unmatched"]
+    assert second["stage_complete"] is False
+    assert "5 message(s) shown to you still have no decision" in second["stage_note"]
+    assert world.next(session=session, stage="mail")["stage_complete"] is False  # the re-ask
+    for seq in range(16, 21):
+        attention_repo.save_mail_decision(db, seq, "handled", stamp(world.clock), session)
+    assert world.next(session=session, stage="mail")["stage_complete"] is True

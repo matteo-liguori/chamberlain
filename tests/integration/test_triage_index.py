@@ -108,3 +108,31 @@ def test_a_later_session_the_same_day_gets_a_note_when_cards_and_folders_are_unc
     stack.clock.advance(hours=24)
     next_day = stack.call("start", agent="five")["data"]
     assert len(next_day["open_cards"]) == 1
+
+
+def test_an_index_counts_as_delivered_only_once_a_session_has_read_all_of_it(stack: Stack) -> None:
+    stack.start()
+    for index in range(26):
+        stack.clock.advance(seconds=1)
+        fields = {"title": f"Client {index}", "goal": "material " * 25, "recognise": "sender " * 20}
+        stack.ok("card", op="create", fields=fields)
+    stack.fake.mail.add_message(MAIL, internet_message_id="<new@x>", sender="new@example.org")
+    stack.clock.advance(minutes=5)
+
+    abandoned = stack.call("start", agent="one")
+    assert abandoned["coverage"]["cursor"]
+
+    stack.clock.advance(minutes=1)
+    walker = stack.call("start", agent="two")
+    assert walker["data"]["open_cards"]  # the first one's abandoned page did not stand for it
+    page = walker
+    while not page["coverage"]["complete"]:
+        page = stack.call(
+            "next", session=walker["data"]["session"], cursor=page["coverage"]["cursor"]
+        )
+        assert page["ok"], page.get("error")
+
+    stack.clock.advance(minutes=1)
+    later = stack.call("start", agent="three")["data"]
+    assert "open_cards" not in later
+    assert "index_unchanged" in later

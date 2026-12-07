@@ -208,7 +208,10 @@ def continue_page(ctx: Context, cursor: str, remaining: int) -> Result:
     count = _fit(data, (), snapshot, offset)
     if not count:
         raise ChamberlainError(ErrorCode.REPLY_TOO_LARGE, "The triage index could not be paged.")
-    return _page(data, (), snapshot, offset, count, cursor_id)
+    page = _page(data, (), snapshot, offset, count, cursor_id)
+    if ctx.session is not None and page.coverage is not None and page.coverage.complete:
+        record_index(ctx, ctx.session, snapshot)
+    return page
 
 
 def _fit(
