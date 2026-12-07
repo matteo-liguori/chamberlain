@@ -2,13 +2,13 @@
 
 import json
 from collections.abc import Callable
-from pathlib import Path
 
 from viewer_rig import CALENDAR, Rig
 
-from chamberlain.connectors.calendar_support.secrets import FileStore, SecretStore
+from chamberlain.connectors.calendar_support.secrets import SecretStore
 from chamberlain.connectors.google_calendar import auth
 from chamberlain.surface.viewer.signin_api import SignIns
+from support.memory_secrets import MemorySecrets
 
 ACCOUNT = "owner@example.com"
 URL = "https://accounts.google.com/o/oauth2/v2/auth?client_id=test-client"
@@ -16,10 +16,8 @@ REFRESH = "refresh-token-never-shown"
 SECRET = "client-secret-never-shown"
 
 
-def test_sign_in_again_starts_the_google_flow_and_shows_the_source_healthy(
-    rig: Rig, tmp_path: Path
-) -> None:
-    store = FileStore(tmp_path / "secrets")
+def test_sign_in_again_starts_the_google_flow_and_shows_the_source_healthy(rig: Rig) -> None:
+    store = MemorySecrets()
     auth.save_client(store, "test-client.apps.googleusercontent.com", SECRET)
     started: list[str] = []
 

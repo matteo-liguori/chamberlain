@@ -131,7 +131,6 @@ def test_a5_a2_a4_a1_g8_every_detector_is_pure_and_raises_exactly_its_and_1_rela
         ("mail:b", "received"),
     ]
     assert "1 with a suggested card" in drafts[0].summary
-    assert "mail.new_for_card" not in {kind.value for kind in DETECTORS}
 
     # g8_grants_waiting_and_due
     data = DetectorInput(

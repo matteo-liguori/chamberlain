@@ -106,7 +106,7 @@ field?, example?}`.
 | `source.not_configured`, `session.required`, `session.stale`, `config.invalid` | `not_configured` |
 | `capability.unsupported`, `tool.not_implemented` | `unsupported` |
 | `grant.required`, `grant.human_confirmation_required`, `grant.not_active`, `grant.scope_mismatch`, `grant.content_mismatch`, `grant.limit_reached`, `recipient.unknown` | `not_authorised` |
-| `card.version_conflict`, `operation.already_settled`, `operation.intent_changed`, `remote.changed`, `remote.ambiguous`, `artifact.expired`, `cursor.expired` | `conflict` |
+| `card.version_conflict`, `operation.already_settled`, `remote.changed`, `remote.ambiguous`, `artifact.expired`, `cursor.expired` | `conflict` |
 | `source.unavailable`, `source.sign_in_needed`, `source.busy`, `source.stale` | `unavailable` |
 | `operation.uncertain`, `operation.needs_reconcile` | `uncertain` |
 | `internal.unexpected`, `reply.too_large`, `store.migration_failed` | `internal` |

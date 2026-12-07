@@ -57,7 +57,6 @@ class ErrorCode(StrEnum):
     # conflict
     CARD_VERSION_CONFLICT = "card.version_conflict"
     OPERATION_ALREADY_SETTLED = "operation.already_settled"
-    OPERATION_INTENT_CHANGED = "operation.intent_changed"
     REMOTE_CHANGED = "remote.changed"
     REMOTE_AMBIGUOUS = "remote.ambiguous"
     ARTIFACT_EXPIRED = "artifact.expired"
@@ -155,9 +154,6 @@ ERROR_TABLE: dict[ErrorCode, ErrorSpec] = {
                 "Open the card again and reapply your change to the current version."
             ),
             _E.OPERATION_ALREADY_SETTLED: "This operation is finished. Open it to see the outcome.",
-            _E.OPERATION_INTENT_CHANGED: (
-                "The request differs from the stored one. Propose a new operation."
-            ),
             _E.REMOTE_CHANGED: "The item changed at the source. Read it again, then decide.",
             _E.REMOTE_AMBIGUOUS: (
                 "More than one item matches. Find the exact one and use its handle."

@@ -8,14 +8,11 @@ import urllib.request
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
-import keyring
 import pytest
 from cal_keyring import MemoryKeyring
-from keyring.backends import fail
 
 from chamberlain.connectors.calendar_support.http import HttpReply
 from chamberlain.connectors.calendar_support.secrets import (
-    FileStore,
     KeyringStore,
     SecretStore,
     default_store,
@@ -219,9 +216,7 @@ def test_link_prints_the_address_and_the_binding_ids_and_1_related_checks(
     )
 
 
-def test_s17_pages_are_filled_in_with_the_app_name_and_1_related_checks(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_s17_pages_are_filled_in_with_the_app_name_and_1_related_checks(tmp_path: Path) -> None:
     # pages_are_filled_in_with_the_app_name
     written = setup.write_pages(
         tmp_path / "site", "My Calendar Tool", "https://example.invalid/src"
@@ -234,24 +229,6 @@ def test_s17_pages_are_filled_in_with_the_app_name_and_1_related_checks(
     assert "https://example.invalid/src" in written[0].read_text(encoding="utf-8")
     bare = setup.write_pages(tmp_path / "bare", "Tool")
     assert "Source code" not in bare[0].read_text(encoding="utf-8")
-
-    # s17_without_a_credential_store_a_restricted_file_is_used
-    previous = keyring.get_keyring()
-    keyring.set_keyring(fail.Keyring())
-    try:
-        fallback = default_store(tmp_path)
-    finally:
-        keyring.set_keyring(previous)
-    assert isinstance(fallback, FileStore)
-    auth.save_client(fallback, CLIENT_ID, CLIENT_SECRET)
-    assert auth.load_client(fallback) == (CLIENT_ID, CLIENT_SECRET)
-    (saved,) = files_under(tmp_path / "secrets")
-    assert saved.read_text(encoding="utf-8").count(CLIENT_SECRET) == 1
-    assert not list(saved.parent.glob("*.tmp"))
-    captured = capsys.readouterr()
-    assert CLIENT_SECRET not in captured.out + captured.err
-    assert fallback.delete(auth.SERVICE, auth.CLIENT_NAME)
-    assert not fallback.delete(auth.SERVICE, auth.CLIENT_NAME)
 
 
 def test_s17_with_a_credential_store_no_secret_file_is_made(

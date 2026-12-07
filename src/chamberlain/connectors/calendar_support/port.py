@@ -139,10 +139,6 @@ def prepared_text(data: Mapping[str, JsonValue], name: str) -> str:
     return value
 
 
-def locator(prepared: Prepared) -> str:
-    return prepared_text(prepared.data, "locator")
-
-
 def expected_etag(prepared: Prepared) -> str:
     return prepared_text(prepared.data, "expected_etag")
 

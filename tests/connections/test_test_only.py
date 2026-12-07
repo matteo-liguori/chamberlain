@@ -9,7 +9,7 @@ from datetime import timedelta
 from pathlib import Path
 
 import pytest
-from conn_support import MemorySecrets, full_profile, write_profile
+from conn_support import full_profile, write_profile
 
 from chamberlain.app.context import Context, SourceRouter
 from chamberlain.attention.collect import collect
@@ -26,6 +26,7 @@ from chamberlain.runs import report_repo
 from chamberlain.schema.tools import FindRequest, FindResponse
 from chamberlain.store.migrate import stamp
 from chamberlain.surface.viewer import pages
+from support.memory_secrets import MemorySecrets
 
 MARKED = f"{MARKER} 20261127T100000-ab12 dinner"
 

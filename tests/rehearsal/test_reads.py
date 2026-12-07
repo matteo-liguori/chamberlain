@@ -1,6 +1,5 @@
 """Rehearsal reads over the real bridge code against a synthetic Thunderbird."""
 
-from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
@@ -9,8 +8,6 @@ from chamberlain.app.wiring import run_tick
 from chamberlain.attention import delivery_check
 from chamberlain.connections import rehearsal
 from chamberlain.connections.app import open_app
-from chamberlain.connectors.calendar_support import secrets
-from chamberlain.connectors.calendar_support.http import HttpReply, UrllibTransport
 from chamberlain.connectors.thunderbird.calendar import ThunderbirdCalendar
 from chamberlain.connectors.thunderbird.client import BridgeClient
 from chamberlain.connectors.thunderbird.protocol import Command, CopiesArgs
@@ -120,51 +117,6 @@ sources:
         assert commands.isdisjoint({Command.REFRESH, Command.COMPOSE, Command.QUIT})
         assert all(not args.refresh for _, args in requests if isinstance(args, CopiesArgs))
         assert accidental == []
-
-
-def test_rehearsal_calendar_can_read_with_live_fallback_credentials(
-    data_root: Path, clock: ManualClock, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(rehearsal, "schedule_expiry", lambda _path, _info: None)
-    monkeypatch.setattr(secrets, "keyring_usable", lambda: False)
-    config = data_root / "config" / "connections.yaml"
-    config.parent.mkdir(parents=True)
-    config.write_bytes(
-        b"""version: 1
-sources:
-  calendar:example:
-    kind: caldav
-    username: owner@example.test
-    url: https://caldav.example.test/calendars/example/
-    credential: password:owner@example.test
-"""
-    )
-    credential_file = data_root / "secrets" / "chamberlain.caldav.json"
-    credential_file.parent.mkdir()
-    credential_file.write_bytes(b'{"password:owner@example.test":"synthetic password"}')
-    credentials_before = credential_file.read_bytes(), credential_file.stat().st_mtime_ns
-
-    def respond(_self, method: str, url: str, *, headers: Mapping[str, str], **_kwargs):
-        assert method == "PROPFIND"
-        assert url == "https://caldav.example.test/calendars/example/"
-        assert headers["Authorization"].startswith("Basic ")
-        return HttpReply(207)
-
-    monkeypatch.setattr(UrllibTransport, "send", respond)
-    live = open_app(data_root, clock=clock)
-    live.close()
-    copy = rehearsal.start(data_root, clock=clock)
-    app = open_app(copy, clock=clock)
-    try:
-        source = "calendar:example"
-        health = app.context.sources.calendar_port(source).health(source)
-        assert health.state is HealthState.OK
-        assert not (copy / "secrets").exists()
-        assert (credential_file.read_bytes(), credential_file.stat().st_mtime_ns) == (
-            credentials_before
-        )
-    finally:
-        app.close()
 
 
 def test_open_app_refuses_further_tools_after_rehearsal_expires(

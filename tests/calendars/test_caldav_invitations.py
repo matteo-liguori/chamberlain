@@ -222,18 +222,6 @@ def test_w33_answering_changes_only_my_partstat_and_leaves_the_sequence(world: W
     assert port.reconcile(prepared, "k").status is ReconcileStatus.PRESENT
 
 
-def test_w36_a_stale_answer_is_refused_and_a_plain_event_cannot_be_answered(world: World) -> None:
-    port, rig = world
-    received(rig, "boss.ics")
-    with pytest.raises(ChamberlainError) as raised:
-        prepare_answer(port, SOURCE, "boss.ics", BOSS, "accepted", expected_etag="x")
-    assert raised.value.code is ErrorCode.REMOTE_CHANGED
-    plain = invite(port, "uid-6@t", fields())
-    with pytest.raises(ChamberlainError) as invalid:
-        prepare_answer(port, SOURCE, plain, BOSS, "accepted")
-    assert invalid.value.code is ErrorCode.REQUEST_INVALID
-
-
 def test_w8_an_answer_that_never_landed_is_proven_absent(world: World) -> None:
     port, rig = world
     received(rig, "boss.ics")

@@ -273,7 +273,6 @@ def sweep(ctx, now) -> SweepReport
   | `logs/` | `tick.err`, `*.log`; `live-test/*.json`, `*.md` |
   | `run/` | the viewer's `viewer.json`, `viewer.token`, `viewer-{page,requests,launch,restart}.json`, `*.tmp`, `thunderbird-closed`, `livetest-fault.json`, `tick-task.xml`, a rehearsal's `codex-running`, `transcript.jsonl`, `codex.stderr.log`; `owl-freshness/*.lock`; kept: `viewer-browser/`, `codex-fallback-*/` |
   | `bridge/` | `runtime.json`, `native-host(.cmd)`, `chamberlain-bridge-*.xpi`, the host manifest (also in `manifest/`); kept: `build/` |
-  | `secrets/` | `*.json` |
   | `exports/` | `*.zip` |
   | `models/` | kept: `dictation/` |
   | `agents/` | `claude/mcp.json`, `claude/CLAUDE.md` (the Claude agent's folder, also its working folder) |

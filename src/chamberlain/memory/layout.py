@@ -121,7 +121,6 @@ ROOT = Folder(
         RUN_DIR: RUN,
         "bridge": BRIDGE,
         "import": KEPT,  # importer/: the v1 snapshot, migration state, report (owner ruling)
-        "secrets": Folder(files=("*.json",)),  # connectors/calendar_support/secrets.py
         "exports": Folder(files=("*.zip",)),  # export/thread.py; deleted after EXPORT_DAYS
         MODELS_DIR: Folder(folders={"dictation": KEPT}),  # dictation/model.py
         AGENTS_DIR: AGENTS,

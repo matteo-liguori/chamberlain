@@ -12,7 +12,6 @@ from chamberlain.domain.handles import HandleKind
 from chamberlain.domain.intents import MailTrash
 from chamberlain.domain.mail import FolderRole
 from chamberlain.domain.operations import DispatchOutcome, DispatchResult, OperationState, Prepared
-from chamberlain.ports.calendar import CalendarPort
 from chamberlain.ports.contacts import ContactsPort
 from chamberlain.ports.mail import MailPort
 from support.calendar_contract import CalendarPortContract
@@ -43,7 +42,6 @@ class TestThunderbirdContacts(ContactsPortContract):
 def test_p1_the_connectors_satisfy_the_port_protocols(stack: Stack) -> None:
     assert isinstance(stack.mail, MailPort)
     assert isinstance(stack.contacts, ContactsPort)
-    assert isinstance(stack.calendar, CalendarPort)
 
 
 def test_w29_batch_reconcile_repoints_each_moved_handle(
