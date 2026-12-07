@@ -730,13 +730,14 @@ class CardFields(Model):
 
 
 ASK_TEXT = (
-    "An ask for the owner, shown in Needs you. reminder: something the owner should know or do; "
-    "they press OK, seen. question: information or a decision only the owner has; they type an "
-    "answer. When someone expects a reply, propose it as mail.send with hold_for_owner instead "
-    "of either. The title is the ask itself, specific enough to act on without opening anything, "
-    "for example: Sam (landlord, 27 Nov 14:08) asks which day the boiler engineer can come in, counting "
-    "from. The owner's answer or OK becomes the outcome. null on update_action: no longer for "
-    "the owner."
+    "An ask for the owner, shown in Needs you. reminder: something the owner should know or do, "
+    "such as pay, sign or go somewhere; they press OK, seen. Mentioning it only in the report is "
+    "not enough. question: information only the owner has; they type an answer. When someone "
+    "expects a reply, even one that needs the owner's decision, propose your best draft as "
+    "mail.send with hold_for_owner instead of either; the owner edits it. The title is the ask "
+    "itself, specific enough to act on without opening anything, for example: Sam (landlord, 27 "
+    "Nov 14:08) asks which day the boiler engineer can come in. The owner's answer or OK becomes"
+    " the outcome. null on update_action: no longer for the owner."
 )
 
 
