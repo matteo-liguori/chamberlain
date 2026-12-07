@@ -88,7 +88,8 @@ def _scan(transcript: Transcript, out: Friction, since: str | None) -> None:
             if event.tool == "next" and event.reply and event.reply.stage == "report":
                 report_next = True
             keeps_report = str(event.args.get("owner", "")).startswith("run_")
-            report_kept = report_kept or (event.tool == "keep" and keeps_report)
+            kept = event.reply is not None and event.reply.ok
+            report_kept = report_kept or (event.tool == "keep" and keeps_report and kept)
             after_error = bool(event.reply and event.reply.code)
             last = event
     if report_next and not report_kept:

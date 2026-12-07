@@ -144,3 +144,14 @@ def test_transcripts_are_found_by_their_chamberlain_calls_only(tmp_path: Path) -
     _claude(projects / "no.jsonl", [("Bash", {"command": "ls"}, "x")])
     found = reader.find_transcripts(agent_homes(), datetime(2020, 1, 1, tzinfo=UTC))
     assert [path.name for _, path in found] == ["yes.jsonl"]
+
+
+def test_a_report_that_failed_to_keep_is_still_a_report_stage_without_one(tmp_path: Path) -> None:
+    stage = _envelope(ok=True, data={"stage": "report", "work": [{}], "stage_complete": False})
+    steps: list[tuple[str, dict[str, object], str]] = [
+        ("mcp__chamberlain__next", {"stage": "report"}, stage),
+        ("mcp__chamberlain__keep", {"owner": "run_abcdefgh12"}, _error("artifact.no_owner")),
+    ]
+    transcript = reader.read_transcript("claude", _claude(tmp_path / "day.jsonl", steps))
+    found = friction.collect([transcript], [])
+    assert list(found.stages) == ["report stage reached, no report kept under a run"]
