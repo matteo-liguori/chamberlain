@@ -292,8 +292,8 @@ scenarios of 4.4, and what the agent did with them. That is the number to beat.
 | Question | The text and an answer box. | Information or a decision only the owner has. |
 | Reply to approve | A held draft: edit, approve, discard. | Someone expects an answer. The agent drafts it instead of asking an open question. |
 
-One field on the action (`ask: reminder | question | reply`), one branch in the Needs you card,
-and new wording for `owner.waiting` and the `for_owner` description.
+Done 7 Dec: one field on the action (`ask: reminder | question`, replacing `for_owner`); a reply
+is a held draft. Important-appointment reminders are reminder asks; the five-second hold is gone.
 
 ---
 
