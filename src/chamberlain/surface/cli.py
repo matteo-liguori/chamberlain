@@ -8,9 +8,11 @@ lists the commands and what each is for.
 
 import argparse
 import io
+import logging
 import os
 import sys
 from collections.abc import Sequence
+from importlib.metadata import entry_points
 from pathlib import Path
 from typing import Any, TextIO
 
@@ -29,7 +31,6 @@ from chamberlain.surface.commands import (
     schedule,
     thunderbird,
     tools,
-    v1,
     viewer,
 )
 from chamberlain.surface.commands.base import EXIT_FAILED as EXIT_FAILED
@@ -38,6 +39,23 @@ from chamberlain.surface.commands.base import EXIT_OK as EXIT_OK
 from chamberlain.surface.commands.base import Command, fail
 from chamberlain.surface.commands.viewer import CLAUDE_CODE_ENV as CLAUDE_CODE_ENV
 from chamberlain.surface.runner import DATA_ENV
+
+log = logging.getLogger("chamberlain.cli")
+
+
+def _extra_commands() -> tuple[Command, ...]:
+    """Commands that other installed packages add (entry-point group `chamberlain.commands`).
+
+    Each entry point names a tuple of `Command`. One that fails to load is skipped, so a broken
+    optional package never stops the tick."""
+    found: list[Command] = []
+    for entry in entry_points(group="chamberlain.commands"):
+        try:
+            found.extend(entry.load())
+        except Exception:
+            log.warning("the %s commands could not be loaded", entry.name, exc_info=True)
+    return tuple(found)
+
 
 COMMANDS: tuple[Command, ...] = (
     tools.TOOLS_LIST,
@@ -48,22 +66,19 @@ COMMANDS: tuple[Command, ...] = (
     config.CONFIG,
     connection.STATUS,
     config.UPDATES,
-    v1.MIGRATE,
     cleanup.CLEANUP,
     export.EXPORT,
     thunderbird.ADDON,
-    v1.IMPORT,
-    v1.CARDS,
     facts.FACTS,
     dictation.DICTATION,
     recipients.RECIPIENTS,
-    harness.LIVE_TEST,
     harness.TICK,
     thunderbird.THUNDERBIRD,
     schedule.SCHEDULE,
     harness.REHEARSAL,
     viewer.VIEWER,
     *tools.TOOL_COMMANDS,
+    *_extra_commands(),
 )
 _BY_NAME = {command.name: command for command in COMMANDS}
 

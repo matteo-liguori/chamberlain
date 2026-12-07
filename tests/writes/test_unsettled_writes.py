@@ -10,7 +10,6 @@ from datetime import timedelta
 
 import pytest
 
-from chamberlain.connectors.fake import Fault
 from chamberlain.domain.operations import OperationState
 from chamberlain.domain.timefmt import ts
 from chamberlain.limits import UNCERTAIN_SEND_RECHECK_HOURS
@@ -18,6 +17,7 @@ from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.writes import repo
 from chamberlain.writes.maintenance import maintain
 from chamberlain.writes.resend import propose_redo
+from chamberlain_dev.fakes import Fault
 from support.write_rig import CALENDAR, MAIL, OWNER, WriteRig, make_rig
 
 S = OperationState

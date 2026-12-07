@@ -5,7 +5,6 @@ from typing import Any
 
 import pytest
 
-from chamberlain.connectors.fake import Fault
 from chamberlain.domain.grants import GrantState, Requirement
 from chamberlain.domain.intents import IntentKind
 from chamberlain.domain.operations import OperationState
@@ -15,6 +14,7 @@ from chamberlain.surface.viewer.app import ViewerApp
 from chamberlain.writes import repo
 from chamberlain.writes.held import ACTOR
 from chamberlain.writes.models import GrantRow, OperationRow, Proposal
+from chamberlain_dev.fakes import Fault
 from support.write_rig import MAIL, WriteRig
 from support.wsgi import ORIGIN, Response, call
 
@@ -335,7 +335,7 @@ def test_the_live_test_confirms_only_its_own_marked_reply_to_the_owner(rig: Writ
     from types import SimpleNamespace
 
     from chamberlain.domain.testmark import MARKER
-    from chamberlain.livetest.commands import own_test_grant
+    from chamberlain_dev.livetest.commands import own_test_grant
     from support.write_rig import OWNER
 
     rig.own(MAIL, OWNER)

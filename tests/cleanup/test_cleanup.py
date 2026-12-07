@@ -10,8 +10,8 @@ from chamberlain.attention.handlers import HOOKS
 from chamberlain.cleanup.rules import CleanupConfig, CleanupRule, own_folders
 from chamberlain.cleanup.run import CleanupReport, daily_cleanup, propose_grants, run_cleanup
 from chamberlain.domain.mail import Folder, FolderRole, MailQuery
-from chamberlain.livetest.fakeworld import FAKE_MAIL_A, build_fake_lab
 from chamberlain.writes.confirm import confirm_grant
+from chamberlain_dev.livetest.fakeworld import FAKE_MAIL_A, build_fake_lab
 
 RULES = CleanupConfig(
     rules=(

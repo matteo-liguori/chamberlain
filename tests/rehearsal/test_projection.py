@@ -12,7 +12,6 @@ from chamberlain.app.context import SourceRouter
 from chamberlain.app.core import App
 from chamberlain.app.wiring import build_app
 from chamberlain.connections import rehearsal
-from chamberlain.connectors.fake import FakeProvider
 from chamberlain.dataroot import rehearsal_info
 from chamberlain.domain.calendar import (
     CalendarEvent,
@@ -25,6 +24,7 @@ from chamberlain.domain.mail import MailQuery
 from chamberlain.ports.clock import ManualClock
 from chamberlain.ports.page import Page
 from chamberlain.writes.confirm import confirm_grant
+from chamberlain_dev.fakes import FakeProvider
 from support.wired import call_json as call
 
 MAIL = "mail:projection"

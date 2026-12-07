@@ -3,9 +3,11 @@
 from typing import Any
 
 import pytest
+import yaml
 
 from chamberlain.connections.load import parse_connections
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
+from chamberlain_dev.livetest.config import LiveTestConfig, live_test_in
 
 MAIL_A: dict[str, Any] = {
     "kind": "thunderbird",
@@ -37,6 +39,12 @@ def profile(live: dict[str, Any] | None) -> dict[str, Any]:
     return document
 
 
+def parse(live: dict[str, Any] | None) -> LiveTestConfig:
+    """The section as the dev package reads it: from the profile's own text."""
+    document = profile(live)
+    return live_test_in(yaml.safe_dump(document), parse_connections(document))
+
+
 GOOD: dict[str, Any] = {
     "enabled": True,
     "mail": {"mail:a": {"address": "me@example.test"}, "mail:b": {"address": "me@other.test"}},
@@ -46,8 +54,8 @@ GOOD: dict[str, Any] = {
 
 
 def test_off_by_default_and_a_complete_section_is_accepted() -> None:
-    assert parse_connections(profile(None)).live_test.enabled is False
-    live = parse_connections(profile(GOOD)).live_test
+    assert parse(None).enabled is False
+    live = parse(GOOD)
     assert live.owned_addresses() == {"me@example.test", "me@other.test"}
     assert live.approve_calendar_edits is False
 
@@ -62,7 +70,7 @@ def test_off_by_default_and_a_complete_section_is_accepted() -> None:
 )
 def test_unknown_keys_are_rejected(change: dict[str, Any]) -> None:
     with pytest.raises(ChamberlainError) as raised:
-        parse_connections(profile({**GOOD, **change}))
+        parse({**GOOD, **change})
     assert raised.value.code is ErrorCode.CONFIG_INVALID
 
 
@@ -91,16 +99,14 @@ def test_unknown_keys_are_rejected(change: dict[str, Any]) -> None:
 )
 def test_a_section_naming_the_wrong_things_is_rejected(change: dict[str, Any]) -> None:
     # case does not matter in an address, but it must be the source's own mailbox
-    parse_connections(
-        profile(
-            {
-                **GOOD,
-                "mail": {"mail:a": {"address": "ME@Example.test"}},
-                "pairs": [],
-                "calendars": {},
-            }
-        )
+    parse(
+        {
+            **GOOD,
+            "mail": {"mail:a": {"address": "ME@Example.test"}},
+            "pairs": [],
+            "calendars": {},
+        }
     )
     with pytest.raises(ChamberlainError) as raised:
-        parse_connections(profile({**GOOD, **change}))
+        parse({**GOOD, **change})
     assert raised.value.code is ErrorCode.CONFIG_INVALID

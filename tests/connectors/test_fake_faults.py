@@ -4,7 +4,6 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from chamberlain.connectors.fake import FakeProvider, Fault
 from chamberlain.domain.calendar import EventFields
 from chamberlain.domain.capabilities import HealthState
 from chamberlain.domain.handles import HandleKind, ref_handle
@@ -13,6 +12,7 @@ from chamberlain.domain.mail import MailQuery
 from chamberlain.domain.operations import DispatchOutcome, Prepared, ReconcileStatus
 from chamberlain.ports.clock import ManualClock
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
+from chamberlain_dev.fakes import FakeProvider, Fault
 
 MAIL = "mail:test"
 CAL = "calendar:test"

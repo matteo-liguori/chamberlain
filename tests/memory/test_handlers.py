@@ -17,7 +17,6 @@ from memory_helpers import SESSION, add_grant, add_operation, blobs, normalise
 from chamberlain.app.context import Context, Services
 from chamberlain.app.core import App
 from chamberlain.app.doctor import make_doctor
-from chamberlain.connectors.fake import FakeProvider
 from chamberlain.domain.canonical import sha256_bytes
 from chamberlain.domain.handles import HandleKind
 from chamberlain.domain.mail import MailQuery
@@ -37,6 +36,7 @@ from chamberlain.schema.tools import (
     Range,
 )
 from chamberlain.writes import repo as writes_repo
+from chamberlain_dev.fakes import FakeProvider
 
 GOLDEN = Path(__file__).parent / "golden"
 

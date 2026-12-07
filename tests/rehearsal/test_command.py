@@ -12,7 +12,6 @@ from chamberlain.app.context import SourceRouter
 from chamberlain.app.wiring import build_app
 from chamberlain.attention import repo as attention_repo
 from chamberlain.attention import sessions, tick
-from chamberlain.connectors.fake import FakeProvider
 from chamberlain.domain.events import EventKind
 from chamberlain.domain.intents import MailSend
 from chamberlain.ports.clock import ManualClock, SystemClock
@@ -21,6 +20,7 @@ from chamberlain.runs.models import PassKind, RunState
 from chamberlain.runs.schedule import REHEARSAL_AGENT, ScheduleSpec, apply_schedules
 from chamberlain.surface import rehearsal as cli
 from chamberlain.writes.core import Engine
+from chamberlain_dev.fakes import FakeProvider
 
 
 def test_rehearsal_uses_its_own_scheduled_run_and_reports_it(

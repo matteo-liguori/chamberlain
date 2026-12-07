@@ -12,7 +12,6 @@ from chamberlain.attention import repo
 from chamberlain.attention.handlers import HOOKS
 from chamberlain.attention.tuning import SYNC_FRESH, SYNC_LIMIT
 from chamberlain.connections.model import MailSyncConfig
-from chamberlain.connectors.fake import FakeProvider
 from chamberlain.domain.events import EventKind
 from chamberlain.domain.handles import HandleKind
 from chamberlain.domain.mail import MailQuery, Message, MessageSummary
@@ -20,6 +19,7 @@ from chamberlain.ports.clock import ManualClock
 from chamberlain.ports.page import Page
 from chamberlain.ports.sync import SyncReport
 from chamberlain.schema.tools import FindResponse, NextResponse, OpenResponse, StartResponse
+from chamberlain_dev.fakes import FakeProvider
 
 SOURCE = "mail:test"
 

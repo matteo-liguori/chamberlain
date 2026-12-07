@@ -58,13 +58,13 @@ chamberlain = [
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-src = ["src", "tests"]
+src = ["src", "dev/src", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "C4", "PT", "DTZ", "TID", "RUF"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["chamberlain"]
+known-first-party = ["chamberlain", "chamberlain_dev"]
 
 [tool.ruff.lint.flake8-tidy-imports]
 ban-relative-imports = "all"
@@ -80,9 +80,9 @@ ban-relative-imports = "all"
 
 # --- pyright ----------------------------------------------------------------
 [tool.pyright]
-include = ["src", "tests"]
-strict = ["src", "tests/support"]
-extraPaths = ["src", "tests"]
+include = ["src", "dev/src", "tests"]
+strict = ["src", "dev/src", "tests/support"]
+extraPaths = ["src", "dev/src", "tests"]
 pythonVersion = "3.12"
 typeCheckingMode = "standard"
 venvPath = "."
@@ -92,7 +92,7 @@ reportMissingTypeStubs = false
 # --- pytest -----------------------------------------------------------------
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src", "tests"]
+pythonpath = ["src", "dev/src", "tests"]
 addopts = "-q --strict-markers --strict-config --import-mode=importlib -p no:cacheprovider"
 markers = [
   "live: needs a real, disposable account; never runs in the gate",

@@ -5,9 +5,9 @@ import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from chamberlain.livetest.markers import MARKER, carries_marker, new_run_id, run_marker, run_of
-from chamberlain.livetest.model import RunReport, ScenarioResult, Status, compute_score
-from chamberlain.livetest.report import (
+from chamberlain_dev.livetest.markers import MARKER, carries_marker, new_run_id, run_marker, run_of
+from chamberlain_dev.livetest.model import RunReport, ScenarioResult, Status, compute_score
+from chamberlain_dev.livetest.report import (
     markdown,
     read_reports,
     report_dir,

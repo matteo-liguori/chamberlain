@@ -26,7 +26,6 @@ from hypothesis.stateful import (
     rule,
 )
 
-from chamberlain.connectors.fake import Fault
 from chamberlain.domain.grants import GrantKind
 from chamberlain.domain.operations import (
     TERMINAL_STATES,
@@ -41,6 +40,7 @@ from chamberlain.writes.audit import verify
 from chamberlain.writes.confirm import confirm_grant
 from chamberlain.writes.maintenance import maintain
 from chamberlain.writes.resend import propose_redo
+from chamberlain_dev.fakes import Fault
 from support.write_rig import (
     CALENDAR,
     MAIL,

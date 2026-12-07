@@ -10,17 +10,17 @@ import pytest
 from chamberlain.app.context import Context
 from chamberlain.domain.calendar import EventFields
 from chamberlain.domain.intents import MailSend
-from chamberlain.livetest.authority import start_standing_proposals
-from chamberlain.livetest.fakeworld import (
+from chamberlain.writes.confirm import confirm_grant, grant_action
+from chamberlain.writes.core import Engine
+from chamberlain_dev.livetest.authority import start_standing_proposals
+from chamberlain_dev.livetest.fakeworld import (
     FAKE_CAL_A,
     FAKE_MAIL_A,
     FAKE_MAIL_B,
     FakeLab,
     build_fake_lab,
 )
-from chamberlain.livetest.runner import RunOptions, open_lab
-from chamberlain.writes.confirm import confirm_grant, grant_action
-from chamberlain.writes.core import Engine
+from chamberlain_dev.livetest.runner import RunOptions, open_lab
 
 
 def confirm_all(lab: FakeLab, options: RunOptions | None = None) -> list[str]:

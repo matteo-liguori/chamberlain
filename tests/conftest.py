@@ -8,11 +8,11 @@ from pathlib import Path
 import pytest
 
 from chamberlain.app.context import Context, Services, SourceRouter
-from chamberlain.connectors.fake import FakeProvider
 from chamberlain.ports.clock import ManualClock
 from chamberlain.store.db import MEMORY, connect
 from chamberlain.store.migrate import migrate
 from chamberlain.writes.models import WritePolicy
+from chamberlain_dev.fakes import FakeProvider
 
 
 @pytest.fixture(autouse=True)

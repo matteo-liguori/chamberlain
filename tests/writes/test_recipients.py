@@ -2,9 +2,9 @@
 
 from datetime import timedelta
 
-from chamberlain.connectors.fake import Fault
 from chamberlain.writes import repo
 from chamberlain.writes.seed import seed_source
+from chamberlain_dev.fakes import Fault
 from support.write_rig import MAIL, WriteRig
 
 

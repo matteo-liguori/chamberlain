@@ -17,11 +17,11 @@ from test_caldav_contract import build as build_caldav
 from test_google_contract import build as build_google
 from test_owl_calendar import build as build_owl
 
-from chamberlain.connectors.fake.world import Fault
 from chamberlain.domain.calendar import EventFields
 from chamberlain.domain.intents import CalendarCreate
 from chamberlain.domain.operations import DispatchOutcome, ReconcileStatus
 from chamberlain.ports.clock import ManualClock
+from chamberlain_dev.fakes.world import Fault
 from support.rigs import CalendarRig
 
 START = datetime(2027, 3, 1, 10, 0, tzinfo=UTC)

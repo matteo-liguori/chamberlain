@@ -18,7 +18,6 @@ from test_caldav_contract import basic, build
 from chamberlain.connectors.caldav.calendar import CalDavCalendar, own_address
 from chamberlain.connectors.caldav.config import CalDavBinding
 from chamberlain.connectors.calendar_support.http import UrllibTransport
-from chamberlain.connectors.fake.world import Fault
 from chamberlain.domain.calendar import EventFields, Response
 from chamberlain.domain.capabilities import CapabilityName
 from chamberlain.domain.handles import HandleKind, ref_handle
@@ -30,6 +29,7 @@ from chamberlain.domain.intents import (
 from chamberlain.domain.operations import DispatchOutcome, ReconcileStatus
 from chamberlain.ports.clock import ManualClock
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
+from chamberlain_dev.fakes.world import Fault
 
 SOURCE = "calendar:test"
 START = datetime(2027, 3, 1, 10, 0, tzinfo=UTC)

@@ -10,13 +10,13 @@ from pathlib import Path
 from tests.integration.conftest import MAIL, Stack, UnknownReconciles, build_stack
 
 from chamberlain.app.wiring import run_tick
-from chamberlain.connectors.fake import Fault
 from chamberlain.domain.mail import FolderRole
 from chamberlain.domain.operations import OperationState
 from chamberlain.writes import repo
 from chamberlain.writes.audit import verify
 from chamberlain.writes.confirm import confirm_grant
 from chamberlain.writes.models import OperationRow
+from chamberlain_dev.fakes import Fault
 
 FRIEND = "friend@example.org"
 

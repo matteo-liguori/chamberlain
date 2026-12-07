@@ -6,13 +6,13 @@ from pathlib import Path
 from typing import Any
 
 from chamberlain.app.context import Context, SourceRouter
-from chamberlain.connectors.fake import FakeProvider
 from chamberlain.domain.intents import MailSend
 from chamberlain.ports.clock import ManualClock
 from chamberlain.surface.viewer.app import ViewerApp
 from chamberlain.writes.confirm import create_token
 from chamberlain.writes.core import Engine
 from chamberlain.writes.models import Proposal, WritePolicy
+from chamberlain_dev.fakes import FakeProvider
 from support.wired import Wired
 from support.wsgi import ORIGIN, Response, call
 

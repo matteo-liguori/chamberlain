@@ -7,7 +7,6 @@ from datetime import timedelta
 
 import pytest
 
-from chamberlain.connectors.fake import Fault
 from chamberlain.domain.canonical import canonical_json
 from chamberlain.domain.grants import GrantKind, GrantReview, GrantState, StandingScope
 from chamberlain.domain.intents import IntentKind
@@ -18,6 +17,7 @@ from chamberlain.writes import repo
 from chamberlain.writes.confirm import confirm_grant, grant_detail, list_grants
 from chamberlain.writes.maintenance import maintain
 from chamberlain.writes.models import WritePolicy
+from chamberlain_dev.fakes import Fault
 from support.write_rig import MAIL, SESSION, WriteRig, make_rig
 
 S = OperationState

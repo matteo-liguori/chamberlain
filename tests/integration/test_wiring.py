@@ -98,9 +98,38 @@ def test_doctor_metrics_reports_stored_bytes_history(stack: Stack) -> None:
     assert first["weeks_recorded"] >= 1
 
 
+ISOLATED = """
+import importlib, importlib.metadata, pkgutil, sys
+
+class Refuse:
+    def find_spec(self, name, path=None, target=None):
+        if name == "chamberlain_dev" or name.startswith("chamberlain_dev."):
+            raise ImportError("the core must not import " + name)
+
+sys.meta_path.insert(0, Refuse())
+importlib.metadata.entry_points = lambda **kw: []  # the dev package's commands stay out
+import chamberlain
+
+for module in pkgutil.walk_packages(chamberlain.__path__, "chamberlain."):
+    try:
+        importlib.import_module(module.name)
+    except ModuleNotFoundError as error:  # an optional extra such as dictation
+        assert error.name and not error.name.startswith("chamberlain"), error
+from chamberlain.surface import cli
+
+cli._parser()
+sys.exit(any(name.startswith("chamberlain_dev") for name in sys.modules))
+"""
+
+
+def test_nothing_in_the_core_imports_the_developer_package() -> None:
+    done = subprocess.run([sys.executable, "-c", ISOLATED], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+
+
 def test_the_cli_does_not_load_the_v1_importer_until_a_migration_command_runs() -> None:
     code = (
         "import sys; from chamberlain.surface import cli; cli._parser(); "
-        "sys.exit('chamberlain.importer' in sys.modules)"
+        "sys.exit('chamberlain_dev.importer.run' in sys.modules)"
     )
     assert subprocess.run([sys.executable, "-c", code], check=False).returncode == 0

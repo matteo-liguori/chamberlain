@@ -8,11 +8,11 @@ from datetime import timedelta
 import pytest
 
 from chamberlain.app.context import Context
-from chamberlain.connectors.fake import FakeProvider
 from chamberlain.domain.handles import HandleKind
 from chamberlain.export.thread import EXPORTS_DIR, export_thread, parse_ids, trim_quotes
 from chamberlain.ports.clock import ManualClock
 from chamberlain.schema.errors import ChamberlainError
+from chamberlain_dev.fakes import FakeProvider
 
 SOURCE = "mail:test"
 

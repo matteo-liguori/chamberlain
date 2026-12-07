@@ -8,7 +8,7 @@ fails validation instead of being stored.
 
 from typing import Annotated, Any, Literal, Self
 
-from pydantic import Field, model_validator
+from pydantic import ConfigDict, Field, model_validator
 
 from chamberlain.agents import DEFAULT_AGENT, AgentId
 from chamberlain.cleanup.rules import CleanupConfig
@@ -21,7 +21,6 @@ from chamberlain.domain.grants import GrantReview, Requirement
 from chamberlain.domain.read_state import ReadStateConfig
 from chamberlain.domain.senders import AuthorisedSenders
 from chamberlain.limits import CARD_ARTIFACT_BYTES, SENDS_PER_HOUR, TOTAL_ARTIFACT_BYTES
-from chamberlain.livetest.config import LiveTestConfig
 from chamberlain.schema.base import Model, SourceId
 
 PROFILE_VERSION = 1
@@ -187,6 +186,9 @@ class ReviewConfig(Model):
 
 
 class Connections(Model):
+    model_config = ConfigDict(extra="ignore", frozen=True)
+    """Unknown top-level sections load untouched: other packages keep their own (`live_test`)."""
+
     version: Literal[1] = PROFILE_VERSION
     timezone: str = "UTC"
     write_policy: WritePolicyConfig = WritePolicyConfig()
@@ -204,8 +206,6 @@ class Connections(Model):
     tick: TickConfig = TickConfig()
     viewer: ViewerConfig = ViewerConfig()
     authorised_senders: AuthorisedSenders = AuthorisedSenders()
-    live_test: LiveTestConfig = LiveTestConfig()
-    """Which sources `chamberlain live-test` may use (docs/live-test.md). Off by default."""
     sources: dict[SourceId, SourceConfig] = Field(default_factory=dict)
 
     @model_validator(mode="after")
@@ -214,23 +214,6 @@ class Connections(Model):
             role = source_id.partition(":")[0]
             if ROLE_OF_KIND[source.kind] != role:
                 raise ValueError(f"{source_id}: a {source.kind} source cannot be a {role} source")
-        return self
-
-    @model_validator(mode="after")
-    def _live_test_names_real_sources(self) -> Self:
-        live = self.live_test
-        for source_id, box in live.mail.items():
-            source = self.sources.get(source_id)
-            if source is None:
-                raise ValueError(f"live_test.mail: {source_id} is not a configured source")
-            if isinstance(source, ThunderbirdMailSource) and source.mailbox.lower() != box.address:
-                raise ValueError(
-                    f"live_test.mail: {source_id} is the mailbox {source.mailbox}, "
-                    f"not {box.address}"
-                )
-        for source_id in live.calendars:
-            if source_id not in self.sources:
-                raise ValueError(f"live_test.calendars: {source_id} is not a configured source")
         return self
 
     def of_kind[S: _Source](self, model: type[S]) -> dict[str, S]:

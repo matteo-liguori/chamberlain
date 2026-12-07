@@ -17,7 +17,6 @@ from chamberlain.connections import load_connections
 from chamberlain.connections.build import build_runtime
 from chamberlain.connections.model import Connections
 from chamberlain.connections.repo import sync_sources
-from chamberlain.connectors.fake import FakeProvider
 from chamberlain.domain.calendar import EventFields
 from chamberlain.domain.testmark import MARKER
 from chamberlain.memory.find import find
@@ -26,6 +25,7 @@ from chamberlain.runs import report_repo
 from chamberlain.schema.tools import FindRequest, FindResponse
 from chamberlain.store.migrate import stamp
 from chamberlain.surface.viewer import pages
+from chamberlain_dev.fakes import FakeProvider
 from support.memory_secrets import MemorySecrets
 
 MARKED = f"{MARKER} 20261127T100000-ab12 dinner"

@@ -12,7 +12,6 @@ from chamberlain.app.context import Context, Result, SourceRouter
 from chamberlain.app.core import App
 from chamberlain.attention import repo, tick
 from chamberlain.attention.handlers import HANDLERS, HOOKS
-from chamberlain.connectors.fake import FakeProvider
 from chamberlain.domain.calendar import EventFields, Response
 from chamberlain.domain.capabilities import HealthState
 from chamberlain.limits import MAX_REPLY_CHARS, QUARANTINE_DAYS
@@ -22,6 +21,7 @@ from chamberlain.schema.base import Model, ToolName
 from chamberlain.schema.envelope import Coverage, CoverageGap, Reply
 from chamberlain.schema.registry import check_next_step
 from chamberlain.schema.tools import FindRequest, FindResponse
+from chamberlain_dev.fakes import FakeProvider
 
 
 def ids(reply: Reply[Model]) -> list[str]:

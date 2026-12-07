@@ -5,19 +5,19 @@ from datetime import UTC, datetime
 import pytest
 from tests.livetest.conftest import confirm_all
 
-from chamberlain.connectors.fake import Fault
 from chamberlain.domain.calendar import EventFields
 from chamberlain.domain.mail import FolderRole
 from chamberlain.domain.operations import Prepared, ReconcileResult, ReconcileStatus
-from chamberlain.livetest.env import MailCopy
-from chamberlain.livetest.fakeworld import FAKE_CAL_A, FAKE_MAIL_A, FakeLab
-from chamberlain.livetest.lab import ScenarioFailure
-from chamberlain.livetest.markers import carries_marker
-from chamberlain.livetest.registry import Target
-from chamberlain.livetest.runner import RunOptions, execute, open_lab
-from chamberlain.livetest.scenarios_harness import doctor_clean, doctor_states
-from chamberlain.livetest.sweep import sweep
 from chamberlain.writes.core import MAIL_SETTLE_ATTEMPTS
+from chamberlain_dev.fakes import Fault
+from chamberlain_dev.livetest.env import MailCopy
+from chamberlain_dev.livetest.fakeworld import FAKE_CAL_A, FAKE_MAIL_A, FakeLab
+from chamberlain_dev.livetest.lab import ScenarioFailure
+from chamberlain_dev.livetest.markers import carries_marker
+from chamberlain_dev.livetest.registry import Target
+from chamberlain_dev.livetest.runner import RunOptions, execute, open_lab
+from chamberlain_dev.livetest.scenarios_harness import doctor_clean, doctor_states
+from chamberlain_dev.livetest.sweep import sweep
 
 LOOKALIKES = (
     "Meeting about CHAMBERLAIN LIVE TEST 20260105T090000-ab12 plans",
@@ -193,9 +193,9 @@ def test_final_doctor_settles_delayed_trash_only_when_the_provider_can_prove_it(
 def test_the_invitee_mailbox_of_a_repeating_invite_is_granted_and_audited(lab: FakeLab) -> None:
     """Both inviting scenarios send mail to the invitee: it needs its grant checked up front,
     and the leftover and second-chance passes must look in it."""
-    from chamberlain.livetest.catalogue import build_plan
-    from chamberlain.livetest.fakeworld import FAKE_MAIL_B
-    from chamberlain.livetest.runner import _second_chance, _used_mail_sources, leftover_items  # pyright: ignore[reportPrivateUsage]
+    from chamberlain_dev.livetest.catalogue import build_plan
+    from chamberlain_dev.livetest.fakeworld import FAKE_MAIL_B
+    from chamberlain_dev.livetest.runner import _second_chance, _used_mail_sources, leftover_items  # pyright: ignore[reportPrivateUsage]
 
     plan = build_plan(
         lab.config, lab.app.context.sources, only=("calendar.recurring_invite[calendar:laba]",)

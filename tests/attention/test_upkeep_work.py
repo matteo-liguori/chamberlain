@@ -11,12 +11,12 @@ from chamberlain.app.context import Context, SourceRouter
 from chamberlain.app.core import App
 from chamberlain.attention import repo, tick
 from chamberlain.attention.handlers import HANDLERS, HOOKS
-from chamberlain.connectors.fake import FakeProvider
 from chamberlain.domain.calendar import EventFields
 from chamberlain.memory.handlers import HANDLERS as MEMORY_HANDLERS
 from chamberlain.ports.clock import ManualClock
 from chamberlain.runs.models import PassKind
 from chamberlain.runs.schedule import ScheduleSpec, set_schedule
+from chamberlain_dev.fakes import FakeProvider
 
 SCHEDULED = {"agent": "daily", "purpose": "scheduled"}
 

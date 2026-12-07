@@ -6,7 +6,6 @@ import pytest
 from memory_helpers import add_grant
 
 from chamberlain.app.context import Context
-from chamberlain.connectors.fake import FakeProvider
 from chamberlain.domain.handles import HandleKind, ref_handle
 from chamberlain.domain.mail import MailQuery
 from chamberlain.memory import refs, repo
@@ -15,6 +14,7 @@ from chamberlain.memory.evidence import EvidenceService
 from chamberlain.memory.sweeper import sweep
 from chamberlain.ports.clock import ManualClock
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
+from chamberlain_dev.fakes import FakeProvider
 
 
 @pytest.fixture

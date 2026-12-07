@@ -2,12 +2,12 @@
 
 from itertools import count
 
-from chamberlain.connectors.fake import FakeProvider, Fault
 from chamberlain.domain.calendar import EventFields, Response
 from chamberlain.domain.mail import FolderRole
 from chamberlain.ports.calendar import CalendarPort
 from chamberlain.ports.contacts import ContactsPort
 from chamberlain.ports.mail import MailPort
+from chamberlain_dev.fakes import FakeProvider, Fault
 
 _ROLE_IDS = {
     FolderRole.INBOX: "f-inbox",

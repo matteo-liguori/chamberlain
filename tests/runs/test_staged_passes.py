@@ -14,7 +14,6 @@ from chamberlain.app.wiring import run_tick
 from chamberlain.attention import repo as attention_repo
 from chamberlain.attention.models import EventDraft
 from chamberlain.attention.tuning import PRIORITY
-from chamberlain.connectors.fake import FakeProvider
 from chamberlain.domain.capabilities import HealthState
 from chamberlain.domain.events import EventKind
 from chamberlain.domain.handles import HandleKind, new_handle, ref_handle
@@ -26,6 +25,7 @@ from chamberlain.store.migrate import stamp
 from chamberlain.surface.agent import dispatch
 from chamberlain.surface.agent.codex import CodexAdapter, Thread
 from chamberlain.surface.agent.days import DayChats
+from chamberlain_dev.fakes import FakeProvider
 from support.wired import Wired, call_json
 
 MAIL = "mail:test"

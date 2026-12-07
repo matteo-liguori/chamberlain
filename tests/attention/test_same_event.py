@@ -10,12 +10,12 @@ from chamberlain.attention.collect import collect
 from chamberlain.attention.detectors.calendar import calendar_conflict
 from chamberlain.attention.handlers import HANDLERS, HOOKS
 from chamberlain.attention.models import CalendarSlot, DetectorInput
-from chamberlain.connectors.fake import FakeProvider
 from chamberlain.domain.calendar import EventFields
 from chamberlain.memory import repo as memory_repo
 from chamberlain.memory.handlers import HANDLERS as MEMORY_HANDLERS
 from chamberlain.ports.clock import ManualClock
 from chamberlain.surface.viewer.pages import _merge  # pyright: ignore[reportPrivateUsage]
+from chamberlain_dev.fakes import FakeProvider
 
 DAY = datetime(2026, 12, 1, tzinfo=UTC)
 

@@ -10,11 +10,11 @@ from typing import Any
 import pytest
 
 from chamberlain.app.context import SourceRouter
-from chamberlain.connectors.fake import FakeMail, FakeProvider
 from chamberlain.domain.operations import Prepared, ReconcileResult, ReconcileStatus
 from chamberlain.ports.clock import ManualClock
 from chamberlain.store.migrate import stamp
 from chamberlain.writes import repo
+from chamberlain_dev.fakes import FakeMail, FakeProvider
 from support.wired import Wired
 
 MAIL = "mail:test"
