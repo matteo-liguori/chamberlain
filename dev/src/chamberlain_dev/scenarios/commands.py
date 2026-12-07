@@ -1,16 +1,18 @@
-"""`agent-run` and `agent-compare`.
+"""`agent-snapshot`, `agent-run` and `agent-compare`.
 
-`agent-run` never touches the owner's data root: every run gets a new one, with fake sources,
+`agent-run` never writes to the owner's data root: every run gets a new one, with fake sources,
 under the results folder (outside the checkout, default `chamberlain-dev-results` beside it).
+Real days (`real`, `real-01` …) replay `agent-snapshot`'s copy of the owner's mail and keep their
+results in `chamberlain-dev-real/results` beside the data root, whatever `--results` says.
 """
 
 import argparse
 from pathlib import Path
 from typing import TextIO
 
-from chamberlain.dataroot import checkout_root
+from chamberlain.dataroot import checkout_root, data_root_arg
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
-from chamberlain.surface.commands.base import EXIT_FAILED, EXIT_OK, Command, plain_fail
+from chamberlain.surface.commands.base import EXIT_FAILED, EXIT_OK, Command, plain_fail, rooted
 
 RESULTS = "chamberlain-dev-results"
 
@@ -23,7 +25,7 @@ def _results(args: argparse.Namespace) -> Path:
 
 
 def _run_arguments(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("scenario", help="a scenario name, or all")
+    parser.add_argument("scenario", help="a scenario name, all, or real (or one real-NN)")
     parser.add_argument("--agent", choices=["claude"], default="claude")
     parser.add_argument("--model", help="the model (default: Claude Sonnet, medium effort)")
     parser.add_argument("--runs", type=int, default=1, help="runs of each scenario (default 1)")
@@ -32,20 +34,31 @@ def _run_arguments(parser: argparse.ArgumentParser) -> None:
 
 
 def _run(args: argparse.Namespace, out: TextIO) -> int:
-    from chamberlain_dev.scenarios import run
+    from chamberlain_dev.scenarios import real, run
     from chamberlain_dev.scenarios.catalogue import SCENARIOS
 
-    names = list(SCENARIOS) if args.scenario == "all" else [args.scenario]
+    scenarios, results = SCENARIOS, None
+    if args.scenario == "real" or args.scenario.startswith("real-"):
+        try:
+            live = data_root_arg(args.data)
+            scenarios, results = real.scenarios(real.load(live)), real.folder(live) / "results"
+        except ChamberlainError as error:
+            return plain_fail(out, error)
+        except FileNotFoundError:
+            return plain_fail(
+                out, ChamberlainError(ErrorCode.REQUEST_INVALID, "Run agent-snapshot first.")
+            )
+    names = list(scenarios) if args.scenario in ("all", "real") else [args.scenario]
     try:
-        chosen = [SCENARIOS[n] for n in names]
+        chosen = [scenarios[n] for n in names]
     except KeyError:
         return plain_fail(
             out,
             ChamberlainError(
-                ErrorCode.REQUEST_INVALID, f"Scenarios: {', '.join(SCENARIOS)}, or all."
+                ErrorCode.REQUEST_INVALID, f"Scenarios: {', '.join(scenarios)}, all, or real."
             ),
         )
-    folder = _results(args) / (args.name or run.stamp_label())
+    folder = (results or _results(args)) / (args.name or run.stamp_label())
     failed = 0
     for scenario in chosen:
         for n in range(1, max(1, args.runs) + 1):
@@ -66,6 +79,20 @@ def _run(args: argparse.Namespace, out: TextIO) -> int:
     return EXIT_FAILED if failed else EXIT_OK
 
 
+def _snapshot_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--days", type=int, default=30, help="how far back (default 30)")
+
+
+@rooted(plain=True)
+def _snapshot(root: Path, args: argparse.Namespace, out: TextIO) -> int:
+    from chamberlain_dev.scenarios import real
+
+    snap = real.take(root, max(1, args.days))
+    path = real.save(root, snap)
+    out.write(real.counts(snap) + f"Written to {path}\n")
+    return EXIT_OK
+
+
 def _compare_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("before", help="a result set name or folder")
     parser.add_argument("after", help="a result set name or folder")
@@ -80,6 +107,12 @@ def _compare(args: argparse.Namespace, out: TextIO) -> int:
 
 
 COMMANDS: tuple[Command, ...] = (
+    Command(
+        "agent-snapshot",
+        "copy the owner's recent mail, calendars and contacts for real-day runs (read-only)",
+        _snapshot,
+        _snapshot_arguments,
+    ),
     Command(
         "agent-run",
         "drive a cheap real model through scripted days on a fake world",
