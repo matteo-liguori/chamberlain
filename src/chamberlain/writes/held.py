@@ -29,7 +29,7 @@ from chamberlain.store.db import transaction
 from chamberlain.writes import core, kinds, repo
 from chamberlain.writes.authorise import Deny
 from chamberlain.writes.control import release_holds
-from chamberlain.writes.models import GrantRow, OperationRow, WritePolicy
+from chamberlain.writes.models import GrantRow, OperationRow, Proposal, WritePolicy
 from chamberlain.writes.render import grant_summary, grant_title
 
 ACTOR: Final = "system:approved-send"
@@ -191,6 +191,29 @@ def replace_draft(
     engine.grants.decline(grant.handle, actor=engine.actor())
     release_holds(engine.ctx.services.artifacts, op)
     return replacement
+
+
+def amend(engine: core.Engine, handle: str, intent: WriteIntent) -> Proposal:
+    """The agent revises a held send: the owner's edit path, so one held draft stays live."""
+    ctx = engine.ctx
+    op = repo.get_operation(ctx.db, handle)
+    grant = None if op is None else repo.held_one_off(ctx.db, op.source_id, op.intent_sha256)
+    if op is None or grant is None or pending_draft(ctx, grant) is None:
+        raise ChamberlainError(
+            ErrorCode.REQUEST_INVALID,
+            "That is not a held send still waiting for the owner.",
+            field="replaces",
+        )
+    if not isinstance(intent, MailSend):
+        raise ChamberlainError(ErrorCode.REQUEST_INVALID, "Amend with a mail.send.", field="intent")
+    edit = prepare_edit(engine, op, intent)
+    with transaction(ctx.db):
+        if (fresh := repo.get_grant(ctx.db, grant.handle)) is None or pending_draft(
+            ctx, fresh
+        ) is None:
+            raise ChamberlainError(ErrorCode.OPERATION_ALREADY_SETTLED, "The draft just changed.")
+        replace_draft(engine, fresh, op, edit)
+    return engine.proposal_for(engine.get(edit.handle), edit.intent)
 
 
 # --- sending once confirmed -----------------------------------------------------------------

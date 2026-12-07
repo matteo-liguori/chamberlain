@@ -281,7 +281,7 @@ has ended (migration 0290).
 ### propose
 
 Request: either `intent` (a `WriteIntent`, 04) with optional `card`,
-`evidence[]` and `action` (a reply held for the owner's approval, W-48); or `standing` (a `StandingScope`, 05) to ask for a standing
+`evidence[]` and `action` (a reply held for the owner's approval, W-48) or `replaces` (amend that held `op_`, W-49); or `standing` (a `StandingScope`, 05) to ask for a standing
 grant; or `operation` plus `approval_evidence` to attach the user's in-chat
 approval to an earlier proposal.
 Response: `operation?`, `grant?`, `state`, `requirement` (`none` |

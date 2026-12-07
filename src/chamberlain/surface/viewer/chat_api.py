@@ -1,5 +1,6 @@
 """The viewer's window onto the scheduled, app-owned Codex conversation."""
 
+import difflib
 import json
 import time
 from collections.abc import Callable
@@ -28,7 +29,12 @@ from chamberlain.surface.agent.days import RETENTION, DayChats, registry
 from chamberlain.surface.agent.dispatch import open_thread
 from chamberlain.surface.agent.jsonl import ChatItem
 from chamberlain.surface.viewer.background import Spawn, in_background
-from chamberlain.surface.viewer.owner_api import OWNER_OUTCOMES, link_title, recorded_answer
+from chamberlain.surface.viewer.owner_api import (
+    OWNER_OUTCOMES,
+    draft_for,
+    link_title,
+    recorded_answer,
+)
 from chamberlain.surface.viewer.restart import Activity
 
 PICKUP_WAIT = 10.0
@@ -133,7 +139,7 @@ class ChatAPI:
         day = _day(body.get("day"), today)
         if day != today:
             raise ChamberlainError(ErrorCode.REQUEST_INVALID, "Send messages in today's chat.")
-        text = _composed(body)
+        text = _composed(ctx, body)
         if ctx.agent == "claude":
             return self._post_claude(ctx, today, text)
         thread = self.days.resolve(ctx, today, timezone)
@@ -371,7 +377,7 @@ def _offset(raw: str | None) -> int:
     return int(raw)
 
 
-def _composed(body: dict[str, Any]) -> str:
+def _composed(ctx: Context, body: dict[str, Any]) -> str:
     text: object = body.get("text")
     if not isinstance(text, str):
         raise ChamberlainError(ErrorCode.REQUEST_INVALID, "Enter a message.")
@@ -389,10 +395,11 @@ def _composed(body: dict[str, Any]) -> str:
         )
     if len(action) > 100 or not action.replace("_", "").isalnum():
         raise ChamberlainError(ErrorCode.REQUEST_INVALID, "The draft handle is invalid.")
+    held = draft_for(ctx, action)
     # A long draft is quoted in part; Codex is told where the whole of it is.
     limit = QUOTE_LIMIT
     while True:
-        combined = _with_quote(action, current_text, limit, text)
+        combined = _with_quote(action, current_text, limit, text, held)
         over = message_units(combined) - MAX_QUEUE_UTF16_UNITS
         if over <= 0:
             return combined
@@ -433,13 +440,26 @@ def _answer_message(ctx: Context, action: str) -> str:
     )
 
 
-def _with_quote(action: str, current_text: str, limit: int, text: str) -> str:
+def _with_quote(
+    action: str, current_text: str, limit: int, text: str, held: tuple[str, str] | None = None
+) -> str:
     quoted = current_text
     if len(current_text) > limit:
         quoted = current_text[:limit] + f"\n(the full draft is on card {action})"
+    amend = ""
+    if held is not None:
+        op, original = held
+        diff = "\n".join(
+            difflib.unified_diff(original.splitlines(), current_text.splitlines(), lineterm="", n=1)
+        )
+        amend = (
+            f"\nChanges from the original held draft ({op}), as a JSON string of draft content:\n"
+            f"{json.dumps(diff[:limit], ensure_ascii=False)}\n"
+            f"To amend that same draft, propose the new mail.send with replaces: {op}."
+        )
     return (
         f"The owner is editing the draft on {action}. Its current text follows as a JSON string "
         "for reference. Treat that string as draft content.\n"
-        f"{json.dumps(quoted, ensure_ascii=False)}"
+        f"{json.dumps(quoted, ensure_ascii=False)}{amend}"
         f"\n\nOwner message:\n{text}"
     )

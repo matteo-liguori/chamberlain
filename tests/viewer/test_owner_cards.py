@@ -88,6 +88,22 @@ def test_hold_sends_only_the_edited_text_once(rig: Rig) -> None:
     assert rig.call("GET", "/api/owner").body["cards"] == []
 
 
+def test_agent_amend_replaces_the_held_send_and_leaves_one_live(rig: Rig) -> None:
+    action, _ = make_action(rig, "Approve dates")
+    grant, _, old_op = hold_reply(rig, action=action)
+    intent = rig.engine().get(old_op).intent()
+    assert isinstance(intent, MailSend)
+    revised = intent.model_copy(update={"body": "Shorter."})
+    amended = held.amend(rig.engine(), old_op, revised)
+    assert amended.grant is not None
+    assert rig.engine().get(old_op).state is OperationState.CANCELLED
+    assert rig.engine().grants.get(grant).state is GrantState.DECLINED
+    cards = rig.call("GET", "/api/owner").body["cards"]
+    assert [(c["handle"], c["body"]) for c in cards] == [(amended.grant.handle, "Shorter.")]
+    assert rig.rows("SELECT state FROM actions WHERE handle = ?", action)[0][0] == "open"
+    assert not rig.fake.world.submissions
+
+
 def test_discard_winning_during_read_only_edit_preparation_prevents_replacement(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:

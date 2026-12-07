@@ -48,6 +48,16 @@ def _active_drafts(ctx: Context) -> list[tuple[GrantRow, OperationRow]]:
     return [(grant, op) for grant in rows if (op := held.pending_draft(ctx, grant)) is not None]
 
 
+def draft_for(ctx: Context, handle: str) -> tuple[str, str] | None:
+    """The (operation, stored body) of the held draft that a grant or its action names."""
+    for grant, op in _active_drafts(ctx):
+        if handle in (grant.handle, grant.action):
+            intent = op.intent()
+            assert isinstance(intent, MailSend)
+            return op.handle, intent.body
+    return None
+
+
 def _action_card(ctx: Context, action: memory_repo.Row, card: memory_repo.Row) -> dict[str, Any]:
     return {
         "handle": action["handle"],

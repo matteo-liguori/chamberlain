@@ -417,6 +417,10 @@ text below says "send" where the rule is about sends only.
   viewer checks that the old draft is still pending, creates a separately hashed operation and
   grant, declines the old grant and confirms the new one in a single transaction. The ordinary
   send engine runs after commit. Discard uses the grant's decline transition.
+- The agent amends a held send the same way: `propose` with a `mail.send` `intent` and `replaces: <op_>`
+  swaps in the new content through that edit path (a new hashed operation and grant for the same
+  action, the old ones declined and cancelled), so only one held send stays live and the owner
+  confirms the new text. The chat message for an owner's edit carries the diff and the op handle.
 
 ## Owner-directed clean-up and export
 
