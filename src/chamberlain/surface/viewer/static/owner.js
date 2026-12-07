@@ -110,13 +110,42 @@
   function mount(onUpdate) {
     var list = el("div", {});
     var status = el("p", { class: "muted", role: "status" });
-    var section = el("div", {}, status, list);
+    var approve = el("button", { type: "button", class: "act primary" });
+    var progress = el("progress", { value: "0", max: String(HOLD_MS), "aria-label": "Approve all hold progress" });
+    var everyDraft = el("div", { class: "owner-all" }, approve, progress);
+    everyDraft.hidden = true;
+    var held = [];
+    V.hold(approve, progress, HOLD_MS, function () {
+      approve.disabled = true;
+      status.textContent = "Sending…";
+      var items = held.map(function (ask) {
+        var state = draftState(ask);
+        var item = { handle: ask.handle, content_sha256: state.digest };
+        if (state.text !== state.original) item.body = state.text;
+        return item;
+      });
+      V.api("POST", "/api/owner/send-all", { drafts: items }).then(function (reply) {
+        var failed = reply.results.filter(function (one) { return one.error; });
+        reply.results.forEach(function (one) { if (!one.error) drafts.delete(one.handle); });
+        status.textContent = (reply.results.length - failed.length) + " sent. " +
+          failed.map(function (one) { return one.error; }).join(" ");
+        approve.disabled = false;
+        refresh();
+      }, function (error) {
+        status.textContent = error.message;
+        approve.disabled = false;
+      });
+    });
+    var section = el("div", {}, status, everyDraft, list);
     var pending = 0;
     var nodes = new Map();
     function refresh() {
       var request = ++pending;
       V.api("GET", "/api/owner").then(function (data) {
         if (request !== pending) return;
+        held = data.cards.filter(function (ask) { return ask.kind === "draft"; });
+        everyDraft.hidden = held.length < 2;
+        approve.textContent = "Hold to approve all " + held.length + " drafts";
         var next = new Map();
         data.cards.forEach(function (ask) {
           var key = JSON.stringify(ask);

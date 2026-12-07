@@ -187,6 +187,12 @@ class ViewerApp:
                 owner_api.send,
                 body_limit=owner_api.MAX_DRAFT_REQUEST,
             ),
+            route(
+                "POST",
+                "/api/owner/send-all",
+                owner_api.send_all,
+                body_limit=owner_api.MAX_DRAFT_REQUEST * 10,
+            ),
             route("POST", rf"/api/owner/(?P<handle>{GRANT})/discard", owner_api.discard),
             route(
                 "POST", rf"/api/owner/(?P<handle>{ACTION})/(?P<response>answer)", self._owner_answer

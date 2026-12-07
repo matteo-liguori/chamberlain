@@ -8,7 +8,9 @@ from chamberlain.domain.grants import GrantState
 from chamberlain.domain.intents import MailSend
 from chamberlain.domain.operations import OperationState
 from chamberlain.memory.cards import CardService
+from chamberlain.runs.report_repo import waiting_for_owner
 from chamberlain.schema.tools import ActionView, OpenResponse, StartResponse
+from chamberlain.store.migrate import stamp
 from chamberlain.writes import held, repo
 
 
@@ -21,13 +23,15 @@ def make_action(rig: Rig, title: str, *, for_owner: bool = True) -> tuple[str, i
     return added.actions[0].handle, added.version
 
 
-def hold_reply(rig: Rig, *, action: str | None = None) -> tuple[str, str, str]:
+def hold_reply(
+    rig: Rig, *, action: str | None = None, body: str = "First proposal.\r\n"
+) -> tuple[str, str, str]:
     intent = MailSend(
         source=MAIL,
         to=("stranger@example.org",),
         cc=("copied@example.org",),
         subject="Dates",
-        body="First proposal.\r\n",
+        body=body,
     )
     result = rig.engine().propose_intent(intent, hold_for_owner=True, hold_for=action)
     assert result.grant is not None
@@ -86,6 +90,45 @@ def test_hold_sends_only_the_edited_text_once(rig: Rig) -> None:
     assert [message.body for message in sent] == [edited]
     assert rig.rows("SELECT state FROM actions WHERE handle = ?", action)[0][0] == "done"
     assert rig.call("GET", "/api/owner").body["cards"] == []
+
+
+def test_agent_amend_replaces_the_held_send_and_leaves_one_live(rig: Rig) -> None:
+    action, _ = make_action(rig, "Approve dates")
+    grant, _, old_op = hold_reply(rig, action=action)
+    intent = rig.engine().get(old_op).intent()
+    assert isinstance(intent, MailSend)
+    revised = intent.model_copy(update={"body": "Shorter."})
+    amended = held.amend(rig.engine(), old_op, revised)
+    assert amended.grant is not None
+    assert rig.engine().get(old_op).state is OperationState.CANCELLED
+    assert rig.engine().grants.get(grant).state is GrantState.DECLINED
+    cards = rig.call("GET", "/api/owner").body["cards"]
+    assert [(c["handle"], c["body"]) for c in cards] == [(amended.grant.handle, "Shorter.")]
+    assert rig.rows("SELECT state FROM actions WHERE handle = ?", action)[0][0] == "open"
+    assert not rig.fake.world.submissions
+
+
+def test_approve_all_sends_each_draft_once_and_reports_the_one_that_cannot_go(rig: Rig) -> None:
+    first, first_digest, _ = hold_reply(rig)
+    second, second_digest, _ = hold_reply(rig, body="Another reply.")
+    stale = {"handle": second, "content_sha256": "0" * 64}
+    drafts = [{"handle": first, "content_sha256": first_digest}, stale]
+    done = rig.call("POST", "/api/owner/send-all", {"drafts": drafts}).body["results"]
+    assert done[0]["send"]["result"] == "sent"
+    assert "error" in done[1]
+    drafts[1] = {"handle": second, "content_sha256": second_digest}
+    done = rig.call("POST", "/api/owner/send-all", {"drafts": drafts}).body["results"]
+    assert "error" in done[0]
+    assert done[1]["send"]["result"] == "sent"
+    assert len(rig.fake.world.submissions) == 2
+
+
+def test_withdrawing_a_held_send_drops_its_ask_from_the_waiting_list(rig: Rig) -> None:
+    action, _ = make_action(rig, "Approve dates")
+    _, _, op = hold_reply(rig, action=action)
+    assert [a.action for a in waiting_for_owner(rig.ctx.db, stamp(rig.clock))] == [action]
+    rig.ctx.services.writes.cancel_operation(op, actor="agent:test")
+    assert waiting_for_owner(rig.ctx.db, stamp(rig.clock)) == []
 
 
 def test_discard_winning_during_read_only_edit_preparation_prevents_replacement(

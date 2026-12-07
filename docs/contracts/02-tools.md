@@ -286,12 +286,13 @@ has ended (migration 0290).
 ### propose
 
 Request: either `intent` (a `WriteIntent`, 04) with optional `card`,
-`evidence[]` and `action` (a reply held for the owner's approval, W-48); or `standing` (a `StandingScope`, 05) to ask for a standing
+`evidence[]` and `action` (a reply held for the owner's approval, W-48) or `replaces` (amend that held `op_`, W-49); or `standing` (a `StandingScope`, 05) to ask for a standing
 grant; or `operation` plus `approval_evidence` to attach the user's in-chat
 approval to an earlier proposal.
 Response: `operation?`, `grant?`, `state`, `requirement` (`none` |
 `agent_evidence` | `human_confirmation`), `ready` (bool), `content_sha256`,
-`preview` (`Content`, what will be written, as the harness will send it).
+`preview` (`Content`, what will be written, as the harness will send it), and for a held send
+`title` (the owner action's title).
 
 - **T-13** `propose` mutates nothing outside the harness. It may call the
   connector's read-only `prepare`.

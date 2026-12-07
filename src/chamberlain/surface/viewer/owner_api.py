@@ -48,6 +48,16 @@ def _active_drafts(ctx: Context) -> list[tuple[GrantRow, OperationRow]]:
     return [(grant, op) for grant in rows if (op := held.pending_draft(ctx, grant)) is not None]
 
 
+def draft_for(ctx: Context, handle: str) -> tuple[str, str] | None:
+    """The (operation, stored body) of the held draft that a grant or its action names."""
+    for grant, op in _active_drafts(ctx):
+        if handle in (grant.handle, grant.action):
+            intent = op.intent()
+            assert isinstance(intent, MailSend)
+            return op.handle, intent.body
+    return None
+
+
 def _action_card(ctx: Context, action: memory_repo.Row, card: memory_repo.Row) -> dict[str, Any]:
     return {
         "handle": action["handle"],
@@ -167,7 +177,25 @@ def _edited_body(data: dict[str, Any]) -> str | None:
 
 def send(request: Request) -> dict[str, Any]:
     """`POST /api/owner/<grant>/send`: approve a held draft, perhaps with an edited body."""
-    ctx, handle, data, policy = request.ctx, request.match["handle"], request.json, request.policy
+    return _send(request, request.match["handle"], request.json)
+
+
+def send_all(request: Request) -> dict[str, Any]:
+    """`POST /api/owner/send-all`: the single send for each listed draft, one after another.
+
+    Each item is what the card's own button sends: the grant, the digest the owner saw and any
+    edited body. A draft that cannot go reports why and does not stop the rest."""
+    results: list[dict[str, Any]] = []
+    for item in request.json.get("drafts", []):
+        try:
+            results.append({"handle": item["handle"], **_send(request, item["handle"], item)})
+        except ChamberlainError as error:
+            results.append({"handle": item.get("handle"), "error": error.message})
+    return {"results": results}
+
+
+def _send(request: Request, handle: str, data: dict[str, Any]) -> dict[str, Any]:
+    ctx, policy = request.ctx, request.policy
     grant, op = _pending(ctx, handle)
     confirm.check_content(ctx, grant, data.get("content_sha256"))
     body = _edited_body(data)

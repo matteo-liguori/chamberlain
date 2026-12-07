@@ -417,6 +417,16 @@ text below says "send" where the rule is about sends only.
   viewer checks that the old draft is still pending, creates a separately hashed operation and
   grant, declines the old grant and confirms the new one in a single transaction. The ordinary
   send engine runs after commit. Discard uses the grant's decline transition.
+- Withdrawing a held send (`forget` on its `op_` or grant) finishes its owner action with "Draft
+  withdrawn." unless another held draft still waits on it, so `start` stops listing it; `propose`
+  replies for a held send carry the ask's `title` next to the handles.
+- Needs you offers a 2-second hold to approve all held drafts (`POST /api/owner/send-all`): there is
+  no batched mail send, so the server runs each draft's own send above in turn, with the digest and
+  any edit the owner saw. One that cannot go reports why and does not stop the rest.
+- The agent amends a held send the same way: `propose` with a `mail.send` `intent` and `replaces: <op_>`
+  swaps in the new content through that edit path (a new hashed operation and grant for the same
+  action, the old ones declined and cancelled), so only one held send stays live and the owner
+  confirms the new text. The chat message for an owner's edit carries the diff and the op handle.
 
 ## Owner-directed clean-up and export
 

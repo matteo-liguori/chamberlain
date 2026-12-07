@@ -876,6 +876,10 @@ class ProposeRequest(ToolRequest):
     )
     redo_of: OperationHandle | None = None
     """Send an uncertain send again after the harness reported it missing (W-38)."""
+    replaces: OperationHandle | None = Field(
+        default=None,
+        description="With a mail.send intent: amend this held send, as the owner's edit does.",
+    )
     card: CardHandle | None = None
     evidence: tuple[EvidenceHandle, ...] = ()
     hold_for_owner: bool = Field(
@@ -899,15 +903,15 @@ class ProposeRequest(ToolRequest):
         ]
         if len(modes) != 1:
             hint = (
-                ". To replace a held send, forget its op_ handle, then propose the new one"
+                ". To change a held send, propose the new mail.send with replaces: its op_ handle"
                 if self.redo_of is not None
                 else ""
             )
             raise ValueError(f"give exactly one of intent, standing, operation or redo_of{hint}")
         if (self.operation is None) != (self.approval_evidence is None):
             raise ValueError("operation and approval_evidence go together")
-        if self.action is not None and self.intent is None:
-            raise ValueError("action goes with intent")
+        if (self.action or self.replaces) is not None and self.intent is None:
+            raise ValueError("action and replaces go with intent")
         if self.hold_for_owner and not isinstance(self.intent, MailSend):
             raise ValueError("hold_for_owner goes with mail.send")
         return self
@@ -925,6 +929,8 @@ class ProposeResponse(Model):
     """The viewer was opened on this grant for the owner's click (a reply held in a chat)."""
     owner_card: GrantHandle | None = None
     """The draft awaiting approval in the viewer's Needs you section."""
+    title: str | None = Field(default=None, max_length=ACTION_TITLE_MAX)
+    """With owner_card: the title of the owner action it answers, the readable name of the draft."""
 
 
 class DoRequest(ToolRequest):

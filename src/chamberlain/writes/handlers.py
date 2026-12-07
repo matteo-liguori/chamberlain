@@ -23,7 +23,7 @@ from chamberlain.schema.tools import (
     ReconcileRequest,
     ReconcileResponse,
 )
-from chamberlain.writes import repo, resend
+from chamberlain.writes import held, repo, resend
 from chamberlain.writes.audit import verify
 from chamberlain.writes.core import Engine
 from chamberlain.writes.models import Proposal
@@ -77,7 +77,10 @@ def make_handlers(pause: Callable[[float], None] | None = None) -> dict[ToolName
 
     def propose(ctx: Context, request: ProposeRequest) -> Result:
         eng = engine(ctx)
-        if request.intent is not None:
+        if request.replaces is not None:
+            assert request.intent is not None
+            proposal = held.amend(eng, request.replaces, request.intent)
+        elif request.intent is not None:
             proposal = eng.propose_intent(
                 request.intent,
                 card=request.card,
@@ -105,6 +108,11 @@ def make_handlers(pause: Callable[[float], None] | None = None) -> dict[ToolName
                 ),
             )
         response = _propose_response(proposal)
+        if proposal.grant is not None and response.owner_card and proposal.grant.action:
+            ask = ctx.db.execute(
+                "SELECT title FROM actions WHERE handle = ?", (proposal.grant.action,)
+            ).fetchone()
+            response = response.model_copy(update={"title": str(ask[0])})
         if _held_in_chat(ctx, request, proposal):
             assert ctx.tick_steps.show_held is not None
             assert proposal.grant is not None
