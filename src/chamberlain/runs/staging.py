@@ -39,8 +39,8 @@ _ANSWERS_ARE_INFORMATION = "complex_"
 _OWNER_WORDS = frozenset({"user.note", "owner.action_answered"})
 
 
-def open_items(ctx: Context) -> tuple[dict[StageName, Counter[str]], int]:
-    """The items a pass would be offered, by stage and kind, and the messages waiting.
+def open_items(ctx: Context) -> dict[StageName, Counter[str]]:
+    """The items a pass would be offered, by stage and kind.
 
     Live events count; so do handled events of the kinds a new scheduled pass offers again while
     their condition holds (`RERAISE_AT_PASS`). Upkeep events (`stages.UPKEEP`) never count: see
@@ -62,7 +62,7 @@ def open_items(ctx: Context) -> tuple[dict[StageName, Counter[str]], int]:
     mail = attention_repo.untriaged_mail(ctx.db)
     if mail:
         counts["mail"]["mail.new_unmatched"] = mail
-    return counts, mail
+    return counts
 
 
 def _owner_spoke(counts: dict[StageName, Counter[str]]) -> bool:
@@ -103,7 +103,7 @@ def owns_the_day(ctx: Context) -> bool:
 def nothing_new(ctx: Context) -> bool:
     """True when this pass would find nothing: no open item of any kind, the owner has said
     nothing, a pass has already started today and every source is vouched for."""
-    counts, _ = open_items(ctx)
+    counts = open_items(ctx)
     since = repo.latest_start(ctx.db)
     return (
         not any(counts[stage] for stage in st.STAGES)
@@ -116,11 +116,10 @@ def nothing_new(ctx: Context) -> bool:
 
 def plan_for(ctx: Context, *, inline: bool = False) -> st.Plan:
     """The turns of this pass, from what is open now."""
-    counts, mail = open_items(ctx)
+    counts = open_items(ctx)
     cards = rotation.pass_size(ctx.db)
     return st.build_plan(
         counts,
-        mail,
         small=SMALL_PASS,
         batch=MAIL_BATCH,
         inline=inline,

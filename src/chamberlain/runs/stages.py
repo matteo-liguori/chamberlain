@@ -191,7 +191,6 @@ class Plan:
 
 def build_plan(
     counts: dict[StageName, Counter[str]],
-    mail_messages: int,
     *,
     small: int,
     batch: int,
@@ -204,6 +203,7 @@ def build_plan(
     `upkeep` is the rotation the pass will be given (kind -> number of cards). It brings the cards
     stage in and the calendar stage always runs (labels are found only at `start`), but neither
     counts towards `small`: only real work makes a pass several turns."""
+    mail_messages = counts["mail"]["mail.new_unmatched"]
     sizes = {stage: sum(counts[stage].values()) for stage in STAGES}
     inline = inline or sum(sizes.values()) <= small
     extra = {stage: Counter[str]() for stage in STAGES}
