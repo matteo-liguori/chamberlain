@@ -53,7 +53,7 @@ def _same_or_inside(cwd: str, root: Path | None) -> bool:
     return child == parent or child.startswith(parent + os.sep)
 
 
-def _files(homes: AgentHomes) -> list[tuple[str, Path]]:
+def transcript_files(homes: AgentHomes) -> list[tuple[str, Path]]:
     found: list[tuple[str, Path, float]] = []
     for agent, folder in ((CLAUDE, homes.claude_transcripts), (CODEX, homes.codex_transcripts)):
         if not folder.is_dir():
@@ -137,7 +137,7 @@ def scan(ctx: Context, settings: ReviewSettings) -> int:
     counts: Counts = {}
     rows: list[tuple[str, repo.FileRow]] = []
     budget = BYTES_PER_SCAN
-    for agent, path in _files(settings.homes):
+    for agent, path in transcript_files(settings.homes):
         if budget <= 0:
             break
         key = _key(path)

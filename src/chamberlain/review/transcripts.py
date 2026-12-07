@@ -72,7 +72,7 @@ def stamp(value: object) -> str | None:
     return ts(moment)
 
 
-def _as_text(value: object) -> str | None:
+def as_text(value: object) -> str | None:
     if isinstance(value, str):
         return value
     if isinstance(value, list):
@@ -81,7 +81,7 @@ def _as_text(value: object) -> str | None:
     return None
 
 
-def _commands(agent: str, name: str, payload: dict[str, Any]) -> list[str]:
+def commands(agent: str, name: str, payload: dict[str, Any]) -> list[str]:
     """The command lines a shell tool call carries (never for other tools)."""
     lowered = name.lower()
     if lowered in _NO_COMMAND:
@@ -89,13 +89,13 @@ def _commands(agent: str, name: str, payload: dict[str, Any]) -> list[str]:
     found: list[str] = []
     if agent == CLAUDE:
         if lowered in _SHELL_TOOLS:
-            text = _as_text((payload.get("input") or {}).get("command"))
+            text = as_text((payload.get("input") or {}).get("command"))
             if text:
                 found.append(text)
         return found
     action = payload.get("action")
     if isinstance(action, dict):
-        text = _as_text(action.get("command"))
+        text = as_text(action.get("command"))
         if text:
             found.append(text)
     raw = payload.get("arguments")
@@ -105,7 +105,7 @@ def _commands(agent: str, name: str, payload: dict[str, Any]) -> list[str]:
         except ValueError:
             args = None
         if isinstance(args, dict):
-            text = _as_text(args.get("command") or args.get("cmd"))
+            text = as_text(args.get("command") or args.get("cmd"))
             if text:
                 found.append(text)
     typed = payload.get("input")
@@ -124,7 +124,7 @@ def _call(agent: str, name: object, payload: dict[str, Any], when: str | None, r
         read.chamberlain = True
         return
     patterns: list[str] = []
-    for command in _commands(agent, label, payload):
+    for command in commands(agent, label, payload):
         summary = normalise.summarise(command)
         if summary.chamberlain:
             read.chamberlain = True

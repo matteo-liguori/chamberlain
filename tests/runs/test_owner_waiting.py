@@ -1,4 +1,4 @@
-"""What waits for the owner is led at the start of a session."""
+"""What waits for the owner is led at the start of a session (docs/contracts/06-memory.md)."""
 
 from typing import Any
 

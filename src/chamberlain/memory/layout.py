@@ -35,6 +35,7 @@ FILES: dict[str, tuple[str, ...]] = {
     # surface/schedule_install.py writes tick.err (macOS launch agent); `rotate` ages them all
     "logs": ("tick.err", "*.log"),
     "logs/live-test": ("*.json", "*.md"),  # livetest/report.py
+    "logs/agent-view": ("*.json", "*.md"),  # agentview/commands.py
     RUN_DIR: (
         "viewer.json",  # surface/viewer/presence.py
         "viewer-page.json",
