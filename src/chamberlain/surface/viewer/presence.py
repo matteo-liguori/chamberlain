@@ -7,7 +7,7 @@ a detached one (`viewer --browser`), which opens the browser itself.
 
 The viewer is one app-style window (Chrome, else Edge, in `--app` mode with its own profile in
 `run/viewer-browser`), opened once and reused. The page posts a heartbeat every 15 s; the viewer
-writes the time to `run/viewer-page.json`. While a page was seen in the last 45 s nothing new is
+writes the time to `run/viewer-page.json`. While a page was seen in the last 150 s nothing new is
 opened. A held reply for a live page is queued in `run/viewer-requests.json` and handed to the
 page in its next heartbeat reply. Only the launched address carries the token.
 """
@@ -229,8 +229,9 @@ def heartbeat(
     """The viewer's answer to the page's heartbeat: note it, hand over a waiting grant. A
     closing page says so, and the next session opens a window again at once."""
     if closed:
-        with contextlib.suppress(OSError):
-            (data_root / "run" / PAGE_FILE).unlink()
+        for name in (PAGE_FILE, LAUNCH_FILE):
+            with contextlib.suppress(OSError):
+                (data_root / "run" / name).unlink()
         return {"grant": None}
     mark_page_seen(data_root, now=now)
     return {"grant": take_grant(data_root, now=now)}
@@ -368,19 +369,19 @@ def open_viewer(
     answers: Callable[[int], bool] | None = None,
     grant: str | None = None,
     now: Now = system_seconds,
-) -> str:
-    """Show the viewer, on `grant` when given. Returns "already open" (a live page is reused; a
-    grant is queued for it), "reused" (a running viewer, new window) or "started" (a new viewer,
-    which opens its own window on its front page). Never the token."""
+) -> None:
+    """Show the viewer, on `grant` when given: a live page is reused (a grant is queued for it),
+    a running viewer gets a new window, else a new viewer starts and opens its own window on its
+    front page."""
     url = running_url(data_root, answers=answers)
     if url is not None:
         if page_alive(data_root, now=now):
             if grant is not None:
                 queue_grant(data_root, grant, now=now)
-            return "already open"
+            return
         show = opener or window_opener(data_root)
         show(url if grant is None else f"{url}&grant={grant}")
-        return "reused"
+        return
     spawn(
         [
             window_python(),
@@ -392,4 +393,3 @@ def open_viewer(
             "--browser",
         ]
     )
-    return "started"

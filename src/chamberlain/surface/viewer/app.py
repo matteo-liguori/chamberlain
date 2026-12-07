@@ -156,7 +156,6 @@ class ViewerApp:
         return [
             # start-up, the front page, the day's chat and the page's heartbeat
             route("GET", "/api/startup", read_api.startup),
-            route("GET", "/api/preferences", preferences_api.read),
             route("POST", "/api/preferences", preferences_api.save),
             route("GET", "/api/report", self._report),
             route("GET", "/api/chat", self._chat_read),
@@ -294,7 +293,7 @@ class ViewerApp:
         data = report_api.front(request.ctx, request.arg("run"), request.zone)
         data["restart_needed"] = self.restart_note()
         data["restart_expected"] = self.restart_expected()
-        data["sign_in"] = self._sign_ins.listing(request.ctx)
+        data["sign_in"] = signin_api.listing(request.ctx)
         return data
 
     def _chat_read(self, request: Request) -> dict[str, Any]:

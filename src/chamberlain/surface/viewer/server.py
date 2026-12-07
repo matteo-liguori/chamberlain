@@ -4,10 +4,10 @@ Contract: docs/contracts/05-grants.md (G-17, G-18). The server is the standard l
 single-threaded WSGI server bound to 127.0.0.1 on a random port; there is no option to bind
 anything else. The token is created here (a replacement after a self-restart, 07 A-41, takes
 the port and the token of the viewer it replaces instead), kept in memory and in
-`run/viewer.token`, and is handed only to the browser through the URL fragment, which is never
-sent to the server or
-printed. The store is opened in the thread that serves, because SQLite connections stay in
-the thread that made them.
+`run/viewer.token`, and is handed only to the browser through the URL fragment, which is
+never sent to the server or printed, except by `--print-url` for an agent's own browser (G-18).
+The store is opened in the thread that serves, because SQLite connections stay in the thread
+that made them.
 """
 
 import contextlib

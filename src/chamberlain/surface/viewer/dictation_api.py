@@ -1,19 +1,19 @@
 """Voice input for the viewer's chat box: status, the one-time download and transcription.
 
 Contract: docs/contracts/05-grants.md (G-23). The speech engine is `chamberlain.dictation`'s
-`DictationEngine`; the real one is imported lazily, so the viewer runs without it.
+`DictationEngine`; its runtime is optional and loaded only when a model is first used.
 `transcribe` is the one viewer route served off the server thread (see `server.py`), because
 a long transcription must not stop the report page and chat polling.
 """
 
-import importlib
 from collections.abc import Callable
 from dataclasses import asdict
 from pathlib import Path
 from threading import Lock
-from typing import Any, cast
+from typing import Any
 
 from chamberlain.dictation import MAX_WAV_BYTES, DictationEngine, DictationStatus
+from chamberlain.dictation.engine import LocalDictation
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
 TRANSCRIBE_PATH = "/api/dictation/transcribe"
@@ -26,13 +26,8 @@ UNAVAILABLE = (
 
 def local_engine(
     data_root: Path, wrap: Callable[[Callable[[], None]], Callable[[], None]]
-) -> DictationEngine | None:
-    """The speech engine for this data root, or None when its module is not installed."""
-    try:
-        module = importlib.import_module("chamberlain.dictation.engine")
-    except ImportError:
-        return None
-    return cast(DictationEngine, module.LocalDictation(data_root, wrap=wrap))
+) -> DictationEngine:
+    return LocalDictation(data_root, wrap=wrap)
 
 
 def _unavailable() -> dict[str, Any]:
@@ -67,8 +62,6 @@ class DictationAPI:
     def transcribe(self, wav: bytes) -> dict[str, Any]:
         if self._engine is None:
             raise ChamberlainError(ErrorCode.SOURCE_UNAVAILABLE, UNAVAILABLE)
-        if wav[:4] != b"RIFF" or wav[8:12] != b"WAVE":
-            raise ChamberlainError(ErrorCode.REQUEST_INVALID, "That is not a WAV recording.")
         if not self._busy.acquire(blocking=False):
             raise ChamberlainError(
                 ErrorCode.SOURCE_BUSY, "A recording is already being turned into text."

@@ -10,7 +10,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 TOKEN_HEADER = "X-Chamberlain-Token"
-LOOPBACK = frozenset({"127.0.0.1", "::1"})
+LOOPBACK = frozenset({"127.0.0.1"})
 SAME_SITE_OK = frozenset({"same-origin", "none"})
 ALLOWED_METHODS = frozenset({"GET", "POST"})
 JSON_TYPES = frozenset({"application/json"})

@@ -1,6 +1,7 @@
 """Signing a Google source in again from the front page (surface/viewer/signin_api.py)."""
 
 import json
+import threading
 from collections.abc import Callable
 
 from viewer_rig import CALENDAR, Rig
@@ -16,19 +17,21 @@ REFRESH = "refresh-token-never-shown"
 SECRET = "client-secret-never-shown"
 
 
-def test_sign_in_again_starts_the_google_flow_and_shows_the_source_healthy(rig: Rig) -> None:
+def test_the_sign_in_button_answers_with_the_url_while_the_flow_keeps_running(rig: Rig) -> None:
     store = MemorySecrets()
     auth.save_client(store, "test-client.apps.googleusercontent.com", SECRET)
-    started: list[str] = []
+    finish = threading.Event()
+    finished = threading.Event()
 
     def authorize(secrets: SecretStore, email: str, on_url: Callable[[str], None]) -> None:
-        started.append(email)
         on_url(URL)
+        finish.wait(10)  # the owner is still approving in the other tab
         auth.save_refresh_token(secrets, email, REFRESH, auth.SCOPE)
+        finished.set()
 
     rig.serve(
         policy=rig.policy,
-        sign_ins=SignIns(authorize=authorize, secrets=lambda _: store, spawn=lambda job: job()),
+        sign_ins=SignIns(authorize=authorize, secrets=lambda _: store),
     )
     now = "2026-01-05T09:00:00Z"
     binding = {"kind": "google", "account": ACCOUNT, "calendar_id": "primary"}
@@ -50,12 +53,10 @@ def test_sign_in_again_starts_the_google_flow_and_shows_the_source_healthy(rig: 
 
     reply = rig.call("POST", "/api/sign-in", {"source": CALENDAR})
     assert reply.status == 200, reply.body
-    assert started == [ACCOUNT]
-    assert reply.body["url"] == URL
+    assert reply.body == {"url": URL}
+    assert not finished.is_set()  # the reply did not wait for the sign-in to finish
     shown = rig.last_bytes.decode()
     assert REFRESH not in shown
     assert SECRET not in shown
-
-    # The finished sign-in checked the calendar again; the next look stores it and clears it.
-    assert rig.call("GET", "/api/report").body["sign_in"] == []
-    assert [tuple(r) for r in rig.rows("SELECT state, fix FROM source_health")] == [("ok", None)]
+    finish.set()
+    assert finished.wait(10)

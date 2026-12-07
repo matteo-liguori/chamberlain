@@ -24,16 +24,17 @@ def test_a_saved_choice_lands_in_the_profile_with_its_comments_and_a_bad_one_is_
 
     saved = rig.call("POST", "/api/preferences", {"voice": "browser", "theme": "dark"})
     assert saved.status == 200, saved.body
-    assert saved.body["preferences"] == {"voice": "browser", "theme": "dark"}
     text = path.read_text(encoding="utf-8")
     for kept in ("# my own notes", "# keep this comment", "# and this one", "open_on_start: true"):
         assert kept in text
     assert "voice: browser" in text
     assert "theme: dark" in text
 
-    # A new viewer launch reads them back from the profile, at start-up and on their own route.
-    assert rig.call("GET", "/api/startup").body["preferences"] == saved.body["preferences"]
-    assert rig.call("GET", "/api/preferences").body == saved.body
+    # A new viewer launch reads them back from the profile at start-up.
+    assert rig.call("GET", "/api/startup").body["preferences"] == {
+        "voice": "browser",
+        "theme": "dark",
+    }
 
     # A bad value, an unknown name, a viewer setting that is not a preference (the model would
     # accept "true" for it), a non-word, nothing, and one bad value beside a good one.

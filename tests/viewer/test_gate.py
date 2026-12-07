@@ -131,10 +131,6 @@ def test_g17_reads_need_the_token_but_not_an_origin(rig: Rig) -> None:
     assert rig.call("GET", "/api/grants?state=nonsense").status == 400
 
 
-def test_g17_a_loopback_ipv6_peer_is_allowed(rig: Rig) -> None:
-    assert rig.call("GET", "/api/overview", remote="::1").status == 200
-
-
 def test_g17_an_unknown_path_is_404_after_the_token_check(rig: Rig) -> None:
     assert rig.call("GET", "/api/nothing").status == 404
     assert rig.call("GET", "/api/nothing", token=None).status == 403

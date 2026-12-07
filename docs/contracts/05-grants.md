@@ -170,7 +170,10 @@ The writes module provides this endpoint; the viewer serves it.
   itself after an update (07 A-41, `viewer --resume-token`) reuses the token
   in that file, after checking it is the file the viewer wrote, so the open
   window keeps working; the token is read from the file, never from an
-  argument. This raises the bar against a manipulated agent; it is not
+  argument. The other exception is intended: `chamberlain viewer --print-url` (the default under
+  Claude Code) prints the one tokened address to the agent that runs it, so the agent's own
+  browser pane can open the viewer (`docs/scheduling.md`); no other command or tool does.
+  This raises the bar against a manipulated agent; it is not
   a sandbox, and the contract says so in `doctor`.
 - **G-19** Endpoints (JSON):
 
