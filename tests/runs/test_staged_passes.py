@@ -290,6 +290,21 @@ def test_items_left_undecided_are_asked_about_once_then_roll_into_the_report_sta
     assert left_over in _events(large.next(session=session, stage="report"))
 
 
+def test_the_report_stage_asks_once_for_a_report_that_was_not_kept(large: World) -> None:
+    session = large.start(0)["data"]["session"]
+    run = large.dispatch_run("first")
+    for stage in ("cards", "calendar"):
+        while not large.next(session=session, stage=stage)["stage_complete"]:
+            pass
+    notes: list[str] = []
+    reply = large.next(session=session, stage="report")
+    while not reply["stage_complete"]:
+        notes.append(reply.get("stage_note", ""))
+        reply = large.next(session=session, stage="report", handled=_events(reply))
+    assert sum(f"owner: {run}" in note for note in notes) == 1  # asked once, naming the run
+    assert "No report was kept" in reply["stage_note"]
+
+
 def test_a_later_stage_item_is_not_shown_early_as_a_notice_and_still_reaches_its_stage(
     large: World,
 ) -> None:
