@@ -2,8 +2,8 @@
 
 Routes:
 
-- `GET /api/report[?run=<handle>]`: today's report, pass statuses and owner actions, with access
-  to previous reports.
+- `GET /api/report[?run=<handle>]`: today's report, pass statuses and what needs the owner, with
+  access to previous reports.
 - `POST /api/local-events` and `POST /api/local-events/<id>/remove`: events only the viewer keeps.
   No tool of the agent reaches these two calls.
 """
@@ -20,10 +20,10 @@ from chamberlain.runs import repo as runs_repo
 from chamberlain.runs.models import RunRow, RunState
 from chamberlain.runs.plan import report_zone
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
-from chamberlain.surface.viewer import schedule_api
+from chamberlain.surface.viewer import complex_api, schedule_api
 from chamberlain.surface.viewer.routes import Request
 from chamberlain.surface.viewer.views import pick
-from chamberlain.writes import permission_tidy
+from chamberlain.writes import held, permission_tidy
 from chamberlain.writes import repo as writes_repo
 
 EARLIER_LIMIT = 40
@@ -51,6 +51,15 @@ def _needs_you(ctx: Context) -> list[dict[str, Any]]:
         pick(ask, "action", "card", "title", "card_title")
         | {"held_replies": held.get(ask.action, [])}
         for ask in asks
+    ]
+
+
+def _to_confirm(ctx: Context) -> list[dict[str, Any]]:
+    """Proposed permissions waiting for the owner's click; held drafts are drawn as drafts."""
+    return [
+        pick(grant, "handle", "title")
+        for grant in writes_repo.grants_in_states(ctx.db, (GrantState.PROPOSED,))
+        if held.pending_draft(ctx, grant) is None
     ]
 
 
@@ -166,6 +175,9 @@ def front(ctx: Context, chosen: str | None, zone: str) -> dict[str, Any]:
         "waiting": waiting,
         "needs_you": _needs_you(ctx),
         "permission_tidy": permission_tidy.pending(ctx),
+        "to_confirm": _to_confirm(ctx),
+        "larger_cards": complex_api.pending(ctx),
+        "run_now": schedule_api.run_now_offers(ctx),
         "upkeep": upkeep.cached_line(ctx),
         "now": ts(now),
     }

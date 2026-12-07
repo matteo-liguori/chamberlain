@@ -107,14 +107,14 @@ class World:
     def dispatch(self) -> dict[str, str] | None:
         return dispatch.tick(self.ctx, self.days)
 
-    def seed(self, kind: str, count: int) -> list[str]:
+    def seed(self, kind: str, count: int, subjects: list[str] | None = None) -> list[str]:
         """Open events of a kind, as the tick's detectors would have left them."""
         handles: list[str] = []
-        for _ in range(count):
+        for number in range(count):
             handle = new_handle(HandleKind.EVENT)
             draft = EventDraft(
                 EventKind(kind),
-                new_handle(HandleKind.CARD),
+                subjects[number] if subjects else new_handle(HandleKind.CARD),
                 "Something to see to.",
                 PRIORITY[EventKind(kind)],
             )
@@ -223,7 +223,12 @@ def test_a_small_pass_is_one_prompt_that_works_every_stage_in_order(world: World
 def large(world: World) -> World:
     """Nine items in two stages: a pass too big for one turn."""
     world.at(9)
-    world.seed("user.note", 6)
+    cards = world.open_cards(6)
+    world.ctx.db.execute(  # older over-cap cards, already checked: only their trim is due
+        "UPDATE cards SET over_cap = 1, created_at = '2025-12-01T00:00:00Z', checked_at = ?",
+        (stamp(world.clock),),
+    )
+    world.seed("card.review_due", 6, cards)
     world.seed("calendar.conflict", 3)
     assert (world.dispatch() or {}).get("state") == "queued"
     return world
@@ -235,7 +240,7 @@ def test_a_large_pass_queues_one_prompt_per_stage_in_order_and_only_the_first_st
     prompts = large.codex.sent
     assert len(prompts) == 3
     for number, (stage, found) in enumerate(
-        (("cards", "6 notes from the owner"), ("calendar", "3 calendar conflicts"), ("report", "")),
+        (("cards", "6 card reviews"), ("calendar", "3 calendar conflicts"), ("report", "")),
         1,
     ):
         assert prompts[number - 1].find(f"Stage {number} of 3: {stage}") >= 0
@@ -251,11 +256,11 @@ def test_a_large_pass_queues_one_prompt_per_stage_in_order_and_only_the_first_st
 def test_next_by_stage_offers_only_that_stage_and_says_when_it_is_complete(large: World) -> None:
     started = large.start(0)
     session = started["data"]["session"]
-    assert {w["kind"] for w in started["data"]["work"]} == {"user.note"}
-    assert started["data"]["more_work"] == 1
+    assert {w["kind"] for w in started["data"]["work"]} == {"card.review_due"}
+    assert started["data"]["more_work"] == 2  # the sixth review and the card the rotation picked
 
     last = large.next(session=session, stage="cards", handled=_events(started["data"]))
-    assert [w["kind"] for w in last["work"]] == ["user.note"]
+    assert {w["kind"] for w in last["work"]} == {"card.review_due", "card.rotation_due"}
     assert last["stage_complete"] is False
     # Later stages find the session from the pass's own dispatch code.
     done = large.next(

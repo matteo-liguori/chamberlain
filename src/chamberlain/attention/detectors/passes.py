@@ -1,39 +1,19 @@
-"""Detectors fed by the viewer's notes and answers, the update checker and the runs track.
+"""Detectors fed by the owner's answers, the update checker and the runs track.
 
-`user.note` comes from the viewer's notes, `update.available` from the update checker's
-recorded tag and `schedule.pass_due` from the schedule record (the runs track's tables, read
-through `collect`). A detector only reads `DetectorInput` (A-5).
+`owner.action_answered` comes from the owner's answers in the viewer, `update.available` from
+the update checker's recorded tag and `schedule.pass_due` from the schedule record (the runs
+track's tables, read through `collect`). A detector only reads `DetectorInput` (A-5).
 """
 
 from collections.abc import Iterable
 
 from chamberlain.attention.models import DetectorInput, EventAttrs, EventDraft, draft
 from chamberlain.domain.events import EventKind
-from chamberlain.limits import SUMMARY_MAX
-
-NOTE_PREFIX = "Note from the user: "
 
 
 def owner_action_answered(data: DetectorInput) -> Iterable[EventDraft]:
     for action in data.owner_answers:
         yield draft(EventKind.OWNER_ACTION_ANSWERED, action, "The owner answered an action.")
-
-
-def user_note(data: DetectorInput) -> Iterable[EventDraft]:
-    """Show general notes inline and point to the full text for card notes."""
-    for note in data.notes:
-        summary = (
-            (NOTE_PREFIX + note.text)[:SUMMARY_MAX]
-            if note.card is None
-            else f"Owner note #{note.id} on this card."
-        )
-        yield draft(
-            EventKind.USER_NOTE,
-            note.card,
-            summary,
-            EventAttrs(note_id=note.id if note.card is not None else None),
-            discriminator=str(note.id),
-        )
 
 
 def update_available(data: DetectorInput) -> Iterable[EventDraft]:

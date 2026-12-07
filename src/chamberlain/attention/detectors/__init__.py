@@ -27,7 +27,6 @@ DETECTORS: dict[EventKind, Detector] = {
     EventKind.SOURCE_SIGN_IN_NEEDED: sources.source_sign_in_needed,
     EventKind.CALENDAR_CONFLICT: calendar.calendar_conflict,
     EventKind.CALENDAR_LABEL_NEEDED: calendar.calendar_label_needed,
-    EventKind.USER_NOTE: passes.user_note,
     EventKind.OWNER_ACTION_ANSWERED: passes.owner_action_answered,
     EventKind.STORAGE_OVER_BUDGET: operations.over_budget,
     EventKind.STORAGE_ORPHANS: operations.orphans,

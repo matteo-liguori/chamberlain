@@ -1,8 +1,8 @@
 /* The calendar page: colour ribbons per calendar, bands for multi-day events, and the gold,
    pulsing border of an important date. Ported from the old dashboard; nothing is inline. */
-.calendar-heading, .controls { display: flex; align-items: center; flex-wrap: wrap; gap: 0.45rem; }
-.calendar-heading { justify-content: space-between; gap: 0.85rem; margin-bottom: 0.9rem; }
-.calendar-heading h2 { margin: 0; }
+.section-heading, .controls { display: flex; align-items: center; flex-wrap: wrap; gap: 0.45rem; }
+.section-heading { justify-content: space-between; gap: 0.85rem; margin-bottom: 0.9rem; }
+.section-heading h2 { margin: 0; }
 .controls :is(button, input, select), #reports {
   min-height: 2.5rem;
   background: var(--panel);

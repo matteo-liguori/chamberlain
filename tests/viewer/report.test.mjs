@@ -76,7 +76,8 @@ function setup() {
     problem: error => el("p", { text: error.message }),
     markdown: text => el("p", { text }),
     dayLabel: day => day,
-    sections: { needs: [] },
+    fullScreen: () => {},
+    drawLargerCards: parent => parent.replaceChildren(),
     owner: { mount: () => draft, refresh: () => { refreshes++; } },
     api: (method, path) => new Promise(resolve => requests.push({ method, path, resolve })),
   };

@@ -36,7 +36,7 @@ def test_g17_the_shell_needs_no_token_but_holds_no_records(rig: Rig) -> None:
 
 
 def test_g17_every_response_carries_the_hardening_headers(rig: Rig) -> None:
-    for path in ("/", "/api/overview", "/api/grants", "/nope"):
+    for path in ("/", "/api/uncertain", "/api/grants", "/nope"):
         rig.call("GET", path)
         headers = rig.last_headers
         assert headers["Cache-Control"] == "no-store"
@@ -79,8 +79,8 @@ def test_g17_a_missing_or_wrong_token_is_403_audited_and_changes_nothing(rig: Ri
     path = f"/api/grants/{handle}/confirm"
     assert rig.call("POST", path, body, token=None).status == 403
     assert rig.call("POST", path, body, token="wrong").status == 403
-    assert rig.call("GET", "/api/overview", token=None).status == 403
-    assert rig.call("GET", "/api/overview", token="wrong").status == 403
+    assert rig.call("GET", "/api/uncertain", token=None).status == 403
+    assert rig.call("GET", "/api/uncertain", token="wrong").status == 403
     assert repo.get_grant(rig.ctx.db, handle).state is GrantState.PROPOSED  # type: ignore[union-attr]
     rows = rejected(rig)
     assert len(rows) == 4
@@ -101,8 +101,8 @@ def test_g17_a_wrong_origin_host_peer_or_fetch_site_is_403(rig: Rig) -> None:
         rig.call("POST", path, body, host=None),
         rig.call("POST", path, body, remote="10.1.2.3"),
         rig.call("POST", path, body, headers={"Sec-Fetch-Site": "cross-site"}),
-        rig.call("GET", "/api/overview", host="localhost:5555"),
-        rig.call("GET", "/api/overview", host=None),
+        rig.call("GET", "/api/uncertain", host="localhost:5555"),
+        rig.call("GET", "/api/uncertain", host=None),
         rig.call("GET", "/", token=None, host="evil.example"),
         rig.call("GET", "/", token=None, host=None),
     ]
@@ -118,8 +118,8 @@ def test_g17_a_post_must_be_json_and_the_method_must_be_get_or_post(rig: Rig) ->
     )
     assert rig.call("POST", f"/api/grants/{handle}/keep", {}, content_type=None).status == 415
     for method in ("PUT", "DELETE", "PATCH", "OPTIONS", "HEAD"):
-        assert rig.call(method, "/api/overview").status == 405
-    assert rig.call("GET", "/api/overview").status == 200
+        assert rig.call(method, "/api/uncertain").status == 405
+    assert rig.call("GET", "/api/uncertain").status == 200
     assert rig.last_headers["Content-Type"] == "application/json"
 
 

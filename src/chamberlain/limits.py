@@ -60,7 +60,6 @@ CARD_MILESTONE_ACTIONS_MAX: Final = 20
 """Open important (appointment milestone) actions on one card, counted apart from the 7."""
 ACTION_TITLE_MAX: Final = 160
 NOTE_MAX: Final = 1_000
-CARD_OWNER_NOTE_MAX: Final = 2_000
 NOTES_PER_ACTION_MAX: Final = 5
 EVIDENCE_MAX: Final = 2_000
 EVIDENCE_PER_OPEN_CARD_TARGET: Final = 15

@@ -74,7 +74,7 @@ card and give a short reason. **Nothing changes until you agree.**
   in all. Its other limits stay the same.
 - **No quota.** Approve as many as you like; your click is the control.
 - **If you decline,** the assistant is told and may not ask again for that card for 30 days.
-- **Taking it back.** The Cards page marks each larger card and why. **Take the larger limit
+- **Taking it back.** Cards in the viewer marks each larger card and why. **Take the larger limit
   back** returns it to the normal limits straight away. If the card is then too big, nothing
   is cut: it is marked for trimming and the assistant shortens it.
 - The assistant has no way to approve its own request. Every request and every answer is

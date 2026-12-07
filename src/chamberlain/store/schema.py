@@ -70,7 +70,7 @@ TABLES: dict[str, tuple[DataClass, Track]] = {
     "schedules": (_D.RECORDS, _T.RUNS),
     "runs": (_D.RECORDS, _T.RUNS),
     "pass_dispatches": (_D.RECORDS, _T.RUNS),
-    "user_notes": (_D.EPHEMERAL, _T.RUNS),
+    "user_notes": (_D.EPHEMERAL, _T.RUNS),  # unused; owner notes went to chat (Q5)
     "run_reports": (_D.RECORDS, _T.RUNS),
     "report_updates": (_D.RECORDS, _T.RUNS),
     "report_review_offers": (_D.EPHEMERAL, _T.RUNS),

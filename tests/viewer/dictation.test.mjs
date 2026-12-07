@@ -122,8 +122,7 @@ test("dictated text lands at the cursor in the draft and is never sent", async (
   const V = {
     el,
     preferences: { voice: "browser" },
-    register: () => {},
-    openView: () => {},
+    fullScreen: () => {},
     api: (method, path, body) => {
       requests.push({ method, path, body });
       return Promise.resolve({ day: "2026-11-30", today: "2026-11-30", thread: "t", fallback: null, items: [], after: 0, days: [] });
@@ -138,7 +137,7 @@ test("dictated text lands at the cursor in the draft and is never sent", async (
   vm.runInNewContext(dictation, context);
   vm.runInNewContext(chat, context);
 
-  const panel = V.chat.sidebar();
+  const panel = V.chat.panel();
   document.append(panel);
   await flush();
   const field = panel.find(node => node.tag === "textarea");

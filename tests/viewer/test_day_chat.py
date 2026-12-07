@@ -17,7 +17,7 @@ from chamberlain.ports.clock import Clock
 from chamberlain.surface.agent import app_server
 from chamberlain.surface.agent.codex import CodexAdapter, Thread
 from chamberlain.surface.agent.days import DayChats, manual_marker, morning_marker, registry
-from chamberlain.surface.viewer import chat_api, owner_api, views
+from chamberlain.surface.viewer import chat_api, owner_api
 from chamberlain.surface.viewer.chat_api import ChatAPI
 from chamberlain.surface.viewer.restart import Activity
 from support.rollout import message as _message
@@ -226,10 +226,6 @@ def test_two_chats_on_one_day_use_the_busiest_and_say_so(rig: Rig, tmp_path: Pat
     assert "2 Codex chats" in opened.body["notice"]
     assert rig.call("POST", "/api/chat", {"text": "Hello?"}).status == 200
     assert desktop.sent == [(newer_id, "Hello?")]
-    # The Schedule page draws with the same notice instead of failing.
-    enabled = replace(rig.app.context, dispatch_passes=True)
-    shown = views.runs(enabled, api.days)
-    assert "2 Codex chats" in shown["dispatch"]["notice"]
     # Later activity in the other chat does not move the day's chat: the registry wins.
     os.utime(older, (3_000, 3_000))
     api.days._resolved.clear()  # pyright: ignore[reportPrivateUsage]

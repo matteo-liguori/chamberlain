@@ -69,18 +69,6 @@ def next_step(event: EventRow) -> NextStep:
             "body",
             "Read the list, then keep what you find. Leave it out of any report.",
         )
-    if kind is EventKind.USER_NOTE:
-        if attrs.note_id is not None:
-            return _open(
-                event.handle,
-                "body",
-                "Read the owner's note, open its card for context, then mark it handled.",
-            )
-        return NextStep(
-            tool=ToolName.NEXT,
-            args={},
-            why="The note is in the line above. Act on it, then mark it handled.",
-        )
     if kind is EventKind.ACTION_DUE and attrs.card is not None:
         return _open(
             attrs.card,

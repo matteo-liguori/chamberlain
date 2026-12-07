@@ -20,7 +20,6 @@ def test_a1_event_kinds_have_exact_public_names() -> None:
         "SOURCE_SIGN_IN_NEEDED": "source.sign_in_needed",
         "CALENDAR_CONFLICT": "calendar.conflict",
         "CALENDAR_LABEL_NEEDED": "calendar.label_needed",
-        "USER_NOTE": "user.note",
         "OWNER_ACTION_ANSWERED": "owner.action_answered",
         "STORAGE_OVER_BUDGET": "storage.over_budget",
         "STORAGE_ORPHANS": "storage.orphans",

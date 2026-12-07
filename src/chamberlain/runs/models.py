@@ -58,12 +58,3 @@ class ReportUpdate:
     updated_at: str
     session: str | None
     pass_run: str | None
-
-
-@dataclass(frozen=True)
-class NoteRow:
-    id: int
-    text: str
-    state: str
-    created_at: str
-    card: str | None

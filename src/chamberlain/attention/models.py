@@ -12,7 +12,6 @@ from chamberlain.limits import SUMMARY_MAX
 from chamberlain.memory.repo import ActionLine, CardRow
 from chamberlain.memory.rotation import RotationCard
 from chamberlain.review.repo import RoundRow
-from chamberlain.runs.models import NoteRow
 from chamberlain.runs.repo import DueRun
 from chamberlain.schema.base import CardHandle, GrantHandle, Model, SourceId
 from chamberlain.writes.repo import GrantAlert, OperationAlert, SendRow
@@ -41,7 +40,6 @@ class EventAttrs(Model):
     until: str | None = None
     """A calendar conflict: when the overlap ends."""
     permissions: tuple[PermissionUse, ...] | None = None
-    note_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -243,7 +241,6 @@ class DetectorInput:
     """`found_at` of the latest held quarantine batch, if any."""
     orphan_count: int = 0
     runs_due: tuple[DueRun, ...] = ()
-    notes: tuple[NoteRow, ...] = ()
     owner_answers: tuple[str, ...] = ()
     calendar_slots: tuple[CalendarSlot, ...] = ()
     decided_pairs: frozenset[tuple[str, str]] = frozenset()

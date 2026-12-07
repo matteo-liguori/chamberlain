@@ -163,6 +163,11 @@ This is the agent's memory. It stays.
 | Cards and Timeline as one view with two modes | Do | −50 | −100 |
 | Asks in three kinds (3.5) | Do | +120 | +80 |
 
+Done 7 Dec: one page, no tabs; Needs you, the report, the calendar, Cards (Cards, Timeline and
+Permissions in force) and chat, each able to fill the window. Run now moved to the report;
+pausing a schedule went with the Schedule page. Notes went (Q5): the `user.note` event, the card
+notes in `open` and the viewer's note boxes. The pass agent can be switched from the chat.
+
 ### 2.6 What looks like theatre but is not
 
 - Journal row before a send, one idempotency token, and "uncertain is settled by reading".

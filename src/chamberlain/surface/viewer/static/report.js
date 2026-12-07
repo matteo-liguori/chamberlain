@@ -1,6 +1,7 @@
 "use strict";
-// The front page: the newest pass report, drawn from the blocks the server sends. Text is only ever
-// set with textContent (the markdown renderer in markdown.js builds nodes, never markup).
+// Needs you and the report on the front page: what waits for the owner, and the newest pass report
+// drawn from the blocks the server sends. Text is only ever set with textContent (the markdown
+// renderer in markdown.js builds nodes, never markup).
 (function () {
   var V = window.ChamberlainViewer;
   if (!V) return;
@@ -41,7 +42,7 @@
     parent.replaceChildren();
     (items || []).forEach(function (item) {
       function choose(decision) {
-        V.post("/api/permission-tidy/" + encodeURIComponent(item.action) + "/" + decision, {}, V.render);
+        V.post("/api/permission-tidy/" + encodeURIComponent(item.action) + "/" + decision, {}, V.refresh);
       }
       var card = el("section", { class: "card", id: item.action });
       card.appendChild(el("h3", { text: "Remove permission: " + item.title + "?" }));
@@ -81,13 +82,15 @@
     });
   };
 
-  V.sections.needs.push(function (box) {
-    var area = el("div", {});
-    box.appendChild(area);
-    V.api("GET", "/api/permission-tidy").then(function (data) {
-      V.drawPermissionTidy(area, data.permission_tidy);
-    }, function (error) { area.appendChild(V.problem(error)); });
-  });
+  // Permissions the agent proposed: each opens in the grant dialog with exactly what it allows.
+  function drawToConfirm(parent, items) {
+    parent.replaceChildren();
+    items.forEach(function (grant) {
+      parent.appendChild(el("section", { class: "card" },
+        el("h3", { text: "Permission to confirm: " + grant.title }),
+        el("button", { class: "act primary", text: "Open", onclick: function () { V.openGrant(grant.handle); } })));
+    });
+  }
 
   function drawBlock(block) {
     var box = el("section", { class: "report-block" });
@@ -143,7 +146,7 @@
       else line.append(" Check the activity timeline for writes.");
       if (pass.write_activity !== false || !pass.run_again) {
         line.appendChild(el("button", { class: "act", text: "View activity", onclick: function () {
-          V.openView("timeline");
+          V.showCards("timeline");
         } }));
       }
     }
@@ -163,16 +166,21 @@
     return line;
   }
 
-  V.reportFront = function (initialDay) {
-    var permissions = el("div", {});
-    var signIns = el("div", {});
+  V.reportFront = function () {
+    // What needs the owner besides the asks: one part per key of the report reply, redrawn only
+    // when it changes, so a half-typed answer is never lost.
+    var parts = [["sign_in", V.drawSignIns], ["to_confirm", drawToConfirm],
+      ["larger_cards", V.drawLargerCards], ["permission_tidy", V.drawPermissionTidy]].map(function (part) {
+      return { name: part[0], draw: part[1], node: el("div", {}), shown: "", has: false };
+    });
     var empty = V.empty("Nothing is waiting for you.");
     empty.hidden = true;
-    var hasPermissions = false, hasAsks = true, hasSignIns = false;
-    function showEmpty() { empty.hidden = hasAsks || hasPermissions || hasSignIns; }
+    var hasAsks = true;
+    function showEmpty() { empty.hidden = hasAsks || parts.some(function (part) { return part.has; }); }
     var needs = V.owner.mount(function (counted) { hasAsks = counted; showEmpty(); });
+    var needsHeading = el("div", { class: "section-heading" }, el("h2", { id: "needs-you-title", text: "Needs you" }));
     var cards = el("section", { class: "needs-you", "aria-labelledby": "needs-you-title" },
-      el("h2", { id: "needs-you-title", text: "Needs you" }), signIns, needs, permissions, empty);
+      needsHeading, parts[0].node, needs, parts[1].node, parts[2].node, parts[3].node, empty);
     var dates = el("select", { id: "reports", "aria-label": "Select report date" });
     var restart = el("p", { class: "warn" });
     restart.hidden = true;
@@ -185,17 +193,21 @@
     earlier.hidden = true;
     var noReport = V.empty("No report is available for this day.");
     noReport.hidden = true;
+    var runNow = el("p", { class: "report-status" });
     var feedback = el("div", {});
-    var body = el("div", { "aria-live": "polite" }, restart, status, upkeep, current, earlier, noReport, feedback);
-    var reports = el("section", { class: "report-panel", "aria-labelledby": "reports-title" },
-      el("div", { class: "calendar-heading" }, el("h2", { id: "reports-title", text: "Report" }), dates), body);
-    var day = initialDay || ""; // An empty selection follows today's report.
+    var body = el("div", { "aria-live": "polite" }, restart, status, runNow, upkeep, current, earlier, noReport, feedback);
+    var reportTools = el("div", { class: "heading-tools" }, dates);
+    var reportHeading = el("div", { class: "section-heading" }, el("h2", { id: "reports-title", text: "Report" }), reportTools);
+    var reports = el("section", { class: "report-panel", "aria-labelledby": "reports-title" }, reportHeading, body);
+    V.fullScreen(cards, needsHeading);
+    V.fullScreen(reports, reportTools);
+    var day = ""; // An empty selection follows today's report.
     var latest;
     var ticket = 0;
     var pending = false;
     var refreshAgain = false;
     var timer;
-    var shownDay, shownOptions, shownPermissions, shownSignIns, shownCurrent, shownHistory;
+    var shownDay, shownOptions, shownRunNow, shownCurrent, shownHistory;
     var passRows = new Map();
 
     function live() { return activeFront === front && reports.isConnected; }
@@ -252,6 +264,25 @@
       });
     }
 
+    // A pass due today that has not started: Run now starts it in the day chat.
+    function drawRunNow(schedules) {
+      var key = JSON.stringify(schedules);
+      if (key === shownRunNow) return;
+      shownRunNow = key;
+      runNow.replaceChildren();
+      runNow.hidden = !schedules.length;
+      schedules.forEach(function (schedule) {
+        var button = el("button", { class: "act", text: "Run the " + passName(schedule) + " now", onclick: function () {
+          button.disabled = true;
+          V.api("POST", "/api/runs", { action: "run_now", schedule: schedule }).then(refreshFront, function (error) {
+            runNow.appendChild(el("span", { class: "warn", role: "status", text: error.message }));
+            button.disabled = false;
+          });
+        } });
+        runNow.appendChild(button);
+      });
+    }
+
     function drawDates(data) {
       var options = Array.from(new Set([data.today].concat(data.report_days, day ? [day] : [])));
       var key = JSON.stringify(options);
@@ -268,22 +299,16 @@
       var first = !latest;
       latest = data;
       V.zone = data.timezone;
-      var tidy = data.permission_tidy || [];
-      var key = JSON.stringify(tidy);
-      if (key !== shownPermissions) {
-        hasPermissions = tidy.length > 0;
-        V.drawPermissionTidy(permissions, tidy);
-        shownPermissions = key;
+      parts.forEach(function (part) {
+        var items = data[part.name] || [];
+        var key = JSON.stringify(items);
+        if (key === part.shown) return;
+        part.shown = key;
+        part.has = items.length > 0;
+        part.draw(part.node, items);
         showEmpty();
-      }
-      var signInList = data.sign_in || [];
-      var signInKey = JSON.stringify(signInList);
-      if (signInKey !== shownSignIns) {
-        hasSignIns = signInList.length > 0;
-        V.drawSignIns(signIns, signInList);
-        shownSignIns = signInKey;
-        showEmpty();
-      }
+      });
+      drawRunNow(data.run_now || []);
       if (V.update) V.update.expectRestart(!!data.restart_expected);
       restart.textContent = data.restart_needed || "";
       restart.hidden = !data.restart_needed;

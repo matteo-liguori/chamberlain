@@ -31,7 +31,6 @@ from chamberlain.schema.tools import (
     AttachmentInfo,
     CalendarEventView,
     CardLink,
-    CardOwnerNote,
     ContactView,
     EventView,
     EvidenceView,
@@ -114,7 +113,6 @@ def _card(ctx: Context, request: OpenRequest) -> OpenResponse:
         CardLink(handle=row["handle"], kind=row["kind"], content=_link_line(ctx, row["handle"]))
         for row in rows
     )
-    notes = runs_repo.card_notes(ctx.db, card.handle)
     return OpenResponse(
         handle=card.handle,
         view=card,
@@ -123,14 +121,6 @@ def _card(ctx: Context, request: OpenRequest) -> OpenResponse:
         upkeep=rotation.card_upkeep(ctx.db, card.handle)
         if attention_repo.rotation_pending(ctx.db, card.handle)
         else None,
-        owner_notes=tuple(
-            CardOwnerNote(
-                id=note.id, preview=one_line(note.text, ContentKind.STORED_TEXT, card.handle)
-            )
-            for note in notes[:3]
-        )
-        or None,
-        owner_notes_total=len(notes) or None,
     )
 
 
@@ -312,16 +302,6 @@ def _event(ctx: Context, request: OpenRequest) -> OpenResponse:
     if row.kind is EventKind.HARNESS_REVIEW and request.part is OpenPart.BODY:
         content, window = _page(brief(ctx), request, ContentKind.STORED_TEXT)
         return OpenResponse(handle=handle, view=view, content=content, range=window)
-    if (
-        row.kind is EventKind.USER_NOTE
-        and request.part is OpenPart.BODY
-        and row.subject is not None
-        and row.attrs.note_id is not None
-    ):
-        note = runs_repo.pending_card_note(ctx.db, row.attrs.note_id, row.subject)
-        if note is not None:
-            content, window = _page(note, request, ContentKind.STORED_TEXT)
-            return OpenResponse(handle=handle, view=view, content=content, range=window)
     if row.kind is EventKind.GRANT_TIDY_DUE and request.part is OpenPart.BODY:
         lines = [
             f"{p.title} ({p.grant}): {p.uses} uses"

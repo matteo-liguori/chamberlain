@@ -1,4 +1,4 @@
-"""Viewer notes (`user.note`) and the tag checker (`update.available`)."""
+"""The tag checker (`update.available`)."""
 
 import subprocess
 from typing import Any
@@ -6,10 +6,7 @@ from typing import Any
 import pytest
 from runs_rig import Rig
 
-from chamberlain.app.wiring import COMPACTORS, run_tick
-from chamberlain.memory.sweeper import sweep
-from chamberlain.runs import repo
-from chamberlain.runs.notes import add_note, clean_note, withdraw_note
+from chamberlain.app.wiring import run_tick
 from chamberlain.runs.updates import (
     check_for_update,
     git_tag_lister,
@@ -18,54 +15,10 @@ from chamberlain.runs.updates import (
     parse_tag,
     recorded_update,
 )
-from chamberlain.schema.errors import ChamberlainError
-from chamberlain.writes import repo as write_repo
 
 
 def live(rig: Rig, kind: str) -> list[Any]:
     return rig.rows("SELECT * FROM events WHERE kind = ? AND state IN ('new', 'delivered')", kind)
-
-
-def test_a_viewer_note_becomes_a_user_note_event_until_it_is_withdrawn(rig: Rig) -> None:
-    number = add_note(rig.ctx, "  Please   chase the\nplumber on Friday ")
-    run_tick(rig.app)
-    events = live(rig, "user.note")
-    assert [e["summary"] for e in events] == [
-        "Note from the user: Please chase the plumber on Friday"
-    ]
-    started = rig.start()
-    assert [w["kind"] for w in started["data"]["work"]] == ["user.note"]
-    withdraw_note(rig.ctx, number)
-    run_tick(rig.app)
-    assert live(rig, "user.note") == []
-
-
-def test_a_note_audits_a_hash_never_its_text(rig: Rig) -> None:
-    add_note(rig.ctx, "private words here")
-    rows = [r for r in write_repo.audit_rows(rig.ctx.db) if r.kind == "user.note"]
-    assert len(rows) == 1
-    assert rows[0].actor == "human:viewer"
-    assert "private words" not in rows[0].summary
-    assert rows[0].payload_sha256 is not None
-
-
-def test_a_note_must_be_one_short_printable_line_and_1_related_checks(rig: Rig) -> None:
-    # a_note_must_be_one_short_printable_line
-    for text in ["", "   ", "x" * 151, "bell\x07"]:
-        with pytest.raises(ChamberlainError):
-            clean_note(text)
-
-    # a_note_stops_raising_after_seven_days_and_is_deleted_after_fourteen
-    add_note(rig.ctx, "old note")
-    run_tick(rig.app)
-    assert len(live(rig, "user.note")) == 1
-    rig.clock.advance(hours=8 * 24)
-    run_tick(rig.app)
-    assert live(rig, "user.note") == []
-    assert len(repo.notes_since(rig.ctx.db, "2000-01-01T00:00:00Z")) == 1
-    rig.clock.advance(hours=7 * 24)
-    sweep(rig.ctx, rig.clock.now(), compactors=COMPACTORS)
-    assert repo.notes_since(rig.ctx.db, "2000-01-01T00:00:00Z") == []
 
 
 def test_tags_are_ordered_by_release_and_only_well_and_1_related_checks(

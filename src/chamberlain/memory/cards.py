@@ -29,7 +29,7 @@ from chamberlain.memory import repo
 from chamberlain.memory.artifacts import ArtifactService
 from chamberlain.memory.caps import NORMAL, Caps, caps_for, status_of
 from chamberlain.ports.clock import Clock
-from chamberlain.runs.repo import has_pending_card_note, running_pass_for_session
+from chamberlain.runs.repo import running_pass_for_session
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.schema.tools import ActionView, AskKind, CardView, NoteView
 from chamberlain.store.db import transaction
@@ -285,12 +285,6 @@ class CardService:
         with transaction(self._db):
             self._open_card(handle, expected_version)
             outcome = self._outcome(outcome)
-            if has_pending_card_note(self._db, handle):
-                raise ChamberlainError(
-                    ErrorCode.REQUEST_INVALID,
-                    "This card still has a pending note from the owner.",
-                    fix="Read and act on the note, then mark its event handled before closing.",
-                )
             actions = repo.action_handles(self._db, handle, open_only=False)
             for action in repo.action_handles(self._db, handle, open_only=True):
                 repo.end_action(

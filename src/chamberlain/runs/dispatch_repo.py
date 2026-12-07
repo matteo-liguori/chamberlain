@@ -1,6 +1,5 @@
 """SQL for durable Desktop pass dispatches. Writes join the caller's transaction."""
 
-import json
 import sqlite3
 from dataclasses import dataclass
 from typing import Literal
@@ -118,20 +117,3 @@ def started_by_token(db: sqlite3.Connection, token: str) -> Dispatch | None:
         (token,),
         _dispatch,
     )
-
-
-def previous_attempts(db: sqlite3.Connection, runs: list[str]) -> dict[str, list[dict[str, str]]]:
-    """The earlier attempts of each of these runs, in one query (runs with none are absent)."""
-    rows = db.execute(
-        "SELECT run, previous_started_at AS started_at, previous_finished_at AS finished_at "
-        "FROM pass_dispatches WHERE run IN (SELECT value FROM json_each(?)) AND state = 'started' "
-        "AND previous_started_at IS NOT NULL AND previous_finished_at IS NOT NULL "
-        "ORDER BY previous_started_at",
-        (json.dumps(runs),),
-    )
-    found: dict[str, list[dict[str, str]]] = {}
-    for row in rows:
-        found.setdefault(row["run"], []).append(
-            {"started_at": row["started_at"], "finished_at": row["finished_at"]}
-        )
-    return found

@@ -144,11 +144,11 @@ class Viewer:
 
     def serve_forever(self) -> None:
         """Serve until `shutdown`. Opens the store in this thread and closes it afterwards."""
-        app = self._open_app()
+        apps = [self._open_app()]  # reopened when the owner switches the pass agent
         try:
             activity = Activity()
             viewer_app = ViewerApp(
-                lambda: app.context,
+                lambda: apps[0].context,
                 token=self._token,
                 origin=self.origin,
                 policy=self._policy,
@@ -158,16 +158,21 @@ class Viewer:
             )
             self._server.set_app(viewer_app)
             if isinstance(self._server, _Server):
-                self._server.on_idle = lambda: self._idle(viewer_app)
+                self._server.on_idle = lambda: self._idle(viewer_app, apps)
                 self._server.activity = activity
             self._server.serve_forever(poll_interval=0.2)
         finally:
-            app.close()
+            apps[0].close()
 
-    def _idle(self, viewer_app: ViewerApp) -> None:
-        """Between requests, on the serving thread: audit what other threads queued, and hand
-        over to a replacement when the code is out of date and nothing is running."""
+    def _idle(self, viewer_app: ViewerApp, apps: list[App]) -> None:
+        """Between requests, on the serving thread: audit what other threads queued, reopen the
+        store after an agent switch (the app reads the agent from the profile when it opens),
+        and hand over to a replacement when the code is out of date and nothing is running."""
         viewer_app.write_refusals()
+        if viewer_app.agent_switched:
+            viewer_app.agent_switched = False
+            old, apps[0] = apps[0], self._open_app()
+            old.close()
         server = self._server
         if self._restart is None or self._handing_over or not isinstance(server, _Server):
             return

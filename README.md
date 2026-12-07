@@ -189,9 +189,9 @@ any Message-ID not found. Messages are looked up in every configured mailbox and
 The cleaner deletes exports after a week: copy the zip elsewhere to keep it.
 ## The report
 
-The written report of each scheduled pass is on the viewer's front page, the Calendar: today's
-reports sit below the calendar, and any earlier day's open from the date list or by clicking a
-day. The Schedule tab lists the pass times and each recent pass's state.
+The written report of each scheduled pass is on the viewer's one page, beside the calendar: today's
+report is shown, and any earlier day's opens from the date list or by clicking a day. A pass that
+stopped early offers Run again; one due and not started offers Run now.
 
 - **Who writes what.** The assistant writes the whole day's report in its own words, from a short
   guide and the facts the harness gives it (source problems, what waits for you, important dates,

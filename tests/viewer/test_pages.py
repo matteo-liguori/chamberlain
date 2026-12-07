@@ -66,6 +66,7 @@ def add_action(
 def test_startup_names_the_agent_and_needs_the_token(rig: Rig) -> None:
     assert get(rig, "/api/startup") == {
         "agent": "codex",
+        "agents": {"codex": "Codex", "claude": "Claude"},
         "agent_name": "Codex",
         "model": CODEX_MODEL,
         "preferences": {"voice": None, "theme": None},
