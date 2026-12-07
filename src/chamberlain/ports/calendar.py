@@ -5,7 +5,7 @@ Contract: docs/contracts/08-ports.md. The executable form is
 """
 
 from collections.abc import Mapping
-from typing import Protocol, runtime_checkable
+from typing import Protocol
 
 from chamberlain.domain.calendar import CalendarEvent, CalendarQuery
 from chamberlain.domain.capabilities import CapabilitySet, SourceHealth
@@ -14,7 +14,6 @@ from chamberlain.domain.operations import DispatchResult, Prepared, ReconcileRes
 from chamberlain.ports.page import Page
 
 
-@runtime_checkable
 class CalendarPort(Protocol):
     def capabilities(self, source: str) -> CapabilitySet: ...
 

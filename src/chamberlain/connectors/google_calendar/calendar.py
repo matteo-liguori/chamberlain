@@ -37,7 +37,6 @@ from chamberlain.connectors.calendar_support.port import (
     conditional_headers,
     expected_etag,
     fields,
-    locator,
     payload,
     prepared_text,
     require_event,
@@ -225,7 +224,7 @@ class GoogleCalendar(CalendarWritePort):
             method = "POST"
             path = events if "event_id" in values else events + "/import"
         else:
-            path = f"{events}/{_quote(locator(prepared))}"
+            path = f"{events}/{_quote(prepared_text(prepared.data, 'locator'))}"
             method = _EDIT_METHODS[kind]
         return (
             lambda: self._send(binding, method, path, params=params, body=body, headers=headers),
@@ -236,7 +235,7 @@ class GoogleCalendar(CalendarWritePort):
         binding = self._binding(prepared.source)
         kind = prepared.intent_kind
         create = kind is IntentKind.CALENDAR_CREATE
-        target = None if create else locator(prepared)
+        target = None if create else prepared_text(prepared.data, "locator")
         item = (
             self._created(binding, prepared) if target is None else self._get_by_id(binding, target)
         )

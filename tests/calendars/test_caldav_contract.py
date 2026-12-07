@@ -9,7 +9,6 @@ from cal_rigs import CALDAV_ADDRESS, CalDavRig, FaultyTransport
 from chamberlain.connectors.caldav.calendar import CalDavCalendar
 from chamberlain.connectors.caldav.config import CalDavBinding
 from chamberlain.connectors.calendar_support.http import UrllibTransport
-from chamberlain.ports.calendar import CalendarPort
 from chamberlain.ports.clock import ManualClock
 from support.calendar_contract import CalendarPortContract
 from support.rigs import CalendarRig
@@ -38,7 +37,6 @@ class TestCalDavContract(CalendarPortContract):
     def rig(self, radicale: RadicaleServer) -> CalendarRig:
         clock = ManualClock()
         port, transport, collection = build(radicale, clock)
-        assert isinstance(port, CalendarPort)
         return CalDavRig(port, transport, clock, collection, basic())
 
     def test_p23_a_series_repeats_on_its_own_clock(self, rig: CalendarRig) -> None:

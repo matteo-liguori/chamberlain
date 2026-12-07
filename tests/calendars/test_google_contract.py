@@ -6,7 +6,6 @@ from cal_rigs import GoogleRig
 
 from chamberlain.connectors.google_calendar.calendar import GoogleCalendar
 from chamberlain.connectors.google_calendar.config import GoogleBinding
-from chamberlain.ports.calendar import CalendarPort
 from chamberlain.ports.clock import ManualClock
 from support.calendar_contract import CalendarPortContract
 from support.rigs import CalendarRig
@@ -25,5 +24,4 @@ class TestGoogleCalendarContract(CalendarPortContract):
     def rig(self) -> CalendarRig:
         clock = ManualClock()
         port, api = build(clock)
-        assert isinstance(port, CalendarPort)
         return GoogleRig(port, api, clock)

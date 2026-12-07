@@ -6,7 +6,6 @@ This is the pattern a real connector copies: subclass the suite, provide a
 
 import pytest
 
-from chamberlain.ports.calendar import CalendarPort
 from chamberlain.ports.contacts import ContactsPort
 from chamberlain.ports.mail import MailPort
 from support.calendar_contract import CalendarPortContract
@@ -36,5 +35,4 @@ class TestFakeContacts(ContactsPortContract):
 
 def test_the_fakes_satisfy_the_port_protocols() -> None:
     assert isinstance(FakeMailRig().port, MailPort)
-    assert isinstance(FakeCalendarRig().port, CalendarPort)
     assert isinstance(FakeContactsRig().port, ContactsPort)

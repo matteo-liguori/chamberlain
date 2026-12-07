@@ -13,7 +13,6 @@ from chamberlain.connectors.calendar_support.port import (
     WriteReply,
     expected_etag,
     fields,
-    locator,
     payload,
 )
 from chamberlain.domain.calendar import EventFields
@@ -87,7 +86,6 @@ def test_prepare_validates_and_records_the_common_facts() -> None:
     prepared = make_update(port)
     assert payload(prepared) == {"provider_body": "encoded"}
     assert fields(prepared) == EVENT
-    assert locator(prepared) == "remote-id"
     assert expected_etag(prepared) == "v1"
     assert make_create(port).reconcile_token == "uid"
     assert port.writes == 0
