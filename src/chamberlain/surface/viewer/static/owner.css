@@ -16,6 +16,8 @@
 .owner-card .draft-headers { white-space: pre-wrap; overflow-wrap: anywhere; }
 .owner-card .owner-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; }
 .owner-card .owner-actions progress { width: 4rem; }
+.owner-all:not([hidden]) { display: flex; align-items: center; gap: .4rem; margin: .5rem 0; }
+.owner-all progress { width: 4rem; }
 .owner-card .owner-context p { white-space: pre-wrap; }
 .owner-card h3 { overflow-wrap: anywhere; }
 .owner-dialog { width: min(42rem, calc(100% - 3rem)); }
