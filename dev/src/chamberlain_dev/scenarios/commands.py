@@ -29,8 +29,10 @@ def _run_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "scenario", help="a scenario name, all, real (every real-mail case) or real:NAME"
     )
-    parser.add_argument("--agent", choices=["claude"], default="claude")
-    parser.add_argument("--model", help="the model (default: Claude Sonnet, medium effort)")
+    parser.add_argument("--agent", choices=["claude", "codex"], default="claude")
+    parser.add_argument(
+        "--model", help="the model (default: Sonnet, or Codex's day-chat model; medium effort)"
+    )
     parser.add_argument("--runs", type=int, default=1, help="runs of each scenario (default 1)")
     parser.add_argument("--name", help="name of the result set (default: the date and time)")
     parser.add_argument("--results", help="where result sets are kept")
@@ -81,7 +83,8 @@ def _run(args: argparse.Namespace, out: TextIO) -> int:
                     out, ChamberlainError(ErrorCode.REQUEST_INVALID, f"{where} exists.")
                 )
             where.mkdir(parents=True)
-            turns = run.ClaudeTurns(where / "root", args.model or run.DEFAULT_MODEL)
+            agent = run.CodexTurns if args.agent == "codex" else run.ClaudeTurns
+            turns = agent(where / "root", args.model or run.DEFAULT_MODELS[args.agent])
             result = run.run(scenario, turns, where, folder.name)
             ok = sum(c["ok"] for c in result["checks"])
             problem = f" PROBLEM: {result['problem']}" if result["problem"] else ""
