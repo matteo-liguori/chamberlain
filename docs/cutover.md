@@ -32,10 +32,10 @@ their plan until `--apply`. Everything they change is backed up, and each can be
 `chamberlain migrate prepare OLD_ROOT [--old-checkout CHECKOUT]`
 
 - Agent: run it. It refuses while v1 processes from the old checkout run, and says which to stop.
-  Otherwise it snapshots v1's inputs to `ROOT/import/v1-backup` and imports them. (An older
-  `ROOT.v1-backup` beside the data root is still read when resuming.) It checks the saved iCloud
-  app password, and the iCloud calendars come up enabled. Importing again is safe: it adds only
-  what is missing and never overwrites a later v2 change.
+  Otherwise it records a digest of v1's inputs and imports them from OLD_ROOT (a copy; it is only
+  read) and refuses to resume if they changed. It checks the saved iCloud app password, and the
+  iCloud calendars come up enabled. Importing again is safe: it adds only what is missing and
+  never overwrites a later v2 change.
 - Owner: nothing.
 
 ## 4. Review the report
@@ -100,8 +100,8 @@ v1's standing grants arrive suspended, with their scope as free text. They autho
 `chamberlain migrate switch OLD_ROOT --pause-app-automations` shows the plan. Add `--apply` to act.
 It needs a successful `migrate verify`.
 
-- Agent: pause the v1 app automations. For Codex it backs up each file and sets
-  `status = "PAUSED"`; then tell the owner to reload the Codex app. Anything it cannot pause is
+- Agent: pause the v1 app automations. For Codex it sets
+  `status = "PAUSED"` in place; then tell the owner to reload the Codex app. Anything it cannot pause is
   printed by name. It also retires v1's Thunderbird add-on and native host, keeping both for
   rollback: it closes Thunderbird, exports the registry key `outlookautomation_thunderbird_pilot`,
   removes it, and moves `mail-pilot@outlookautomation.local.xpi` out of the profile into
@@ -118,19 +118,18 @@ Do this after v2 has run for as many days as the owner wants.
 `chamberlain migrate archive OLD_ROOT [--keep-days 30] [--also PATH...] [--in-use PATH...]`
 
 - Agent: show the plan, then run it with `--apply`. It moves the v1 checkout, the v1 data folder
-  and the import backup (and anything named with `--also`) into
-  `<parent>/_archive/<date>-pre-v2-switch`. It copies `v1-retired` and the app-automation backups
-  there, writes `ROLLBACK.md`, and registers a one-time deletion task after the keep days
+  and `v1-retired` (and anything named with `--also`) into
+  `<parent>/_archive/<date>-pre-v2-switch`. It writes `ROLLBACK.md`, and registers a one-time deletion task after the keep days
   (Windows; on Mac it prints the command to run). A folder in use, such as the agent's own
   working folder, is moved at the next logon or 03:00 by a one-time task instead; name it with
-  `--in-use`. The migration's backup moves too, so `migrate verify` no longer works: archive last.
+  `--in-use`. OLD_ROOT moves too, so `migrate verify` no longer works: archive last.
   If you switched by hand, pass `--confirm-switched`.
 - Owner: confirm the archive and the deletion date. To keep it longer, disable the cleanup task.
 
 ## Rolling back
 
 Follow `ROLLBACK.md` in the archive. Before the archive step, stop v2 (the tick and its
-automations), resume v1's automations (`status = "ACTIVE"` from the backups, or in the app) and
+automations), resume v1's automations (`status = "ACTIVE"` in each `automation.toml`, or in the app) and
 start Thunderbird. v1 was never changed. Anything v2 sent is in the audit log
 (`chamberlain doctor --check audit`) and in the Sent folder.
 

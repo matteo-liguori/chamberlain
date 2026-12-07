@@ -25,7 +25,6 @@ from chamberlain.importer.automations import (
 from chamberlain.importer.migrate import (
     SwitchTarget,
     WindowsTaskSwitch,
-    backup_path,
     detect_migration,
     migration_status,
     old_standing_grants,
@@ -103,7 +102,6 @@ def _switch(args: argparse.Namespace, root: Path) -> dict[str, object]:
             checkout,
             codex_home=codex,
             claude_home=claude,
-            backup_dir=root / "import" / "app-automation-backups",
             apply=args.apply,
         )
     if not args.keep_v1_addon:
@@ -123,11 +121,8 @@ def _switch(args: argparse.Namespace, root: Path) -> dict[str, object]:
 def _archive(args: argparse.Namespace) -> dict[str, object]:
     data = args.data or os.environ.get(DATA_ENV)
     root = Path(data) if data else None
-    backup: Path | None = None
-    copies: list[Path] = []
+    retired = [root / "import" / "v1-retired"] if root is not None else []
     if root is not None:
-        backup = backup_path(root)
-        copies = [root / "import" / "v1-retired", root / "import" / "app-automation-backups"]
         stage = migration_status(args.old_root, root).stage
         if args.apply and stage != "switched" and not args.confirm_switched:
             raise ValueError(
@@ -144,9 +139,7 @@ def _archive(args: argparse.Namespace) -> dict[str, object]:
     result = archive_v1(
         old_root=args.old_root,
         old_checkout=_checkout(args),
-        import_backup=backup if backup is not None and backup.exists() else None,
-        also=args.also,
-        extra_copies=copies,
+        also=[*args.also, *(path for path in retired if path.is_dir())],
         keep_days=DEFAULT_KEEP_DAYS if args.keep_days is None else args.keep_days,
         apply=args.apply,
         scheduler=system_scheduler(),

@@ -9,7 +9,6 @@ import hashlib
 import importlib
 import json
 import os
-import shutil
 import sqlite3
 import stat
 import subprocess
@@ -19,7 +18,6 @@ from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, cast
-from uuid import uuid4
 
 import yaml
 
@@ -63,9 +61,7 @@ class Verification:
     coverage: str = (
         "Local cards, actions, instructions, source bindings and imported authority; "
         "optional offline report bindings. No credential validation or remote mail/calendar "
-        "comparison; "
-        "backup includes only importer inputs and omits unrelated files and external "
-        "credential locations."
+        "comparison."
     )
 
     @property
@@ -76,22 +72,7 @@ class Verification:
 @dataclass(frozen=True)
 class MigrationStatus:
     stage: str
-    backup: Path
     verification: Verification | None = None
-
-
-def _digest(root: Path) -> dict[str, str]:
-    result: dict[str, str] = {}
-    for path in sorted(root.rglob("*")):
-        if path.is_symlink():
-            raise ValueError(
-                "The old installation contains a symlink; copy it without links first."
-            )
-        if path.is_file():
-            result[path.relative_to(root).as_posix()] = hashlib.sha256(
-                path.read_bytes()
-            ).hexdigest()
-    return result
 
 
 def _inputs(root: Path) -> list[Path]:
@@ -134,14 +115,6 @@ def _input_digest(root: Path) -> dict[str, str]:
     return result
 
 
-def _copy_inputs(root: Path, target: Path) -> None:
-    target.mkdir()
-    for relative in _inputs(root):
-        path = target / relative
-        path.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(root / relative, path, follow_symlinks=False)
-
-
 def _atomic_json(path: Path, value: object) -> None:
     atomic_write(path, json.dumps(value, indent=2, sort_keys=True) + "\n", newline="\n")
 
@@ -179,19 +152,8 @@ def _guard_paths(old_root: Path, data_root: Path) -> None:
         raise ValueError("Old and new data roots must be separate folders.")
 
 
-def backup_path(data_root: Path) -> Path:
-    """Where the importer keeps its v1 snapshot: under the data root, `import/v1-backup`.
-
-    An earlier version put it beside the data root (`<root>.v1-backup`); one that already exists
-    there is still used so an interrupted or finished migration can resume.
-    """
-    current = data_root / "import" / "v1-backup"
-    legacy = data_root.parent / (data_root.name + ".v1-backup")
-    return legacy if legacy.exists() and not current.exists() else current
-
-
-def _paths(data_root: Path) -> tuple[Path, Path]:
-    return data_root / "import" / "migration.json", backup_path(data_root)
+def _state_path(data_root: Path) -> Path:
+    return data_root / "import" / "migration.json"
 
 
 def _read_state(state_path: Path, old_root: Path) -> dict[str, Any]:
@@ -202,17 +164,11 @@ def _read_state(state_path: Path, old_root: Path) -> dict[str, Any]:
     return state
 
 
-def _check_backup(state: dict[str, Any], backup: Path) -> None:
-    if not backup.is_dir():
-        raise ValueError("Migration source or backup does not match the saved migration.")
-    if _digest(backup) != state["backup_digest"]:
-        raise ValueError("The preserved v1 backup has changed.")
-
-
 def _load(old_root: Path, data_root: Path) -> dict[str, Any]:
-    state_path, backup = _paths(data_root)
-    state = _read_state(state_path, old_root)
-    _check_backup(state, backup)
+    """The saved migration, if the v1 inputs it began with are unchanged."""
+    state = _read_state(_state_path(data_root), old_root)
+    if _input_digest(old_root) != state["source_digest"]:
+        raise ValueError("The v1 data folder has changed since the migration began.")
     return state
 
 
@@ -263,13 +219,10 @@ def _saved_verification(state: dict[str, Any]) -> Verification | None:
 def migration_status(old_root: Path, data_root: Path) -> MigrationStatus:
     """Read saved progress without creating a data root, lock, or database."""
     _guard_paths(old_root, data_root)
-    state_path, backup = _paths(data_root)
-    if not state_path.is_file():
-        return MigrationStatus("not_started", backup)
-    state = _read_state(state_path, old_root)
-    if state.get("stage") != "copying":
-        _check_backup(state, backup)
-    return MigrationStatus(str(state["stage"]), backup, _saved_verification(state))
+    if not _state_path(data_root).is_file():
+        return MigrationStatus("not_started")
+    state = _load(old_root, data_root)
+    return MigrationStatus(str(state["stage"]), _saved_verification(state))
 
 
 def prepare_migration(
@@ -282,7 +235,7 @@ def prepare_migration(
     processes: Callable[[], list[RunningProcess]] | None = None,
     old_checkout: Path | None = None,
 ) -> MigrationStatus:
-    """Detect, preserve and import v1; safe to resume after interrupted import.
+    """Detect and import v1 from the copy you name; safe to resume after an interrupted import.
 
     Refuses while v1 runs (dashboard, native host, `-m monitor`; `processes` is the injectable
     process list, `old_checkout` its folder; the CLI passes the real list). `caldav_check` signs
@@ -290,47 +243,22 @@ def prepare_migration(
     """
     _guard_paths(old_root, data_root)
     read_installation(old_root)
-    state_path, backup = _paths(data_root)
+    state_path = _state_path(data_root)
     if processes is not None and not state_path.exists():
         refuse_while_running(processes(), old_checkout or guess_checkout(old_root))
     with _lock(data_root):
         if state_path.exists():
-            state = _read_state(state_path, old_root)
+            state = _load(old_root, data_root)
         else:
-            if backup.exists():
-                raise ValueError("Unrecorded backup already exists; inspect it before proceeding.")
-            _guard_paths(old_root, backup)
             state = {
                 "old_root": str(old_root.resolve()),
-                "backup_digest": _input_digest(old_root),
-                "stage": "copying",
+                "source_digest": _input_digest(old_root),
+                "stage": "importing",
             }
             _atomic_json(state_path, state)
-        if state["stage"] == "copying":
-            before = state["backup_digest"]
-            if backup.exists():
-                if _digest(backup) != before:
-                    raise ValueError("The interrupted backup differs from the recorded source.")
-            else:
-                if _input_digest(old_root) != before:
-                    raise ValueError(
-                        "The source changed since backup began; inspect before retrying."
-                    )
-                temporary = backup.with_name("v1-backup-" + uuid4().hex + ".tmp")
-                _copy_inputs(old_root, temporary)
-                if _input_digest(old_root) != before or _digest(temporary) != before:
-                    raise ValueError(
-                        "The old installation changed during backup; inspect before retrying."
-                    )
-                read_installation(temporary)
-                os.replace(temporary, backup)
-            state["stage"] = "backed_up"
-            _atomic_json(state_path, state)
-        else:
-            state = _load(old_root, data_root)
-        if state["stage"] == "backed_up":
+        if state["stage"] == "importing":
             run_import(
-                backup,
+                old_root,
                 data_root,
                 clock=clock,
                 secrets=secrets,
@@ -340,7 +268,7 @@ def prepare_migration(
             )
             state["stage"] = "imported"
             _atomic_json(state_path, state)
-        return MigrationStatus(stage=str(state["stage"]), backup=backup)
+        return MigrationStatus(stage=str(state["stage"]))
 
 
 def _verify(old_root: Path, data_root: Path, report_snapshot: Path | None = None) -> Verification:
@@ -481,8 +409,8 @@ def verify_migration(
         if state["stage"] != "switched":
             state["stage"] = "verified" if result.passed else "imported"
         state["verification"] = asdict(result)
-        _atomic_json(_paths(data_root)[0], state)
-        return MigrationStatus(str(state["stage"]), _paths(data_root)[1], result)
+        _atomic_json(_state_path(data_root), state)
+        return MigrationStatus(str(state["stage"]), result)
 
 
 @dataclass(frozen=True)
@@ -701,7 +629,7 @@ def switch_migration(
                     != state.get("switch_new_sha256")
                 ):
                     raise ValueError("The selected sandbox switch changed since completion.")
-            return MigrationStatus("switched", _paths(data_root)[1], result)
+            return MigrationStatus("switched", result)
         result = _verify(old_root, data_root, report_snapshot)
         if not result.passed:
             raise ValueError("The current installations differ; verify again before switching.")
@@ -723,7 +651,7 @@ def switch_migration(
                     hashlib.sha256(new_spec).hexdigest(),
                 ]
                 state["stage"] = "switching"
-                _atomic_json(_paths(data_root)[0], state)
+                _atomic_json(_state_path(data_root), state)
             if state.get("switch_target") != details:
                 raise ValueError("Resume with the same explicitly selected tasks.")
             _switch_windows(switch, state["switch_specs"])
@@ -749,7 +677,7 @@ def switch_migration(
                 state["switch_target"] = details
                 state["switch_new_sha256"] = hashlib.sha256(new_text.encode("utf-8")).hexdigest()
                 state["stage"] = "switching"
-                _atomic_json(_paths(data_root)[0], state)
+                _atomic_json(_state_path(data_root), state)
             if state.get("switch_target") != details:
                 raise ValueError("Resume with the same selected sandbox file.")
             if digest == switch.expected_sha256:
@@ -760,5 +688,5 @@ def switch_migration(
                 raise ValueError("Selected sandbox file changed during the switch.")
         state["stage"] = "switched"
         state["verification"] = asdict(result)
-        _atomic_json(_paths(data_root)[0], state)
-        return MigrationStatus("switched", _paths(data_root)[1], result)
+        _atomic_json(_state_path(data_root), state)
+        return MigrationStatus("switched", result)

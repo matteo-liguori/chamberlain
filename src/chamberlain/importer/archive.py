@@ -83,9 +83,7 @@ def archive_v1(
     *,
     old_root: Path,
     old_checkout: Path | None,
-    import_backup: Path | None,
     also: Sequence[Path] = (),
-    extra_copies: Sequence[Path] = (),
     keep_days: int = DEFAULT_KEEP_DAYS,
     apply: bool,
     scheduler: Scheduler,
@@ -103,16 +101,12 @@ def archive_v1(
     if old_checkout is not None:
         items.append((old_checkout, "v1 checkout"))
     items.append((old_root, "v1 data folder"))
-    if import_backup is not None:
-        items.append((import_backup, "importer snapshot of v1"))
     items.extend((path, "named with --also") for path in also)
     now_moves: list[tuple[Path, Path, str]] = []
     later: list[tuple[Path, Path, str]] = []
     names: set[str] = set()
     for source, why in items:
         target_name = source.name
-        if source == import_backup:
-            target_name = f"{old_root.name}.v1-backup"
         while target_name in names:
             target_name += "-2"
         names.add(target_name)
@@ -143,9 +137,6 @@ def archive_v1(
             continue
         done.append((source, target, why))
         result.moved.append(f"{source} -> {target}")
-    for extra in extra_copies:
-        if extra.is_dir() and not (archive / extra.name).exists():
-            shutil.copytree(extra, archive / extra.name)
     result.scheduled_moves = [f"{s} -> {t}" for s, t, _ in pending]
     if pending:
         script = archive / "finish-archive-move.cmd"
@@ -186,9 +177,8 @@ longer, disable or delete that task (Mac: cancel the reminder you were given).
 | --- | --- |
 {rows}
 
-Also kept when they exist: `v1-retired\\` (v1's Thunderbird add-on file and native-host
-registration, saved when they were retired) and `app-automation-backups\\` (the agent-app
-automations before they were paused).
+`v1-retired` holds v1's Thunderbird add-on file and native-host registration, saved when they
+were retired.
 
 ## Roll back to v1
 
@@ -198,8 +188,8 @@ automations before they were paused).
 3. Copy the v1 add-on file from `v1-retired` back to the Thunderbird profile's `extensions`
    folder and import `v1-native-host.reg` (double-click it; Mac: copy the saved manifest back).
    Start Thunderbird.
-4. In the agent app, resume the v1 automations (set `status = "ACTIVE"` in the saved copies'
-   place, or resume them in the app's Automations page).
+4. In the agent app, resume the v1 automations (set `status = "ACTIVE"` in each automation's
+   `automation.toml`, or resume them in the app's Automations page).
 
 v1's data was never changed by the migration, so it resumes from where it stopped. Anything v2
 sent in between is in your Sent folders and in v2's audit log (`chamberlain doctor --check audit`).

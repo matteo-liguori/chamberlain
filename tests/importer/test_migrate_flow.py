@@ -14,6 +14,7 @@ from chamberlain.importer.migrate import (
     switch_migration,
     verify_migration,
 )
+from chamberlain.importer.old import PROFILE_RELATIVE
 from chamberlain.ports.clock import ManualClock
 
 
@@ -50,12 +51,13 @@ def test_detect_drift_and_reject_changed_target(
     assert json.loads(target.read_text())["active"] == "v1"
 
 
-def test_refuses_changed_backup(
+def test_refuses_a_changed_source(
     old_root: Path, data_root: Path, secrets: MemorySecrets, clock: ManualClock
 ) -> None:
-    result = prepare_migration(old_root, data_root, clock=clock, secrets=secrets)
-    (result.backup / "unexpected").write_text("changed")
-    with pytest.raises(ValueError, match="backup has changed"):
+    prepare_migration(old_root, data_root, clock=clock, secrets=secrets)
+    profile = old_root / PROFILE_RELATIVE
+    profile.write_text(profile.read_text(encoding="utf-8") + " ", encoding="utf-8")
+    with pytest.raises(ValueError, match="has changed"):
         verify_migration(old_root, data_root)
 
 
@@ -181,38 +183,6 @@ def test_report_and_instruction_drift_are_detected(
     assert any("owner instruction" in item for item in result.verification.differences)
 
 
-def test_backup_excludes_unrelated_files(
-    old_root: Path, data_root: Path, secrets: MemorySecrets, clock: ManualClock
-) -> None:
-    (old_root / "download.dat").write_bytes(b"unrelated")
-    backup = prepare_migration(old_root, data_root, clock=clock, secrets=secrets).backup
-    assert not (backup / "download.dat").exists()
-    assert (old_root / "download.dat").is_file()
-
-
-def test_rollback_waits_for_running_new_task(monkeypatch: pytest.MonkeyPatch) -> None:
-    from chamberlain.importer import migrate
-
-    states = {"old": True, "new": False}
-    running = {"old": False, "new": False}
-
-    def info(name: str, command: str, arguments: str) -> tuple[bool, bytes]:
-        return states[name], name.encode()
-
-    def change(name: str, *, enabled: bool) -> None:
-        states[name] = enabled
-        if name == "new" and enabled:
-            running[name] = True
-            raise OSError("synthetic response failure")
-
-    monkeypatch.setattr(migrate, "_task_info", info)
-    monkeypatch.setattr(migrate, "_task_change", change)
-    monkeypatch.setattr(migrate, "_task_busy", lambda name: running[name])
-    with pytest.raises(RuntimeError, match=r"Both tasks are disabled.*still running"):
-        migrate._switch_windows(migrate.WindowsTaskSwitch("old", "new", "C:/old.exe", "C:/new.exe"))
-    assert states == {"old": False, "new": False}
-
-
 def test_sandbox_switch_resumes_after_manifest_write(
     old_root: Path,
     data_root: Path,
@@ -228,8 +198,6 @@ def test_sandbox_switch_resumes_after_manifest_write(
     assert not data_root.exists()
     result = prepare_migration(old_root, data_root, clock=clock, secrets=secrets)
     assert result.stage == "imported"
-    backup = fingerprint(result.backup)
-    assert backup == {name: before[name] for name in backup}
     assert fingerprint(old_root) == before
     assert prepare_migration(old_root, data_root, clock=clock, secrets=secrets).stage == "imported"
     verified = verify_migration(old_root, data_root)

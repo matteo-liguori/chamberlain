@@ -33,7 +33,7 @@ def _parser_options(step: argparse.ArgumentParser, name: str) -> None:
         step.add_argument(
             "--pause-app-automations",
             action="store_true",
-            help="pause the agent-app automations that run v1 (Codex: backup, then PAUSED)",
+            help="pause the agent-app automations that run v1 (Codex: status PAUSED)",
         )
         step.add_argument(
             "--keep-v1-addon",

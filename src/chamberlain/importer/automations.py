@@ -2,12 +2,11 @@
 
 v1's passes ran as agent-app automations, not as operating-system tasks. Codex keeps each in
 `~/.codex/automations/<id>/automation.toml`; pausing is one line, `status = "PAUSED"`, written
-after a backup. Claude desktop scheduled tasks are read when their files are found. All paths are
+in place. Claude desktop scheduled tasks are read when their files are found. All paths are
 injectable; nothing is written unless `apply` is true.
 """
 
 import re
-import shutil
 import tomllib
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -120,10 +119,9 @@ def pause_app_automations(
     *,
     codex_home: Path,
     claude_home: Path,
-    backup_dir: Path,
     apply: bool,
 ) -> dict[str, Any]:
-    """Pause every Codex automation that runs v1 (backup first); list the rest by name.
+    """Pause every Codex automation that runs v1 ; list the rest by name.
 
     Dry run unless `apply`. Idempotent: an already paused automation is left alone.
     """
@@ -140,7 +138,7 @@ def pause_app_automations(
             continue
         paused.append(row["name"])
         if apply:
-            _pause_codex(Path(row["path"]), backup_dir)
+            _pause_codex(Path(row["path"]))
     return {
         "applied": apply,
         "would_pause" if not apply else "paused": paused,
@@ -154,9 +152,7 @@ def pause_app_automations(
     }
 
 
-def _pause_codex(toml: Path, backup_dir: Path) -> None:
-    backup_dir.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(toml, backup_dir / f"codex-{toml.parent.name}.automation.toml")
+def _pause_codex(toml: Path) -> None:
     text = toml.read_bytes().decode("utf-8")
     if _STATUS_LINE.search(text):
         changed = _STATUS_LINE.sub(f'\\1"{PAUSED}"', text, count=1)
