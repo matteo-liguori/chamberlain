@@ -192,3 +192,21 @@ def test_pending_mail_survives_acknowledgement_and_paging(stack: Stack) -> None:
         routine: "handled",
         **{hit["handle"]: "pending" for hit in carried},
     }
+
+
+def test_pending_mail_dated_within_a_second_is_listed(stack: Stack) -> None:
+    # Arrival is stored to the second; a client date with a fraction past it must still be found.
+    stack.start()
+    for n in range(2):
+        stack.fake.mail.add_message(
+            MAIL,
+            internet_message_id=f"<fraction{n}@example.org>",
+            subject=f"Fraction {n}",
+            date=stack.clock.now() + timedelta(seconds=n, milliseconds=400),
+        )
+    stack.clock.advance(minutes=2)
+    first = stack.call("start", purpose="scheduled")
+    assert first["ok"], first.get("error")
+    item = next(w for w in first["data"]["work"] if w["kind"] == "mail.new_unmatched")
+    listed = stack.ok("find", **item["next"]["args"])
+    assert len(listed["hits"]) == 2

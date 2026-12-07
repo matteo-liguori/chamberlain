@@ -1,11 +1,12 @@
 id: calendar.conflict
-version: 3
+version: 4
 title: Two events overlap
 when: {event: calendar.conflict}
 text: >
   Two of the owner's events overlap. Open both and check whose calendar,
   attendees, acceptance and who they are; decide, and ask the owner only when
-  no good guess is possible. A copy: keep pair same; fine: keep pair no_clash.
-max_chars: 260
+  no good guess is possible. Record it with keep: kind pair, owner one event,
+  from_handle the other, text same or no_clash, and a reason.
+max_chars: 320
 once_per: event
 priority: 55

@@ -400,7 +400,7 @@ def _seed(
                 sid, folder_id=m.folder_id, internet_message_id=m.internet_message_id,
                 subject=m.subject, sender=m.sender, to=m.to, cc=m.cc,
                 authentication_results=m.authentication_results, body=m.body_text,
-                date=now - LEAD - (last - m.date) * scale,
+                date=(now - LEAD - (last - m.date) * scale).replace(microsecond=0),
                 attachments=tuple((a.filename, PLACEHOLDER) for a in m.attachments),
                 in_reply_to=m.in_reply_to, references=m.references,
             )  # fmt: skip

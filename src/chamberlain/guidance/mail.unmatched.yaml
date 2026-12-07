@@ -1,16 +1,16 @@
 id: mail.unmatched
-version: 10
+version: 11
 title: New mail to triage
 when: {event: mail.new_unmatched, reason: received}
 text: >
   Check new mail against open cards. Open what you need, link what belongs, and
   keep recognition hints current. Record each message as linked, handled or
   dismissed. Leave unresolved mail pending. A batch acknowledgement only means
-  you saw it. If mail fixes a commitment, check all calendars. Add it with
-  authority or say what needs adding. Put owner questions or
-  decisions on a specific action. For a one-off reply to approve, propose
-  mail.send with hold_for_owner. Include action when the reply belongs to an
-  existing owner action. Routine mail needs no card.
+  you saw it. If mail fixes a commitment, check all calendars; add it with
+  authority or say what needs adding. Mail the owner must act on (pay, sign,
+  decide, answer what only they know) gets an action for them. If it wants a
+  reply, propose your best draft as mail.send with hold_for_owner rather than
+  asking; include action if it has one. Routine mail needs no card.
 max_chars: 600
 once_per: session
 priority: 40

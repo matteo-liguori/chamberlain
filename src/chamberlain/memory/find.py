@@ -345,11 +345,12 @@ def _mail(ctx: Context, request: FindRequest) -> Snapshot:
 def _pending_mail_page(
     port: MailPort, source: str, folder: str | None, pending: dict[str, str]
 ) -> Page[MessageSummary]:
-    """Read the tracked date window, skipping decided history before the snapshot cap."""
+    """Read the tracked date window, skipping decided history before the snapshot cap. Arrival
+    is stored to the second, so the window runs a second past the last one."""
     query = MailQuery(
         folder_id=folder,
         since=parse(min(pending.values())),
-        until=parse(max(pending.values())),
+        until=parse(max(pending.values())) + timedelta(seconds=1),
         limit=SNAPSHOT_MAX,
     )
     matched: set[str] = set()
