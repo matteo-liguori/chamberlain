@@ -9,6 +9,7 @@ from chamberlain.domain.intents import MailSend
 from chamberlain.domain.operations import OperationState
 from chamberlain.memory.cards import CardService
 from chamberlain.runs.report_repo import waiting_for_owner
+from chamberlain.schema.errors import ChamberlainError
 from chamberlain.schema.tools import ActionView, OpenResponse, StartResponse
 from chamberlain.store.migrate import stamp
 from chamberlain.writes import held, repo
@@ -39,7 +40,7 @@ def hold_reply(
     return result.grant.handle, result.content_sha256, result.operation.handle
 
 
-def test_hold_sends_only_the_edited_text_once(rig: Rig) -> None:
+def test_edit_keeps_the_handles_and_only_the_new_digest_sends_once(rig: Rig) -> None:
     action, _ = make_action(rig, "Approve dates")
     grant, digest, old_op = hold_reply(rig, action=action)
     cards = rig.call("GET", "/api/owner").body["cards"]
@@ -64,23 +65,16 @@ def test_hold_sends_only_the_edited_text_once(rig: Rig) -> None:
     approved = rig.call("POST", path, request)
     assert approved.status == 200, approved.body
     assert approved.body["send"]["result"] == "sent"
-    replacement = rig.engine().get(approved.body["send"]["operation"])
-    old = rig.engine().get(old_op)
-    original_intent, revised_intent = old.intent(), replacement.intent()
-    assert isinstance(original_intent, MailSend)
-    assert old.state is OperationState.CANCELLED
-    assert old.intent_sha256 == digest
-    assert original_intent.body == "First proposal.\r\n"
-    assert replacement.state is OperationState.CONFIRMED
-    assert revised_intent.model_dump(exclude={"body", "message_id"}) == original_intent.model_dump(
-        exclude={"body", "message_id"}
-    )
-    assert replacement.intent_sha256 != digest
-    assert replacement.intent_sha256 == intent_hash(replacement.intent())
-    assert rig.engine().grants.get(grant).state is GrantState.DECLINED
-    replacement_grant = rig.engine().grants.get(approved.body["grant"])
-    assert replacement_grant.state is GrantState.SPENT
-    assert replacement_grant.supersedes == grant
+    assert approved.body["grant"] == grant
+    assert approved.body["send"]["operation"] == old_op
+    sent_op = rig.engine().get(old_op)
+    sent_intent = sent_op.intent()
+    assert isinstance(sent_intent, MailSend)
+    assert sent_op.state is OperationState.CONFIRMED
+    assert sent_op.intent_sha256 != digest
+    assert sent_op.intent_sha256 == intent_hash(sent_intent)
+    assert sent_intent.body == edited
+    assert rig.engine().grants.get(grant).state is GrantState.SPENT
     assert rig.call("POST", path, request).status == 409
     assert (
         rig.call("POST", f"/api/grants/{grant}/confirm", {"content_sha256": digest}).status == 409
@@ -92,20 +86,31 @@ def test_hold_sends_only_the_edited_text_once(rig: Rig) -> None:
     assert rig.call("GET", "/api/owner").body["cards"] == []
 
 
-def test_agent_amend_replaces_the_held_send_and_leaves_one_live(rig: Rig) -> None:
+def test_agent_amend_edits_the_held_send_in_place(rig: Rig) -> None:
     action, _ = make_action(rig, "Approve dates")
-    grant, _, old_op = hold_reply(rig, action=action)
-    intent = rig.engine().get(old_op).intent()
+    grant, digest, op = hold_reply(rig, action=action)
+    intent = rig.engine().get(op).intent()
     assert isinstance(intent, MailSend)
-    revised = intent.model_copy(update={"body": "Shorter."})
-    amended = held.amend(rig.engine(), old_op, revised)
+    amended = held.amend(rig.engine(), op, intent.model_copy(update={"body": "Shorter."}))
+    assert amended.operation is not None
     assert amended.grant is not None
-    assert rig.engine().get(old_op).state is OperationState.CANCELLED
-    assert rig.engine().grants.get(grant).state is GrantState.DECLINED
+    assert (amended.operation.handle, amended.grant.handle) == (op, grant)
+    assert amended.content_sha256 != digest
+    stored = rig.engine().get(op).intent()
+    assert isinstance(stored, MailSend)
+    assert stored.body == "Shorter."
+    assert rig.engine().grants.get(grant).state is GrantState.PROPOSED
     cards = rig.call("GET", "/api/owner").body["cards"]
-    assert [(c["handle"], c["body"]) for c in cards] == [(amended.grant.handle, "Shorter.")]
-    assert rig.rows("SELECT state FROM actions WHERE handle = ?", action)[0][0] == "open"
+    assert [(c["handle"], c["body"]) for c in cards] == [(grant, "Shorter.")]
+    path = f"/api/owner/{grant}/send"
+    assert rig.call("POST", path, {"content_sha256": digest}).status == 409
     assert not rig.fake.world.submissions
+    sent = rig.call("POST", path, {"content_sha256": amended.content_sha256})
+    assert sent.status == 200, sent.body
+    assert rig.call("POST", path, {"content_sha256": amended.content_sha256}).status == 409
+    assert len(rig.fake.world.submissions) == 1
+    with pytest.raises(ChamberlainError):
+        held.amend(rig.engine(), op, intent)
 
 
 def test_approve_all_sends_each_draft_once_and_reports_the_one_that_cannot_go(rig: Rig) -> None:

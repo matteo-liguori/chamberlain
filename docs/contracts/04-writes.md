@@ -414,8 +414,9 @@ text below says "send" where the rule is about sends only.
   outcome has to be settled.
 - The Needs you card shows the full draft and lets the owner edit its body. Holding to send an
   edited draft supplies the digest of the draft the owner opened and the exact edited text. The
-  viewer checks that the old draft is still pending, creates a separately hashed operation and
-  grant, declines the old grant and confirms the new one in a single transaction. The ordinary
+  viewer checks that the draft is still pending and unchanged, stores the edited text and its new
+  hash on the same operation and grant (while both still wait), and confirms that grant in a single
+  transaction. The ordinary
   send engine runs after commit. Discard uses the grant's decline transition.
 - Withdrawing a held send (`forget` on its `op_` or grant) finishes its owner action with "Draft
   withdrawn." unless another held draft still waits on it, so `start` stops listing it; `propose`
@@ -424,9 +425,10 @@ text below says "send" where the rule is about sends only.
   no batched mail send, so the server runs each draft's own send above in turn, with the digest and
   any edit the owner saw. One that cannot go reports why and does not stop the rest.
 - The agent amends a held send the same way: `propose` with a `mail.send` `intent` and `replaces: <op_>`
-  swaps in the new content through that edit path (a new hashed operation and grant for the same
-  action, the old ones declined and cancelled), so only one held send stays live and the owner
-  confirms the new text. The chat message for an owner's edit carries the diff and the op handle.
+  stores the new content and hash on that same operation and grant (the handles do not change, the
+  grant keeps waiting), refused once the operation is past `proposed`; the owner confirms the new
+  text, and a confirm of the old digest fails. The chat message for an owner's edit carries the diff
+  and the op handle.
 
 ## Owner-directed clean-up and export
 

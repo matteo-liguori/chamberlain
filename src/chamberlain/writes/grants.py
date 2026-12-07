@@ -65,7 +65,6 @@ class GrantService:
         actor: str,
         action: str | None = None,
         hold_for_owner: bool = False,
-        supersedes: str | None = None,
     ) -> GrantRow:
         """A one-off grant bound to exactly one content hash (G-3). With `action`, it holds a
         drafted send for the owner: only their confirmation in the viewer releases it."""
@@ -80,7 +79,6 @@ class GrantService:
             actor=actor,
             action=action,
             hold_for_owner=hold_for_owner,
-            supersedes=supersedes,
         )
 
     def propose_standing(

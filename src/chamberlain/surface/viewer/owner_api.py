@@ -208,9 +208,12 @@ def _send(request: Request, handle: str, data: dict[str, Any]) -> dict[str, Any]
 
     with transaction(ctx.db):
         # An approval or discard from another request may have won while prepare ran.
+        shown = grant
         grant, op = _pending(ctx, handle)
+        if grant.content_sha256 != shown.content_sha256:
+            raise ChamberlainError(ErrorCode.OPERATION_ALREADY_SETTLED, "The draft just changed.")
         if edit is not None:
-            grant = held.replace_draft(engine, grant, op, edit)
+            grant = held.edit_draft(engine, grant, op, edit)
         approved = confirm.confirm_grant(
             ctx, grant.handle, {"content_sha256": grant.content_sha256}, policy
         )

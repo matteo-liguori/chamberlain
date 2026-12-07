@@ -9,6 +9,7 @@ finishes the action. A failure or an uncertain outcome leaves the action open wi
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from dataclasses import dataclass
 from datetime import timedelta
@@ -18,8 +19,7 @@ from chamberlain.app.context import Context
 from chamberlain.domain.actors import agent_actor
 from chamberlain.domain.grant_rules import intent_hash
 from chamberlain.domain.grants import GrantKind, GrantState, Requirement
-from chamberlain.domain.handles import HandleKind, new_handle
-from chamberlain.domain.intents import IntentKind, MailSend, WriteIntent
+from chamberlain.domain.intents import IntentKind, MailSend, WriteIntent, attachments_of
 from chamberlain.domain.operations import MAY_HAVE_HAPPENED_STATES, OperationState
 from chamberlain.domain.timefmt import parse
 from chamberlain.limits import PROPOSAL_LAPSE_DAYS
@@ -28,7 +28,6 @@ from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import transaction
 from chamberlain.writes import core, kinds, repo
 from chamberlain.writes.authorise import Deny
-from chamberlain.writes.control import release_holds
 from chamberlain.writes.models import GrantRow, OperationRow, Proposal, WritePolicy
 from chamberlain.writes.render import grant_summary, grant_title
 
@@ -77,8 +76,6 @@ def propose_held(
     sha: str,
     card: str | None,
     action: str | None,
-    *,
-    supersedes: str | None = None,
 ) -> GrantRow:
     """Inside the proposal's transaction: the one-off that holds it, unless one exists."""
     prior = repo.held_one_off(engine.db, intent.source, sha)
@@ -99,7 +96,6 @@ def propose_held(
         actor=engine.actor(),
         action=action,
         hold_for_owner=True,
-        supersedes=supersedes,
     )
 
 
@@ -153,8 +149,7 @@ def count_standalone_for_pass(ctx: Context, session: str, started_at: str, finis
 
 @dataclass(frozen=True)
 class DraftEdit:
-    handle: str
-    intent: WriteIntent
+    intent: MailSend
     sha: str
     refs: dict[str, str]
 
@@ -163,38 +158,61 @@ def prepare_edit(engine: core.Engine, op: OperationRow, intent: MailSend) -> Dra
     """Check the edited body and duplicate scan before taking the SQLite write lock."""
     completed, located = kinds.prepare_intent(engine.ctx, intent, op.card)
     assert isinstance(completed, MailSend)
-    handle = new_handle(HandleKind.OPERATION)
     refs = located.to_refs()
     engine.scan_before_storing(
-        completed, handle, refs, Deny(ErrorCode.GRANT_REQUIRED, Requirement.HUMAN_CONFIRMATION)
+        completed, op.handle, refs, Deny(ErrorCode.GRANT_REQUIRED, Requirement.HUMAN_CONFIRMATION)
     )
-    return DraftEdit(handle, completed, intent_hash(completed), refs)
+    return DraftEdit(completed, intent_hash(completed), refs)
 
 
-def replace_draft(
-    engine: core.Engine, grant: GrantRow, op: OperationRow, edit: DraftEdit
-) -> GrantRow:
-    """Record a new, independently hashed grant inside the owner's confirmation transaction."""
-    if (
-        repo.live_by_hash(engine.db, op.source_id, edit.sha)
-        or repo.held_one_off(engine.db, op.source_id, edit.sha) is not None
-    ):
+def edit_draft(engine: core.Engine, grant: GrantRow, op: OperationRow, edit: DraftEdit) -> GrantRow:
+    """Inside the caller's transaction, once it has checked both still wait: the same operation
+    and grant now hold the edited text and its hash, for the owner to confirm."""
+    db = engine.db
+    if edit.sha == op.intent_sha256:
+        return grant
+    if repo.live_by_hash(db, op.source_id, edit.sha):
         raise ChamberlainError(
             ErrorCode.OPERATION_ALREADY_SETTLED,
             "Another operation already has that exact draft. Review it before sending.",
         )
-    engine.insert_proposal(edit.intent, edit.handle, edit.sha, op.card, edit.refs)
-    engine.hold_inputs(edit.intent, edit.handle, ())
-    replacement = propose_held(
-        engine, edit.intent, edit.sha, op.card, grant.action, supersedes=grant.handle
+    moved = repo.update_operation(
+        db,
+        op.handle,
+        expected_state=OperationState.PROPOSED,
+        intent_sha256=edit.sha,
+        intent_json=edit.intent.model_dump_json(exclude_none=True),
+        refs_json=json.dumps(edit.refs, sort_keys=True),
+        updated_at=engine.now(),
+    ) and repo.update_grant(
+        db,
+        grant.handle,
+        GrantState.PROPOSED,
+        content_sha256=edit.sha,
+        title=grant_title(edit.intent)[:80],
+        summary=grant_summary(edit.intent)[:300],
     )
-    engine.grants.decline(grant.handle, actor=engine.actor())
-    release_holds(engine.ctx.services.artifacts, op)
-    return replacement
+    if not moved:
+        raise ChamberlainError(ErrorCode.OPERATION_ALREADY_SETTLED, "The draft just changed.")
+    before = {a.artifact for a in attachments_of(op.intent())}
+    after = {a.artifact for a in attachments_of(edit.intent)}
+    artifacts = engine.ctx.services.artifacts
+    for artifact in before - after:
+        artifacts.release_owner(artifact, op.handle)
+    for artifact in after - before:
+        artifacts.add_owner(artifact, op.handle)
+    engine.audit.append(
+        actor=engine.actor(),
+        kind="operation.edited",
+        subject=op.handle,
+        summary=f"Held draft edited in place on {op.source_id}.",
+        payload_sha256=edit.sha,
+    )
+    return repo.get_grant(db, grant.handle) or grant
 
 
 def amend(engine: core.Engine, handle: str, intent: WriteIntent) -> Proposal:
-    """The agent revises a held send: the owner's edit path, so one held draft stays live."""
+    """The agent revises a held send: the owner's edit path, on the same operation and grant."""
     ctx = engine.ctx
     op = repo.get_operation(ctx.db, handle)
     grant = None if op is None else repo.held_one_off(ctx.db, op.source_id, op.intent_sha256)
@@ -208,12 +226,12 @@ def amend(engine: core.Engine, handle: str, intent: WriteIntent) -> Proposal:
         raise ChamberlainError(ErrorCode.REQUEST_INVALID, "Amend with a mail.send.", field="intent")
     edit = prepare_edit(engine, op, intent)
     with transaction(ctx.db):
-        if (fresh := repo.get_grant(ctx.db, grant.handle)) is None or pending_draft(
-            ctx, fresh
-        ) is None:
+        fresh = repo.get_grant(ctx.db, grant.handle)
+        now = None if fresh is None else pending_draft(ctx, fresh)
+        if fresh is None or now is None or now.intent_sha256 != op.intent_sha256:
             raise ChamberlainError(ErrorCode.OPERATION_ALREADY_SETTLED, "The draft just changed.")
-        replace_draft(engine, fresh, op, edit)
-    return engine.proposal_for(engine.get(edit.handle), edit.intent)
+        edit_draft(engine, fresh, now, edit)
+    return engine.proposal_for(engine.get(handle), edit.intent)
 
 
 # --- sending once confirmed -----------------------------------------------------------------
