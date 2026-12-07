@@ -7,7 +7,7 @@ a detached one (`viewer --browser`), which opens the browser itself.
 
 The viewer is one app-style window (Chrome, else Edge, in `--app` mode with its own profile in
 `run/viewer-browser`), opened once and reused. The page posts a heartbeat every 15 s; the viewer
-writes the time to `run/viewer-page.json`. While a page was seen in the last 45 s nothing new is
+writes the time to `run/viewer-page.json`. While a page was seen in the last 150 s nothing new is
 opened. A held reply for a live page is queued in `run/viewer-requests.json` and handed to the
 page in its next heartbeat reply. Only the launched address carries the token.
 """
@@ -229,8 +229,9 @@ def heartbeat(
     """The viewer's answer to the page's heartbeat: note it, hand over a waiting grant. A
     closing page says so, and the next session opens a window again at once."""
     if closed:
-        with contextlib.suppress(OSError):
-            (data_root / "run" / PAGE_FILE).unlink()
+        for name in (PAGE_FILE, LAUNCH_FILE):
+            with contextlib.suppress(OSError):
+                (data_root / "run" / name).unlink()
         return {"grant": None}
     mark_page_seen(data_root, now=now)
     return {"grant": take_grant(data_root, now=now)}

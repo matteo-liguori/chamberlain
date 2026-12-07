@@ -24,7 +24,7 @@ log = logging.getLogger("chamberlain.viewer.restart")
 CHECK_SECONDS: Final = 30.0
 RETRY_SECONDS: Final = 300.0
 """A new code that did not load is tried again no sooner than this."""
-PREFLIGHT_SECONDS: Final = 20.0
+PREFLIGHT_SECONDS: Final = 60.0
 ANNOUNCE_SECONDS: Final = 20.0
 """The viewer hands over no sooner than this after it first knew it was out of date: every page
 has then had a heartbeat (15 s) saying a restart is expected, so none sees the gap unannounced."""

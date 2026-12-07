@@ -264,6 +264,21 @@ def test_a_closing_page_is_gone_at_once_and_a_quiet_one_counts_for_150_seconds(
     assert not presence.page_alive(tmp_path, now=lambda: clock[0])
 
 
+def test_a_window_closed_by_the_owner_can_be_reopened_at_once(tmp_path: Path) -> None:
+    launched: list[str] = []
+    opener = presence.window_opener(
+        tmp_path,
+        find=lambda: ["chrome"],
+        spawn=lambda args: launched.append("launch"),
+        close=lambda root: None,
+        now=lambda: 1000.0,
+    )
+    opener("http://127.0.0.1:1/#token=t")
+    presence.heartbeat(tmp_path, now=lambda: 1002.0, closed=True)
+    opener("http://127.0.0.1:1/#token=t")
+    assert launched == ["launch", "launch"]
+
+
 def test_only_one_window_an_old_one_is_closed_and_a_fresh_launch_is_not_repeated(
     tmp_path: Path,
 ) -> None:

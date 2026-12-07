@@ -10,7 +10,6 @@ from chamberlain.dataroot import rehearsal_info
 from chamberlain.surface.commands.base import EXIT_OK, Command, rooted
 from chamberlain.surface.viewer import presence as viewer_presence
 from chamberlain.surface.viewer.server import launch
-from chamberlain.writes.confirm import TOKEN_FILE
 
 CLAUDE_CODE_ENV = "CLAUDECODE"
 """Set to 1 by Claude Code in the shells it starts."""
@@ -48,12 +47,10 @@ def _viewer(root: Path, args: argparse.Namespace, out: TextIO) -> int:
             if viewer_presence.page_alive(root):
                 out.write("The viewer is already running and its window is open.\n")
             else:
-                opener = viewer_presence.window_opener(root)
                 if rehearsal_info(root) is not None:
-                    token = (root / "run" / TOKEN_FILE).read_text(encoding="utf-8").strip()
-                    webbrowser.open(f"{running}#token={token}")
+                    webbrowser.open(running)
                 else:
-                    opener(running)
+                    viewer_presence.window_opener(root)(running)
                 out.write("The viewer is already running; it has been opened in the browser.\n")
         else:
             out.write("The viewer is already running.\n")
