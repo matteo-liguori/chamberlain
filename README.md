@@ -78,7 +78,7 @@ The harness does the bookkeeping, so the agent spends its tokens on your mail, n
 Give your agent the [agent setup guide](docs/setup-agent.md). It walks the agent through:
 
 - installing;
-- migrating your v1 data, with a backup, a resumable import and a receipt;
+- migrating your v1 data, with a resumable import and a receipt;
 - binding your accounts in Thunderbird;
 - a supervised first pass.
 

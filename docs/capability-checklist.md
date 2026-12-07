@@ -177,7 +177,7 @@ Regression tests include `tests/importer/test_import.py::test_s14_a_second_impor
 
 - [x] The pull-only `setup.agent` guide, persistent selection, done/next/waiting state and provider handoffs are exercised in `tests/attention/test_handlers.py`, `tests/connections/test_onboarding.py` and the individual provider setup suites. The isolated walkthrough built the native host and XPI, used a simulated installation on loopback, bound a synthetic source, and verified a scheduled report in the viewer. Live first-use validation uses the owner's existing installation.
 - [x] The public capability listing, tagged release notes, config migration preview/apply are exercised in `tests/surface/test_surfaces.py`, `tests/surface/test_config_updates.py`, `tests/runs/test_release_notes.py` and `tests/connections/test_migrate_config.py`.
-- [x] Resumable v1 detection, backup, import, comparison and switching are covered in `tests/importer/test_migration_cli.py` and `tests/importer/test_migrate_flow.py`. A copy of the active v1 installation matched 171 cards and 40 actions with zero local differences. The rehearsal used an isolated schedule manifest. Automated scheduler tests cover task identity, rollback and interrupted switching.
+- [x] Resumable v1 detection, import, comparison and switching are covered in `tests/importer/test_migration_cli.py` and `tests/importer/test_migrate_flow.py`. A copy of the active v1 installation matched 171 cards and 40 actions with zero local differences. The rehearsal used an isolated schedule manifest. Automated scheduler tests cover task identity, rollback and interrupted switching.
 
 ## Additional inventory
 

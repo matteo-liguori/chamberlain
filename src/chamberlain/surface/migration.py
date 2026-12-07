@@ -25,7 +25,6 @@ from chamberlain.importer.automations import (
 from chamberlain.importer.migrate import (
     SwitchTarget,
     WindowsTaskSwitch,
-    backup_path,
     detect_migration,
     migration_status,
     old_standing_grants,
@@ -41,55 +40,6 @@ from chamberlain.surface.runner import DATA_ENV
 def app_homes() -> tuple[Path, Path]:
     """The agent apps' folders (Codex, Claude). Tests replace this."""
     return Path.home() / ".codex", Path.home() / ".claude"
-
-
-def _parser_options(step: argparse.ArgumentParser, name: str) -> None:
-    step.add_argument("old_root", type=Path, help="v1 data folder")
-    if name in {"detect", "prepare", "switch", "archive"}:
-        step.add_argument(
-            "--old-checkout", type=Path, help="v1 source folder (default: found next to OLD_ROOT)"
-        )
-    if name in {"verify", "switch"}:
-        step.add_argument("--report-snapshot", type=Path, help="optional offline comparison")
-    if name in {"switch", "archive"}:
-        step.add_argument("--apply", action="store_true", help="act; without it only show the plan")
-    if name == "switch":
-        targets = step.add_mutually_exclusive_group(required=False)
-        targets.add_argument("--old-task", help="full name of the installed v1 scheduled task")
-        targets.add_argument("--sandbox-manifest", type=Path, help="isolated rehearsal schedule")
-        step.add_argument("--expected-sha256")
-        step.add_argument("--new-task")
-        step.add_argument("--old-command")
-        step.add_argument("--new-command")
-        step.add_argument("--old-arguments", default="")
-        step.add_argument("--new-arguments", default="")
-        step.add_argument(
-            "--pause-app-automations",
-            action="store_true",
-            help="pause the agent-app automations that run v1 (Codex: backup, then PAUSED)",
-        )
-        step.add_argument(
-            "--keep-v1-addon",
-            action="store_true",
-            help="do not archive v1's Thunderbird add-on and native host",
-        )
-    if name == "archive":
-        step.add_argument("--keep-days", type=int, default=DEFAULT_KEEP_DAYS)
-        step.add_argument("--also", type=Path, nargs="*", default=[], help="more folders to move")
-        step.add_argument(
-            "--in-use", type=Path, nargs="*", default=[], help="folders to move later, not now"
-        )
-        step.add_argument(
-            "--confirm-switched",
-            action="store_true",
-            help="archive although the migration did not record a switch (switched by hand)",
-        )
-
-
-def migration_parser(parser: argparse.ArgumentParser) -> None:
-    steps = parser.add_subparsers(dest="action", required=True)
-    for name in ("detect", "status", "prepare", "verify", "switch", "grants", "archive"):
-        _parser_options(steps.add_parser(name), name)
 
 
 def _switch_target(args: argparse.Namespace) -> SwitchTarget | WindowsTaskSwitch | None:
@@ -152,7 +102,6 @@ def _switch(args: argparse.Namespace, root: Path) -> dict[str, object]:
             checkout,
             codex_home=codex,
             claude_home=claude,
-            backup_dir=root / "import" / "app-automation-backups",
             apply=args.apply,
         )
     if not args.keep_v1_addon:
@@ -172,11 +121,8 @@ def _switch(args: argparse.Namespace, root: Path) -> dict[str, object]:
 def _archive(args: argparse.Namespace) -> dict[str, object]:
     data = args.data or os.environ.get(DATA_ENV)
     root = Path(data) if data else None
-    backup: Path | None = None
-    copies: list[Path] = []
+    retired = [root / "import" / "v1-retired"] if root is not None else []
     if root is not None:
-        backup = backup_path(root)
-        copies = [root / "import" / "v1-retired", root / "import" / "app-automation-backups"]
         stage = migration_status(args.old_root, root).stage
         if args.apply and stage != "switched" and not args.confirm_switched:
             raise ValueError(
@@ -193,10 +139,8 @@ def _archive(args: argparse.Namespace) -> dict[str, object]:
     result = archive_v1(
         old_root=args.old_root,
         old_checkout=_checkout(args),
-        import_backup=backup if backup is not None and backup.exists() else None,
-        also=args.also,
-        extra_copies=copies,
-        keep_days=args.keep_days,
+        also=[*args.also, *(path for path in retired if path.is_dir())],
+        keep_days=DEFAULT_KEEP_DAYS if args.keep_days is None else args.keep_days,
         apply=args.apply,
         scheduler=system_scheduler(),
         in_use=in_use,

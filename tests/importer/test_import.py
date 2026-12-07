@@ -534,7 +534,7 @@ def test_s17_the_old_windows_icloud_password_moves_and_its_calendars_connect(
     """Upgrading on Windows: the DPAPI file is read, checked, stored and every calendar added."""
     import base64
 
-    from chamberlain.connectors.caldav.setup import Discovered, adopt_old_credential
+    from chamberlain.connectors.caldav.setup import Discovered
     from chamberlain.importer import dpapi
 
     (old_root / "icloud-app-password.json").unlink()
@@ -579,8 +579,3 @@ def test_s17_the_old_windows_icloud_password_moves_and_its_calendars_connect(
     for path in data_root.rglob("*"):
         if path.is_file() and path.suffix != ".sqlite3":
             assert "wxyz-wxyz" not in path.read_text(encoding="utf-8", errors="ignore")
-
-    # A user who imported before this existed runs one step; it is idempotent.
-    again = adopt_old_credential(data_root, old_root, secrets, check=icloud)
-    assert again[0] == "owner@icloud.example"
-    assert [sid for sid, _ in again[1]] == ["calendar:icloud", "calendar:icloud-family"]

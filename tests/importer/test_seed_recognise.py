@@ -59,7 +59,7 @@ def _cards(path: Path) -> dict[str, dict[str, object]]:
         }
 
 
-def test_seed_previews_maps_and_backs_up_before_writing(
+def test_seed_previews_read_only_then_maps_in_one_transaction(
     data_root: Path, tmp_path: Path, clock: ManualClock
 ) -> None:
     source = tmp_path / "monitor.db"

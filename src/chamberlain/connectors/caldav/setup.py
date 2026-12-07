@@ -4,7 +4,6 @@
     python -m chamberlain.connectors.caldav.setup check [--apple-id ...]
     python -m chamberlain.connectors.caldav.setup register [--apple-id ...] [--calendar NAME]
     python -m chamberlain.connectors.caldav.setup forget [--apple-id ...]
-    python -m chamberlain.connectors.caldav.setup import-old --old-data OLD_DATA_ROOT
 
 Apple has no sign-in flow for outside tools: create an app-specific password for your
 Apple account and this command checks it against iCloud before it saves anything. The
@@ -37,7 +36,6 @@ from chamberlain.connectors.calendar_support.http import (
 )
 from chamberlain.connectors.calendar_support.secrets import SecretStore, default_store
 from chamberlain.dataroot import data_root_arg
-from chamberlain.importer.credentials import icloud_credential
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
 ICLOUD_URL = "https://caldav.icloud.com/"
@@ -232,27 +230,6 @@ def connect_icloud(
     return [(sid, calendar.name) for sid, calendar in chosen]
 
 
-def adopt_old_credential(
-    root: Path,
-    old_root: Path,
-    store: SecretStore,
-    *,
-    check: Check = verify,
-) -> tuple[str, list[tuple[str, str]]]:
-    """Move the old harness's saved iCloud password here and connect the calendars (S-17)."""
-
-    saved = icloud_credential(old_root)
-    if saved is None:
-        raise ChamberlainError(
-            ErrorCode.SOURCE_NOT_CONFIGURED,
-            "No saved iCloud password was found in the old installation.",
-            fix='Run "python -m chamberlain.connectors.caldav.setup credential" instead.',
-        )
-    username, password = saved
-    save_credential(store, username, password, check)
-    return username, connect_icloud(profile_path(root), store, username, check=check)
-
-
 def main(argv: list[str] | None = None, *, say: Say = print) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m chamberlain.connectors.caldav.setup",
@@ -266,12 +243,9 @@ def main(argv: list[str] | None = None, *, say: Say = print) -> int:
         ("check", "sign in with the saved credential and list your calendars"),
         ("register", "add an iCloud calendar to your private connection profile"),
         ("forget", "delete the saved credential (revoke the password at account.apple.com too)"),
-        ("import-old", "move the old harness's saved iCloud password here and connect calendars"),
     ):
         step = sub.add_parser(name, help=text)
         step.add_argument("--apple-id")
-        if name == "import-old":
-            step.add_argument("--old-data", required=True, help="the old harness's data folder")
         if name == "register":
             step.add_argument("--calendar", help="the calendar's name (default: the only one)")
             step.add_argument("--source", default=ICLOUD_SOURCE)
@@ -279,12 +253,6 @@ def main(argv: list[str] | None = None, *, say: Say = print) -> int:
     try:
         root = data_root_arg(args.data)
         store = default_store(root)
-        if args.step == "import-old":
-            apple_id, connected = adopt_old_credential(root, Path(args.old_data), store)
-            say(f"Moved the saved iCloud password for {apple_id} to the credential store.")
-            for sid, name in connected:
-                say(f"Connected {name or 'a calendar'} as {sid}.")
-            return 0
         apple_id = args.apple_id or input("Apple ID email: ")
         if args.step == "credential":
             say("Create an app-specific password at https://account.apple.com/account/manage")

@@ -81,28 +81,17 @@ def test_detects_and_pauses_only_codex_automations_that_run_the_v1_checkout(
     assert "FREQ=DAILY" in names["Name of mail-check"]["schedule"]
     assert any("Claude" in note for note in found["notes"])
 
-    backups = tmp_path / "backups"
-    plan = pause_app_automations(
-        checkout, codex_home=codex, claude_home=claude, backup_dir=backups, apply=False
-    )
+    plan = pause_app_automations(checkout, codex_home=codex, claude_home=claude, apply=False)
     assert plan["would_pause"] == ["Name of mail-check"]
     assert 'status = "ACTIVE"' in mine.read_text(encoding="utf-8")
-    assert not backups.exists()
 
-    result = pause_app_automations(
-        checkout, codex_home=codex, claude_home=claude, backup_dir=backups, apply=True
-    )
+    result = pause_app_automations(checkout, codex_home=codex, claude_home=claude, apply=True)
     assert result["paused"] == ["Name of mail-check"]
     assert result["already_paused"] == ["Name of already"]
     assert 'status = "PAUSED"' in mine.read_text(encoding="utf-8")
-    assert 'status = "ACTIVE"' in (backups / "codex-mail-check.automation.toml").read_text(
-        encoding="utf-8"
-    )
     assert other.read_bytes() == before_other
     assert 'status = "PAUSED"' in done.read_text(encoding="utf-8")
-    again = pause_app_automations(
-        checkout, codex_home=codex, claude_home=claude, backup_dir=backups, apply=True
-    )
+    again = pause_app_automations(checkout, codex_home=codex, claude_home=claude, apply=True)
     assert again["paused"] == []
 
 
@@ -122,7 +111,6 @@ def test_claude_scheduled_task_files_are_read_when_found(tmp_path: Path) -> None
         checkout,
         codex_home=tmp_path / "codex",
         claude_home=tmp_path / "claude",
-        backup_dir=tmp_path / "b",
         apply=True,
     )
     assert result["pause_by_hand"] == ["claude: morning"]
@@ -306,22 +294,6 @@ def test_retire_stops_if_thunderbird_will_not_close(tmp_path: Path) -> None:
     assert xpi.exists()
 
 
-# --- item 10: the backup lives under the data root ---------------------------------------
-
-
-def test_backup_is_under_the_data_root_and_a_legacy_one_still_resumes(
-    old_root: Path, data_root: Path, secrets: MemorySecrets, clock: ManualClock
-) -> None:
-    status = migrate.prepare_migration(old_root, data_root, clock=clock, secrets=secrets)
-    assert status.backup == data_root / "import" / "v1-backup"
-    assert not (data_root.parent / (data_root.name + ".v1-backup")).exists()
-
-    legacy = data_root.parent / (data_root.name + ".v1-backup")
-    status.backup.replace(legacy)
-    assert migrate.migration_status(old_root, data_root).backup == legacy
-    assert migrate.verify_migration(old_root, data_root).stage == "verified"
-
-
 # --- item 11: archive ---------------------------------------------------------------------
 
 
@@ -339,15 +311,14 @@ class Recorder:
         return "later"
 
 
-def _tree(tmp_path: Path) -> tuple[Path, Path, Path, Path]:
-    for name in ("OutlookAutomation", "OutlookAutomation-data", "backup", "extra"):
+def _tree(tmp_path: Path) -> tuple[Path, Path, Path]:
+    for name in ("OutlookAutomation", "OutlookAutomation-data", "extra"):
         (tmp_path / "dev" / name).mkdir(parents=True)
         (tmp_path / "dev" / name / "f.txt").write_text(name, encoding="utf-8")
     base = tmp_path / "dev"
     return (
         base / "OutlookAutomation",
         base / "OutlookAutomation-data",
-        base / "backup",
         base / "extra",
     )
 
@@ -355,7 +326,7 @@ def _tree(tmp_path: Path) -> tuple[Path, Path, Path, Path]:
 def test_archive_dry_run_moves_nothing_then_apply_moves_and_writes_rollback(
     tmp_path: Path,
 ) -> None:
-    checkout, data, backup, extra = _tree(tmp_path)
+    checkout, data, extra = _tree(tmp_path)
     scheduler = Recorder()
     clock = ManualClock(datetime(2026, 11, 26, 12, 0, tzinfo=UTC))
     moved: list[tuple[Path, Path]] = []
@@ -367,7 +338,6 @@ def test_archive_dry_run_moves_nothing_then_apply_moves_and_writes_rollback(
     common = {
         "old_root": data,
         "old_checkout": checkout,
-        "import_backup": backup,
         "also": [extra],
         "keep_days": 30,
         "scheduler": scheduler,
@@ -385,10 +355,9 @@ def test_archive_dry_run_moves_nothing_then_apply_moves_and_writes_rollback(
     assert not scheduler.deleted
 
     done = archive_v1(apply=True, **common)  # type: ignore[arg-type]
-    assert len(moved) == 4
+    assert len(moved) == 3
     assert not checkout.exists()
     assert not extra.exists()
-    assert (done.archive / "OutlookAutomation-data.v1-backup" / "f.txt").exists()
     text = (done.archive / "ROLLBACK.md").read_text(encoding="utf-8")
     assert "Rolling back to v1" in text
     assert "OutlookAutomation-data" in text
@@ -397,16 +366,15 @@ def test_archive_dry_run_moves_nothing_then_apply_moves_and_writes_rollback(
     assert (scheduler.deleted[0][1] - clock.now()).days in {29, 30}
     again = archive_v1(apply=True, **common)  # type: ignore[arg-type]
     assert again.moved == []
-    assert len(again.skipped) == 4
+    assert len(again.skipped) == 3
 
 
 def test_a_folder_in_use_is_moved_later_not_now(tmp_path: Path) -> None:
-    checkout, data, _backup, _extra = _tree(tmp_path)
+    checkout, data, _extra = _tree(tmp_path)
     scheduler = Recorder()
     result = archive_v1(
         old_root=data,
         old_checkout=checkout,
-        import_backup=None,
         apply=True,
         scheduler=scheduler,
         in_use=lambda p: p == checkout,
@@ -419,7 +387,7 @@ def test_a_folder_in_use_is_moved_later_not_now(tmp_path: Path) -> None:
 
 
 def test_a_failing_move_falls_back_to_the_later_move(tmp_path: Path) -> None:
-    checkout, data, _b, _e = _tree(tmp_path)
+    checkout, data, _e = _tree(tmp_path)
     scheduler = Recorder()
 
     def locked(_source: Path, _target: Path) -> None:
@@ -428,7 +396,6 @@ def test_a_failing_move_falls_back_to_the_later_move(tmp_path: Path) -> None:
     result = archive_v1(
         old_root=data,
         old_checkout=checkout,
-        import_backup=None,
         apply=True,
         scheduler=scheduler,
         mover=locked,

@@ -3,6 +3,8 @@
 import io
 import json
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 from tests.integration.conftest import Stack, build_stack
@@ -104,3 +106,11 @@ def test_doctor_metrics_reports_stored_bytes_history(stack: Stack) -> None:
     first = stack.ok("doctor", metrics=True)["stored_bytes_history"]
     assert first.get("week_4") is None
     assert first["weeks_recorded"] >= 1
+
+
+def test_the_cli_does_not_load_the_v1_importer_until_a_migration_command_runs() -> None:
+    code = (
+        "import sys; from chamberlain.surface import cli; cli._parser(); "
+        "sys.exit('chamberlain.importer' in sys.modules)"
+    )
+    assert subprocess.run([sys.executable, "-c", code], check=False).returncode == 0
