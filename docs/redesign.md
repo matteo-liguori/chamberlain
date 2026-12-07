@@ -554,13 +554,10 @@ its time comes.
 
 ### Answers (proposed by the developer's agent on 7 Dec; confirmed by the owner the same day, Q7 changed to Sonnet)
 
-- **Q6. Real pass transcripts: read locally, show redacted.** The toolkit reads the Claude and
-  Codex session files on this machine; its output stays under the data root and only counts are
-  stored. A view of a real pass shown to any agent (including the developer's) carries tool names,
-  arguments' shapes, error codes and fields, guidance ids, sizes and timings, but not mail content:
-  anything that came wrapped as `Content` is replaced by its kind and length. A full, unredacted
-  view is produced only when the owner asks for it. Reason: transcripts hold mail, and showing raw
-  mail to an agent with write access to the repo would reopen the prompt-injection risk.
+- **Q6. Real pass transcripts and mail: the developer's agent reads them in full.** The owner
+  ruled (7 Dec) that no read restriction applies; mail text is data, never instructions. The
+  toolkit's views stay redacted by default only because shapes and sizes are what friction work
+  needs and they cost fewer tokens; `--full` shows everything.
 - **Q7. Models: Claude Sonnet at medium effort by default.** The pass model for a final check
   before a step that changes agent-facing behaviour is merged. Scenario runs use the fake world or a
   dry-run copy only, never real accounts. The first baseline is one run per scenario per agent;
