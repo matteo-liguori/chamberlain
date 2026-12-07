@@ -86,7 +86,8 @@ connectors  ->  ports, domain, schema.errors
 - **D-12** No module may run code at import that reads config, opens a
   database or touches the network. State arrives through `app.Context`.
 - **D-13** Imports are at module top. A function-local import is allowed
-  only for an optional third-party dependency.
+  only for an optional third-party dependency, and in the v1 command
+  handlers (`surface/commands/v1.py`), so normal runs never load `chamberlain.importer`.
 
 `tests/test_layout.py` enforces D-9 to D-11.
 

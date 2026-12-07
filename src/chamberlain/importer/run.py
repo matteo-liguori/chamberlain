@@ -144,7 +144,7 @@ def _connect_icloud(
     except (ChamberlainError, OSError) as error:
         report.warnings.append(
             f"iCloud was not connected ({error}). Once you are online, run "
-            '"python -m chamberlain.connectors.caldav.setup import-old --old-data <old folder>".'
+            '"chamberlain setup icloud register --apple-id EMAIL".'
         )
         return
     for sid, name in connected:
