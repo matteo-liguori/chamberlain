@@ -106,7 +106,12 @@ def _row(
 
 
 def _event_row(
-    event: CalendarEvent, source: str, tone: int, tz: ZoneInfo, labels: dict[str, tuple[str, str]]
+    event: CalendarEvent,
+    source: str,
+    tone: int,
+    tz: ZoneInfo,
+    labels: dict[str, tuple[str, str]],
+    information_only: bool,
 ) -> dict[str, Any]:
     fields = event.fields
     if fields.all_day:
@@ -133,8 +138,9 @@ def _event_row(
         category=category,
         repeats=event.series_locator is not None,
         local=False,
-        # Invited but not accepted: not yet one of the owner's own commitments.
-        not_mine=event.my_response in (Response.NEEDS_ACTION, Response.TENTATIVE),
+        # Not his own commitment: an unaccepted invitation, or an information-only calendar.
+        not_mine=information_only
+        or event.my_response in (Response.NEEDS_ACTION, Response.TENTATIVE),
     )
 
 
@@ -235,11 +241,12 @@ def calendar(ctx: Context, zone: str, start: str | None, until: str | None) -> d
         complete = False
         try:
             port = ctx.sources.calendar_port(source)
+            info = source in ctx.sources.information_only
             cursor: str | None = None
             for _ in range(PAGES_PER_SOURCE):
                 page = port.events(source, window, cursor)
                 rows.extend(
-                    _event_row(e, source, tone, tz, given)
+                    _event_row(e, source, tone, tz, given, info)
                     for e in page.items
                     if not ctx.sources.is_hidden_event_title(e.fields.title)
                 )
