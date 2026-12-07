@@ -307,7 +307,7 @@ text below says "send" where the rule is about sends only.
   `reconcile` path as always: the connector's Sent, Outbox and Drafts of the sending mailbox, then,
   for each recipient that is an owner address of another configured source, that source's Inbox
   (a read-only search; a copy counts as found when its Message-ID matches, or when subject, sender,
-  time and text all match). Never `confirmed_absent`: the tick has no authority to free a grant.
+  time (within an hour of the send) and text all match). Never `confirmed_absent`: the tick has no authority to free a grant.
   - Found in Sent or a recipient's Inbox: settles `confirmed`, as `reconcile` would.
   - Still waiting in the Outbox or Drafts: stored as `queued`.
   - Found nowhere: stored as `missing`, with where it looked (`recheck_json`, place names only).

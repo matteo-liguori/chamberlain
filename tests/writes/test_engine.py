@@ -1,6 +1,7 @@
 """The write state machine against the fake provider (04-writes.md)."""
 
 from contextlib import AbstractContextManager
+from typing import Any
 
 import pytest
 from hypothesis import HealthCheck, example, given, settings
@@ -25,7 +26,7 @@ from chamberlain.limits import (
     SETTLE_AFTER_MINUTES,
 )
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
-from chamberlain.writes import repo
+from chamberlain.writes import control, repo
 from chamberlain.writes.maintenance import maintain
 from support.write_rig import (
     CALENDAR,
@@ -410,6 +411,22 @@ def test_t11_cancel_only_before_prepare_and_never_after_dispatch(rig: WriteRig) 
         rig.engine().do(second.handle)
     with fails(ErrorCode.OPERATION_NEEDS_RECONCILE):
         rig.ctx.services.writes.cancel_operation(second.handle, actor="agent:x")
+
+
+def test_t11_a_cancel_that_loses_to_do_is_not_reported_as_withdrawn(
+    rig: WriteRig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    op = rig.ready_send()
+    real = control.move_operation
+
+    def do_wins(*args: Any, **kwargs: Any) -> Any:
+        rig.engine().do(op.handle)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(control, "move_operation", do_wins)
+    with fails(ErrorCode.REQUEST_WRONG_KIND):
+        rig.ctx.services.writes.cancel_operation(op.handle, actor="agent:x")
+    assert rig.engine().get(op.handle).state is S.CONFIRMED
 
 
 def test_w25_settled_operations_compact_to_a_one_line_receipt(rig: WriteRig) -> None:

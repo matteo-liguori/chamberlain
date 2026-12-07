@@ -5,6 +5,7 @@ They run on the fake world; nothing here pins message wording.
 """
 
 from collections.abc import Iterator
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -93,6 +94,20 @@ def test_found_in_sent_or_in_a_recipients_inbox_settles_it_as_sent(rig: WriteRig
     assert get(rig, in_sent).state is S.CONFIRMED
     assert get(rig, in_inbox).state is S.CONFIRMED
     assert reasons(rig) == []
+
+
+def test_a_later_identical_message_does_not_stand_in_for_the_send(rig: WriteRig) -> None:
+    rig.fake.mail.add_source(MAIL_B)
+    rig.own(MAIL_B, OWNER_B)
+    cast_mail: MailPort = rig.fake.mail  # type: ignore[assignment]
+    rig.ctx.sources.mail[MAIL_B] = cast_mail  # type: ignore[index]
+    handle = lost_send(rig, Fault.LOSE_BEFORE_APPLY, to=(OWNER_B,), subject="Two", body="Hi.")
+    rig.fake.mail.add_message(
+        MAIL_B, internet_message_id="<later@example.org>", subject="Two", sender=OWNER,
+        to=(OWNER_B,), body="Hi.", date=rig.clock.now() + timedelta(days=2),
+    )  # fmt: skip
+    a_day_later(rig)
+    assert get(rig, handle).recheck_result == "missing"
 
 
 def test_still_in_the_outbox_is_reported_and_never_resent(rig: WriteRig) -> None:

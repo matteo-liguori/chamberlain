@@ -55,7 +55,11 @@ def cancel_operation(
     if op is None:
         raise ChamberlainError(ErrorCode.REQUEST_UNKNOWN_HANDLE, "There is no such operation.")
     if op.state in TERMINAL_STATES:
-        return op
+        if op.state is OperationState.CANCELLED:
+            return op
+        raise ChamberlainError(
+            ErrorCode.OPERATION_ALREADY_SETTLED, f"Operation {handle} is already finished."
+        )
     if op.state in MAY_HAVE_HAPPENED_STATES:
         raise ChamberlainError(
             ErrorCode.OPERATION_NEEDS_RECONCILE,
@@ -63,7 +67,8 @@ def cancel_operation(
         )
     if op.state is OperationState.PREPARED:
         raise ChamberlainError(
-            ErrorCode.REQUEST_WRONG_KIND, "That operation is already prepared; call do."
+            ErrorCode.REQUEST_WRONG_KIND,
+            f"Operation {handle} is already prepared; withdrawing it is too late. Ask the owner.",
         )
     moved = move_operation(
         db,
@@ -77,9 +82,12 @@ def cancel_operation(
     )
     if moved is None:
         refreshed = repo.get_operation(db, handle)
-        if refreshed is None:
-            raise ChamberlainError(ErrorCode.REQUEST_UNKNOWN_HANDLE, "There is no such operation.")
-        return refreshed
+        if refreshed is not None and refreshed.state is OperationState.CANCELLED:
+            return refreshed
+        raise ChamberlainError(
+            ErrorCode.REQUEST_WRONG_KIND,
+            f"Operation {handle} moved on before it could be withdrawn. Ask the owner.",
+        )
     waiting = repo.proposed_one_off(db, op.source_id, op.intent_sha256)
     if waiting is not None:
         grants.revoke(waiting.handle, actor=actor)
