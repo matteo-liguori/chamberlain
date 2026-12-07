@@ -579,6 +579,24 @@ def test_b10_with_no_runtime_file_the_bridge_is_unavailable_and_nothing_was_sent
     assert raised.value.code is ErrorCode.SOURCE_UNAVAILABLE
 
 
+def test_a_cache_only_client_refuses_writes_and_refreshes_before_connecting(
+    tmp_path: Path,
+) -> None:
+    """The dev package's read-only snapshot of the live mail relies on this guard."""
+    client = BridgeClient(RuntimeConnector(tmp_path / "nowhere"), FAST, cache_only=True)
+    copies = protocol.CopiesArgs(
+        account_id="account1",
+        mailbox="owner@example.org",
+        where=(protocol.CopyScope(folder_id=None, subject="subject", since_ms=0),),
+        refresh=True,
+    )
+    for cmd, args in ((Command.COMPOSE, protocol.StatusArgs()), (Command.COPIES, copies)):
+        with pytest.raises(BridgeFailure) as raised:
+            client.call(cmd, args)
+        assert raised.value.code is ErrorCode.CAPABILITY_UNSUPPORTED
+        assert raised.value.proven_not_applied
+
+
 def test_b10_deadlines_nest_addon_then_host_then_client() -> None:
     default = Deadlines()
     assert default.addon_write < default.host_write < default.client_write

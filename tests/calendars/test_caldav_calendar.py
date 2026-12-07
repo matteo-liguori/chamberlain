@@ -18,10 +18,14 @@ from chamberlain.domain.calendar import (
     CalendarQuery,
     EventFields,
     EventStatus,
+    Frequency,
+    Recurrence,
+    Weekday,
 )
 from chamberlain.domain.handles import HandleKind, ref_handle
 from chamberlain.domain.intents import CalendarCreate, CalendarDelete, CalendarUpdate
 from chamberlain.domain.operations import DispatchOutcome, Prepared, ReconcileStatus
+from chamberlain.domain.recurrence import occurrence_id
 from chamberlain.ports.clock import ManualClock
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from support.rigs import Fault
@@ -339,6 +343,48 @@ def test_p27_create_reconcile_checks_requested_privacy_or_rule(
     assert found.status is ReconcileStatus.PRESENT
     assert found.receipt is not None
     assert found.receipt.verification.server_verified
+
+
+def test_a_series_cadence_change_keeps_a_detached_exception(
+    world: World, radicale: RadicaleServer
+) -> None:
+    live, rig = world
+    prior = fields("Daily", recurrence=Recurrence(frequency=Frequency.DAILY, count=4, zone="UTC"))
+    third = START + timedelta(days=2)
+    detached = fields(
+        "Detached visit", start=third + timedelta(hours=2), end=third + timedelta(hours=3)
+    )
+    uid = rig.new_uid()
+    locator = resource_name(uid)
+    original = ics.apply_occurrence(
+        ics.build_new(uid, prior, rig.clock.now()),
+        occurrence_id(third, all_day=False),
+        detached,
+        rig.clock.now(),
+    )
+    put(rig, locator, original)
+    master = live.read(SOURCE, locator)
+    new = fields(
+        "Weekly",
+        recurrence=Recurrence(
+            frequency=Frequency.WEEKLY,
+            weekdays=(Weekday.MON, Weekday.WED),
+            count=4,
+            zone="UTC",
+        ),
+    )
+    prepared = prepare_edit(live, locator, master.etag, new, scope="series")
+    encoded = payload(prepared)["ics"]
+    assert isinstance(encoded, str)
+    control, transport, collection = build(radicale, rig.clock)
+    put(CalDavRig(control, transport, rig.clock, collection, basic()), locator, encoded)
+    [exception] = [
+        event
+        for event in control.events(SOURCE, window()).items
+        if event.fields.title == detached.title
+    ]
+    assert exception.fields.start == detached.start
+    assert exception.series_locator == locator
 
 
 def test_a_report_answer_without_event_data_makes_the_listing_incomplete(world: World) -> None:
