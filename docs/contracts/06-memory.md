@@ -249,14 +249,14 @@ def sweep(ctx, now) -> SweepReport
   rows; scan for orphans; rotate system files.
 - **M-23** A deletion that fails (file locked) is recorded and retried next
   sweep; it is reported in `doctor`, never ignored.
-- **M-24** Backups MUST exclude the artifact folder's released content and
-  MUST NOT be able to revive an expired artifact, a closed card's body or a
-  compacted record: restore replays the sweeper before the store is used.
+- **M-24** Backups MUST exclude the artifact folder's released content: a backup is the
+  database file only, so it cannot revive an expired artifact's bytes. There is no restore
+  command; the owner brings a backup back by hand.
   The rolling backup (`memory.sweeper.daily_backup`) runs right after the tick's sweep, at most
   once a day: not on the same local day as `memory.last_backup_at` (the profile's zone) nor
   within 20 hours of it. It writes the day's slot (`daily-<n>`, plus `weekly-<n>` on Mondays;
   2 of each) with SQLite's online backup, then prunes slots beyond those counts. A rehearsal
-  copy and a restore take none.
+  copy takes none.
 
 ## Orphans and quarantine
 

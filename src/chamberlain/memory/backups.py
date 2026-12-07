@@ -2,7 +2,7 @@
 
 Contract: docs/contracts/06-memory.md (M-24 and the lifetime table). A backup is
 the SQLite file only: the artifact folder is never copied, so a backup cannot
-revive an expired artifact's bytes. `memory.restore.restore` replays the sweeper.
+revive an expired artifact's bytes.
 """
 
 import os

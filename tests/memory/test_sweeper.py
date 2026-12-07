@@ -5,7 +5,7 @@ import os
 import sqlite3
 import subprocess
 from contextlib import closing
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -20,7 +20,6 @@ from chamberlain.memory import sweeper as sweeper_module
 from chamberlain.memory.artifacts import ArtifactService, blob_path, write_blob
 from chamberlain.memory.cards import CardService
 from chamberlain.memory.checks import storage_checks
-from chamberlain.memory.restore import restore
 from chamberlain.memory.sweeper import SweepCrash, SweepHooks, daily_backup, rule_names, sweep
 from chamberlain.ports.clock import ManualClock
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
@@ -242,34 +241,14 @@ def test_m4_unclaimed_inputs_expire_but_pending_work_survives(
     assert store.read_bytes(owned) == b"owned by open work"
 
 
-def test_m24_a_backup_never_holds_bytes_and_a_restore_cannot_revive_expired_content(
-    tmp_path: Path,
+def test_m24_a_backup_never_holds_bytes(
+    ctx: Context, store: ArtifactService, action: str, clock: ManualClock
 ) -> None:
-    clock = ManualClock(datetime(2026, 1, 5, 9, 0, tzinfo=UTC))
-    ctx = make_context(tmp_path / "data", clock)
-    restored = None
-    try:
-        cards = CardService(ctx.db, clock)
-        store = ArtifactService(ctx.db, clock, ctx.data_root)
-        card = cards.create(title="Backed up")
-        handle = cards.add_action(card.handle, None, title="t", due_at=None, snooze_until=None)
-        art = keep_text(store, handle.actions[0].handle, "will expire", expires_in_hours=24)
-        slot = backups.backup(ctx.db, clock, ctx.data_root)[0]
-        assert slot.read_bytes()[:6] == b"SQLite"
-        assert all(path.suffix == ".sqlite3" for path in (ctx.data_root / "backups").iterdir())
-        assert b"will expire" not in slot.read_bytes()
-        clock.advance(hours=24 * 3)
-        sweep(ctx, clock.now())
-        assert blobs(ctx.data_root) == set()
-        ctx.db.close()
-        restored, report = restore(slot, ctx.data_root, clock)
-        row = restored.execute("SELECT state FROM artifacts WHERE handle = ?", (art,)).fetchone()
-        assert row is None or row["state"] != "live"  # the sweeper ran before first use
-        assert blobs(ctx.data_root) == set()
-        assert report.total("artifacts_expired") == 1
-    finally:
-        if restored is not None:
-            restored.close()
+    keep_text(store, action, "will expire", expires_in_hours=24)
+    slot = backups.backup(ctx.db, clock, ctx.data_root)[0]
+    assert slot.read_bytes()[:6] == b"SQLite"
+    assert all(path.suffix == ".sqlite3" for path in (ctx.data_root / "backups").iterdir())
+    assert b"will expire" not in slot.read_bytes()
 
 
 def test_m24_backup_slots_are_fixed(ctx: Context, clock: ManualClock) -> None:
