@@ -1,7 +1,7 @@
 """Plain data the writes track passes around: policy, rows, stored receipts.
 
 Rows are read from the
-store by `repo.py`; the pure rules in `authorise.py` see only these values.
+store by `repo.py`; the pure rules in `safety/authorise.py` see only these values.
 """
 
 import json

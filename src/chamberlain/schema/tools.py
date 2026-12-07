@@ -890,7 +890,7 @@ class ProposeRequest(ToolRequest):
     evidence: tuple[EvidenceHandle, ...] = ()
     hold_for_owner: bool = Field(
         default=False,
-        description="Hold mail.send in the viewer for the owner's approval. No card is required.",
+        description="Hold mail.send for the owner even when a standing permission covers it.",
     )
     action: ActionHandle | None = Field(
         default=None,

@@ -40,8 +40,7 @@ sources:                         # id prefix gives the role: mail:, calendar:, c
                                  # calendar. Calendar events carrying the live-test marker are
                                  # also left out of the viewer calendar and the clash check.
 
-grants: {review: monthly}        # off keeps standing permissions until withdrawn
-write_policy: {}                 # optional overrides of the grant rules (G-12a defaults)
+write_policy: {}                 # optional: sends_per_hour, which may only be lowered (default 200)
 budgets: {}                      # optional storage budgets (M-27 defaults)
 
 schedules:                       # scheduled passes; applied at every start
@@ -70,14 +69,6 @@ mail_sync:                       # how fresh Thunderbird's folders must be when 
   time_limit_seconds: 300        # all syncing in one call gives up after this long and goes on (default 300)
   delivery_check: true           # a stale mailbox gets a fallback delivery check (default true)
   delivery_check_seconds: 300    # how long that check waits for its message (default 300)
-
-authorised_senders:              # who may instruct by email (see docs/permissions.md)
-  owner: [you@example.com]       # a verified email from these counts like chat
-  others:
-    - address: assistant@example.com
-      scope: [calendar.create]   # intent kinds, or ask_only
-      note: my PA
-  # trusted_authserv_ids: [mx.google.com, "*.outlook.com"]   # whose Authentication-Results to believe
 
 read_state:                      # when the harness may mark mail read (default: never)
   filing_marks_read: false       # a filing move marks the message read
@@ -179,8 +170,8 @@ live_test:
       invitee_mail: mail:home        # optional: the owned mailbox the invitation scenarios invite
       invitee_calendar: calendar:home  # optional: that account's calendar (answers the invitation)
     calendar:home: {}
-  approve_calendar_edits: false      # true: the runner records per-operation evidence citing this
-                                     # setting, so calendar update and delete tests run unattended
+  approve_calendar_edits: false      # true: the calendar scenarios run (they create, change and
+                                     # delete marked events); otherwise they are skipped
   arrival_wait_seconds: 120          # how long to wait for a sent message to arrive
 ```
 

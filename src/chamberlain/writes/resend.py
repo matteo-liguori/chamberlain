@@ -187,8 +187,8 @@ def _resendable(engine: core.Engine, old: OperationRow) -> WriteIntent:
     if old.redo_of is not None:
         raise ChamberlainError(
             ErrorCode.REQUEST_INVALID,
-            "That send was already a resend. A second resend needs the owner's word.",
-            fix="Ask the owner, in chat, whether to send it again.",
+            "That send was already a resend. Sending it again is the owner's decision.",
+            fix="Tell the owner it may not have gone; they can send it again themselves.",
             field="redo_of",
         )
     engine.recover()

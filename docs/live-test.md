@@ -53,12 +53,11 @@ If a grant is missing or waiting, `chamberlain live-test run` stops before doing
 says so. If you change the config (for example add an address), run `grant` again and
 confirm the new grant.
 
-**Calendar edits** cannot be covered by a standing grant. Each create, update and delete
-needs its own approval. The runner will not invent one. Set
-`live_test.approve_calendar_edits: true` in `connections.yaml` if you want calendar tests to
-run unattended; the runner then records evidence for each operation that names that setting
-and the run id. Or pass `--approve-calendar-edits` for one run. Without either, the calendar
-scenarios are skipped and say why.
+**Calendar edits** run only when you say so: set `live_test.approve_calendar_edits: true` in
+`connections.yaml`, or pass `--approve-calendar-edits` for one run. Without either, the calendar
+scenarios are skipped and say why. An event whose guests are only your own test accounts tells
+no one else, so it needs no approval. A change that would tell someone else waits for your click
+in the viewer every time, which a run never gives: such a scenario fails and says so.
 
 ## Running it
 

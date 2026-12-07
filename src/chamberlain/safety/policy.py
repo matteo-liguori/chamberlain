@@ -77,7 +77,6 @@ class Rule:
 
 
 OWNER_RULES: tuple[Rule, ...] = (
-    Rule("Any standing permission", True, lambda _facts: False),  # not a write; docs only
     Rule("Sending mail, to anyone", True, lambda f: isinstance(f.intent, MailSend)),
     Rule(
         "A calendar change that tells someone else: an invitation, an answer to one, or "
@@ -223,8 +222,8 @@ def markdown() -> str:
     """The tables as the docs show them (between the permission-table markers)."""
     needs = {True: "Your approval in the viewer, or a standing permission", False: "Nothing"}
     lines = ["| When | What it takes |", "| --- | --- |"]
+    lines += ["| Any standing permission | Your click in the viewer |"]
     lines += [f"| {r.situation} | {needs[r.owner]} |" for r in OWNER_RULES]
-    lines[2] = "| Any standing permission | Your click in the viewer |"
     lines += ["", "| A standing permission for | May cover |", "| --- | --- |"]
     lines += [f"| {', '.join(f'`{k.value}`' for k in c.kinds)} | {c.covers} |" for c in STANDING]
     lines += ["", NEVER_AND_SEVERAL]
