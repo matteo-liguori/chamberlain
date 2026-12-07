@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 
 from chamberlain.app.context import Context
 from chamberlain.connections import repo as connections_repo
-from chamberlain.domain.calendar import CalendarEvent, CalendarQuery
+from chamberlain.domain.calendar import CalendarEvent, CalendarQuery, Response
 from chamberlain.domain.operations import OUTSIDE_STATE_WORDS
 from chamberlain.domain.same_event import same_event
 from chamberlain.domain.timefmt import parse, ts
@@ -133,6 +133,8 @@ def _event_row(
         category=category,
         repeats=event.series_locator is not None,
         local=False,
+        # Invited but not accepted: not yet one of the owner's own commitments.
+        not_mine=event.my_response in (Response.NEEDS_ACTION, Response.TENTATIVE),
     )
 
 
