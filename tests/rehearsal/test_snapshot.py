@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from chamberlain.connections import rehearsal
-from chamberlain.dataroot import REHEARSAL_MARKER, RehearsalInfo, is_rehearsal, rehearsal_info
+from chamberlain.dataroot import REHEARSAL_MARKER, RehearsalInfo, rehearsal_info
 from chamberlain.ports.clock import ManualClock
 from chamberlain.schema.errors import ChamberlainError
 from chamberlain.store.db import DB_NAME, connect
@@ -70,7 +70,7 @@ def test_copy_uses_live_wal_and_preserves_only_independent_private_files(live: P
 
 
 def test_reset_refuses_live_or_mismatched_roots_and_never_claims_a_replacement(live: Path) -> None:
-    assert not is_rehearsal(live)
+    assert rehearsal_info(live) is None
     clock = ManualClock()
     copy = rehearsal.start(live, clock=clock)
     clock.advance(hours=23, minutes=59)

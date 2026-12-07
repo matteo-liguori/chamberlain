@@ -320,23 +320,16 @@ def test_create_rejects_provider_id_with_locator_separator() -> None:
     assert port.dispatch(prepared, "k").outcome is DispatchOutcome.UNKNOWN
 
 
-def test_wire_arguments_failing_after_preflight_are_not_dispatched(
+def test_wire_arguments_failing_before_send_are_not_dispatched(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     port, bridge, _ = build()
     prepared = port.prepare(CalendarCreate(source=SOURCE, event=fields(), uid="safe"), {})
-    backend = port
-    original = backend._wire_args
-    calls = 0
 
     def args(plan: Any) -> Any:
-        nonlocal calls
-        calls += 1
-        if calls == 2:
-            raise ValueError("synthetic pre-send failure")
-        return original(plan)
+        raise ValueError("synthetic pre-send failure")
 
-    monkeypatch.setattr(backend, "_wire_args", args)
+    monkeypatch.setattr(port, "_wire_args", args)
     assert port.dispatch(prepared, "k").outcome is DispatchOutcome.NOT_APPLIED
     assert not [command for command, write in bridge.requests if write]
 

@@ -359,13 +359,3 @@ def atomic_write(path: Path, text: str, *, newline: str | None = None) -> None:
     pending = path.with_name(f"{path.name}.{uuid4().hex}.tmp")
     pending.write_text(text, encoding="utf-8", newline=newline)
     os.replace(pending, path)
-
-
-def save_connections(data_root: Path, connections: Connections) -> bool:
-    """Write the profile atomically. False when the file already holds exactly this text."""
-    path = profile_path(data_root)
-    text = dump_connections(connections)
-    if path.is_file() and path.read_text(encoding="utf-8-sig") == text:
-        return False
-    atomic_write(path, text)
-    return True

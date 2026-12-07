@@ -150,7 +150,7 @@ def audit_checks(ctx: Context) -> list[CheckResult]:
             if report.ok
             else f"The audit chain breaks at seq {report.first_bad_seq}: {report.problem}."
         ),
-        fix=None if report.ok else "Do not write more. Restore the store from a backup.",
+        fix=None if report.ok else "Do not write more. Stop; tell the owner to restore a backup.",
     )
     channel = CheckResult(
         id="audit.confirmation_channel",

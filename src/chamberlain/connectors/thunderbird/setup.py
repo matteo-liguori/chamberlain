@@ -251,7 +251,6 @@ def prepare(
     replace_host_path: Path | None = None,
     node: str | None = None,
 ) -> dict[str, str]:
-    private_directory(bridge_dir)
     package = build_package(bridge_dir, node=node)
     launcher = write_launcher(bridge_dir, python or Path(sys.executable))
     manifest = write_manifest(manifest_dir, launcher, replace_host_path=replace_host_path)

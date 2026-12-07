@@ -19,7 +19,7 @@ to `live_verified`. Record each result on the board with the date.
    against a copy already passed: 170 cards, 42 grants, 81 operations, 7 uncertain).
    Then `chamberlain config validate` and `chamberlain doctor --metrics`.
 
-## 1. Mail (Thunderbird bridge v2)
+## 1. Mail (Thunderbird bridge protocol v3)
 
 | # | Check | Account |
 | --- | --- | --- |
