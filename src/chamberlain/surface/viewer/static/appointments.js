@@ -14,8 +14,6 @@
   var dialog = null;
   var parts = {};
   var current = null;
-  var hold = null;
-  var frame = 0;
 
   function ensure() {
     if (dialog) return;
@@ -24,7 +22,7 @@
     parts.title = el("h2", { id: "appointment-title" });
     parts.details = el("div", { class: "appointment-details" });
     parts.button = el("button", { type: "button", class: "ack-button", text: "Hold to acknowledge", "aria-describedby": "hold-instructions" });
-    parts.progress = el("progress", { value: "0", max: "5", "aria-label": "Acknowledgement hold progress" });
+    parts.progress = el("progress", { value: "0", max: String(HOLD_MS), "aria-label": "Acknowledgement hold progress" });
     parts.help = el("p", { id: "hold-instructions", class: "muted", text: "Hold for five seconds using your pointer, Space or Enter." });
     parts.ack = el("div", { class: "ack-box" }, parts.button, parts.progress, parts.help);
     parts.close = el("button", { type: "button", class: "act", text: "Close", onclick: function () { dialog.close(); } });
@@ -39,57 +37,9 @@
 
     dialog.addEventListener("cancel", function (event) {
       // Escape closes a preview, never a reminder that waits for the owner.
-      stop();
       if (current && current.due) event.preventDefault();
     });
-    parts.button.addEventListener("pointerdown", function (event) {
-      if (!event.isPrimary || event.button !== 0 || hold) return;
-      event.preventDefault();
-      parts.button.focus();
-      try { parts.button.setPointerCapture(event.pointerId); } catch (_) { /* not all pointers can be captured */ }
-      start({ pointerId: event.pointerId });
-    });
-    parts.button.addEventListener("pointermove", function (event) {
-      if (!hold || hold.pointerId !== event.pointerId) return;
-      var r = parts.button.getBoundingClientRect();
-      if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) stop();
-    });
-    ["pointerup", "pointercancel", "lostpointercapture"].forEach(function (type) {
-      parts.button.addEventListener(type, function (event) { if (hold && hold.pointerId === event.pointerId) stop(); });
-    });
-    parts.button.addEventListener("keydown", function (event) {
-      if (event.key !== " " && event.key !== "Enter") return;
-      event.preventDefault();
-      if (!event.repeat) start({ key: event.key });
-    });
-    parts.button.addEventListener("keyup", function (event) { if (hold && hold.key === event.key) stop(); });
-    parts.button.addEventListener("blur", stop);
-    window.addEventListener("blur", stop);
-    document.addEventListener("visibilitychange", function () { if (document.hidden) stop(); });
-  }
-
-  function stop() {
-    cancelAnimationFrame(frame);
-    hold = null;
-    if (!parts.button || !parts.button.disabled) parts.progress.value = 0;
-  }
-
-  function start(input) {
-    if (hold || parts.button.disabled || !current || !current.due) return;
-    hold = { pointerId: input.pointerId, key: input.key, started: performance.now() };
-    parts.status.textContent = "";
-    function tick(now) {
-      if (!hold) return;
-      var elapsed = now - hold.started;
-      parts.progress.value = Math.min(elapsed, HOLD_MS) / 1000;
-      if (elapsed < HOLD_MS) {
-        frame = requestAnimationFrame(tick);
-      } else {
-        hold = null;
-        acknowledge();
-      }
-    }
-    frame = requestAnimationFrame(tick);
+    V.hold(parts.button, parts.progress, HOLD_MS, acknowledge);
   }
 
   function acknowledge() {
@@ -111,7 +61,6 @@
 
   function show(item) {
     ensure();
-    stop();
     current = item;
     parts.title.textContent = item.title;
     var at = function (stamp) { return V.local ? V.local(stamp) : stamp; };
