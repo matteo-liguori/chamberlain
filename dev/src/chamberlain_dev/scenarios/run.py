@@ -128,12 +128,14 @@ CODEX_OFF = [
     "browser_use_external",
     "in_app_browser",
     "computer_use",
-    "multi_agent",
     "hooks",
     "memories",
 ]
 """Codex features that would reach past the scenario's server: the account's linked apps,
-plugins, the shell, files, images, browsers, the computer, sub-agents, hooks and memories."""
+plugins, the shell, files, images, browsers, the computer, hooks and memories. What stays is
+code mode's `exec` (which calls the offered tools), waiting, asking the user, and the
+collaboration tools, which the model's catalogue turns on whatever the features say (whether a
+sub-agent keeps these overrides is unchecked)."""
 
 
 def codex_command(

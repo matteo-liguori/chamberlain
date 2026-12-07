@@ -20,7 +20,7 @@ It holds:
   core's `chamberlain agent codex|claude`.)
 - `scenarios/`: `chamberlain agent-run <scenario|all> [--agent claude|codex] [--model M] [--runs N]
   [--name NAME]` drives Claude (Sonnet at medium effort by default) or Codex (`codex exec` on the
-  day chat's model, at medium effort, without the owner's `config.toml`, plugins or built-in tools;
+  day chat's model, at medium effort, without the owner's `config.toml`, plugins, apps, shell or web;
   its thread is deleted after the run) through a scripted day on a fake world, with the real pass's planning,
   stages and prompts, and saves the agent's view, friction counts and outcome checks under
   `chamberlain-dev-results/NAME/` beside the checkout (`--results` moves it).
