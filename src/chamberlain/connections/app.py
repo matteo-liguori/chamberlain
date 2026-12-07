@@ -104,7 +104,6 @@ def open_app(
         review=_review(connections),
         cleanup=connections.cleanup,
         open_viewer=connections.viewer.open_on_start,
-        notify_owner_on_pass=connections.viewer.notify_owner_on_pass,
         rehearsal=rehearsal,
         dispatch_passes=connections.tick.dispatches,
         agent=connections.tick.agent,

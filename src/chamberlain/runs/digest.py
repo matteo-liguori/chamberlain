@@ -17,7 +17,6 @@ from chamberlain.limits import DIGEST_MAX_CHARS
 from chamberlain.runs import facts as run_facts
 from chamberlain.runs import report_repo as repo
 from chamberlain.runs import stages as st
-from chamberlain.runs.plan import report_zone
 from chamberlain.store.migrate import stamp
 
 LINE_MAX = 200
@@ -60,7 +59,7 @@ def _mail(ctx: Context, session: str) -> list[str]:
 def _writes(ctx: Context, since: str) -> list[str]:
     lines = [
         _clip(line.removeprefix("This pass — "), 140)
-        for line in run_facts.change_lines(ctx, since, report_zone(ctx))[: SHOWN + 1]
+        for line in run_facts.change_lines(ctx, since, stamp(ctx.clock))[: SHOWN + 1]
     ]
     held = repo.held_sends_since(ctx.db, since)
     if held:

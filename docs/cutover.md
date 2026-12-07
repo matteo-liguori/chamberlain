@@ -159,11 +159,10 @@ start Thunderbird. v1 was never changed. Anything v2 sent is in the audit log
   profile options in `read_state`. A standing "mark read" permission per mailbox is proposed; it
   does nothing until you click it in the viewer.
 - **Not carried: the weekly sign-in notice roundup.** Such notices are ordinary mail, and a source
-  whose own sign-in has failed is raised at once as a sign-in problem instead. The report names
-  the dropped line of your old report template.
-- `config/report-template.yaml` (your report layout) is created from the old report template if
-  absent, never overwritten. A line of the old template that needs a value the new harness has no
-  way to fill is left out and named in the import report.
+  whose own sign-in has failed is raised at once as a sign-in problem instead.
+- **Not carried: your old report template.** The agent writes the daily report from the shipped
+  guide; the old template stays under the import report's unmapped settings, and you can turn
+  its wording into your own `config/report-template.yaml` guide.
 - `config/connections.yaml` is created if absent, never overwritten.
 - Google and iCloud secrets are copied into the operating system credential store. The old files
   stay where they are. An existing secret is never replaced.

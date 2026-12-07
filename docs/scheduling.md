@@ -49,8 +49,9 @@ This page is for the person setting up Chamberlain on their own computer. The co
    it. Individual runs are also listed under **Schedule**.
 7. When the first pass of a later date starts, it freezes the previous daily report. Attempts to
    edit a frozen report receive `artifact.owner_ended` with the live owner's handle when one is
-   available. Existing version-1 layouts in `config/report-template.yaml` keep their per-pass
-   reports, harness sections and next-pass freeze until the owner switches to the daily guide.
+   available. A version-1 `config/report-template.yaml` is no longer used; Chamberlain uses the
+   shipped daily guide and says so in the report outline until the file is replaced
+   (`config report-guide`).
 
 ### Local scheduled dispatch
 
@@ -168,13 +169,6 @@ Live-test sessions never open it.
 The open viewer flashes its title once per recently finished pass with new pending owner
 requests. A gold dot stays visible while those requests are still waiting, for up to 24 hours
 after the pass. Older requests remain in Needs you.
-
-With `viewer.notify_owner_on_pass: true`, the Windows operator tick announces each finished
-pass with new requests still waiting for you. The notification contains the schedule label
-and count. It uses the built-in Windows PowerShell Start menu identity, with Chamberlain
-attribution in the notification. The tick checks completed passes up to 24 hours old and
-records its claim before giving each toast to Windows. Rehearsals and interactive sessions
-do not produce these notifications.
 
 ## Installing the tick and the agent automations
 

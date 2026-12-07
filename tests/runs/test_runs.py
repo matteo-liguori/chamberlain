@@ -17,7 +17,7 @@ from chamberlain.memory.sweeper import sweep
 from chamberlain.runs import repo
 from chamberlain.runs.maintenance import trim_runs
 from chamberlain.runs.models import PassKind, RunState
-from chamberlain.runs.plan import INCOMPLETE_REPORT, due_passes, plan_runs
+from chamberlain.runs.plan import due_passes, plan_runs
 from chamberlain.runs.reports import read_reports, store_report
 from chamberlain.runs.schedule import ScheduleSpec, apply_schedules, list_schedules, set_schedule
 from chamberlain.schema.errors import ChamberlainError
@@ -270,37 +270,6 @@ def test_r10_a_scheduled_session_from_an_earlier_day_leaves_an_incomplete_run(
     assert reply["error"]["code"] == "session.stale"
     run_tick(rig.app)
     assert repo.get_run(rig.ctx.db, run.handle).state is RunState.INCOMPLETE  # type: ignore[union-attr]
-
-
-@pytest.mark.usefixtures("legacy_report_layout")
-def test_a_scheduled_session_that_ends_without_a_report_leaves_an_incomplete_run(
-    rig: Rig,
-) -> None:
-    due_at_eight(rig)
-    run = repo.recent_runs(rig.ctx.db, 1)[0]
-    rig.start(purpose="scheduled", scheduled_day=run.day)
-    rig.clock.advance(hours=5)  # the session idles out after four hours
-    run_tick(rig.app)
-    assert repo.get_run(rig.ctx.db, run.handle).state is RunState.INCOMPLETE  # type: ignore[union-attr]
-    assert [r.text for r in read_reports(rig.ctx, run.handle)] == [INCOMPLETE_REPORT]
-    run_tick(rig.app)
-    assert len(read_reports(rig.ctx, run.handle)) == 1
-
-
-@pytest.mark.usefixtures("legacy_report_layout")
-def test_a_report_kept_before_any_scheduled_session_still_finishes_the_run(rig: Rig) -> None:
-    due_at_eight(rig)
-    run = repo.recent_runs(rig.ctx.db, 1)[0]
-    rig.start()  # an interactive chat did the pass
-    assert rig.call("keep", kind="artifact", owner=run.handle, reason="Pass report", text="Done.")[
-        "ok"
-    ]
-    rig.clock.advance(minutes=40)  # the tick that notices comes later
-    plan_runs(rig.ctx)
-    finished = repo.get_run(rig.ctx.db, run.handle)
-    assert finished is not None
-    assert finished.state is RunState.FINISHED
-    assert finished.finished_at == "2026-01-05T08:00:00Z"  # when the report was kept
 
 
 def test_there_is_one_run_per_schedule_and_day(rig: Rig) -> None:

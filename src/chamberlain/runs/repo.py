@@ -160,27 +160,16 @@ class CompletedOwnerPass:
 
 
 def completed_owner_passes(
-    db: sqlite3.Connection, after: str, now: str, *, unchecked_toast_only: bool = False
+    db: sqlite3.Connection, after: str, now: str
 ) -> list[CompletedOwnerPass]:
     rows = db.execute(
         "SELECT handle, schedule, session, started_at, finished_at FROM runs "
-        "WHERE state = 'finished' AND (? = 0 OR owner_toast_checked_at IS NULL) "
+        "WHERE state = 'finished' "
         "AND session IS NOT NULL AND started_at IS NOT NULL AND finished_at BETWEEN ? AND ? "
         "ORDER BY finished_at, handle",
-        (unchecked_toast_only, after, now),
+        (after, now),
     )
     return [CompletedOwnerPass(*row) for row in rows]
-
-
-def claim_owner_toast(db: sqlite3.Connection, run: str, now: str) -> bool:
-    return (
-        db.execute(
-            "UPDATE runs SET owner_toast_checked_at = ? "
-            "WHERE handle = ? AND state = 'finished' AND owner_toast_checked_at IS NULL",
-            (now, run),
-        ).rowcount
-        == 1
-    )
 
 
 def new_open_owner_action_count(db: sqlite3.Connection, run: str, now: str) -> int:
@@ -265,25 +254,17 @@ def started_after(db: sqlite3.Connection, run: RunRow) -> bool:
 
 
 def live_run(db: sqlite3.Connection) -> RunRow | None:
-    """The current daily report owner, or the latest settled legacy pass while it is live."""
+    """The current daily report owner."""
     row = db.execute(
-        f"SELECT {_RUN_COLUMNS} FROM runs WHERE state IN (?, ?, ?) "
-        "ORDER BY CASE WHEN report_day IS NULL THEN due_at ELSE started_at END DESC, "
-        "due_at DESC, handle DESC LIMIT 1",
+        f"SELECT {_RUN_COLUMNS} FROM runs WHERE state IN (?, ?, ?) AND report_day IS NOT NULL "
+        "ORDER BY started_at DESC, due_at DESC, handle DESC LIMIT 1",
         (RunState.RUNNING.value, RunState.FINISHED.value, RunState.INCOMPLETE.value),
     ).fetchone()
     if row is None:
         return None
     run = _run(row)
-    if run.report_day is not None:
-        owner = get_run(db, run.report_owner) if run.report_owner else None
-        return owner if owner is not None and owner.report_frozen_at is None else None
-    if run.state is RunState.RUNNING:
-        return None
-    frozen = db.execute(
-        "SELECT 1 FROM run_reports WHERE run = ? AND frozen_at IS NOT NULL", (run.handle,)
-    ).fetchone()
-    return None if frozen else run
+    owner = get_run(db, run.report_owner) if run.report_owner else None
+    return owner if owner is not None and owner.report_frozen_at is None else None
 
 
 def daily_report_owner(db: sqlite3.Connection, day: str) -> RunRow | None:

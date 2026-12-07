@@ -6,7 +6,7 @@ credential names, never a secret: every model forbids unknown keys, so a pasted 
 fails validation instead of being stored.
 """
 
-from typing import Annotated, Literal, Self
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import Field, model_validator
 
@@ -142,12 +142,18 @@ class ViewerConfig(Model):
     open_on_start: bool = False
     """Open the viewer in the owner's browser whenever an agent session starts (a scheduled pass,
     a follow-up or a chat). One viewer is reused; it keeps running after the session ends."""
-    notify_owner_on_pass: bool = False
-    """On Windows, the operator tick announces new asks after a scheduled pass finishes."""
     voice: Literal["local", "browser"] | None = None
     """Where dictation turns speech into text; None until the owner chooses it in the viewer."""
     theme: Literal["system", "light", "dark"] | None = None
     """The viewer's colour theme; None follows the system. Written by the viewer's Theme switch."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_retired_toast(cls, data: Any) -> Any:
+        """`notify_owner_on_pass` (a Windows toast) is gone; a profile that still has it loads."""
+        if isinstance(data, dict):
+            data = {k: v for k, v in data.items() if k != "notify_owner_on_pass"}  # pyright: ignore[reportUnknownVariableType]
+        return data
 
 
 class TickConfig(Model):

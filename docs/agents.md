@@ -81,12 +81,6 @@ system browser: open that address in Claude's built-in browser pane (the viewer 
 stopped), or give it to the user if you have no browser of your own. Only the user presses
 confirm and approve buttons in the viewer.
 
-## Keeping Claude Code out of the data root
-
-`chamberlain guard on` adds deny rules so Claude Code's file tools cannot read or edit the data
-root; `chamberlain guard off` removes them. Off by default while the harness is developed. It does not stop a shell, and Codex has no equivalent.
-See [review.md](review.md).
-
 ## Checking it works
 
 Run `chamberlain --data <data-root> config validate`, then ask the agent to

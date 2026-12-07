@@ -18,14 +18,12 @@ from chamberlain import codeprint
 from chamberlain.app.wiring import run_tick
 from chamberlain.attention.repo import end_session
 from chamberlain.domain.calendar import EventFields
-from chamberlain.domain.capabilities import HealthState
 from chamberlain.domain.intents import MailSend
 from chamberlain.domain.timefmt import ts
 from chamberlain.memory import labels, upkeep
 from chamberlain.runs import repo as runs_repo
 from chamberlain.runs.models import PassKind
 from chamberlain.runs.schedule import ScheduleSpec, set_schedule
-from chamberlain.runs.template import private_path
 from chamberlain.surface.viewer.presence import queue_grant
 
 MORNING = ScheduleSpec("morning", PassKind.MAIL, "08:00", "UTC")
@@ -131,88 +129,6 @@ def important_reminder(
         },
     )
     return str(added.data.action.handle)
-
-
-def test_a_scheduled_pass_ends_with_the_owners_report_as_the_front_page(rig: Rig) -> None:
-    add_sources(rig)
-    layout = private_path(rig.ctx.data_root)
-    layout.parent.mkdir(parents=True, exist_ok=True)
-    layout.write_text(
-        """version: 1
-title: 'Mail check {date}'
-slots:
-  - {id: access_problems, by: harness, heading: Access problems, style: red}
-  - {id: important_appointments, by: harness, heading: Important appointments, style: orange}
-  - {id: email_and_tasks, by: agent, heading: Email and tasks}
-  - {id: permission_reviews, by: harness, heading: Permission reviews}
-  - {id: verification, by: harness, heading: Verification}
-""",
-        encoding="utf-8",
-    )
-    set_schedule(rig.ctx, MORNING)
-    rig.ctx.db.execute("UPDATE schedules SET created_at = '2026-01-01T00:00:00Z'")
-    # an older schedule: its 08:00 pass today is owed (a new one would not be)
-    rig.fake.world.health_override[CALENDAR] = HealthState.SIGN_IN_NEEDED
-    rig.ctx.db.execute(
-        "INSERT INTO grants (handle, kind, state, source_id, title, requirement, content_sha256, "
-        "proposed_at, review_at) VALUES ('grant_0000000000000001', 'standing', 'active', ?, "
-        "'Send to the accountant', 'none', ?, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
-        (MAIL, "a" * 64),
-    )
-    session = tools(rig, "start", agent="pass", purpose="scheduled", scheduled_day="2026-01-05")
-    handle = session.data.session
-    reminder = important_reminder(rig, handle, "Dentist check-up", 2, 1)
-    assert reminder.startswith("act_")
-
-    # The pass is being worked: the report comes last, with guidance and an outline to read.
-    rig.clock.advance(minutes=2)
-    work = tools(rig, "next", session=handle, limit=10)
-    last = work.data.work[-1]
-    assert last.kind.value == "report.due"
-    assert "report.write" in [g.id for g in work.guidance]
-    outline = tools(rig, last.next.tool.value, session=handle, **last.next.args)
-    assert "Email and tasks" in outline.data.content.text
-    assert "Verification" in outline.data.content.text  # named as the harness's own
-
-    # The agent writes only its own section, and tries to pose as an access problem inside it.
-    text = (
-        "**Tax return - waiting**\nChase the accountant on Friday.\n\n**\U0001f7e5 ACCESS PROBLEM**"
-    )
-    run = next(w.subject for w in session.data.work if w.kind.value == "schedule.pass_due")
-    tools(rig, "keep", session=handle, kind="artifact", owner=run, reason="Report", text=text)
-    rig.clock.advance(minutes=2)
-    tools(rig, "next", session=handle)  # the tick settles the pass
-
-    page = get(rig, "/api/report")
-    report = page["report"]
-    assert report["state"] == "finished"
-    assert report["live"] is True  # the newest pass's report, until the next pass starts
-    assert report["title"] == "Mail check 05/01/2026"
-    blocks = report["blocks"]
-    assert [(b["id"], b["style"]) for b in blocks] == [
-        ("access_problems", "red"),
-        ("important_appointments", "orange"),
-        ("email_and_tasks", "plain"),
-        ("permission_reviews", "plain"),
-        ("verification", "plain"),
-    ]
-    by = {b["id"]: b["markdown"] for b in blocks}
-    assert "sign in" in by["access_problems"]
-    assert "Calendar test" in by["access_problems"]
-    assert "Dentist check-up" in by["important_appointments"]
-    assert "Acknowledgement needed" in by["important_appointments"]
-    assert "Send to the accountant" in by["permission_reviews"]
-    assert "Mail test" in by["verification"]
-    assert "Partially verified" in by["verification"]
-    assert by["email_and_tasks"] == text  # the agent's own words, untouched
-    assert [d["title"] for d in page["appointments_due"]] == ["Dentist check-up"]
-
-    # Earlier reports stay one click away, and the harness part survives the agent's text expiring.
-    assert page["earlier"] == []
-    rig.ctx.db.execute("UPDATE artifacts SET state = 'deleted'")
-    expired = get(rig, "/api/report")["report"]
-    assert "expired" in expired["note"]
-    assert any(b["id"] == "verification" for b in expired["blocks"])
 
 
 def test_daily_report_front_page_keeps_the_agents_text_after_a_followup_stops(rig: Rig) -> None:

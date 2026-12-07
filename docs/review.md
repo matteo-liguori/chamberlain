@@ -1,4 +1,4 @@
-# Watching how the assistant works, and the file guard
+# Watching how the assistant works
 
 This page is for the owner. The binding text is in `docs/contracts/06-memory.md` (M-40) and
 `docs/contracts/02-tools.md` (T-10c).
@@ -28,8 +28,9 @@ that is a feature the harness could offer instead.
 How often depends on how much is new. Once the log has 5 patterns it did not have at the last
 review (`review.new_patterns`), and at least 3 days have passed (`review.min_days`), the harness
 raises one item, `harness.review`. With fewer new patterns it waits up to 60 days
-(`review.max_days`); with none it never asks. It comes after all other work and after
-the pass report. The assistant opens it, reads the list, and writes what it finds with `keep` (kind
+(`review.max_days`); with none it never asks. In a staged pass it runs in the
+maintenance stage, before the report stage; otherwise it comes after all other work, which can be
+after the report item. The assistant opens it, reads the list, and writes what it finds with `keep` (kind
 `note`): an `idea` (a harness feature that would remove the improvising) or something `worrying`.
 
 - Only a worrying finding reaches you: once, as a line in the next pass report.

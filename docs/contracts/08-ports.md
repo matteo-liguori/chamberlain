@@ -2,8 +2,9 @@
 
 Binding for every connector and for whoever calls one. Code:
 `src/chamberlain/ports/`, shared types in `src/chamberlain/domain/`. The
-contract suites in `src/chamberlain/testing/` are the executable form; a
-connector is done when it passes them.
+contract suites in `tests/support/` (`mail_contract.py`, `calendar_contract.py`,
+`contacts_contract.py`) are pytest base classes and the executable form; a
+connector is done when its own tests, beside the connector's, subclass them and pass.
 
 ## Shape
 

@@ -156,7 +156,6 @@ def build_app(
     review: ReviewSettings | None = None,
     cleanup: CleanupConfig | None = None,
     open_viewer: bool = False,
-    notify_owner_on_pass: bool = False,
     rehearsal: RehearsalInfo | None = None,
     dispatch_passes: bool = False,
     agent: AgentId = DEFAULT_AGENT,
@@ -197,7 +196,6 @@ def build_app(
             compactors=compactors,
         ),
         rehearsal=rehearsal is not None,
-        notify_owner_on_pass=notify_owner_on_pass,
         dispatch_passes=dispatching,
         agent=agent,
         dispatch_turn_ended=(

@@ -9,7 +9,6 @@ from zoneinfo import ZoneInfo
 from chamberlain.app.context import Context
 from chamberlain.attention import delivery_check
 from chamberlain.attention import repo as attention_repo
-from chamberlain.domain.markdown_text import plain_markdown
 from chamberlain.domain.operations import MAY_HAVE_HAPPENED_STATES, OUTSIDE_STATE_WORDS
 from chamberlain.domain.text import one_line
 from chamberlain.domain.timefmt import parse
@@ -17,7 +16,7 @@ from chamberlain.memory import repo as memory_repo
 from chamberlain.review import findings as review_findings
 from chamberlain.runs import appointments
 from chamberlain.runs import report_repo as repo
-from chamberlain.runs.models import RunRow, RunState
+from chamberlain.runs.models import RunRow
 from chamberlain.runs.repo import schedules
 from chamberlain.store.migrate import stamp
 from chamberlain.writes.rehearsal import list_intents
@@ -27,7 +26,6 @@ HEALTH_TEXT = {
     "sign_in_needed": "it needs you to sign in again",
     "unavailable": "it could not be reached",
 }
-KIND_TEXT = {"mail.move": "moved", "mail.trash": "trashed", "mail.mark_read": "marked read"}
 CATCHING_UP = timedelta(minutes=10)
 _CHANGES = {
     "mail.send": "email send",
@@ -71,13 +69,6 @@ def mail_gap(source: repo.SourceFact) -> timedelta | None:
     return parse(source.gap_to) - parse(source.gap_from)
 
 
-def catching_up(source: repo.SourceFact) -> bool:
-    """A mailbox a few minutes behind, to be checked again on the next pass."""
-    gap = mail_gap(source)
-    short = gap is None or gap <= CATCHING_UP
-    return short and source.health in ("ok", "stale") and (source.health == "stale" or bool(gap))
-
-
 class Facts:
     def __init__(self, ctx: Context, run: RunRow, zone: ZoneInfo) -> None:
         self.ctx = ctx
@@ -91,29 +82,10 @@ class Facts:
             for source, folder in attention_repo.sync_failures(ctx.db):
                 self.sync_failures.setdefault(source, []).append(folder)
         self.checks = delivery_check.records(ctx.db)
-        self.gaps: list[str] = []  # Used by the legacy verification section.
 
     @cached_property
     def until(self) -> str:
         return self.run.finished_at or self.now
-
-    @cached_property
-    def filing(self) -> list[repo.FilingFact]:
-        return repo.filing_facts(self.ctx.db, self.since)
-
-    @cached_property
-    def outside(self) -> list[repo.OutsideFact]:
-        return repo.outside_facts(self.ctx.db, self.since)
-
-    @cached_property
-    def unsynced(self) -> dict[str, list[str]]:
-        return {
-            source: sorted(folder.name for folder in folders)
-            for source, folders in self.sync_failures.items()
-        }
-
-    def name(self, source: repo.SourceFact) -> str:
-        return plain_markdown(source.label or source.id)
 
     def failed_check(self, source: repo.SourceFact) -> str:
         record = self.checks.get(source.id)
@@ -121,12 +93,6 @@ class Facts:
             return ""
         recent = parse(self.now) - parse(record.result_at) < delivery_check.FAILED_NOTE_FOR
         return " The delivery check also failed." if recent else ""
-
-    def confirmed_by_check(self, source: repo.SourceFact) -> str:
-        record = self.checks.get(source.id)
-        if record is None or record.result != "arrived" or record.result_at != source.fresh_as_of:
-            return ""
-        return when(record.result_at, self.zone)
 
 
 def _coverage(facts: Facts) -> list[str]:
@@ -209,13 +175,15 @@ def _dates(facts: Facts) -> list[str]:
     return result
 
 
-def _changes(facts: Facts) -> list[str]:
-    if facts.ctx.rehearsal:
-        return _simulated_changes(facts)
+def change_lines(ctx: Context, since: str, until: str) -> list[str]:
+    """What the pass changed outside (sends, drafts, calendar, filing), one line each, from the
+    operation ledger between `since` and `until`: the same reading the report facts use."""
+    if ctx.rehearsal:
+        return _simulated_changes(ctx, since, until)
     lines: list[str] = []
     filing: Counter[str] = Counter()
-    for change in repo.change_facts(facts.ctx.db, facts.since, facts.until):
-        if change.source in facts.ctx.sources.test_only:
+    for change in repo.change_facts(ctx.db, since, until):
+        if change.source in ctx.sources.test_only:
             continue
         if change.kind in _FILING:
             if change.count:
@@ -234,9 +202,14 @@ def _changes(facts: Facts) -> list[str]:
         lines.append(
             "This pass — filing: " + ", ".join(f"{n} {name}" for name, n in filing.items())
         )
-    for item in repo.outside_facts(facts.ctx.db, facts.since, facts.until):
+    for item in repo.outside_facts(ctx.db, since, until):
         state = OUTSIDE_STATE_WORDS.get(item.state, item.state)
         lines.append(f"This pass — {_one_line(item.what)} ({_one_line(item.where)}): {state}.")
+    return lines
+
+
+def _delivery_checks(facts: Facts) -> list[str]:
+    lines: list[str] = []
     for source in facts.sources:
         record = facts.checks.get(source.id)
         if (
@@ -252,11 +225,11 @@ def _changes(facts: Facts) -> list[str]:
     return lines
 
 
-def _simulated_changes(facts: Facts) -> list[str]:
+def _simulated_changes(ctx: Context, since: str, until: str) -> list[str]:
     lines: list[str] = []
     filing: Counter[str] = Counter()
-    for item in list_intents(facts.ctx.db):
-        if not facts.since <= item["at"] <= facts.until:
+    for item in list_intents(ctx.db):
+        if not since <= item["at"] <= until:
             continue
         if item["kind"] in _FILING:
             filing[_FILING[item["kind"]]] += item["count"]
@@ -268,23 +241,6 @@ def _simulated_changes(facts: Facts) -> list[str]:
             + ", ".join(f"{n} {name}" for name, n in filing.items())
         )
     return lines
-
-
-def change_lines(ctx: Context, since: str, zone: ZoneInfo) -> list[str]:
-    """What the pass changed outside (sends, drafts, calendar, filing), one line each, from the
-    operation ledger since `since`: the same reading the report facts use."""
-    run = RunRow(
-        handle="",
-        schedule="",
-        day="",
-        state=RunState.RUNNING,
-        due_at=since,
-        started_at=since,
-        finished_at=None,
-        session=None,
-    )
-    facts = Facts(ctx, run, zone)
-    return [line for line in _changes(facts) if "delivery check" not in line]
 
 
 @dataclass(frozen=True)
@@ -303,5 +259,13 @@ def report_facts(ctx: Context, run: RunRow) -> list[ReportFact]:
     return [
         *(ReportFact(text) for text in _coverage(facts)),
         *concerns,
-        *(ReportFact(text) for text in [*_actions(facts), *_dates(facts), *_changes(facts)]),
+        *(
+            ReportFact(text)
+            for text in [
+                *_actions(facts),
+                *_dates(facts),
+                *change_lines(facts.ctx, facts.since, facts.until),
+                *_delivery_checks(facts),
+            ]
+        ),
     ]

@@ -8,7 +8,6 @@ syncs) and a folder whose sync never finishes (`stick_folder`).
 import json
 from datetime import timedelta
 from typing import Any
-from zoneinfo import ZoneInfo
 
 import pytest
 from runs_rig import MAIL, Rig
@@ -18,7 +17,7 @@ from chamberlain.attention import repo as attention_repo
 from chamberlain.attention import watermark
 from chamberlain.attention.handlers import source_checks
 from chamberlain.ports.sync import FOLDER_SECONDS
-from chamberlain.runs import sections
+from chamberlain.runs.facts import report_facts
 from chamberlain.runs.models import PassKind, RunRow, RunState
 from chamberlain.runs.schedule import ScheduleSpec, set_schedule
 from chamberlain.store.db import transaction
@@ -182,9 +181,8 @@ def test_a_folder_that_will_not_sync_is_reported_waited_for_once_and_retried(
     run = RunRow(
         "run_x", "morning", "2026-01-05", RunState.RUNNING, "2026-01-05T08:00:00Z", None, None, None
     )
-    facts = sections.Facts(rig.ctx, run, ZoneInfo("UTC"))
-    assert "Archive" in sections.access_problems(facts), "the report names the folder"
-    assert "Partially verified" in sections.verification(facts)
+    facts = " ".join(fact.text for fact in report_facts(rig.ctx, run))
+    assert "Archive" in facts, "the report names the folder"
 
     rig.fake.mail.stick_folder(MAIL, ARCHIVE, stuck=False)
     rig.clock.advance(minutes=1)

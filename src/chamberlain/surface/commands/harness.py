@@ -11,13 +11,11 @@ from chamberlain.connections import open_app
 from chamberlain.connections.desktop import ensure_thunderbird
 from chamberlain.livetest.commands import main as live_test_main
 from chamberlain.livetest.runner import DEFAULT_WORKERS, RunOptions
-from chamberlain.runs.notifications import notify_owner_passes
 from chamberlain.runs.plan import due_passes
 from chamberlain.surface import rehearsal
 from chamberlain.surface.agent import dispatch
 from chamberlain.surface.agent.runtime import archive_expired
 from chamberlain.surface.commands.base import Command, print_json, rooted
-from chamberlain.writes.held import count_standalone_for_pass
 
 
 def _tick_arguments(parser: argparse.ArgumentParser) -> None:
@@ -33,7 +31,6 @@ def _run_tick(root: Path, args: argparse.Namespace, out: TextIO) -> int:
         ran, wake = run_tick(app)
         if ran:
             archive_expired(app.context)
-            notify_owner_passes(app.context, standalone_asks=count_standalone_for_pass)
         dispatched = dispatch.tick(app.context)
         due = due_passes(app.context)
     result: dict[str, Any] = {"ran": ran, "wake": wake != 0, "due": due}
