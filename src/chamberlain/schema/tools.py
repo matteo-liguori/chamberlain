@@ -14,7 +14,7 @@ from chamberlain.domain.events import EventKind, EventState
 from chamberlain.domain.grants import GrantKind, GrantState, Requirement, StandingScope
 from chamberlain.domain.intents import IntentKind, MailSend, WriteIntent
 from chamberlain.domain.mail import FolderRole
-from chamberlain.domain.operations import OperationState, Verification
+from chamberlain.domain.operations import OperationState
 from chamberlain.limits import (
     ACTION_TITLE_MAX,
     CARD_GOAL_MAX,
@@ -392,7 +392,8 @@ class OperationView(Model):
     source: WriteSourceId
     state: OperationState
     grant: GrantHandle | None = None
-    verification: Verification = Verification()
+    check: str | None = None
+    """Set only when a confirmed write is not fully checked: what is wrong and what to do."""
     may_have_happened: bool = False
     error_code: ErrorCode | None = None
     result_ref: Handle | None = None

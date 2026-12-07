@@ -117,6 +117,7 @@ def describe_intent(
     lines: list[str] = [f"{_verb(intent)} ({intent.source})"]
     body = ""
     if isinstance(intent, MailSend | MailDraftSave | MailDraftUpdate):
+        lines.append("From: " + intent.source)
         lines.append("To: " + ", ".join(intent.to))
         if intent.cc:
             lines.append("Cc: " + ", ".join(intent.cc))

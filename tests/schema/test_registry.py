@@ -38,6 +38,7 @@ HARNESS_OR_USER_TEXT = frozenset(
         "summary",
         "why",
         "fix",
+        "check",
         "message",
         "title",
         "goal",

@@ -101,7 +101,6 @@ def test_one_outside_action_by_the_owners_word_is_recorded_never_verified(rig: W
     assert eng.do(handle).state is OperationState.AGENT_REPORTED  # a settled one answers the same
     shown = eng.view(reported)
     assert shown.state is OperationState.AGENT_REPORTED
-    assert not shown.verification.client_verified
     assert rig.grant_for(reported).state is GrantState.SPENT  # the one-off is used up
     assert rig.mail.reconcile_calls == 0, "no connector was asked anything"
     with pytest.raises(ChamberlainError):  # a report belongs to outside actions only

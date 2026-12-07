@@ -222,7 +222,7 @@ def test_simulated_send_is_visible_in_sent_without_faking_delivery(
             subject=subject,
             body="The simulated outgoing text.",
         )
-        assert operation["verification"] == {"client_verified": True, "server_verified": False}
+        assert "verification" not in operation
 
     with closing(open_copy()) as app:
         session = call(app, "start", agent="sent-proof")["session"]

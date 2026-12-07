@@ -294,7 +294,8 @@ Response: `operation?`, `grant?`, `state`, `requirement` (`none` |
 ### do
 
 Request: `operation`. Response: `operation` (`OperationView`: `handle`,
-`kind`, `state`, `receipt?`, `verification`, `may_have_happened`).
+`kind`, `state`, `receipt?`, `check?`, `may_have_happened`). `check` is absent on a
+confirmed write that is fully checked; it is set only to say what is wrong and what to do.
 
 ### reconcile
 
