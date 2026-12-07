@@ -262,7 +262,7 @@ input[type="text"], input[type="password"] {
 .fold > summary { cursor: pointer; font-size: 1.35rem; font-weight: 550; margin-bottom: 0.9rem; }
 .fold > summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 .view-switch { margin-bottom: 0.6rem; }
-.view-switch [aria-pressed="true"], .full-toggle[aria-pressed="true"], .chat-agent [aria-pressed="true"] { background: var(--selected); color: var(--selected-ink); }
+.view-switch button[aria-pressed="true"], button.full-toggle[aria-pressed="true"], .chat-agent button[aria-pressed="true"] { background: var(--selected); color: var(--selected-ink); }
 button.full-toggle { margin: 0 0 0 0.6rem; padding: 0.25rem 0.6rem; font-size: 0.8rem; font-weight: 400; color: var(--muted); vertical-align: middle; }
 /* One section fills the window; the page behind it does not scroll. */
 body.has-full-screen { overflow: hidden; }
