@@ -153,7 +153,42 @@ _FIELD_FIXES = {
         "within is one card, stored item or message to search inside, with query. "
         "For a date range use since and until."
     ),
+    (ToolName.PROPOSE, "operation"): (
+        "operation is only the op_ handle of a held draft you are revising. Name what a new "
+        "proposal does in intent.kind, for example mail.send."
+    ),
 }
+
+_PLAIN = {
+    "less_than_equal": "must be at most {le}",
+    "greater_than_equal": "must be at least {ge}",
+    "string_too_long": "must be at most {max_length} characters",
+    "too_long": "must have at most {max_length} items",
+    "timezone_aware": "needs a date, time and timezone, like 2026-12-07T09:00:00Z",
+    "datetime_from_date_parsing": "needs a date, time and timezone, like 2026-12-07T09:00:00Z",
+    "union_tag_not_found": "needs its kind, for example kind mail.send",
+    "union_tag_invalid": "has an unknown kind; use one of {expected_tags}",
+    "extra_forbidden": "is not a field of this tool",
+    "missing": "is required",
+}
+"""Pydantic's error types in words, with the limit from its context; never the input."""
+
+
+def _clamped(request: type[Model], raw: dict[str, Any]) -> dict[str, Any]:
+    """A whole number above or below a top-level field's limit is set to the limit: asking
+    for more than the most is never worth a failed call."""
+    out = dict(raw)
+    for name, info in request.model_fields.items():
+        value = out.get(name)
+        if type(value) is not int:
+            continue
+        for rule in info.metadata:
+            if (most := getattr(rule, "le", None)) is not None:
+                value = min(value, most)
+            if (least := getattr(rule, "ge", None)) is not None:
+                value = max(value, least)
+        out[name] = value
+    return out
 
 
 def parse_request(spec: ToolSpec, raw: dict[str, Any]) -> t.ToolRequest:
@@ -163,12 +198,17 @@ def parse_request(spec: ToolSpec, raw: dict[str, Any]) -> t.ToolRequest:
     The offending value is never echoed back (it may be remote text).
     """
     try:
-        return spec.request.model_validate(raw)
+        return spec.request.model_validate(_clamped(spec.request, raw))
     except ValidationError as error:
         first = error.errors(include_input=False, include_url=False)[0]
         field = ".".join(str(part) for part in first["loc"]) or None
         problem = str(first["type"])
-        if problem == "value_error":
+        if problem in _PLAIN:
+            try:
+                problem = _PLAIN[problem].format(**first.get("ctx", {}))
+            except (KeyError, IndexError):
+                problem = _PLAIN[problem].split(";")[0].split("{")[0].strip()
+        elif problem == "value_error":
             # Our own validators' text, never the input. A whole-request rule has no field of
             # its own, so one that begins with a field's name points at that field.
             problem = str(first["msg"]).removeprefix("Value error, ")
