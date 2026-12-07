@@ -139,7 +139,7 @@ def test_g27_one_tidy_window_and_owner_choices_follow_the_stored_grant(rig: Rig)
     assert rig.call("POST", f"/api/permission-tidy/{held}/remove", {}).status == 200
     assert rig.engine().grants.get(used).state is GrantState.REVOKED
     assert rig.engine().grants.get(never_used).state is GrantState.ACTIVE
-    assert rig.call("GET", "/api/permission-tidy").body["permission_tidy"] == []
+    assert rig.call("GET", "/api/report").body["permission_tidy"] == []
     assert [
         row["kind"]
         for row in rig.rows(

@@ -17,7 +17,6 @@ from chamberlain.memory.disk import tree_bytes, trim_viewer_profile, viewer_brow
 from chamberlain.memory.sweeper import sweep
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.schema.tools import DoctorResponse
-from chamberlain.surface.viewer.views import storage
 
 
 def test_the_viewer_profile_never_consumes_the_artifact_budget(ctx: Context, action: str) -> None:
@@ -43,7 +42,6 @@ def test_the_viewer_profile_never_consumes_the_artifact_budget(ctx: Context, act
     assert reply.data.metrics is not None
     assert reply.data.metrics.viewer_browser_bytes == 500
     assert reply.data.metrics.artifact_bytes == 4
-    assert storage(ctx)["viewer_browser_bytes"] == 500
 
 
 def _chromium_profile(root: Path) -> Path:

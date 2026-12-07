@@ -39,7 +39,7 @@ calls `start` to get ready for its report. The agent does nothing for it: `start
 years (mail:kcl) 12." for the report. It is silent when nothing moved.
 
 The first time, it proposes one permission per mailbox: move to Trash only, from exactly the
-rules' folders. Confirm each once in the viewer's Needs you page; until then nothing moves and
+rules' folders. Confirm each once under Needs you in the viewer; until then nothing moves and
 the line says what is waiting. Every move is an ordinary harness write on the "Mail clean-up"
 card, audited like any other. Steady state is a few messages a day; a large first backlog is
 better moved once by hand (below), so no `start` has to wait for it.

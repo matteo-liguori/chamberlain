@@ -130,7 +130,7 @@ def test_g23_a_running_transcription_does_not_stop_the_viewer_answering(
         try:
             assert engine.entered.wait(10)
             conn = http.client.HTTPConnection("127.0.0.1", viewer.port, timeout=5)
-            conn.request("GET", "/api/overview", headers=base)
+            conn.request("GET", "/api/uncertain", headers=base)
             assert conn.getresponse().status == 200
             conn.close()
         finally:

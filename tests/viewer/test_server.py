@@ -60,21 +60,23 @@ def test_g17_the_server_binds_loopback_only_and_serves_the_gate(tmp_path: Path) 
         status, page = request(viewer, "GET", "/")
         assert status == 200
         assert b"Chamberlain" in page
-        assert request(viewer, "GET", "/api/overview")[0] == 403
+        assert request(viewer, "GET", "/api/uncertain")[0] == 403
         assert (
-            request(viewer, "GET", "/api/overview", headers={"X-Chamberlain-Token": "no"})[0] == 403
+            request(viewer, "GET", "/api/uncertain", headers={"X-Chamberlain-Token": "no"})[0]
+            == 403
         )
         good = {**host, "X-Chamberlain-Token": token}
-        status, body = request(viewer, "GET", "/api/overview", headers=good)
+        status, body = request(viewer, "GET", "/api/uncertain", headers=good)
         assert status == 200
-        assert json.loads(body)["needs_you"]["grants_to_confirm"] == 0
+        assert json.loads(body)["operations"] == []
         post = {**good, "Content-Type": "application/json"}
-        assert request(viewer, "POST", "/api/notes", headers=post, body=b'{"text": "hi"}')[0] == 403
+        theme = b'{"theme": "dark"}'
+        assert request(viewer, "POST", "/api/preferences", headers=post, body=theme)[0] == 403
         with_origin = {**post, "Origin": viewer.origin}
-        sent = request(viewer, "POST", "/api/notes", headers=with_origin, body=b'{"text": "hi"}')
+        sent = request(viewer, "POST", "/api/preferences", headers=with_origin, body=theme)
         assert sent[0] == 200
         wrong_host = {**good, "Host": "evil.example"}
-        assert request(viewer, "GET", "/api/overview", headers=wrong_host)[0] == 403
+        assert request(viewer, "GET", "/api/uncertain", headers=wrong_host)[0] == 403
     assert not (tmp_path / "data" / "run" / "viewer.token").exists()
     assert token not in out.getvalue()
     assert viewer.url_with_token.endswith("#token=" + token)

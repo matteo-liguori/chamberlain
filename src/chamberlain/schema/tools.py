@@ -584,11 +584,6 @@ class CardUpkeep(Model):
     """Messages linked to the card since `checked_at`."""
 
 
-class CardOwnerNote(Model):
-    id: int
-    preview: ContentLine
-
-
 class OpenResponse(Model):
     handle: Handle
     view: View
@@ -600,8 +595,6 @@ class OpenResponse(Model):
     linked_items: tuple[CardLink, ...] | None = None
     upkeep: CardUpkeep | None = None
     """For a card with a rotation decision waiting: how fresh it is and what came since."""
-    owner_notes: tuple[CardOwnerNote, ...] | None = None
-    owner_notes_total: int | None = None
 
 
 class KeepKind(StrEnum):

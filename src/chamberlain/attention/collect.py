@@ -23,10 +23,10 @@ from chamberlain.attention.models import (
 )
 from chamberlain.attention.suggest import Suggester
 from chamberlain.attention.tuning import (
+    ANSWER_OPEN,
     CONFLICT_PAGE_LIMIT,
     CONFLICT_PAGES,
     CONFLICT_WINDOW,
-    NOTE_OPEN,
 )
 from chamberlain.attention.watermark import scan
 from chamberlain.domain.calendar import CalendarEvent, CalendarQuery, Response
@@ -325,7 +325,6 @@ def collect(ctx: Context) -> Collected:
             else ()
         ),
         runs_due=tuple(runs_repo.due_runs(ctx.db)),
-        notes=tuple(runs_repo.open_notes(ctx.db, stamp_before(ctx, NOTE_OPEN))),
         calendar_slots=slots,
         decided_pairs=frozenset(memory_repo.event_pairs_since(ctx.db, now[:10])),
         update_tag=runs_repo.update_tag(ctx.db),
@@ -342,7 +341,7 @@ def waiting_data(ctx: Context) -> DetectorInput:
         now=ctx.clock.now(),
         actions=tuple(due_actions(ctx.db, now)),
         cards=tuple(_cards_needing_review(ctx.db, now)),
-        complex_decisions=tuple(_complex_decisions(ctx.db, stamp_before(ctx, NOTE_OPEN))),
+        complex_decisions=tuple(_complex_decisions(ctx.db, stamp_before(ctx, ANSWER_OPEN))),
         grants=tuple(writes_repo.grants_awaiting_human(ctx.db)),
         operations=tuple(
             writes_repo.uncertain_operations(ctx.db, stamp_before(ctx, UNSETTLED_AFTER))
@@ -351,5 +350,5 @@ def waiting_data(ctx: Context) -> DetectorInput:
         budgets=tuple(_over_budget(ctx.db)),
         orphan_batch=scan,
         orphan_count=orphans,
-        owner_answers=tuple(repo.owner_answers(ctx.db, stamp_before(ctx, NOTE_OPEN))),
+        owner_answers=tuple(repo.owner_answers(ctx.db, stamp_before(ctx, ANSWER_OPEN))),
     )

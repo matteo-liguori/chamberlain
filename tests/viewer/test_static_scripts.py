@@ -50,10 +50,9 @@ def test_the_token_survives_a_reload_in_the_tab_only() -> None:
 
 def test_w41_unsettled_writes_are_only_shown_in_the_timeline_without_controls() -> None:
     script = (STATIC / "page.js").read_text(encoding="utf-8")
-    needs = script.split("function needsView")[1].split("function grantsView")[0]
-    timeline = script.split("function timelineView")[1].split("function runsView")[0]
+    timeline = script.split("function timelineView")[1].split("function permissionsView")[0]
     unsettled = script.split("function uncertainCard(")[1].split("function uncertainCards(")[0]
-    assert "uncertainCards" not in needs
+    assert script.count("uncertainCards(") == 2  # defined once, called by the Timeline only
     assert "uncertainCards(box)" in timeline
     assert 'el("button"' not in unsettled
     assert "/resolve" not in script

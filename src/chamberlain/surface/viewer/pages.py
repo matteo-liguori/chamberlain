@@ -17,7 +17,7 @@ from chamberlain.domain.calendar import CalendarEvent, CalendarQuery, Response
 from chamberlain.domain.operations import OUTSIDE_STATE_WORDS
 from chamberlain.domain.same_event import same_event
 from chamberlain.domain.timefmt import parse, ts
-from chamberlain.limits import CARD_OWNER_NOTE_MAX, CARD_POSITION_MAX
+from chamberlain.limits import CARD_POSITION_MAX
 from chamberlain.memory import repo as memory_repo
 from chamberlain.memory.labels import event_identity
 from chamberlain.runs import appointments
@@ -374,11 +374,6 @@ def cards(ctx: Context, handle: str | None = None) -> dict[str, Any]:
                 ],
             }
         )
-    if handle is not None and items:
-        items[0]["owner_notes"] = [
-            pick(note, "id", "text", "created_at") for note in runs_repo.card_notes(ctx.db, handle)
-        ]
-        items[0]["owner_note_max"] = CARD_OWNER_NOTE_MAX
     return {"cards": items}
 
 

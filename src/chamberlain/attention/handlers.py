@@ -32,7 +32,6 @@ from chamberlain.memory.cards import CardService
 from chamberlain.memory.repo import cards_for_ref
 from chamberlain.runs import dispatch as pass_dispatch
 from chamberlain.runs import dispatch_repo, report_repo
-from chamberlain.runs import notes as owner_notes
 from chamberlain.runs import plan as runs_plan
 from chamberlain.runs import repo as runs_repo
 from chamberlain.runs.stages import Plan
@@ -316,17 +315,7 @@ def next_work(ctx: Context, request: NextRequest) -> Result:
         with transaction(ctx.db):
             _record_mail_decisions(ctx, request, session)
             actor = f"agent:{session}"
-            for event in older.next_with_answers(
-                ctx, request.handled, request.older_mail, actor=actor
-            ):
-                if (
-                    event.kind is EventKind.USER_NOTE
-                    and event.subject is not None
-                    and event.attrs.note_id is not None
-                ):
-                    owner_notes.acknowledge_card_note(
-                        ctx, event.attrs.note_id, event.subject, actor=actor
-                    )
+            older.next_with_answers(ctx, request.handled, request.older_mail, actor=actor)
             if request.mail_decisions:
                 tick.refresh_mail_work(ctx)
     if page is None and request.stage is not None:

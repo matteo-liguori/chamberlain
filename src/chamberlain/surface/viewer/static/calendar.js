@@ -114,12 +114,9 @@
     };
   }
 
-  function build() {
-    var page = el("div", { class: "calendar-page" });
+  // The calendar section; `front` is the report beside it (a day with a report opens it there).
+  V.calendarSection = function (front) {
     var state = { selected: null, today: null, ticket: 0, reportDays: [] };
-    var initialDay = V.pendingDay;
-    V.pendingDay = null;
-    var front = V.reportFront(initialDay);
 
     var mode = el("select", { "aria-label": "Calendar view" },
       el("option", { value: "rolling", text: "7 days" }), el("option", { value: "4", text: "4 days" }),
@@ -138,14 +135,12 @@
     var localDialog = localEventDialog(function (event) { go(civil(event.start.slice(0, 10))); });
     addLocal.addEventListener("click", function () { localDialog.open(state.selected); });
 
-    page.appendChild(front.cards);
-    page.appendChild(front.reports);
-    page.appendChild(el("details", { class: "calendar-fold", open: "" },
-      el("summary", { text: "Calendar" }),
-      el("div", { class: "calendar-heading" },
+    var summary = el("summary", { text: "Calendar " });
+    var section = el("details", { class: "fold calendar-fold", open: "" }, summary,
+      el("div", { class: "section-heading" },
         el("div", { class: "controls" }, addLocal, todayButton, prev, next, date, mode)),
-      range, legend, failure, grid, coverage));
-    page.appendChild(localDialog.node);
+      range, legend, failure, grid, coverage, localDialog.node);
+    V.fullScreen(section, summary);
 
     function window_() {
       var m = mode.value;
@@ -317,9 +312,7 @@
     }
     mode.addEventListener("change", load);
     date.addEventListener("change", function () { if (date.value) go(civil(date.value)); });
-    go(civil(initialDay || iso(new Date())));
-    return V.chat ? el("div", { class: "report-chat-layout" }, page, V.chat.sidebar()) : page;
-  }
-
-  V.register("calendar", "Calendar", build, "first");
+    go(civil(iso(new Date())));
+    return section;
+  };
 })();

@@ -3,7 +3,7 @@ viewer launch (a new port, a new origin) still has them."""
 
 from viewer_rig import Rig
 
-from chamberlain.connections.load import profile_path
+from chamberlain.connections.load import load_connections, profile_path
 
 PROFILE = """\
 # my own notes
@@ -50,3 +50,19 @@ def test_a_saved_choice_lands_in_the_profile_with_its_comments_and_a_bad_one_is_
         reply = rig.call("POST", "/api/preferences", refused)
         assert reply.status == 400, (refused, reply.body)
     assert path.read_text(encoding="utf-8") == text
+
+
+def test_the_owner_switches_the_pass_agent_from_the_viewer_with_the_token_only(rig: Rig) -> None:
+    path = profile_path(rig.ctx.data_root)
+    path.parent.mkdir(parents=True)
+    path.write_text(PROFILE, encoding="utf-8")
+    root = rig.ctx.data_root
+
+    assert rig.call("POST", "/api/agent", {"agent": "claude"}, token=None).status == 403
+    assert load_connections(root).tick.agent == "codex"
+
+    switched = rig.call("POST", "/api/agent", {"agent": "claude"})
+    assert switched.status == 200, switched.body
+    assert switched.body["changed"] is True
+    assert load_connections(root).tick.agent == "claude"
+    assert rig.viewer.agent_switched  # the server reopens the store before the next request

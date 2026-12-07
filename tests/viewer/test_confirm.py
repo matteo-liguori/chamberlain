@@ -137,13 +137,13 @@ def test_g18_the_token_is_in_no_tool_reply_no_audit_row_and_no_viewer_reply(
         ("find", {"kind": "cards"}),
     ):
         replies.append(rig.app.call(tool, {"session": session, **request}).model_dump(mode="json"))
-    for path in ("/api/grants", f"/api/grants/{handle}", "/api/overview", "/api/activity"):
+    for path in ("/api/grants", f"/api/grants/{handle}", "/api/report", "/api/timeline"):
         replies.append(rig.call("GET", path).body)
     confirm = f"/api/grants/{handle}/confirm"
     replies.append(rig.call("POST", confirm, {"content_sha256": "0" * 64}).body)
     replies.append(rig.call("POST", confirm, {"content_sha256": proposal.content_sha256}).body)
     replies.append(rig.call("POST", f"/api/grants/{handle}/keep", {}, token=None).body)
-    rig.call("GET", "/api/overview", token="x" + rig.token)
+    rig.call("GET", "/api/uncertain", token="x" + rig.token)
     assert rig.token not in json.dumps(replies)
     assert rig.token not in caplog.text
     dump = " ".join(

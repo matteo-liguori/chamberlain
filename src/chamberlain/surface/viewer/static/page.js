@@ -3,8 +3,10 @@
 // from a mail, a calendar or a note can become markup. The token comes from the URL fragment and
 // is removed from the address bar at once. It is kept in this variable and in the tab's
 // sessionStorage, so a reload of the tab works; a new browser session needs the token URL again.
-// calendar.js adds the calendar page through `window.ChamberlainViewer.register`; complex.js adds
-// to the Needs you and Cards pages through `window.ChamberlainViewer.sections`.
+// The viewer is one page: Needs you, the report, the calendar, Cards (with Timeline and
+// Permissions) and the chat. Each section can fill the window (`fullScreen`); Escape or its toggle
+// brings the page back. report.js, calendar.js and chat.js build their sections; complex.js adds
+// to each card through `window.ChamberlainViewer.sections`.
 (function () {
   var TOKEN_KEY = "chamberlain.viewer.token";
   var token = "";
@@ -39,9 +41,6 @@
   history.replaceState(null, "", window.location.pathname);
 
   var main = document.getElementById("main");
-  var tabsBar = document.getElementById("tabs");
-  var current = "needs";
-  var selectedCard = null;
 
   function el(tag, props) {
     var node = document.createElement(tag);
@@ -158,6 +157,7 @@
     );
   }
 
+  // A grant in a dialog over the page: exactly what would be allowed, and the owner's answer.
   function openGrant(handle) {
     api("GET", "/api/grants/" + encodeURIComponent(handle)).then(function (grant) {
       var owner = window.ChamberlainViewer.owner;
@@ -165,7 +165,8 @@
         owner.open(handle);
         return;
       }
-      var box = el("section", { class: "panel" });
+      var box = el("dialog", { class: "owner-dialog", "aria-label": grant.title });
+      box.addEventListener("close", function () { box.remove(); });
       box.appendChild(el("h2", { text: grant.title }));
       box.appendChild(
         el("p", { class: "muted", text: grant.kind + ", " + grant.state + ", needs " + grant.requirement + ", " + ((grant.sources || []).length > 1 ? "sources " : "source ") + (grant.sources || [grant.source]).join(", ") })
@@ -188,38 +189,38 @@
         box.appendChild(used);
       }
       box.appendChild(el("p", { class: "muted" }, "Content fingerprint: ", el("code", { text: grant.content_sha256 })));
+      var status = el("p", { role: "status" });
       var buttons = el("p", {});
-      function decision(style, label, verb) {
-        return el("button", { class: style, text: label, onclick: function () {
-          post("/api/grants/" + handle + "/" + verb, {}, render);
-        } });
+      // An answer closes the dialog; an approved send stays open to say what happened to it.
+      function answer(verb, body) {
+        api("POST", "/api/grants/" + handle + "/" + verb, body || {}).then(function (result) {
+          refresh();
+          if (!result.send) { box.close(); return; }
+          status.className = result.send.result === "sent" ? "ok" : "warn";
+          status.textContent = result.send.message;
+          buttons.replaceChildren(close);
+        }, function (error) { status.className = "warn"; status.textContent = error.message; });
       }
+      function decision(style, label, verb) {
+        return el("button", { class: style, text: label, onclick: function () { answer(verb); } });
+      }
+      var close = el("button", { class: "act", text: "Close", onclick: function () { box.close(); } });
       if (grant.state === "proposed" && grant.rendered) {
-        buttons.appendChild(
-          el("button", {
-            class: "act primary",
-            text: "Confirm exactly this",
-            onclick: function () {
-              post("/api/grants/" + handle + "/confirm", { content_sha256: grant.content_sha256 }, function (result) {
-                render();
-                // An approved send goes at once; say what happened to it.
-                if (result && result.send) {
-                  main.insertBefore(el("p", { class: result.send.result === "sent" ? "ok" : "warn", text: result.send.message }), main.firstChild);
-                }
-              });
-            },
-          })
-        );
+        buttons.appendChild(el("button", { class: "act primary", text: "Confirm exactly this", onclick: function () {
+          answer("confirm", { content_sha256: grant.content_sha256 });
+        } }));
         buttons.appendChild(decision("act", "Decline", "decline"));
       }
       if (grant.state === "active" || grant.state === "suspended") {
         if (grant.can_review) buttons.appendChild(decision("act", "Keep (reviewed)", "keep"));
         buttons.appendChild(decision("act danger", "Revoke", "revoke"));
       }
-      buttons.appendChild(el("button", { class: "act", text: "Back", onclick: render }));
+      buttons.appendChild(close);
+      box.appendChild(status);
       box.appendChild(buttons);
-      show(box);
-    }, function (error) { show(problem(error)); });
+      document.body.appendChild(box);
+      box.showModal();
+    }, function (error) { main.insertBefore(problem(error), main.firstChild); });
   }
 
   function grantsList(states, emptyText) {
@@ -278,82 +279,57 @@
     }, function (error) { box.appendChild(problem(error)); });
   }
 
-  // --- views -----------------------------------------------------------------------------
+  // --- full screen: one section fills the window; Escape or its own toggle brings the page back --
 
-  // Pieces other scripts add to a page: `sections.needs` and `sections.card` hold functions.
-  var sections = { needs: [], card: [] };
+  var full = null;
 
-  function runSections(name, node, data) {
-    sections[name].forEach(function (build) {
-      try {
-        build(node, data);
-      } catch (_) {
-        /* one broken section must not take the page down */
-      }
+  function setFull(section) {
+    if (full) full.classList.remove("full-screen");
+    full = section;
+    document.body.classList.toggle("has-full-screen", !!section);
+    document.querySelectorAll(".full-toggle").forEach(function (button) {
+      var on = !!section && section.contains(button);
+      button.setAttribute("aria-pressed", String(on));
+      button.textContent = on ? "Back" : "Full screen";
     });
+    if (!section) return;
+    if (section.tagName === "DETAILS") section.open = true;
+    section.classList.add("full-screen");
   }
 
-  function needsView() {
+  // Put the one toggle of `section` into `where` (its heading).
+  function fullScreen(section, where) {
+    where.appendChild(el("button", { type: "button", class: "act full-toggle", "aria-pressed": "false",
+      title: "Fill the window (Escape comes back)", text: "Full screen", onclick: function (event) {
+        event.preventDefault(); // inside a <summary> the click must not fold the section
+        setFull(full === section ? null : section);
+      } }));
+    if (section.tagName === "DETAILS") {
+      section.addEventListener("toggle", function () { if (!section.open && full === section) setFull(null); });
+    }
+  }
+
+  // Bring `section` into view: another section in full screen gives the page back first.
+  function reveal(section) {
+    if (full && full !== section) setFull(null);
+    section.scrollIntoView({ block: "nearest" });
+  }
+
+  document.addEventListener("keydown", function (event) {
+    // A dialog closes itself on Escape; only then does Escape leave full screen.
+    if (event.key === "Escape" && full && !document.querySelector("dialog[open]")) setFull(null);
+  });
+
+  // --- cards, timeline and permissions: one section, folded until it is opened ----------------
+
+  // Pieces other scripts add: `sections.card` holds functions that add to each card.
+  var sections = { card: [] };
+  var cardsArea = null;
+
+  function cardsView(chosen) {
     var box = el("div", {});
-    box.appendChild(el("h2", { text: "Waiting for your decision" }));
-    runSections("needs", box);
-    box.appendChild(grantsList(["proposed"], "Nothing is waiting for you to confirm."));
-    box.appendChild(el("h2", { text: "Overview" }));
-    api("GET", "/api/overview").then(function (data) {
-      box.appendChild(
-        el("p", { class: "muted", text:
-          data.counts.active_grants + " active grants, " + data.counts.open_cards + " open cards, " +
-          (data.needs_you.grants_to_review ? data.needs_you.grants_to_review + " grants to review. " : "") + "Version " + data.version + "." })
-      );
-      var sources = Object.keys(data.known_recipients || {});
-      if (sources.length) {
-        box.appendChild(
-          el("p", { class: "muted", text: "Known recipients: " + sources.map(function (s) {
-            var c = data.known_recipients[s];
-            return s + " " + (c["confirmed-grant"] + c["sent-history"] + c.own) + " (" + c["sent-history"] + " from Sent history)";
-          }).join("; ") + "." })
-        );
-      }
-    });
-    return box;
-  }
-
-  function grantsView() {
-    var box = el("div", {});
-    box.appendChild(el("h2", { text: "Grants in force" }));
-    box.appendChild(grantsList(["active", "suspended"], "No grants are in force."));
-    box.appendChild(el("h2", { text: "Recently ended" }));
-    box.appendChild(grantsList(["spent", "revoked", "expired", "declined", "lapsed"], "None."));
-    return box;
-  }
-
-  function withdrawNote(id) {
-    post("/api/notes/" + id + "/withdraw", {}, render);
-  }
-
-  function cardNotes(card) {
-    var notes = el("section", { class: "card-notes action-preview" }, el("h3", { text: "Notes for the assistant" }));
-    card.owner_notes.forEach(function (note) {
-      notes.appendChild(el("div", { class: "action-line" },
-        el("p", { class: "owner-note-text", text: note.text }),
-        el("span", { class: "muted", text: when(note.created_at) }),
-        el("button", { class: "act", text: "Withdraw", onclick: function () { withdrawNote(note.id); } })
-      ));
-    });
-    var input = el("textarea", { rows: "3", maxlength: String(card.owner_note_max), "aria-label": "Note for the assistant" });
-    notes.appendChild(input);
-    notes.appendChild(el("button", { class: "act primary", text: "Send note", onclick: function () {
-      post("/api/notes", { text: input.value, card: card.handle }, render);
-    } }));
-    return notes;
-  }
-
-  function cardsView() {
-    var box = el("div", {});
-    var chosen = selectedCard;
-    box.appendChild(el("h2", { text: chosen ? "Card" : "Open cards" }));
     if (chosen) {
-      box.appendChild(el("button", { class: "act", text: "All cards", onclick: function () { selectedCard = null; render(); } }));
+      box.appendChild(el("button", { class: "act", text: "All cards", onclick: function () { cardsArea.show("cards", null); } }));
     }
     var grid = el("div", { class: "grid" });
     box.appendChild(grid);
@@ -377,9 +353,10 @@
           if (c.open_actions > c.actions.length) preview.appendChild(el("span", { class: "more", text: "and " + (c.open_actions - c.actions.length) + " more" }));
           card.appendChild(preview);
         }
-        runSections("card", card, c);
-        if (chosen) card.appendChild(cardNotes(c));
-        else card.appendChild(el("button", { class: "act", text: "Open card", "aria-label": "Open " + c.title, onclick: function () { selectedCard = c.handle; render(); } }));
+        sections.card.forEach(function (build) {
+          try { build(card, c); } catch (_) { /* one broken piece must not take the card down */ }
+        });
+        if (!chosen) card.appendChild(el("button", { class: "act", text: "Open card", "aria-label": "Open " + c.title, onclick: function () { cardsArea.show("cards", c.handle); } }));
         card.appendChild(el("div", { class: "card-date" }, el("span", { text: "Updated " + day(c.updated_at) }), c.review_at ? el("span", { class: "badge", text: "Review " + day(c.review_at) }) : null));
         grid.appendChild(card);
       });
@@ -389,7 +366,6 @@
 
   function timelineView() {
     var box = el("div", {});
-    box.appendChild(el("h2", { text: "Timeline" }));
     var list = el("div", { class: "timeline" });
     box.appendChild(list);
     api("GET", "/api/timeline?days=14").then(function (data) {
@@ -412,142 +388,67 @@
     return box;
   }
 
-  function runsView() {
-    var box = el("div", {});
-    function control(label, body) {
-      var button = el("button", { class: "act", text: label, onclick: function () {
-        button.disabled = true;
-        api("POST", "/api/runs", body).then(render, function (error) {
-          box.prepend(problem(error));
-          button.disabled = false;
-        });
-      } });
-      return button;
+  // The standing permissions in force: open one to see its use, review or revoke it.
+  function permissionsView() {
+    return grantsList(["active", "suspended"], "No standing permissions are in force.");
+  }
+
+  var MODES = [["cards", "Cards", cardsView], ["timeline", "Timeline", timelineView], ["permissions", "Permissions", permissionsView]];
+
+  function cardsSection() {
+    var mode = "cards";
+    var chosen = null;
+    var summary = el("summary", { text: "Cards " });
+    var switches = el("div", { class: "view-switch", role: "group", "aria-label": "Show" });
+    var body = el("div", {});
+    var section = el("details", { class: "fold cards-fold" }, summary, switches, body);
+    MODES.forEach(function (entry) {
+      switches.appendChild(el("button", { type: "button", class: "act", "data-mode": entry[0], text: entry[1],
+        onclick: function () { cardsArea.show(entry[0], null); } }));
+    });
+    function draw() {
+      Array.prototype.forEach.call(switches.children, function (button) {
+        button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
+      });
+      body.replaceChildren(MODES.find(function (entry) { return entry[0] === mode; })[2](chosen));
     }
-    api("GET", "/api/runs").then(function (data) {
-      box.appendChild(el("h2", { text: "Schedule" }));
-      var dispatch = data.dispatch || {};
-      if (dispatch.enabled) {
-        var claudeRuns = dispatch.agent === "claude";
-        box.appendChild(el("p", { class: "muted", text: dispatch.busy || (claudeRuns ?
-          "Chamberlain runs passes with " + window.ChamberlainViewer.agentName + " (" + (window.ChamberlainViewer.model || "Sonnet") + "). Change the agent with `chamberlain agent codex`, then restart the viewer." :
-          "Chamberlain queues passes in the Codex day chat using that chat’s model.") }));
-        if (dispatch.problem) {
-          var signIn = dispatch.problem.code === "source.sign_in_needed" ?
-            el("a", { href: "codex://settings", text: "Open Codex to sign in" }) : "";
-          box.appendChild(el("p", { class: "warn", role: "status" }, dispatch.problem.message, " ", signIn));
-        }
-        if (dispatch.notice) box.appendChild(el("p", { class: "warn", role: "status", text: dispatch.notice }));
-        if (dispatch.outcome) box.appendChild(el("p", { class: "warn", role: "status", text: dispatch.outcome.message }));
-        // Run now and Retry start Codex in the background; look again until it has answered.
-        if (dispatch.starting) setTimeout(function () { if (current === "runs") render(); }, 2000);
-        if (dispatch.new_chat) {
-          box.appendChild(el("p", { class: "muted" },
-            el("a", { href: dispatch.new_chat, text: "Open today’s chat in Codex" }),
-            ", choose " + (window.ChamberlainViewer.model || "the Chamberlain model") + " at medium, and send the prefilled opening line."));
-        }
-        if (dispatch.native_chat) {
-          var latestModel = dispatch.last_model;
-          var modelLine = latestModel ? "Today’s chat last used " + latestModel.model +
-            (latestModel.effort ? " at " + latestModel.effort + " reasoning" : "") + ". " : "";
-          box.appendChild(el("p", { class: "muted" }, modelLine,
-            el("a", { href: dispatch.native_chat, text: "Choose the model in Codex" })));
-        }
-      } else {
-        box.appendChild(el("p", { class: "muted", text: "Codex automations manage these passes and their model settings." }));
-      }
-      if (!data.schedules.length) box.appendChild(el("p", { class: "muted", text: "No passes are scheduled." }));
-      data.schedules.forEach(function (s) {
-        var line = el("p", { text: s.name + ": " + s.kind + " at " + s.at_local + " " + s.zone + (s.enabled ? (s.paused ? " (paused)" : "") : " (off)") });
-        if (dispatch.enabled && s.enabled) {
-          line.appendChild(control(s.paused ? "Resume" : "Pause", { action: s.paused ? "resume" : "pause", schedule: s.name }));
-          var runNow = control("Run now", { action: "run_now", schedule: s.name });
-          runNow.disabled = !s.run_now;
-          line.appendChild(runNow);
-        }
-        box.appendChild(line);
-      });
-      box.appendChild(el("h2", { text: "Recent passes" }));
-      data.runs.forEach(function (r) {
-        var card = el("section", { class: "card" }, el("h3", { text: r.schedule + " on " + r.day }), el("div", { class: r.state === "finished" ? "ok" : "muted", text: r.state }));
-        (r.previous_attempts || []).forEach(function (attempt) {
-          card.appendChild(el("p", { class: "muted", text: "Previous attempt stopped at " + window.ChamberlainViewer.local(attempt.finished_at) + "." }));
-        });
-        if (r.report_day || r.reports || r.state === "missed") {
-          card.appendChild(el("button", { class: "act", text: "Show this day", onclick: function () { window.ChamberlainViewer.pendingDay = r.report_day || r.day; current = "calendar"; render(); } }));
-        }
-        if (window.ChamberlainViewer.openDayChat) {
-          card.appendChild(el("button", { class: "act", text: "Open day chat",
-            onclick: function () { window.ChamberlainViewer.openDayChat(r.report_day || r.day); } }));
-        }
-        if (r.run_again) card.appendChild(control("Run again", { action: "retry", run: r.handle }));
-        box.appendChild(card);
-      });
-    }, function (error) { box.appendChild(problem(error)); });
-    return box;
+    section.addEventListener("toggle", function () { if (section.open) draw(); });
+    fullScreen(section, summary);
+    cardsArea = {
+      node: section,
+      show: function (next, card) {
+        mode = next;
+        chosen = card;
+        if (section.open) draw();
+        else section.open = true; // the toggle event draws it
+      },
+      refresh: function () { if (section.open) draw(); },
+    };
+    return section;
   }
 
-  function storageView() {
-    var box = el("div", {});
-    api("GET", "/api/storage").then(function (s) {
-      box.appendChild(el("h2", { text: "Storage" }));
-      var table = el("table", {});
-      [
-        ["Stored items", s.artifacts_live],
-        ["Stored bytes", s.artifact_bytes],
-        ["Items nobody owns", s.artifacts_without_owner],
-        ["Unknown files set aside", s.orphans_quarantined],
-        ["Database bytes", s.db_bytes],
-        ["Viewer browser profile bytes", s.viewer_browser_bytes],
-        ["Data folder bytes", s.data_root_bytes],
-        ["Open cards", s.open_cards],
-        ["Over budget", s.over_budget === "0" ? "no" : s.over_budget],
-      ].forEach(function (row) {
-        table.appendChild(el("tr", {}, el("th", { text: row[0] }), el("td", { text: String(row[1]) })));
-      });
-      box.appendChild(table);
-    }, function (error) { box.appendChild(problem(error)); });
-    return box;
+  // Open Cards on `mode` (and one card), and bring it into view.
+  function showCards(mode, card) {
+    reveal(cardsArea.node);
+    cardsArea.show(mode, card || null);
+    cardsArea.node.scrollIntoView({ block: "start" });
   }
 
-  function notesView() {
-    var box = el("div", {});
-    box.appendChild(el("h2", { text: "Leave a note for the assistant" }));
-    var input = el("input", { type: "text", maxlength: "150", "aria-label": "Note", placeholder: "One short line (150 characters)" });
-    box.appendChild(input);
-    box.appendChild(el("button", { class: "act primary", text: "Send note", onclick: function () {
-      post("/api/notes", { text: input.value }, render);
-    } }));
-    api("GET", "/api/notes").then(function (data) {
-      data.notes.forEach(function (n) {
-        var card = el("section", { class: "card" }, el("div", { text: n.text }), el("div", { class: "muted", text: when(n.created_at) + ", " + n.state }));
-        if (n.state === "open") {
-          card.appendChild(el("button", { class: "act", text: "Withdraw", onclick: function () { withdrawNote(n.id); } }));
-        }
-        box.appendChild(card);
-      });
-    }, function (error) { box.appendChild(problem(error)); });
-    return box;
+  // --- the page --------------------------------------------------------------------------------
+
+  var front = null;
+
+  function frontPage() {
+    front = window.ChamberlainViewer.reportFront();
+    var page = el("div", { class: "front-page" }, front.cards, front.reports,
+      window.ChamberlainViewer.calendarSection(front), cardsSection());
+    return el("div", { class: "report-chat-layout" }, page, window.ChamberlainViewer.chat.panel());
   }
 
-  var VIEWS = [
-    ["needs", "Needs you", needsView],
-    ["cards", "Cards", cardsView],
-    ["timeline", "Timeline", timelineView],
-    ["grants", "Grants", grantsView],
-    ["runs", "Schedule", runsView],
-    ["storage", "Storage", storageView],
-    ["notes", "Notes", notesView],
-  ];
-
-  function render() {
-    clear();
-    VIEWS.forEach(function (entry) {
-      if (entry[0] === current) main.appendChild(entry[2]());
-    });
-    Array.prototype.forEach.call(tabsBar.children, function (button) {
-      button.setAttribute("aria-current", button.dataset.view === current ? "true" : "false");
-    });
+  // After the owner answers something: what the page shows is read again, nothing is rebuilt.
+  function refresh() {
+    if (front) front.refresh();
+    if (cardsArea) cardsArea.refresh();
   }
 
   // --- one window: tell the viewer this page is alive; it may answer with a reply to open ----
@@ -657,22 +558,16 @@
       window.ChamberlainViewer.preferences = data.preferences || {};
       document.dispatchEvent(new CustomEvent("chamberlain:preferences"));
       window.ChamberlainViewer.model = data.model || "";
+      window.ChamberlainViewer.agent = data.agent;
+      window.ChamberlainViewer.agents = data.agents || {};
       window.ChamberlainViewer.agentName = data.agent_name || "The agent";
       startHeartbeat();
-      showViews();
+      show(frontPage());
+      if (pendingGrant) openGrant(pendingGrant);
     }, function (error) {
       if (error.status === 403) askToken("Paste the current viewer token.");
       else show(problem(error));
     });
-  }
-
-  function showViews() {
-    VIEWS.forEach(function (entry) {
-      var button = el("button", { text: entry[1], "data-view": entry[0], onclick: function () { selectedCard = null; current = entry[0]; render(); } });
-      tabsBar.appendChild(button);
-    });
-    render();
-    if (pendingGrant) openGrant(pendingGrant);
   }
 
   // Hold-to-confirm: a click alone does nothing. Hold `button` for `ms` with the pointer, Space or
@@ -737,7 +632,6 @@
   }
   // end hold
 
-  // calendar.js registers its page here, after the second tab (`after` names the tab before it).
   window.ChamberlainViewer = {
     el: el,
     hold: hold,
@@ -748,24 +642,16 @@
     // The owner's remembered choices (`voice`, `theme`) live in their profile; start() fills this.
     preferences: {},
     savePreference: savePreference,
-    render: function () { render(); },
+    refresh: refresh,
     sections: sections,
     when: when,
     problem: problem,
     empty: empty,
+    fullScreen: fullScreen,
+    reveal: reveal,
     openGrant: openGrant,
-    openCard: function (handle) { selectedCard = handle; current = "cards"; render(); },
-    openView: function (id) { selectedCard = null; current = id; render(); },
-    register: function (id, title, build, after) {
-      if (after === "first") {
-        // The report is the front page: it comes first and is the page the viewer opens on.
-        VIEWS.unshift([id, title, build]);
-        current = id;
-        return;
-      }
-      var at = VIEWS.findIndex(function (entry) { return entry[0] === after; });
-      VIEWS.splice(at < 0 ? VIEWS.length : at + 1, 0, [id, title, build]);
-    },
+    openCard: function (handle) { showCards("cards", handle); },
+    showCards: showCards,
   };
 
   function askToken(message) {
@@ -776,7 +662,6 @@
       el("button", { class: "act primary", text: "Open", onclick: function () {
         token = input.value.trim();
         rememberToken(token);
-        tabsBar.textContent = "";
         start();
       } })));
   }

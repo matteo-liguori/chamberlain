@@ -183,12 +183,12 @@ def test_the_agent_cannot_attach_a_ref_through_text_evidence(stack: Stack) -> No
 
 
 def test_accepted_and_refused_instructions_show_in_the_viewer_audit(stack: Stack) -> None:
-    from chamberlain.surface.viewer.views import activity
+    from chamberlain.surface.viewer.pages import timeline
 
     configure(stack, owner=[OWNER])
     approve_with(stack, email(stack, 1, OWNER, PASS))
     approve_with(stack, email(stack, 2, OWNER, SPOOF))
-    shown = activity(stack.app.context, "UTC", None)
-    kinds = [row["kind"] for row in shown["events"]]
+    shown = timeline(stack.app.context, "UTC", None, 1)
+    kinds = [item["detail"].split(", ")[-1] for day in shown["days"] for item in day["items"]]
     assert "instruction.accepted" in kinds
     assert "instruction.refused" in kinds

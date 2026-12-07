@@ -1,10 +1,10 @@
 "use strict";
-// The report sidebar and Chat tab share today's unsent text and draft context.
+// The chat beside the report: today's conversation, earlier days from the date list, and the
+// unsent text and draft context the owner's cards hand to it.
 (function () {
   var V = window.ChamberlainViewer;
   var el = V.el;
   var active;
-  var pendingDay = "";
   var draft = "";
   var draftVersion = 0;
   var editing = null;
@@ -27,10 +27,10 @@
     return "";
   }
 
-  function chatPanel(sidebar, requestedDay) {
+  function chatPanel() {
     var day = null;
     var today = null;
-    var selection = requestedDay || ""; // An empty selection follows the server's current day.
+    var selection = ""; // An empty selection follows the server's current day.
     var thread = null;
     var after = 0;
     var lastItem = 0;
@@ -49,7 +49,7 @@
     var more = false; // the server has another full page already waiting
 
     var dates = el("select", { "aria-label": "Conversation date" });
-    var heading = el("h2", { text: sidebar ? "Today’s chat" : "Chat" });
+    var heading = el("h2", { text: "Chat" });
     var desktop = el("a", { class: "chat-desktop-link", text: "Open in Codex" });
     desktop.hidden = true;
     var status = el("p", { class: "chat-status muted", role: "status" });
@@ -72,12 +72,33 @@
     var voice = V.dictation.control({ insert: insertDictated });
     var form = el("form", { class: "chat-compose" }, contextLine, input,
       el("div", { class: "chat-send-row" }, notice, voice.root, send), voice.line);
-    var node = el(sidebar ? "aside" : "section", {
-      class: "chat-panel " + (sidebar ? "chat-sidebar" : "chat-page"), "aria-label": "Chat",
-    }, el("header", { class: "chat-heading" }, heading, el("div", { class: "chat-heading-actions" },
-      desktop, sidebar ? el("button", { class: "act", type: "button", text: "Chat history",
-        onclick: function () { V.openView("chat"); } }) : dates)),
-    status, waitLink, signIn, log, form);
+    var actions = el("div", { class: "chat-heading-actions" }, desktop, dates);
+    var agentLine = el("p", { class: "chat-agent muted" });
+    var node = el("aside", { class: "chat-panel", "aria-label": "Chat" },
+      el("header", { class: "chat-heading" }, heading, actions), agentLine, status, waitLink, signIn, log, form);
+
+    // Which agent runs the passes, and the switch to the other one (`chamberlain agent <name>`).
+    function drawAgent(problem) {
+      agentLine.replaceChildren(el("span", { text: "Agent:" }));
+      Object.keys(V.agents || {}).forEach(function (id) {
+        agentLine.appendChild(el("button", { type: "button", class: "act", "aria-pressed": String(id === V.agent),
+          text: V.agents[id], onclick: function () { if (id !== V.agent) switchAgent(id); } }));
+      });
+      if (V.model) agentLine.appendChild(el("span", { text: " " + V.model }));
+      if (problem) agentLine.appendChild(el("span", { class: "warn", text: " " + problem }));
+    }
+
+    function switchAgent(id) {
+      V.api("POST", "/api/agent", { agent: id }).then(function (data) {
+        V.agent = data.agent;
+        V.agentName = data.agent_name;
+        V.model = data.model;
+        drawAgent();
+        poll();
+      }, function (error) { drawAgent(error.message); });
+    }
+    drawAgent();
+    V.fullScreen(node, actions);
 
     function live() {
       return active === panel && node.isConnected;
@@ -139,7 +160,6 @@
     }
 
     function updateDates(days) {
-      if (sidebar) return;
       var options = Array.from(new Set(days.concat(selection || []))).filter(function (date) {
         return date !== today;
       }).sort().reverse();
@@ -282,11 +302,6 @@
     }
 
     function insertDictated(text) {
-      if (!input.isConnected) { // the owner has moved to another page: the words join the draft
-        draft = V.dictation.splice(draft, draft.length, draft.length, text).value;
-        draftVersion++;
-        return;
-      }
       var end = typeof input.selectionEnd === "number" ? input.selectionEnd : input.value.length;
       var start = typeof input.selectionStart === "number" ? input.selectionStart : end;
       var placed = V.dictation.splice(input.value, start, end, text);
@@ -382,13 +397,13 @@
   }
 
   V.chat = {
-    sidebar: function () { return chatPanel(true); },
+    panel: chatPanel,
     trackEditing: trackEditing,
     // Something typed and not sent: a message, or a draft being edited (the page then holds back a reload).
     unsent: function () { return !!draft.trim() || !!editing; },
     edit: function (action, readCurrentText, displayLabel) {
       trackEditing(action, readCurrentText, displayLabel);
-      if (!active || !active.node.isConnected) V.openView("chat");
+      V.reveal(active.node);
       active.focus();
     },
     clearEditing: function (action) {
@@ -397,15 +412,4 @@
       if (active) active.updateComposer();
     },
   };
-  V.openDayChat = function (day) {
-    if (typeof day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(day) ||
-        !Number.isFinite(Date.parse(day)) || new Date(day).toISOString().slice(0, 10) !== day) return;
-    pendingDay = day;
-    V.openView("chat");
-  };
-  V.register("chat", "Chat", function () {
-    var day = pendingDay;
-    pendingDay = "";
-    return chatPanel(false, day);
-  }, "calendar");
 })();

@@ -929,7 +929,3 @@ def sync_failures(db: sqlite3.Connection) -> list[tuple[str, SyncFolder]]:
         "catchup_from FROM mail_sync_folders WHERE failure <> '' ORDER BY source_id, folder_id"
     )
     return [(r[0], SyncFolder(*r[1:])) for r in rows]
-
-
-def count_live_events(db: sqlite3.Connection) -> int:
-    return scalar(db, "SELECT count(*) FROM events WHERE state IN ('new', 'delivered')")

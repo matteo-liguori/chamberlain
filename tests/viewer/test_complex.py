@@ -71,9 +71,9 @@ def test_m36_m37_a_request_waits_an_approval_raises_the_caps_for_that_card_only(
     assert not refused.ok
     assert refused.error.code.value == "card.over_cap"
     assert any(g.id == "card.complex" for g in refused.guidance)  # the one tiny rule
-    waiting = rig.call("GET", "/api/complex").body
-    assert [p["card"] for p in waiting["pending"]] == [card]
-    assert waiting["pending"][0]["reason"] == "Several parties and a long history."
+    waiting = rig.call("GET", "/api/report").body["larger_cards"]
+    assert [p["card"] for p in waiting] == [card]
+    assert waiting[0]["reason"] == "Several parties and a long history."
     assert "card.complex_requested" in audit_kinds(rig)
 
     # m36_approval_raises_the_caps_to_4000_and_6000
@@ -119,9 +119,9 @@ def test_m37_there_is_no_quota_the_owner_decides_each_card(rig: Rig, agent: Agen
         assert agent.ask(card).ok
     for card in cards:
         assert rig.call("POST", f"/api/complex/{card}/approve", {}).status == 200
-    overview = rig.call("GET", "/api/complex").body
-    assert sorted(a["card"] for a in overview["approved"]) == sorted(cards)
-    assert "limit" not in overview
+    shown = rig.call("GET", "/api/cards").body["cards"]
+    approved = [c["handle"] for c in shown if c["complex"]["state"] == "approved"]
+    assert sorted(approved) == sorted(cards)
 
 
 def test_m37_an_approval_and_a_decline_are_told_to_the_agent(rig: Rig, agent: Agent) -> None:
@@ -250,7 +250,6 @@ def test_m36_the_routes_need_the_token_answer_to_nothing_is_refused_and_closing_
     assert rig.call("POST", path, {}, token=None).status == 403
     assert rig.call("POST", path, {}, token="wrong").status == 403
     assert rig.call("POST", path, {}, origin="http://evil.example").status == 403
-    assert rig.call("GET", "/api/complex", token=None).status == 403
     assert rig.rows("SELECT state FROM complex_cards WHERE card = ?", card)[0]["state"] == "pending"
 
     # m36_an_answer_to_nothing_is_refused
@@ -265,7 +264,7 @@ def test_m36_the_routes_need_the_token_answer_to_nothing_is_refused_and_closing_
     rig.call("POST", f"/api/complex/{card}/approve", {})
     closed = agent.call("card", {"op": "close", "card": card, "outcome": "Settled."})
     assert closed.ok
-    assert rig.call("GET", "/api/complex").body["approved"] == []
+    assert rig.rows("SELECT * FROM complex_cards WHERE card = ?", card) == []
 
 
 def test_m36_the_viewer_scripts_are_served_and_hold_no_markup_parsing(rig: Rig) -> None:

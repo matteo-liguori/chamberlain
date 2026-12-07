@@ -1,13 +1,9 @@
 """The owner's side of larger card limits: see the requests, approve, decline or take one back.
 
-Kept apart from the other viewer pages so a
-merge with other viewer work stays easy. The routes are:
-
-- `GET /api/complex`: pending requests and the cards that hold a larger limit.
-- `POST /api/complex/<card>/approve|decline|revoke`: the owner's one-click answers.
-
-They sit behind the viewer's usual gate (token, Origin, JSON body). The agent's tools never reach
-this module: only the viewer's WSGI app calls it, so the agent cannot approve its own request.
+The front page's report reply carries the waiting requests (`pending`); the owner answers with
+`POST /api/complex/<card>/approve|decline|revoke`, behind the viewer's usual gate (token, Origin,
+JSON body). The agent's tools never reach this module: only the viewer's WSGI app calls it, so the
+agent cannot approve its own request.
 """
 
 from typing import Any
@@ -19,25 +15,19 @@ from chamberlain.memory.complex_cards import ComplexCards
 from chamberlain.surface.viewer.routes import Request
 
 
-def _line(row: Any) -> dict[str, Any]:
-    return {
-        "card": str(row["card"]),
-        "title": str(row["title"]),
-        "reason": str(row["reason"]),
-        "requested_at": str(row["requested_at"]),
-        "decided_at": None if row["decided_at"] is None else str(row["decided_at"]),
-    }
-
-
-def overview(request: Request) -> dict[str, Any]:
-    """Waiting requests first, then the cards that now hold a larger limit."""
-    db = request.ctx.db
-    return {
-        "pending": [_line(r) for r in memory.complex_rows(db, "pending")],
-        "approved": [_line(r) for r in memory.complex_rows(db, "approved")],
-        "position_max": COMPLEX_POSITION_MAX,
-        "card_max": COMPLEX_CARD_MAX_CHARS,
-    }
+def pending(ctx: Context) -> list[dict[str, Any]]:
+    """Requests for a larger card waiting for the owner, for the front page's Needs you."""
+    return [
+        {
+            "card": str(row["card"]),
+            "title": str(row["title"]),
+            "reason": str(row["reason"]),
+            "requested_at": str(row["requested_at"]),
+            "position_max": COMPLEX_POSITION_MAX,
+            "card_max": COMPLEX_CARD_MAX_CHARS,
+        }
+        for row in memory.complex_rows(ctx.db, "pending")
+    ]
 
 
 def with_complex(ctx: Context, page: dict[str, Any]) -> dict[str, Any]:

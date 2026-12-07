@@ -1399,10 +1399,6 @@ def fact_subjects(db: sqlite3.Connection) -> list[tuple[str, str]]:
     return [(str(row["handle"]), str(row["subject"])) for row in rows]
 
 
-def open_card_count(db: sqlite3.Connection) -> int:
-    return scalar(db, "SELECT count(*) FROM cards WHERE state = 'open'")
-
-
 def open_cards(db: sqlite3.Connection, limit: int) -> list[CardRow]:
     """Open cards, most recently updated first, each with its count of open actions."""
     return card_rows(

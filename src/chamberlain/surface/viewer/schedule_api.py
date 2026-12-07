@@ -1,31 +1,24 @@
-"""The authenticated viewer's local schedule controls."""
+"""Run now and Run again on the report: the viewer's two ways to start a pass by hand."""
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from threading import Lock
 from typing import Any, Literal
-from urllib.parse import urlencode
 
 from chamberlain.agents import agent_name
 from chamberlain.app.context import Context
 from chamberlain.attention.repo import scheduled_pass_in_progress
 from chamberlain.runs import dispatch as policy
-from chamberlain.runs import dispatch_repo, dispatch_status, repo
-from chamberlain.runs.models import RunRow, RunState, ScheduleRow
-from chamberlain.runs.plan import report_zone
-from chamberlain.runs.tuning import VIEWER_ACTOR
+from chamberlain.runs import dispatch_repo, repo
+from chamberlain.runs.models import RunRow, RunState
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
-from chamberlain.store.db import transaction
-from chamberlain.surface.agent import dispatch, rollout
-from chamberlain.surface.agent.days import DayChats, manual_marker
+from chamberlain.surface.agent import dispatch
+from chamberlain.surface.agent.days import DayChats
 from chamberlain.surface.viewer.background import Spawn, in_background
 from chamberlain.surface.viewer.restart import Activity
 
-STARTING = "Starting the pass..."
 _OUTCOME_SHOWN = timedelta(minutes=10)
 """A failed start is shown this long, so an old failure is not shown for the whole day."""
-
-
 _IN_BACKGROUND = in_background("chamberlain-pass-delivery")
 
 
@@ -83,11 +76,8 @@ class ManualPasses:
         self.settle(ctx)
         return {"pending": True, "run": claimed.run.handle}
 
-    def starting(self) -> bool:
-        with self._lock:
-            return bool(self._deliveries)
-
     def outcome(self, ctx: Context) -> dict[str, str] | None:
+        """Why the last start by hand failed, for a few minutes, so the report can say so."""
         with self._lock:
             shown = self._outcome
         if shown is None or ctx.clock.now() - shown[0] > _OUTCOME_SHOWN:
@@ -120,65 +110,19 @@ def _busy(ctx: Context) -> str | None:
     return None
 
 
-def state(
-    ctx: Context, days: DayChats | None = None, passes: ManualPasses | None = None
-) -> dict[str, Any]:
-    if not policy.enabled(ctx):
-        return {"enabled": False}
-    if passes is not None:
-        passes.settle(ctx)
-    starting = passes is not None and passes.starting()
-    busy = STARTING if starting else _busy(ctx)
-    link = None
-    native_chat = None
-    model = None
-    notice = None
-    if days is not None and days.checkout is not None and ctx.agent != "claude":
-        zone = report_zone(ctx)
-        day = ctx.clock.now().astimezone(zone).date()
-        try:
-            thread = days.resolve(ctx, day, zone)
-        except ChamberlainError as error:
-            # The Schedule page must draw even when the day's chat cannot be found.
-            thread, notice = None, error.message
-        notice = notice or days.notice(day)
-        if thread is not None:
-            native_chat = f"codex://threads/{thread.id}"
-            model = rollout.latest_turn_model(thread.path)
-        elif busy is None:
-            query = urlencode({"path": str(days.checkout), "prompt": manual_marker(day)})
-            link = f"codex://threads/new?{query}"
-    problem = dispatch_status.read(ctx)
-    return {
-        "enabled": True,
-        "agent": ctx.agent,
-        "busy": busy,
-        "new_chat": link,
-        "native_chat": native_chat,
-        "last_model": model,
-        "notice": notice,
-        "starting": starting,
-        "outcome": passes.outcome(ctx) if passes is not None else None,
-        "problem": problem.model_dump(mode="json") if problem else None,
-    }
+def run_now_offers(ctx: Context) -> list[str]:
+    """The schedules whose pass today is due and not started: the report offers Run now."""
+    if not policy.enabled(ctx) or _busy(ctx) is not None:
+        return []
+    return [s.name for s in repo.schedules(ctx.db) if policy.run_now_allowed(ctx, s)]
 
 
-def schedule_state(ctx: Context, schedule: ScheduleRow, busy: bool) -> dict[str, bool]:
-    return {
-        "paused": policy.enabled(ctx) and schedule.paused,
-        "run_now": not busy and policy.run_now_allowed(ctx, schedule),
-    }
-
-
-def retry_state(
-    ctx: Context, run: RunRow, *, busy: bool = False, schedule: ScheduleRow | None = None
-) -> bool:
-    """Whether Run again is offered. `schedule` is the run's, when the caller already holds it."""
+def retry_state(ctx: Context, run: RunRow) -> bool:
+    """Whether the report offers Run again for this run."""
     return (
         policy.enabled(ctx)
-        and not busy
         and run.state is RunState.INCOMPLETE
-        and policy.retryable(ctx, schedule or policy.schedule_named(ctx, run.schedule), run)
+        and policy.retryable(ctx, policy.schedule_named(ctx, run.schedule), run)
         and _busy(ctx) is None
     )
 
@@ -192,20 +136,8 @@ def control(ctx: Context, body: dict[str, Any], passes: ManualPasses) -> dict[st
     if action == "retry" and isinstance(run := body.get("run"), str):
         return passes.start(ctx, "retry", run)
     name = body.get("schedule")
-    if isinstance(name, str):
-        if action == "run_now":
-            return passes.start(ctx, "run_now", name)
-        if action in ("pause", "resume"):
-            paused = action == "pause"
-            with transaction(ctx.db):
-                schedule = policy.schedule_named(ctx, name)
-                if schedule.paused != paused:
-                    repo.pause_schedule(ctx.db, name, paused=paused)
-                    ctx.services.audit.append(
-                        actor=VIEWER_ACTOR,
-                        kind="schedule.paused" if paused else "schedule.resumed",
-                        subject=None,
-                        summary=f"{name} was {'paused' if paused else 'resumed'}.",
-                    )
-            return {"schedule": name, "paused": paused}
-    raise ChamberlainError(ErrorCode.REQUEST_INVALID, "Choose a schedule or run and its action.")
+    if action == "run_now" and isinstance(name, str):
+        return passes.start(ctx, "run_now", name)
+    raise ChamberlainError(
+        ErrorCode.REQUEST_INVALID, "Choose a run to retry or a schedule to run now."
+    )

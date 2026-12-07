@@ -148,10 +148,13 @@ validates them. Changing a rule's text changes its hash: regenerate the lock fil
 
 ## The viewer
 
-`surface/viewer/` is a local web page for the owner, bound to loopback only. It shows "Needs
-you" (held drafts, standing permissions, larger-card requests, the agent's asks), the report,
-the calendar, a card timeline, chat with dictation, and Run now. Its approval routes sit behind
-the request gate described in `docs/safety.md`. No tool the agent can call reaches them.
+`surface/viewer/` is a local web page for the owner, bound to loopback only. It is one page with
+no tabs: "Needs you" (held drafts, permissions to confirm, larger-card requests, the agent's
+asks), the report with Run now and Run again, the calendar, Cards (with Timeline and the standing
+Permissions) and chat with dictation and the pass agent's switch. Each section can fill the
+window; Escape brings the page back. A note for the agent goes through chat. Its approval routes
+sit behind the request gate described in `docs/safety.md`. No tool the agent can call reaches
+them.
 Static files are plain JavaScript and CSS with no third-party assets. Tests for the front end
 are in `tests/viewer/*.test.mjs`.
 

@@ -41,8 +41,8 @@ def _current(ctx: Context, event: EventRow) -> repo.Held | None:
 
 def next_with_answers(
     ctx: Context, handled: Iterable[str], yes: Iterable[str], *, actor: str
-) -> list[EventRow]:
-    """Record old-mail answers and return the newly handled events."""
+) -> None:
+    """Record old-mail answers and mark the named events handled."""
     said_yes = list(dict.fromkeys(yes))
     wanted = list(dict.fromkeys([*handled, *said_yes]))
     with transaction(ctx.db):
@@ -63,7 +63,7 @@ def next_with_answers(
                     fix="Call next again and ask the owner about the question it shows now.",
                     field="older_mail",
                 )
-        closed = inbox.handle_events(ctx.db, ctx.clock, wanted)
+        inbox.handle_events(ctx.db, ctx.clock, wanted)
         for handle in wanted:
             event = events.get(handle)
             if event is None or not _is_question(event) or event.subject is None:
@@ -90,4 +90,3 @@ def next_with_answers(
                     summary=f"Older mail of {event.subject} from {held.start} to {held.end} "
                     "was left unread.",
                 )
-        return [events[handle] for handle in closed]

@@ -27,7 +27,6 @@ PRIORITY: Final[dict[EventKind, int]] = {
     EventKind.MAIL_NEW_UNMATCHED: 40,
     EventKind.STORAGE_ORPHANS: 30,
     EventKind.CALENDAR_CONFLICT: 60,
-    EventKind.USER_NOTE: 70,
     EventKind.OWNER_ACTION_ANSWERED: 70,
     EventKind.UPDATE_AVAILABLE: 10,
     EventKind.SCHEDULE_PASS_DUE: 70,
@@ -71,8 +70,8 @@ PASS_NEEDS_TICK: Final = frozenset(
     {EventKind.SOURCE_SIGN_IN_NEEDED, EventKind.SOURCE_STALE, EventKind.CALENDAR_CONFLICT}
 )
 
-NOTE_OPEN: Final = timedelta(days=7)
-"""A viewer note keeps raising `user.note` this long (runs track `user_notes`)."""
+ANSWER_OPEN: Final = timedelta(days=7)
+"""An owner's answer or larger-card decision keeps raising its event this long."""
 MAIL_BOOTSTRAP: Final = timedelta(hours=48)
 """How far back the first scan of a never-watched source looks; recorded as `watching_since`."""
 MAIL_OVERLAP: Final = timedelta(hours=24)

@@ -45,7 +45,6 @@ from chamberlain.surface.viewer import (
     report_api,
     schedule_api,
     signin_api,
-    views,
 )
 from chamberlain.surface.viewer.gate import (
     JSON_TYPES,
@@ -61,7 +60,6 @@ from chamberlain.surface.viewer.routes import (
     GRANT,
     LOCAL_EVENT,
     MAX_BODY,
-    RUN,
     Request,
     Route,
     find,
@@ -143,6 +141,9 @@ class ViewerApp:
         self._refused: queue.SimpleQueue[tuple[str, str]] = queue.SimpleQueue()
         self._policy = policy
         self._restart = restart
+        self.agent_switched = False
+        """Set when the owner chose another pass agent: the server reopens the store between
+        requests, so every later request runs with the new agent."""
         self._table = self._routes()
 
     # --- the API ----------------------------------------------------------------------
@@ -155,6 +156,7 @@ class ViewerApp:
             # start-up, the front page, the day's chat and the page's heartbeat
             route("GET", "/api/startup", read_api.startup),
             route("POST", "/api/preferences", preferences_api.save),
+            route("POST", "/api/agent", self._switch_agent),
             route("GET", "/api/report", self._report),
             route("GET", "/api/chat", self._chat_read),
             route("POST", "/api/chat", self._chat_post),
@@ -162,19 +164,13 @@ class ViewerApp:
             # signing a source in again
             route("POST", signin_api.SIGN_IN_PATH, self._sign_ins.start),
             # read-only views
-            route("GET", "/api/overview", read_api.overview),
-            route("GET", "/api/work", read_api.work),
             route("GET", "/api/uncertain", read_api.uncertain),
             route("GET", "/api/calendar", read_api.calendar),
             route("GET", "/api/reports", read_api.reports_of_day),
             route("GET", "/api/cards", read_api.cards),
             route("GET", "/api/timeline", read_api.timeline),
-            route("GET", "/api/activity", read_api.activity),
-            route("GET", "/api/storage", read_api.storage),
-            # scheduled passes: show them, operate the opt-in dispatcher
-            route("GET", "/api/runs", self._runs),
+            # Run now and Run again on the report, with the opt-in dispatcher
             route("POST", "/api/runs", self._runs_control),
-            route("GET", rf"/api/runs/(?P<run>{RUN})/reports", read_api.run_reports),
             # the owner's open actions and held drafts
             route("GET", "/api/owner", owner_api.listing),
             route("GET", owner, owner_api.show),
@@ -208,7 +204,6 @@ class ViewerApp:
                 grants_api.act,
             ),
             # larger card limits
-            route("GET", "/api/complex", complex_api.overview),
             route(
                 "POST",
                 rf"/api/complex/(?P<card>{CARD})/(?P<action>approve|decline|revoke)",
@@ -221,11 +216,7 @@ class ViewerApp:
                 rf"/api/local-events/(?P<event>{LOCAL_EVENT})/remove",
                 report_api.remove_local_event,
             ),
-            # notes and the permission tidy
-            route("GET", "/api/notes", read_api.notes),
-            route("POST", "/api/notes", actions_api.post_note),
-            route("POST", r"/api/notes/(?P<note>\d{1,9})/withdraw", actions_api.withdraw),
-            route("GET", "/api/permission-tidy", read_api.pending_permission_tidy),
+            # the permission tidy
             route(
                 "POST",
                 rf"/api/permission-tidy/(?P<action>{ACTION})/(?P<choice>remove|keep)",
@@ -292,6 +283,8 @@ class ViewerApp:
         data["restart_needed"] = self.restart_note()
         data["restart_expected"] = self.restart_expected()
         data["sign_in"] = signin_api.listing(request.ctx)
+        self._passes.settle(request.ctx)
+        data["pass_problem"] = self._passes.outcome(request.ctx)
         return data
 
     def _chat_read(self, request: Request) -> dict[str, Any]:
@@ -300,11 +293,13 @@ class ViewerApp:
     def _chat_post(self, request: Request) -> dict[str, Any]:
         return self._chat.post(request.ctx, request.json)
 
-    def _runs(self, request: Request) -> dict[str, Any]:
-        return views.runs(request.ctx, self._chat.days, self._passes)
-
     def _runs_control(self, request: Request) -> dict[str, Any]:
         return schedule_api.control(request.ctx, request.json, self._passes)
+
+    def _switch_agent(self, request: Request) -> dict[str, Any]:
+        reply = preferences_api.switch_agent(request)
+        self.agent_switched = self.agent_switched or reply["changed"]
+        return reply
 
     def _presence(self, request: Request) -> dict[str, Any]:
         ctx = request.ctx

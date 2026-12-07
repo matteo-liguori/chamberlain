@@ -35,7 +35,6 @@ from chamberlain.store.migrate import stamp
 
 _ANSWERS_ARE_INFORMATION = "complex_"
 """A handled owner answer whose reason starts so is not offered again at a new pass."""
-_OWNER_WORDS = frozenset({"user.note", "owner.action_answered"})
 
 
 def open_items(ctx: Context) -> dict[StageName, Counter[str]]:
@@ -65,7 +64,7 @@ def open_items(ctx: Context) -> dict[StageName, Counter[str]]:
 
 
 def _owner_spoke(counts: dict[StageName, Counter[str]]) -> bool:
-    return any(counts[stage][kind] for stage in st.STAGES for kind in _OWNER_WORDS)
+    return any(counts[stage]["owner.action_answered"] for stage in st.STAGES)
 
 
 def sources_trusted(ctx: Context) -> bool:

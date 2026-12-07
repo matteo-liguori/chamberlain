@@ -52,7 +52,6 @@ def test_a5_a2_a4_a1_g8_every_detector_is_pure_and_raises_exactly_its_and_1_rela
     data = DetectorInput(now=clock.now())
     for kind in (
         EventKind.CALENDAR_CONFLICT,
-        EventKind.USER_NOTE,
         EventKind.UPDATE_AVAILABLE,
         EventKind.SCHEDULE_PASS_DUE,
     ):

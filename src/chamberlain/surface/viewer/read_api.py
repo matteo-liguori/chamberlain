@@ -6,10 +6,9 @@ row in `ViewerApp._routes`.
 
 from typing import Any
 
-from chamberlain.agents import agent_model, agent_name
+from chamberlain.agents import AGENT_NAMES, agent_model, agent_name
 from chamberlain.surface.viewer import complex_api, pages, preferences_api, views
 from chamberlain.surface.viewer.routes import Request
-from chamberlain.writes import permission_tidy
 
 
 def startup(request: Request) -> dict[str, Any]:
@@ -17,18 +16,11 @@ def startup(request: Request) -> dict[str, Any]:
     ctx = request.ctx
     return {
         "agent": ctx.agent,
+        "agents": AGENT_NAMES,
         "agent_name": agent_name(ctx.agent),
         "model": agent_model(ctx.agent),
         "preferences": preferences_api.current(request),
     }
-
-
-def overview(request: Request) -> dict[str, Any]:
-    return views.overview(request.ctx)
-
-
-def work(request: Request) -> dict[str, Any]:
-    return views.work(request.ctx)
 
 
 def uncertain(request: Request) -> dict[str, Any]:
@@ -37,10 +29,6 @@ def uncertain(request: Request) -> dict[str, Any]:
 
 def calendar(request: Request) -> dict[str, Any]:
     return pages.calendar(request.ctx, request.zone, request.arg("start"), request.arg("until"))
-
-
-def pending_permission_tidy(request: Request) -> dict[str, Any]:
-    return {"permission_tidy": permission_tidy.pending(request.ctx)}
 
 
 def reports_of_day(request: Request) -> dict[str, Any]:
@@ -53,19 +41,3 @@ def cards(request: Request) -> dict[str, Any]:
 
 def timeline(request: Request) -> dict[str, Any]:
     return pages.timeline(request.ctx, request.zone, request.arg("until"), request.count("days", 7))
-
-
-def activity(request: Request) -> dict[str, Any]:
-    return views.activity(request.ctx, request.zone, request.arg("day"))
-
-
-def storage(request: Request) -> dict[str, Any]:
-    return views.storage(request.ctx)
-
-
-def notes(request: Request) -> dict[str, Any]:
-    return views.notes(request.ctx)
-
-
-def run_reports(request: Request) -> dict[str, Any]:
-    return views.run_reports(request.ctx, request.match["run"])

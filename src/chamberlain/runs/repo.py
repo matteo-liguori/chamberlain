@@ -1,4 +1,4 @@
-"""All SQL of the runs track (S-4). Tables written here: schedules, runs, user_notes.
+"""All SQL of the runs track (S-4). Tables written here: schedules, runs.
 
 Tables of other tracks (sessions,
 artifacts, artifact_owners) are only read (S-3). Callers wrap writes in
@@ -10,7 +10,7 @@ import sqlite3
 from dataclasses import dataclass
 
 from chamberlain.domain.artifacts import REPORT_OUTLINE_FILENAME
-from chamberlain.runs.models import NoteRow, PassKind, ReportUpdate, RunRow, RunState, ScheduleRow
+from chamberlain.runs.models import PassKind, ReportUpdate, RunRow, RunState, ScheduleRow
 from chamberlain.store.db import exists, fetch_one, fetch_text, insert, placeholders, scalar, upsert
 from chamberlain.store.schema import get_state
 
@@ -32,7 +32,6 @@ def _schedule(row: sqlite3.Row) -> ScheduleRow:
     )
 
 
-_NOTE_COLUMNS = "id, text, state, created_at, card"
 _RUN_COLUMNS = (
     "handle, schedule, day, state, due_at, started_at, finished_at, session, "
     "report_day, report_zone, report_owner, report_frozen_at, report_kept_at"
@@ -83,13 +82,6 @@ def schedules(db: sqlite3.Connection) -> list[ScheduleRow]:
         "paused, last_planned_at FROM schedules ORDER BY name"
     )
     return [_schedule(row) for row in rows]
-
-
-def pause_schedule(db: sqlite3.Connection, name: str, *, paused: bool) -> None:
-    db.execute(
-        "UPDATE schedules SET paused = ?, last_planned_at = NULL WHERE name = ? AND paused != ?",
-        (int(paused), name, int(paused)),
-    )
 
 
 def set_last_planned_at(db: sqlite3.Connection, name: str, now: str | None) -> None:
@@ -427,72 +419,6 @@ def outline_handle(db: sqlite3.Connection, run: str) -> str | None:
     )
 
 
-# --- notes ---------------------------------------------------------------------------------
-
-
-def insert_note(db: sqlite3.Connection, text: str, now: str, card: str | None) -> int:
-    cursor = insert(db, "user_notes", {"text": text, "created_at": now, "card": card})
-    return int(cursor.lastrowid or 0)
-
-
-def _note(row: sqlite3.Row) -> NoteRow:
-    return NoteRow(*row)
-
-
-def withdraw_note(db: sqlite3.Connection, note: int) -> NoteRow | None:
-    return fetch_one(
-        db,
-        "UPDATE user_notes SET state = 'withdrawn' WHERE id = ? AND state IN ('open', 'withdrawn') "
-        f"RETURNING {_NOTE_COLUMNS}",
-        (note,),
-        _note,
-    )
-
-
-def acknowledge_card_note(db: sqlite3.Connection, note: int, card: str) -> bool:
-    return bool(
-        db.execute(
-            "UPDATE user_notes SET state = 'acknowledged' "
-            "WHERE id = ? AND card = ? AND state = 'open'",
-            (note, card),
-        ).rowcount
-    )
-
-
-def card_notes(db: sqlite3.Connection, card: str) -> list[NoteRow]:
-    rows = db.execute(
-        f"SELECT {_NOTE_COLUMNS} FROM user_notes WHERE card = ? AND state = 'open' ORDER BY id",
-        (card,),
-    )
-    return [NoteRow(*r) for r in rows]
-
-
-def pending_card_note(db: sqlite3.Connection, note: int, card: str) -> str | None:
-    return fetch_text(
-        db, "SELECT text FROM user_notes WHERE id = ? AND card = ? AND state = 'open'", (note, card)
-    )
-
-
-def has_pending_card_note(db: sqlite3.Connection, card: str) -> bool:
-    return exists(db, "SELECT 1 FROM user_notes WHERE card = ? AND state = 'open' LIMIT 1", (card,))
-
-
-def notes_since(db: sqlite3.Connection, since: str) -> list[NoteRow]:
-    rows = db.execute(
-        f"SELECT {_NOTE_COLUMNS} FROM user_notes "
-        "WHERE card IS NULL AND created_at >= ? ORDER BY id DESC",
-        (since,),
-    )
-    return [NoteRow(*r) for r in rows]
-
-
-def delete_notes_before(db: sqlite3.Connection, before: str) -> int:
-    return db.execute(
-        "DELETE FROM user_notes WHERE created_at < ? AND (card IS NULL OR state <> 'open')",
-        (before,),
-    ).rowcount
-
-
 @dataclass(frozen=True)
 class DueRun:
     """A scheduled pass that is due or in progress (the `runs` table, runs track)."""
@@ -524,15 +450,6 @@ def due_runs(db: sqlite3.Connection) -> list[DueRun]:
         )
         for r in runs_in_states(db, (RunState.DUE.value, RunState.RUNNING.value))
     ]
-
-
-def open_notes(db: sqlite3.Connection, since: str) -> list[NoteRow]:
-    rows = db.execute(
-        f"SELECT {_NOTE_COLUMNS} FROM user_notes "
-        "WHERE state = 'open' AND (card IS NOT NULL OR created_at >= ?) ORDER BY id",
-        (since,),
-    )
-    return [NoteRow(*r) for r in rows]
 
 
 def update_tag(db: sqlite3.Connection) -> str | None:

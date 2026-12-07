@@ -24,7 +24,6 @@ from chamberlain.writes.models import WritePolicy
 CARD = r"card_[a-z0-9]{8,32}"
 ACTION = r"act_[a-z0-9]{8,32}"
 GRANT = r"grant_[a-z0-9]{8,32}"
-RUN = r"run_[a-z0-9]{8,32}"
 LOCAL_EVENT = r"local_[a-z0-9]{8,32}"
 MAX_BODY = 64 * 1024
 
