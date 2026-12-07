@@ -17,7 +17,7 @@ from chamberlain.attention.models import (
 )
 from chamberlain.attention.tuning import CONFLICT_MAX
 from chamberlain.domain.events import EventKind
-from chamberlain.domain.same_event import same_event
+from chamberlain.domain.same_event import same_event, words
 from chamberlain.domain.timefmt import ts
 from chamberlain.limits import SUMMARY_MAX
 
@@ -60,6 +60,8 @@ def calendar_conflict(data: DetectorInput) -> Iterable[EventDraft]:
         for second in slots[index + 1 :]:
             if second.start >= first.end:
                 break
+            if tuple(sorted((first.identity, second.identity))) in data.decided_pairs:
+                continue  # the agent recorded this pair: the same event, or checked, no clash
             if first.information_only and second.information_only:
                 continue  # other people's plans overlapping each other: not the owner's clash
             found.append((first, second))
@@ -70,12 +72,19 @@ def calendar_conflict(data: DetectorInput) -> Iterable[EventDraft]:
             first.source if first.source == second.source else f"{first.source}, {second.source}"
         )
         possible = first.information_only or second.information_only
-        lead = "Possible clash" if possible else "Two events overlap"
+        twin = (first.start, first.end) == (second.start, second.end) and bool(
+            words(first.title) & words(second.title)
+        )  # same times and shared title words: likely one event entered twice
+        lead = (
+            "Possible duplicate" if twin else "Possible clash" if possible else "Two events overlap"
+        )
         tail = (
             ": one is on an information-only calendar; judge if it affects the owner"
             if possible
             else ""
         )
+        if twin:
+            tail = ": same times, shared title words; if one event, record the pair as same"
         yield draft(
             EventKind.CALENDAR_CONFLICT,
             None,

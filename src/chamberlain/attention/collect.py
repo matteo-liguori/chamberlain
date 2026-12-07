@@ -37,6 +37,7 @@ from chamberlain.domain.timefmt import parse, ts
 from chamberlain.limits import TOTAL_ARTIFACT_BYTES, UNCERTAIN_SEND_RECHECK_HOURS
 from chamberlain.memory import repo as memory_repo
 from chamberlain.memory import rotation
+from chamberlain.memory.labels import event_identity
 from chamberlain.memory.repo import ActionLine, CardRow
 from chamberlain.ports.page import pages
 from chamberlain.review import repo as review_repo
@@ -147,6 +148,7 @@ def _slot(event: CalendarEvent) -> CalendarSlot | None:
         fields.end,
         hashlib.sha256(key.encode()).hexdigest()[:16],
         title=fields.title,
+        identity=event_identity(fields),
         location=fields.location,
     )
 
@@ -326,6 +328,7 @@ def collect(ctx: Context) -> Collected:
         runs_due=tuple(runs_repo.due_runs(ctx.db)),
         notes=tuple(runs_repo.open_notes(ctx.db, stamp_before(ctx, NOTE_OPEN))),
         calendar_slots=slots,
+        decided_pairs=frozenset(memory_repo.event_pairs_since(ctx.db, now[:10])),
         update_tag=runs_repo.update_tag(ctx.db),
         reviews=tuple(review_repo.open_rounds(ctx.db)),
     )

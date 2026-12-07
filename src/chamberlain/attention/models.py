@@ -183,6 +183,8 @@ class CalendarSlot:
     """From a calendar kept for information (`commitments: false`): other people's plans."""
     title: str = field(default="", repr=False)
     location: str = field(default="", repr=False)
+    identity: str = ""
+    """`event_identity` of the event, to match a recorded pair decision (M-39b)."""
     """Remote text, kept in memory only to tell one event on two calendars from two events
     (domain/same_event.py). Never written to an event, a summary or a log."""
 
@@ -247,6 +249,8 @@ class DetectorInput:
     notes: tuple[NoteRow, ...] = ()
     owner_answers: tuple[str, ...] = ()
     calendar_slots: tuple[CalendarSlot, ...] = ()
+    decided_pairs: frozenset[tuple[str, str]] = frozenset()
+    """Pairs of events (identities, in order) the agent recorded as `same` or `no_clash`."""
     """The owner's timed events from now on that are neither cancelled nor declined (A-26)."""
     update_tag: str | None = None
     """The newer release tag the update checker recorded, if any."""

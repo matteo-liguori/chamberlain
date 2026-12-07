@@ -6,6 +6,7 @@ be read is reported as such; it never fails the page and its days are never show
 Colours are per calendar (a stable tone number), never a guess about what an event is.
 """
 
+from collections.abc import Collection
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -141,6 +142,7 @@ def _event_row(
         # Not his own commitment: an unaccepted invitation, or an information-only calendar.
         not_mine=information_only
         or event.my_response in (Response.NEEDS_ACTION, Response.TENTATIVE),
+        identity=event_identity(fields),
     )
 
 
@@ -196,13 +198,20 @@ def _same(a: dict[str, Any], b: dict[str, Any]) -> bool:
     ) or (_norm(a["title"]) == _norm(b["title"]) and (a_start, a_end) == (b_start, b_end))
 
 
-def _merge(rows: list[dict[str, Any]], labels: dict[str, str]) -> list[dict[str, Any]]:
+def _recorded(a: dict[str, Any], b: dict[str, Any], same: Collection[tuple[str, str]]) -> bool:
+    """The agent recorded the two as one event (`keep` kind `pair`); the sources are untouched."""
+    return tuple(sorted((a.get("identity", ""), b.get("identity", "")))) in same
+
+
+def _merge(
+    rows: list[dict[str, Any]], labels: dict[str, str], same: Collection[tuple[str, str]] = ()
+) -> list[dict[str, Any]]:
     """The same event on two calendars is shown once, naming both: an exact copy, or one real
     event entered separately on each (owner ruling 2026-11-25, domain/same_event.py)."""
     merged: list[dict[str, Any]] = []
     for row in rows:
         name = labels.get(row["source"]) or row["source"]
-        found = next((m for m in merged if _same(m, row)), None)
+        found = next((m for m in merged if _same(m, row) or _recorded(m, row, same)), None)
         if found is None:
             merged.append({**row, "calendars": [name]})
         elif name not in found["calendars"]:
@@ -297,7 +306,9 @@ def calendar(ctx: Context, zone: str, start: str | None, until: str | None) -> d
         "until": last.isoformat(),
         "sources": sources,
         "categories": [{"id": key, "label": name} for key, name in CATEGORIES],
-        "events": _merge(rows, labels),
+        "events": _merge(
+            rows, labels, memory_repo.event_pairs_since(ctx.db, first.isoformat(), "same")
+        ),
         "important": marks,
         "appointments_due": [appointment_line(d) for d in everything if d.due],
         "dated": dated,

@@ -21,7 +21,7 @@ from chamberlain.memory.checks import storage_checks
 from chamberlain.memory.complex_cards import ComplexCards
 from chamberlain.memory.facts import forget_fact, keep_fact
 from chamberlain.memory.find import find
-from chamberlain.memory.labels import keep_label
+from chamberlain.memory.labels import forget_pair, keep_label, keep_pair
 from chamberlain.memory.reading import open_handle
 from chamberlain.review.findings import keep_finding
 from chamberlain.schema.base import ToolName
@@ -56,6 +56,8 @@ def keep(ctx: Context, request: KeepRequest) -> Result:
     owner = _need(request.owner)  # the request model asks for it from every other kind
     if request.kind is KeepKind.LABEL:
         return keep_label(ctx, request)
+    if request.kind is KeepKind.PAIR:
+        return keep_pair(ctx, request)
     if request.kind is KeepKind.NOTE:
         if handle_kind(owner) is HandleKind.EVENT:
             return keep_finding(ctx, request)
@@ -224,6 +226,8 @@ def forget(ctx: Context, request: ForgetRequest) -> Result:
         )
     if kind is HandleKind.FACT:
         return forget_fact(ctx, handle)
+    if kind is HandleKind.CALENDAR_EVENT and request.owner is not None:
+        return forget_pair(ctx, handle, request.owner)  # the other event: undo a pair decision
     if kind is HandleKind.NOTE:
         if not CardService(ctx.db, ctx.clock).forget_note(handle):
             raise ChamberlainError(ErrorCode.REQUEST_UNKNOWN_HANDLE, "No such note.")
