@@ -196,10 +196,11 @@
     var runNow = el("p", { class: "report-status" });
     var feedback = el("div", {});
     var body = el("div", { "aria-live": "polite" }, restart, status, runNow, upkeep, current, earlier, noReport, feedback);
-    var reportHeading = el("div", { class: "section-heading" }, el("h2", { id: "reports-title", text: "Report" }), dates);
+    var reportTools = el("div", { class: "heading-tools" }, dates);
+    var reportHeading = el("div", { class: "section-heading" }, el("h2", { id: "reports-title", text: "Report" }), reportTools);
     var reports = el("section", { class: "report-panel", "aria-labelledby": "reports-title" }, reportHeading, body);
     V.fullScreen(cards, needsHeading);
-    V.fullScreen(reports, reportHeading);
+    V.fullScreen(reports, reportTools);
     var day = ""; // An empty selection follows today's report.
     var latest;
     var ticket = 0;

@@ -75,8 +75,8 @@ day chat for one bounded turn through Chamberlain's private Codex server. This u
 Medium and has no browser control. An uncertain Desktop delivery still needs to be checked in
 Codex before another pass can start. Manual **Run now** and **Run again** require Desktop.
 
-**Pause** stops future automatic deliveries. **Run now** can still start today's pass on a
-scheduled weekday if it has no started or completed run. **Run again** is for an ended, current-day
+The report in the viewer offers **Run now** for today's pass on a scheduled weekday when it is
+due and has no started or completed run. **Run again** is for an ended, current-day
 pass within its window, with no report update, no later pass started, and no recorded operation
 that may need reconciliation. A pending or uncertain delivery blocks further delivery until it
 starts or its window closes. A queued prompt can start only the run named by its one-use token.
@@ -110,7 +110,7 @@ tick already ran:
   and the live report is left as it is. This is never chosen for the first pass of a day (it
   freezes yesterday's report and owns today's), when any source is not fine, unchecked for 90
   minutes or without a freshness time, when a folder failed to sync, when the profile has no
-  source, when the owner has answered or noted something, or for the owner's own Run now and Run
+  source, when the owner has answered something, or for the owner's own Run now and Run
   again.
 - **Small pass** (6 items or fewer, `SMALL_PASS`). One prompt that names the stages with items,
   then the report, in order. The agent calls `next` with each stage's name and goes on when `next`
@@ -199,7 +199,7 @@ when `report.due` arrives.
 A schedule applied for the first time records no run for a pass whose time today has already
 gone, so switching mid-day does not produce earlier passes as due and then missed.
 The first tick after upgrading starts tracking new history for each schedule. A schedule rule
-change, pause or resume restarts that tracking for the affected schedule.
+change restarts that tracking for the affected schedule.
 
 ### Another agent, or doing it by hand
 

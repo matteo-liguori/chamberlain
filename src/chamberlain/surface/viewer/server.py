@@ -171,8 +171,8 @@ class Viewer:
         viewer_app.write_refusals()
         if viewer_app.agent_switched:
             viewer_app.agent_switched = False
-            apps[0].close()
-            apps[0] = self._open_app()
+            old, apps[0] = apps[0], self._open_app()
+            old.close()
         server = self._server
         if self._restart is None or self._handing_over or not isinstance(server, _Server):
             return
