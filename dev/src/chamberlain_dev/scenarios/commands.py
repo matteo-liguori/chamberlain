@@ -2,8 +2,9 @@
 
 `agent-run` never writes to the owner's data root: every run gets a new one, with fake sources,
 under the results folder (outside the checkout, default `chamberlain-dev-results` beside it).
-Real days (`real`, `real-01` …) replay `agent-snapshot`'s copy of the owner's mail and keep their
-results in `chamberlain-dev-real/results` beside the data root, whatever `--results` says.
+Real-mail cases (`real`, or `real:NAME`) are built from `agent-snapshot`'s copy of the owner's
+mail and keep their results in `chamberlain-dev-real/results` beside the data root, whatever
+`--results` says.
 """
 
 import argparse
@@ -25,7 +26,9 @@ def _results(args: argparse.Namespace) -> Path:
 
 
 def _run_arguments(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("scenario", help="a scenario name, all, or real (or one real-NN)")
+    parser.add_argument(
+        "scenario", help="a scenario name, all, real (every real-mail case) or real:NAME"
+    )
     parser.add_argument("--agent", choices=["claude"], default="claude")
     parser.add_argument("--model", help="the model (default: Claude Sonnet, medium effort)")
     parser.add_argument("--runs", type=int, default=1, help="runs of each scenario (default 1)")
@@ -38,24 +41,34 @@ def _run(args: argparse.Namespace, out: TextIO) -> int:
     from chamberlain_dev.scenarios.catalogue import SCENARIOS
 
     scenarios, results = SCENARIOS, None
-    if args.scenario == "real" or args.scenario.startswith("real-"):
+    if args.scenario == "real" or args.scenario.startswith("real:"):
         try:
             live = data_root_arg(args.data)
-            scenarios, results = real.scenarios(real.load(live)), real.folder(live) / "results"
+            wanted = args.scenario.removeprefix("real").removeprefix(":")
+            chosen = [c for c in real.cases(live) if wanted in ("", c.name)]
+            scenarios = real.scenarios(real.load(live), chosen)
+            results = real.folder(live) / "results"
+            if not chosen:
+                raise ChamberlainError(
+                    ErrorCode.REQUEST_INVALID,
+                    f"No real-mail case {wanted or 'at all'} in {real.folder(live) / real.CASES}.",
+                )
         except ChamberlainError as error:
             return plain_fail(out, error)
         except FileNotFoundError:
             return plain_fail(
                 out, ChamberlainError(ErrorCode.REQUEST_INVALID, "Run agent-snapshot first.")
             )
-    names = list(scenarios) if args.scenario in ("all", "real") else [args.scenario]
+    real_set = results is not None
+    names = list(scenarios) if args.scenario == "all" or real_set else [args.scenario]
     try:
         chosen = [scenarios[n] for n in names]
     except KeyError:
         return plain_fail(
             out,
             ChamberlainError(
-                ErrorCode.REQUEST_INVALID, f"Scenarios: {', '.join(scenarios)}, all, or real."
+                ErrorCode.REQUEST_INVALID,
+                f"Scenarios: {', '.join(scenarios)}, all, or real[:NAME].",
             ),
         )
     folder = (results or _results(args)) / (args.name or run.stamp_label())
@@ -109,7 +122,7 @@ def _compare(args: argparse.Namespace, out: TextIO) -> int:
 COMMANDS: tuple[Command, ...] = (
     Command(
         "agent-snapshot",
-        "copy the owner's recent mail, calendars and contacts for real-day runs (read-only)",
+        "copy the owner's recent mail, calendars and contacts for real-mail cases (read-only)",
         _snapshot,
         _snapshot_arguments,
     ),
