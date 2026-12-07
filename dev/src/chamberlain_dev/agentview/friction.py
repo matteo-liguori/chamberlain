@@ -9,8 +9,10 @@ import json
 import sqlite3
 from collections import Counter
 from dataclasses import dataclass, field
+from functools import cache
 from typing import cast
 
+from chamberlain.attention.rules import load_rules
 from chamberlain_dev.agentview.reader import Call, Outside, Said, Transcript
 from chamberlain_dev.agentview.view import COMPLAINTS, shape
 
@@ -18,6 +20,13 @@ LARGE_REPLY = 8_000
 """Characters above which a reply is listed as large."""
 TOP = 5
 NO_SESSION_NEEDED = ("start", "guide", "doctor")
+
+
+@cache
+def error_rules() -> frozenset[str]:
+    """The rules that warn about an error (their trigger is an error code or category). Others
+    may ride on an error reply without having anything to do with it."""
+    return frozenset(rule.id for rule in load_rules() if "error" in rule.when)
 
 
 @dataclass
@@ -109,12 +118,14 @@ def _call(
     if last and last.reply and last.reply.code and last.tool == call.tool:
         out.retries[_line(last)] += 1
         out.retries_worked[_line(last)] += reply.code is None
-    elif call.tool != "next":
+    elif call.tool not in ("next", "start"):
         key = call.tool + json.dumps(call.args, sort_keys=True, default=str)
         out.repeats[call.tool] += key in seen_args
         seen_args.add(key)
     if last and last.reply and last.reply.code and last.reply.guidance and last.tool == call.tool:
         for ident, _, _ in last.reply.guidance:
+            if ident not in error_rules():
+                continue
             out.guidance_fired[ident] += 1
             out.guidance_ignored[ident] += reply.code == last.reply.code
     stage = reply.stage
@@ -171,7 +182,7 @@ def render(f: Friction, days: str) -> str:
         ("failed call", "retried", "retry worked"),
     )
     page += _table(
-        "Same call made twice (not `next`)",
+        "Same call made twice (not `next` or `start`)",
         [(k, str(n)) for k, n in f.repeats.most_common() if n],
         ("tool", "repeats"),
     )
