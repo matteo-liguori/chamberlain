@@ -920,6 +920,8 @@ class ProposeResponse(Model):
     """The viewer was opened on this grant for the owner's click (a reply held in a chat)."""
     owner_card: GrantHandle | None = None
     """The draft awaiting approval in the viewer's Needs you section."""
+    title: str | None = Field(default=None, max_length=ACTION_TITLE_MAX)
+    """With owner_card: the title of the owner action it answers, the readable name of the draft."""
 
 
 class DoRequest(ToolRequest):

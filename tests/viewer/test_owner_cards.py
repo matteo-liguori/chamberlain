@@ -8,7 +8,9 @@ from chamberlain.domain.grants import GrantState
 from chamberlain.domain.intents import MailSend
 from chamberlain.domain.operations import OperationState
 from chamberlain.memory.cards import CardService
+from chamberlain.runs.report_repo import waiting_for_owner
 from chamberlain.schema.tools import ActionView, OpenResponse, StartResponse
+from chamberlain.store.migrate import stamp
 from chamberlain.writes import held, repo
 
 
@@ -119,6 +121,14 @@ def test_approve_all_sends_each_draft_once_and_reports_the_one_that_cannot_go(ri
     assert "error" in done[0]
     assert done[1]["send"]["result"] == "sent"
     assert len(rig.fake.world.submissions) == 2
+
+
+def test_withdrawing_a_held_send_drops_its_ask_from_the_waiting_list(rig: Rig) -> None:
+    action, _ = make_action(rig, "Approve dates")
+    _, _, op = hold_reply(rig, action=action)
+    assert [a.action for a in waiting_for_owner(rig.ctx.db, stamp(rig.clock))] == [action]
+    rig.ctx.services.writes.cancel_operation(op, actor="agent:test")
+    assert waiting_for_owner(rig.ctx.db, stamp(rig.clock)) == []
 
 
 def test_discard_winning_during_read_only_edit_preparation_prevents_replacement(

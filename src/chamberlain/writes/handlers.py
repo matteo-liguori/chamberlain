@@ -108,6 +108,11 @@ def make_handlers(pause: Callable[[float], None] | None = None) -> dict[ToolName
                 ),
             )
         response = _propose_response(proposal)
+        if proposal.grant is not None and response.owner_card and proposal.grant.action:
+            ask = ctx.db.execute(
+                "SELECT title FROM actions WHERE handle = ?", (proposal.grant.action,)
+            ).fetchone()
+            response = response.model_copy(update={"title": str(ask[0])})
         if _held_in_chat(ctx, request, proposal):
             assert ctx.tick_steps.show_held is not None
             assert proposal.grant is not None

@@ -286,7 +286,8 @@ grant; or `operation` plus `approval_evidence` to attach the user's in-chat
 approval to an earlier proposal.
 Response: `operation?`, `grant?`, `state`, `requirement` (`none` |
 `agent_evidence` | `human_confirmation`), `ready` (bool), `content_sha256`,
-`preview` (`Content`, what will be written, as the harness will send it).
+`preview` (`Content`, what will be written, as the harness will send it), and for a held send
+`title` (the owner action's title).
 
 - **T-13** `propose` mutates nothing outside the harness. It may call the
   connector's read-only `prepare`.
