@@ -1,9 +1,7 @@
 """The request checks and response headers of the viewer (G-17), ported from the old viewer.
 
-The writes track's `ConfirmationApp` checks the token, the Origin of state-changing requests
-and the loopback address, and lets a request with no Host header through. The viewer is
-stricter and applies one gate to every route: a Host header is required and must be the
-viewer's own (this is what stops DNS rebinding), the method must be GET or POST, a browser
+One gate applies to every route: a Host header is required and must be the viewer's own (this
+is what stops DNS rebinding), the method must be GET or POST, a browser
 must say the request is same-origin (`Sec-Fetch-Site`), and a POST must be JSON.
 """
 

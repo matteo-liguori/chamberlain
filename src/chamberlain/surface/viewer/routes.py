@@ -9,6 +9,7 @@ Every handler has one shape: `handler(request) -> dict`, returning the JSON repl
 `ChamberlainError` the dispatch turns into the reply.
 """
 
+import json
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -18,7 +19,6 @@ from typing import Any
 from chamberlain.app.context import Context
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.surface.viewer.gate import JSON_TYPES
-from chamberlain.writes.confirm import MAX_BODY, json_body
 from chamberlain.writes.models import WritePolicy
 
 CARD = r"card_[a-z0-9]{8,32}"
@@ -26,6 +26,19 @@ ACTION = r"act_[a-z0-9]{8,32}"
 GRANT = r"grant_[a-z0-9]{8,32}"
 RUN = r"run_[a-z0-9]{8,32}"
 LOCAL_EVENT = r"local_[a-z0-9]{8,32}"
+MAX_BODY = 64 * 1024
+
+
+def json_body(body: bytes) -> dict[str, Any]:
+    if not body:
+        return {}
+    try:
+        data: object = json.loads(body)
+    except ValueError:
+        raise ChamberlainError(ErrorCode.REQUEST_INVALID, "The body is not JSON.") from None
+    if not isinstance(data, dict):
+        raise ChamberlainError(ErrorCode.REQUEST_INVALID, "The body is not an object.")
+    return {str(key): value for key, value in data.items()}  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType]
 
 
 @dataclass
