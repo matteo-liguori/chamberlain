@@ -5,6 +5,7 @@ from datetime import timedelta
 import pytest
 from tests.integration.conftest import CALENDAR, MAIL, Stack
 
+from chamberlain.memory.repo import cards_for_ref
 from chamberlain.writes.confirm import confirm_grant
 
 
@@ -159,13 +160,6 @@ def test_pending_mail_survives_acknowledgement_and_paging(stack: Stack) -> None:
         {"message": obsolete, "disposition": "dismissed"},
         {"message": link_hit, "disposition": "linked", "card": card},
     ]
-    rejected = stack.call("next", handled=[item["event"]], mail_decisions=decisions)
-    assert rejected["error"]["code"] == "request.invalid"
-    assert stack.ok("find", scope="mail", query="Routine FYI")["hits"][0]["disposition"] == (
-        "pending"
-    )
-
-    stack.ok("card", op="link", card=card, ref=link_hit)
     stack.fake.mail.add_message(
         MAIL,
         internet_message_id="<late@example.org>",
@@ -173,6 +167,7 @@ def test_pending_mail_survives_acknowledgement_and_paging(stack: Stack) -> None:
     )
     stack.clock.advance(minutes=2)
     after_ack = stack.ok("next", handled=[item["event"]], mail_decisions=decisions)
+    assert cards_for_ref(stack.ctx.db, link_hit) == [card], "a linked decision links the message"
     late_batch = next(w for w in after_ack["work"] if w["kind"] == "mail.new_unmatched")
     assert late_batch["event"] != item["event"]
     late_hits = stack.ok("find", **late_batch["next"]["args"])["hits"]

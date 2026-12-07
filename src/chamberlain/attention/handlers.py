@@ -28,6 +28,7 @@ from chamberlain.domain.events import EventKind
 from chamberlain.domain.timefmt import parse
 from chamberlain.limits import FIX_MAX, MAX_REPLY_CHARS, START_WORK_ITEMS, SUMMARY_MAX
 from chamberlain.memory import facts
+from chamberlain.memory.cards import CardService
 from chamberlain.memory.repo import cards_for_ref
 from chamberlain.runs import dispatch as pass_dispatch
 from chamberlain.runs import dispatch_repo, report_repo
@@ -364,12 +365,7 @@ def _record_mail_decisions(ctx: Context, request: NextRequest, session: str) -> 
         if decision.card is not None and decision.card not in cards_for_ref(
             ctx.db, decision.message
         ):
-            raise ChamberlainError(
-                ErrorCode.REQUEST_INVALID,
-                "The message is not linked to that card.",
-                fix="Use card link to record the link first.",
-                field="mail_decisions",
-            )
+            CardService(ctx.db, ctx.clock).link(decision.card, None, decision.message)
         decided.add(seq)
         repo.save_mail_decision(ctx.db, seq, decision.disposition, stamp(ctx.clock), session)
 
