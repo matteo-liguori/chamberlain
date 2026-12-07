@@ -181,7 +181,9 @@ MailDisposition = Literal["pending", "linked", "handled", "dismissed", "legacy_h
 class MailDecision(Model):
     message: MessageHandle
     disposition: MailDecisionKind
-    card: CardHandle | None = Field(default=None, description="Required when linked.")
+    card: CardHandle | None = Field(
+        default=None, description="Required when linked; links the message to it if not yet linked."
+    )
 
     @model_validator(mode="after")
     def check_card(self) -> Self:
