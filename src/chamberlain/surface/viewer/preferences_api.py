@@ -18,10 +18,6 @@ def current(request: Request) -> dict[str, str | None]:
     return {"voice": viewer.voice, "theme": viewer.theme}
 
 
-def read(request: Request) -> dict[str, Any]:
-    return {"preferences": current(request)}
-
-
 def save(request: Request) -> dict[str, Any]:
     """Store each choice in the body (`{"voice": "local"}`); an unknown name or value is refused."""
     choices = request.json
@@ -31,4 +27,4 @@ def save(request: Request) -> dict[str, Any]:
         if not isinstance(value, str):
             raise ChamberlainError(ErrorCode.REQUEST_INVALID, f"{name} must be a word.", field=name)
     set_viewer_preferences(request.ctx.data_root, choices)
-    return read(request)
+    return {}

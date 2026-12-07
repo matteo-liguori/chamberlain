@@ -32,10 +32,9 @@ def test_a_running_viewer_is_found_with_its_tokened_address(tmp_path: Path) -> N
 def test_open_reuses_a_running_viewer_or_starts_one_detached(tmp_path: Path) -> None:
     opened: list[str] = []
     spawned: list[Sequence[str]] = []
-    started = presence.open_viewer(
+    presence.open_viewer(
         tmp_path, opener=opened.append, spawn=spawned.append, answers=lambda port: True
     )
-    assert started == "started"
     assert opened == []
     [args] = spawned
     assert list(args[1:]) == [
@@ -48,10 +47,9 @@ def test_open_reuses_a_running_viewer_or_starts_one_detached(tmp_path: Path) -> 
     ]
 
     running_viewer(tmp_path)
-    reused = presence.open_viewer(
+    presence.open_viewer(
         tmp_path, opener=opened.append, spawn=spawned.append, answers=lambda port: True
     )
-    assert reused == "reused"
     assert opened == ["http://127.0.0.1:51234/#token=tok-123"]
     assert len(spawned) == 1, "a running viewer is never started twice"
 
@@ -60,7 +58,7 @@ def test_a_session_start_opens_the_viewer_except_for_the_live_test(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     calls: list[Path] = []
-    monkeypatch.setattr(presence, "open_viewer", lambda root: calls.append(root) or "reused")
+    monkeypatch.setattr(presence, "open_viewer", lambda root: calls.append(root))
 
     class Ctx:
         data_root = tmp_path
@@ -126,9 +124,8 @@ def test_show_held_skips_the_live_test_and_is_off_unless_the_profile_opens_the_v
 ) -> None:
     calls: list[tuple[Path, str | None]] = []
 
-    def fake_open(root: Path, *, grant: str | None = None) -> str:
+    def fake_open(root: Path, *, grant: str | None = None) -> None:
         calls.append((root, grant))
-        return "reused"
 
     monkeypatch.setattr(presence, "open_viewer", fake_open)
 
@@ -207,8 +204,8 @@ def test_no_new_window_while_the_page_is_alive_and_one_when_it_is_not(tmp_path: 
     opened: list[str] = []
     clock = [1000.0]
 
-    def open_it(grant: str | None = None) -> str:
-        return presence.open_viewer(
+    def open_it(grant: str | None = None) -> None:
+        presence.open_viewer(
             tmp_path,
             opener=opened.append,
             spawn=lambda a: None,
@@ -217,14 +214,14 @@ def test_no_new_window_while_the_page_is_alive_and_one_when_it_is_not(tmp_path: 
             now=lambda: clock[0],
         )
 
-    assert open_it() == "reused", "no page seen yet: a window opens"
+    open_it()  # no page seen yet: a window opens
     assert len(opened) == 1
     presence.mark_page_seen(tmp_path, now=lambda: clock[0])
     clock[0] += 149
-    assert open_it() == "already open"
+    open_it()
     assert len(opened) == 1
     clock[0] += 2
-    assert open_it() == "reused", "the page went quiet: open again"
+    open_it()  # the page went quiet: open again
     assert len(opened) == 2
 
 
@@ -232,14 +229,13 @@ def test_a_held_grant_is_queued_for_the_live_page_and_delivered_once(tmp_path: P
     running_viewer(tmp_path)
     opened: list[str] = []
     presence.mark_page_seen(tmp_path, now=lambda: 1000.0)
-    done = presence.open_viewer(
+    presence.open_viewer(
         tmp_path,
         opener=opened.append,
         answers=lambda p: True,
         grant="grt_ab12",
         now=lambda: 1010.0,
     )
-    assert done == "already open"
     assert opened == []
     assert presence.heartbeat(tmp_path, now=lambda: 1015.0) == {"grant": "grt_ab12"}
     assert presence.heartbeat(tmp_path, now=lambda: 1030.0) == {"grant": None}, "delivered once"
@@ -255,16 +251,6 @@ def test_the_page_seen_time_is_in_a_file_and_a_new_viewer_clears_it(tmp_path: Pa
     assert seen == {"seen_at": 77.0}
     presence.record(tmp_path, 4000)
     assert not presence.page_alive(tmp_path, now=lambda: 78.0)
-
-
-def test_the_token_is_never_in_what_open_viewer_returns(tmp_path: Path) -> None:
-    running_viewer(tmp_path, token="secret-tok")
-    spoken = presence.open_viewer(
-        tmp_path, opener=lambda u: None, answers=lambda p: True, grant="grt_1"
-    )
-    presence.mark_page_seen(tmp_path)
-    live = presence.open_viewer(tmp_path, opener=lambda u: None, answers=lambda p: True)
-    assert "secret-tok" not in spoken + live + json.dumps(presence.heartbeat(tmp_path))
 
 
 def test_a_closing_page_is_gone_at_once_and_a_quiet_one_counts_for_150_seconds(

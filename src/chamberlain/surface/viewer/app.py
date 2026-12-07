@@ -156,7 +156,6 @@ class ViewerApp:
         return [
             # start-up, the front page, the day's chat and the page's heartbeat
             route("GET", "/api/startup", read_api.startup),
-            route("GET", "/api/preferences", preferences_api.read),
             route("POST", "/api/preferences", preferences_api.save),
             route("GET", "/api/report", self._report),
             route("GET", "/api/chat", self._chat_read),

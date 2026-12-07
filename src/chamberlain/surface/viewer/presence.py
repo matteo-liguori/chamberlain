@@ -368,19 +368,19 @@ def open_viewer(
     answers: Callable[[int], bool] | None = None,
     grant: str | None = None,
     now: Now = system_seconds,
-) -> str:
-    """Show the viewer, on `grant` when given. Returns "already open" (a live page is reused; a
-    grant is queued for it), "reused" (a running viewer, new window) or "started" (a new viewer,
-    which opens its own window on its front page). Never the token."""
+) -> None:
+    """Show the viewer, on `grant` when given: a live page is reused (a grant is queued for it),
+    a running viewer gets a new window, else a new viewer starts and opens its own window on its
+    front page."""
     url = running_url(data_root, answers=answers)
     if url is not None:
         if page_alive(data_root, now=now):
             if grant is not None:
                 queue_grant(data_root, grant, now=now)
-            return "already open"
+            return
         show = opener or window_opener(data_root)
         show(url if grant is None else f"{url}&grant={grant}")
-        return "reused"
+        return
     spawn(
         [
             window_python(),
@@ -392,4 +392,3 @@ def open_viewer(
             "--browser",
         ]
     )
-    return "started"
