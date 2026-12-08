@@ -147,7 +147,6 @@ def propose_redo(
     original: str,
     *,
     card: str | None = None,
-    evidence: tuple[str, ...] = (),
 ) -> Proposal:
     """Send an uncertain, missing send again, on its original authority (W-38).
 
@@ -167,9 +166,7 @@ def propose_redo(
     completed = (
         intent.model_copy(update={"message_id": None}) if isinstance(intent, MailSend) else intent
     )
-    return engine.propose_completed(
-        completed, engine.located(old), card or old.card, evidence, redo=old
-    )
+    return engine.propose_completed(completed, engine.located(old), card or old.card, redo=old)
 
 
 def _resendable(engine: core.Engine, old: OperationRow) -> WriteIntent:
