@@ -26,6 +26,7 @@ from chamberlain.domain.intents import (
     MailSend,
     MailTrash,
     OutsideAction,
+    OutsideCategory,
     WriteIntent,
 )
 
@@ -140,7 +141,8 @@ STANDING: tuple[Cover, ...] = (
     Cover((IntentKind.MAIL_MOVE, IntentKind.MAIL_TRASH), "Named folders", folders=True),
     Cover(
         (IntentKind.OUTSIDE_ACTION,),
-        "One place and the kinds of action named; never a password, payment or terms",
+        "One place and the kinds of action named; never a confirmed submit (each one waits "
+        "for you), a password, payment or terms",
     ),
     Cover(
         (
@@ -172,7 +174,8 @@ def scope_mismatch(scope: StandingScope, intent: WriteIntent, card: str | None) 
         return True
     if isinstance(intent, OutsideAction):
         return (
-            scope.where is None
+            intent.category is OutsideCategory.FORM_SUBMIT_CONFIRMED  # the owner's, each time
+            or scope.where is None
             or scope.where.strip().lower() != intent.where.strip().lower()
             or scope.categories is None
             or intent.category not in scope.categories

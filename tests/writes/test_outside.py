@@ -217,6 +217,10 @@ def test_a_standing_outside_permission_without_a_card_covers_any_matter_and_each
     assert rig.engine().propose_intent(outside(category="portal_read"), card=CARD).ready
     for category in ("form_submit", "form_submit_confirmed"):
         assert not rig.engine().propose_intent(outside(category=category), card=CARD).ready
+    confirmed = frozenset({OutsideCategory.FORM_SUBMIT_CONFIRMED})
+    standing_outside(rig, card=None, categories=confirmed)
+    submit = outside(category="form_submit_confirmed", what="Send the form")
+    assert not rig.engine().propose_intent(submit).ready, "each one waits for the owner (D1)"
 
 
 def state_of_grant(rig: WriteRig, handle: str) -> GrantState:
