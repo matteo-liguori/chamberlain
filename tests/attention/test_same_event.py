@@ -30,7 +30,7 @@ def slot(source: str, title: str, hour: float, hours: float, location: str = "")
 
 def test_copies_entered_separately_never_clash_but_a_real_overlap_does() -> None:
     slots = (
-        # The same flight on the owner's and Alex's calendars, worded differently.
+        # The same flight on the owner's and partner's calendars, worded differently.
         slot("calendar:primary", "Flight BA 123 to Rome", 9, 2),
         slot("calendar:icloud-shared", "BA123 LHR-FCO", 9, 2.1),
         # The same dinner, entered by each of them.

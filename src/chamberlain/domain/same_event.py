@@ -1,7 +1,7 @@
 """Telling one real event held on two calendars from two different events.
 
-Owner ruling 2026-11-25: the same event entered by two people (the owner and Alex each put it
-in), or the same flight landing on two calendars, is one event. The clash check and the viewer's
+Owner ruling 2026-11-25: the same event entered by two people (the owner and their partner each
+put it in), or the same flight on two calendars, is one event. The clash check and the viewer's
 calendar treat such copies as one, without asking anyone. Two copies are the same event when
 their times match (start within 10 minutes, end within 30) and their titles say the same thing
 (the words of one are mostly in the other, or both name the same flight or booking code), or their

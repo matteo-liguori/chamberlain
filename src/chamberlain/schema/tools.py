@@ -735,9 +735,9 @@ ASK_TEXT = (
     "not enough. question: information only the owner has; they type an answer. When someone "
     "expects a reply, even one that needs the owner's decision, propose your best draft as "
     "mail.send with hold_for_owner instead of either; the owner edits it. The title is the ask "
-    "itself, specific enough to act on without opening anything, for example: Sam (landlord, 27 "
-    "Nov 14:08) asks which day the boiler engineer can come in. The owner's answer or OK becomes"
-    " the outcome. null on update_action: no longer for the owner."
+    "itself, specific enough to act on without opening anything, for example: Sam (landlord, "
+    "27 Nov 14:08) asks which day the boiler engineer can come in. The owner's answer or OK "
+    "becomes the outcome. null on update_action: no longer for the owner."
 )
 
 
