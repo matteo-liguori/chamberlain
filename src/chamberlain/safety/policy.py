@@ -138,7 +138,11 @@ STANDING: tuple[Cover, ...] = (
         "Never covered",
         never=True,
     ),
-    Cover((IntentKind.MAIL_MOVE, IntentKind.MAIL_TRASH), "Named folders", folders=True),
+    Cover(
+        (IntentKind.MAIL_MOVE, IntentKind.MAIL_TRASH),
+        "Named folders, alongside a send (alone it needs no permission)",
+        folders=True,
+    ),
     Cover(
         (IntentKind.OUTSIDE_ACTION,),
         "One place and the kinds of action named; never a confirmed submit (each one waits "
@@ -151,9 +155,20 @@ STANDING: tuple[Cover, ...] = (
             IntentKind.MAIL_DRAFT_UPDATE,
             IntentKind.MAIL_DRAFT_DISCARD,
         ),
-        "The account and the kind of write",
+        "The account and the kind of write, alongside a send (alone it needs no permission)",
     ),
 )
+
+
+REACHES_PEOPLE = frozenset(
+    {
+        IntentKind.MAIL_SEND,
+        IntentKind.CALENDAR_CREATE,
+        IntentKind.CALENDAR_RESPOND,
+        IntentKind.OUTSIDE_ACTION,
+    }
+)
+"""The kinds a standing permission is worth asking for: the rest need no one (D1)."""
 
 
 def cover_for(kind: IntentKind) -> Cover:

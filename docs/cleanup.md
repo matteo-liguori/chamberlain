@@ -38,18 +38,16 @@ calls `start` to get ready for its report. The agent does nothing for it: `start
 `housekeeping` line such as "Clean-up moved 12 emails to Trash: Inbox-only mail after three
 years (mail:kcl) 12." for the report. It is silent when nothing moved.
 
-The first time, it proposes one permission per mailbox: move to Trash only, from exactly the
-rules' folders. Confirm each once under Needs you in the viewer; until then nothing moves and
-the line says what is waiting. Every move is an ordinary harness write on the "Mail clean-up"
-card, audited like any other. Steady state is a few messages a day; a large first backlog is
+Moving to Trash reaches no one, so it needs no permission: your rules are the say-so. It moves
+only from exactly the rules' folders. Every move is an ordinary harness write on the "Mail
+clean-up" card, audited like any other. Steady state is a few messages a day; a large first backlog is
 better moved once by hand (below), so no `start` has to wait for it.
 
 By hand, whether or not it is enabled:
 
 ```
 chamberlain cleanup plan     # count what each rule would move; changes nothing
-chamberlain cleanup grant    # propose the permissions
 chamberlain cleanup run      # move what the rules name to Trash now
 ```
 
-Pass `--source mail:NAME` to `cleanup plan`, `cleanup grant` or `cleanup run` to apply the configured rules to one mailbox.
+Pass `--source mail:NAME` to `cleanup plan` or `cleanup run` to apply the configured rules to one mailbox.

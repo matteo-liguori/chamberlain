@@ -47,7 +47,7 @@ from chamberlain.limits import (
 from chamberlain.ports.clock import ManualClock
 from chamberlain.safety.authorise import Allow, Decision, Deny, OperationFacts, Usage, authorise
 from chamberlain.safety.grants import GrantService
-from chamberlain.safety.policy import intent_hash, scope_mismatch
+from chamberlain.safety.policy import REACHES_PEOPLE, intent_hash, scope_mismatch
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.schema.safelog import log_failure
 from chamberlain.schema.tools import OperationView
@@ -237,11 +237,12 @@ class Engine:
         intent: WriteIntent,
         *,
         actor: str,
-        grant: str,
+        grant: str | None = None,
         card: str | None = None,
         record_operation: Callable[[OperationRow], bool] | None = None,
     ) -> OperationRow | None:
-        """Execute under the selected grant, optionally recording the operation before dispatch."""
+        """Execute under the selected grant (or none, for a write that needs nobody),
+        optionally recording the operation before dispatch."""
         worker = Engine(
             self.ctx,
             self.policy,
@@ -299,7 +300,7 @@ class Engine:
             outside.check_outside(self, intent, card)
             completed, located = intent, kinds.Located()
         else:
-            completed, located = kinds.prepare_intent(self.ctx, intent, card)
+            completed, located = kinds.prepare_intent(self.ctx, intent)
         return self.propose_completed(
             completed, located, card, evidence, hold_for=hold_for, hold_for_owner=hold_for_owner
         )
@@ -451,6 +452,14 @@ class Engine:
 
     def propose_standing(self, scope: StandingScope, *, card: str | None = None) -> Proposal:
         """Ask for a standing grant. Only the viewer can activate it (G-12, G-14)."""
+        if not scope.intent_kinds & REACHES_PEOPLE:
+            raise ChamberlainError(
+                ErrorCode.REQUEST_INVALID,
+                "That needs no permission: only sends, invitations, answers and outside "
+                "actions do.",
+                fix="Propose the write itself; it is ready to do.",
+                field="standing",
+            )
         if IntentKind.OUTSIDE_ACTION in scope.intent_kinds:
             if scope.card is not None and card is not None and card != scope.card:
                 raise ChamberlainError(

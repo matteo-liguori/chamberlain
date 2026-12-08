@@ -6,7 +6,6 @@ from collections import defaultdict
 from chamberlain.app.context import Context
 from chamberlain.attention import repo as mail_repo
 from chamberlain.attention.repo import ReportRead
-from chamberlain.domain.grants import GrantState
 from chamberlain.domain.intents import MailMarkRead
 from chamberlain.domain.operations import MAY_HAVE_HAPPENED_STATES, TERMINAL_STATES, OperationState
 from chamberlain.limits import MARK_READ_MAX
@@ -62,47 +61,17 @@ def _resume(
     elif not enabled:
         _finish(ctx, rows)
         return
-    elif op.state is OperationState.PROPOSED:
-        intent = op.intent()
-        assert isinstance(intent, MailMarkRead)
-        grant = read_state.active_grant(ctx, intent)
-        if grant is None:
-            _finish(ctx, rows)
-            return
-        op = Engine(ctx, actor=read_state.ACTOR, only_grant=grant.handle).do(handle)
     else:
         op = engine.do(handle)
     _finish(ctx, rows, op)
 
 
-def _batches(ctx: Context, source: str, rows: list[ReportRead]) -> list[list[ReportRead]]:
-    candidates = repo.grants_in_states(ctx.db, (GrantState.ACTIVE,), source)
-    if not any(g.scope and g.scope.allow_mark_read and g.scope.folders for g in candidates):
-        return [rows]
-    # Folder-scoped permissions can cover neighbouring folders separately.
-    by_folder: dict[str, list[ReportRead]] = defaultdict(list)
-    port = ctx.sources.mail_port(source)
-    for row in rows:
-        try:
-            folder = port.folder_of(source, ctx.services.refs.locate(row.handle)[1])
-            by_folder[folder].append(row)
-        except Exception:
-            log_failure(log, "locating reported mail for a scoped read grant failed")
-    return list(by_folder.values())
-
-
 def _dispatch(ctx: Context, engine: Engine, source: str, rows: list[ReportRead]) -> None:
     intent = MailMarkRead(source=source, messages=tuple(row.handle for row in rows))
-    grant = read_state.active_grant(ctx, intent)
-    if grant is None:
-        read_state.propose_missing(ctx.db, ctx.clock, ctx.services.audit, [source])
-        _finish(ctx, rows)
-        return
     seqs = [row.seq for row in rows]
     op = engine.run(
         intent,
         actor=read_state.ACTOR,
-        grant=grant.handle,
         record_operation=lambda op: mail_repo.link_report_reads(ctx.db, seqs, op.handle),
     )
     if op is not None:
@@ -131,14 +100,8 @@ def finish_report_reads(ctx: Context) -> None:
         if not enabled:
             _finish(ctx, rows)
             continue
-        try:
-            batches = _batches(ctx, source, rows)
-        except Exception:
-            log_failure(log, "grouping reported mail failed")
-            continue
-        for batch in batches:
-            for start in range(0, len(batch), MARK_READ_MAX):
-                try:
-                    _dispatch(ctx, engine, source, batch[start : start + MARK_READ_MAX])
-                except Exception:
-                    log_failure(log, "marking reported mail read failed")
+        for start in range(0, len(rows), MARK_READ_MAX):
+            try:
+                _dispatch(ctx, engine, source, rows[start : start + MARK_READ_MAX])
+            except Exception:
+                log_failure(log, "marking reported mail read failed")

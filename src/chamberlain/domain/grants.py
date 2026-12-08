@@ -47,18 +47,16 @@ GRANT_TRANSITIONS: dict[GrantState, frozenset[GrantState]] = {
 }
 
 
+# Old rows may still say `agent_evidence` (the retired tier, D1): they read as human_confirmation.
 class Requirement(StrEnum):
-    """What a write needs: nothing, or the owner (D1)."""
+    """What a write needs: nothing, or the owner."""
 
     NONE = "none"
-    AGENT_EVIDENCE = "agent_evidence"
-    """Old rows only: the agent's evidence no longer approves anything (D1)."""
     HUMAN_CONFIRMATION = "human_confirmation"
 
 
+# Old rows may also say `agent_evidence`: such a grant authorises nothing (D1).
 class ConfirmedVia(StrEnum):
-    AGENT_EVIDENCE = "agent_evidence"
-    """Old rows only: such a grant authorises nothing (D1)."""
     HUMAN_VIEWER = "human_viewer"
     IMPORT = "import"
 

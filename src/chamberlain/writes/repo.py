@@ -70,7 +70,9 @@ def _grant(row: sqlite3.Row) -> GrantRow:
     values.update(
         kind=GrantKind(row["kind"]),
         state=GrantState(row["state"]),
-        requirement=Requirement(row["requirement"]),
+        requirement=Requirement(
+            "human_confirmation" if row["requirement"] == "agent_evidence" else row["requirement"]
+        ),
         scope=None if scope is None else StandingScope.model_validate_json(scope),
         hold_for_owner=bool(row["hold_for_owner"]),
     )

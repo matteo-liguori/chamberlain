@@ -34,9 +34,6 @@ from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import transaction
 from chamberlain.store.migrate import open_store, stamp
 from chamberlain.store.schema import get_state, set_state
-from chamberlain.writes import read_state
-from chamberlain.writes.audit import AuditChain
-from chamberlain.writes.models import WritePolicy
 from chamberlain.writes.seed import DEFAULT_MONTHS, seed_all
 from chamberlain_dev.importer import authority, instructions, records
 from chamberlain_dev.importer.credentials import icloud_credential, move_secrets
@@ -239,30 +236,6 @@ def run_import(
     return report
 
 
-def _propose_read_grants(
-    db: sqlite3.Connection,
-    mapped: MappedProfile,
-    the_clock: Clock,
-    audit: AuditChain,
-    report: ImportReport,
-    policy: WritePolicy,
-) -> None:
-    """The owner's v1 read-state options are on: propose the standing grant they need, per
-    mailbox, once. Never confirmed here: only a click in the viewer activates it (G-24)."""
-    state = mapped.connections.read_state
-    if not (state.filing_marks_read or state.reporting_marks_read):
-        return
-    mailboxes = sorted(s for s in mapped.connections.sources if s.startswith("mail:"))
-    for handle in read_state.propose_missing(db, the_clock, audit, mailboxes):
-        report.count("read_state_grants", new=True)
-        report.read_state.setdefault("grants_proposed", []).append(handle)
-    report.read_state["note"] = (
-        "Marking mail read needs your click on the proposed standing grant for each mailbox "
-        "(viewer, Permissions). Filing that marks mail read also needs the move itself to be "
-        "allowed as usual."
-    )
-
-
 def _write_report(data_root: Path, report: ImportReport) -> None:
     target = data_root / REPORT_RELATIVE
     document = json.dumps(report.document(), indent=2, sort_keys=True, ensure_ascii=False) + "\n"
@@ -305,7 +278,6 @@ def _write_rows(
             grants = authority.import_grants(ctx)
             authority.import_journals(ctx, grants)
             instructions.carry(db, old, data_root, now, report)
-            _propose_read_grants(db, mapped, the_clock, services.audit, report, policy)
             if report.changed:
                 counts = json.dumps(report.counts, sort_keys=True)
                 services.audit.append(

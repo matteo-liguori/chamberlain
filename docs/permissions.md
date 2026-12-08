@@ -26,9 +26,9 @@ the code (`src/chamberlain/safety/policy.py`); paste in `policy.markdown()` when
 | `mail.send` | Exact addresses or whole domains, and a daily limit |
 | `calendar.create`, `calendar.respond` | Exact addresses only, never a domain |
 | `calendar.update`, `calendar.delete` | Never covered |
-| `mail.move`, `mail.trash` | Named folders |
+| `mail.move`, `mail.trash` | Named folders, alongside a send (alone it needs no permission) |
 | `outside.action` | One place and the kinds of action named; never a confirmed submit (each one waits for you), a password, payment or terms |
-| `mail.mark_read`, `mail.draft_save`, `mail.draft_update`, `mail.draft_discard` | The account and the kind of write |
+| `mail.mark_read`, `mail.draft_save`, `mail.draft_update`, `mail.draft_discard` | The account and the kind of write, alongside a send (alone it needs no permission) |
 
 One standing permission can cover several calendars, or several mailboxes, with one click. Entering a password, paying and accepting terms are never allowed, whatever is granted.
 <!-- /permission-table -->

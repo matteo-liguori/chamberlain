@@ -20,7 +20,7 @@ def run_cli(*argv: str) -> tuple[int, str]:
     return code, out.getvalue()
 
 
-@pytest.mark.parametrize("action", ["plan", "grant", "run"])
+@pytest.mark.parametrize("action", ["plan", "run"])
 def test_s16_cleanup_reports_malformed_profile(data_root: Path, action: str) -> None:
     profile = profile_path(data_root)
     profile.parent.mkdir(parents=True, exist_ok=True)

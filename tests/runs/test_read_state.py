@@ -1,4 +1,4 @@
-"""Reported mail is marked read only with the option AND the owner's confirmed standing grant.
+"""Reported mail is marked read only with the owner's option; it asks for no permission (D1).
 
 Fake world only.
 """
@@ -9,7 +9,6 @@ import pytest
 from runs_rig import MAIL, Rig
 
 from chamberlain.app.wiring import run_tick
-from chamberlain.domain.grants import GrantState
 from chamberlain.domain.handles import HandleKind
 from chamberlain.domain.operations import DispatchResult, Prepared
 from chamberlain.domain.read_state import ReadStateConfig
@@ -17,16 +16,10 @@ from chamberlain.runs import plan
 from chamberlain.runs import repo as runs_repo
 from chamberlain.runs.models import PassKind, RunState
 from chamberlain.runs.schedule import ScheduleSpec, set_schedule
-from chamberlain.safety.approvals import confirm_grant
 from chamberlain.store.migrate import stamp
 from chamberlain.store.schema import READ_STATE_KEY, set_state
-from chamberlain.writes import read_state, repo
 
 MORNING = ScheduleSpec("morning", PassKind.MAIL, "08:00", "UTC")
-
-
-def _grant(rig: Rig) -> list[str]:
-    return read_state.propose_missing(rig.ctx.db, rig.clock, rig.ctx.services.audit, [MAIL])
 
 
 def _enable_report_reads(rig: Rig) -> None:
@@ -36,16 +29,10 @@ def _enable_report_reads(rig: Rig) -> None:
         READ_STATE_KEY,
         ReadStateConfig(reporting_marks_read=True).model_dump_json(),
     )
-    (handle,) = _grant(rig)
-    row = repo.get_grant(rig.ctx.db, handle)
-    assert row is not None
-    confirm_grant(rig.ctx, handle, {"content_sha256": row.content_sha256})
 
 
-@pytest.mark.parametrize(
-    "case", ["option off", "option on, no grant", "option on, grant", "covered, partial result"]
-)
-def test_reported_mail_is_marked_read_only_with_the_option_and_the_owners_grant(
+@pytest.mark.parametrize("case", ["option off", "option on", "covered, partial result"])
+def test_reported_mail_is_marked_read_only_with_the_option(
     rig: Rig, case: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     db = rig.ctx.db
@@ -53,12 +40,7 @@ def test_reported_mail_is_marked_read_only_with_the_option_and_the_owners_grant(
     set_state(
         db, rig.clock, READ_STATE_KEY, ReadStateConfig(reporting_marks_read=on).model_dump_json()
     )
-    covered = case in ("option on, grant", "covered, partial result")
-    if covered:
-        (handle,) = _grant(rig)
-        row = repo.get_grant(db, handle)
-        assert row is not None
-        confirm_grant(rig.ctx, handle, {"content_sha256": row.content_sha256})
+    covered = on
 
     handled = [
         rig.fake.mail.add_message(MAIL, internet_message_id=f"<seen{n}@x>") for n in range(2)
@@ -112,15 +94,14 @@ def test_reported_mail_is_marked_read_only_with_the_option_and_the_owners_grant(
     if covered:
         assert not any(unread[loc] for loc in present)
     else:
-        assert all(unread[loc] for loc in handled), "mail stays unread without option and grant"
+        assert all(unread[loc] for loc in handled), "mail stays unread without the option"
     stamped = {
         r["locator"]
         for r in db.execute("SELECT locator FROM mail_seen WHERE read_marked_at IS NOT NULL")
     }
     assert stamped == (set(present) if covered else set())
     assert unread[late], "mail that arrived after the report is never touched"
-    waiting = repo.grants_in_states(db, (GrantState.PROPOSED,), MAIL)
-    assert bool(waiting) is (case == "option on, no grant")
+    assert db.execute("SELECT count(*) FROM grants").fetchone()[0] == 0, "nothing to click"
 
 
 def test_report_read_work_survives_settlement_and_uses_only_that_passes_decisions(

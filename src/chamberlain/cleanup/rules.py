@@ -45,7 +45,7 @@ class CleanupRule(Model):
 class CleanupConfig(Model):
     enabled: bool = False
     """Run the rules by themselves once a day, when an agent calls `start`. Off by default;
-    `chamberlain cleanup plan|grant|run` work by hand either way."""
+    `chamberlain cleanup plan|run` work by hand either way."""
     rules: tuple[CleanupRule, ...] = ()
 
 

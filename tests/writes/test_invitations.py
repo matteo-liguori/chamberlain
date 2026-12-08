@@ -366,7 +366,8 @@ def test_w22_a_standing_grant_covers_answers_to_its_exact_organisers(owned: Writ
 
 
 def test_w22_a_standing_grant_never_covers_update_or_delete(owned: WriteRig) -> None:
-    _standing(owned, {IntentKind.CALENDAR_UPDATE, IntentKind.CALENDAR_DELETE}, (PAL,))
+    with pytest.raises(ChamberlainError):  # not even worth asking the owner for
+        _standing(owned, {IntentKind.CALENDAR_UPDATE, IntentKind.CALENDAR_DELETE}, (PAL,))
     uid = send_invitation(owned, PAL)
     mine = owned.fake.calendar.copy_for(CALENDAR, uid)
     assert mine is not None

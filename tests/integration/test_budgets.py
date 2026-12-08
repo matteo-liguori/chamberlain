@@ -99,15 +99,14 @@ def run_pass(stack: Stack) -> Measured:
         else:
             intent = {"kind": "mail.mark_read", "source": MAIL, "messages": [message]}
         proposal = seen.ok("propose", intent=intent, card=card["handle"])
-        words = seen.ok(
+        seen.ok(
             "keep",
             kind="evidence",
             owner=proposal["operation"],
             text="Owner: yes, go ahead.",
-            reason="Approval.",
+            reason="Why.",
         )
-        if proposal["requirement"] == "agent_evidence":
-            seen.ok("propose", operation=proposal["operation"], approval_evidence=words["handle"])
+        if proposal["ready"]:  # marking read needs no one; a send waits in Needs you
             seen.ok("do", operation=proposal["operation"])
         seen.ok("card", op="close", card=card["handle"], outcome="Dealt with.")
     seen.ok("next", handled=handled[:10])

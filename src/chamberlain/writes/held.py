@@ -156,7 +156,7 @@ class DraftEdit:
 
 def prepare_edit(engine: core.Engine, op: OperationRow, intent: MailSend) -> DraftEdit:
     """Check the edited body and duplicate scan before taking the SQLite write lock."""
-    completed, located = kinds.prepare_intent(engine.ctx, intent, op.card)
+    completed, located = kinds.prepare_intent(engine.ctx, intent)
     assert isinstance(completed, MailSend)
     refs = located.to_refs()
     engine.scan_before_storing(

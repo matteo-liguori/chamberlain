@@ -155,8 +155,7 @@ start Thunderbird. v1 was never changed. Anything v2 sent is in the audit log
   start, reminder from the old reminder time. A repeat import also flags ones imported earlier,
   unless you or the agent changed them since.
 - **Read-state.** Your old `filing_changes_read_state` and `reporting_marks_read` become the
-  profile options in `read_state`. A standing "mark read" permission per mailbox is proposed; it
-  does nothing until you click it in the viewer.
+  profile options in `read_state`. They need no permission.
 - **Not carried: the weekly sign-in notice roundup.** Such notices are ordinary mail, and a source
   whose own sign-in has failed is raised at once as a sign-in problem instead.
 - **Not carried: your old report template.** The agent writes the daily report from the shipped
