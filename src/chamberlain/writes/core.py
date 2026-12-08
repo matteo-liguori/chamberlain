@@ -282,7 +282,6 @@ class Engine:
         intent: WriteIntent,
         *,
         card: str | None = None,
-        evidence: tuple[str, ...] = (),
         hold_for: str | None = None,
         hold_for_owner: bool = False,
     ) -> Proposal:
@@ -302,7 +301,7 @@ class Engine:
         else:
             completed, located = kinds.prepare_intent(self.ctx, intent)
         return self.propose_completed(
-            completed, located, card, evidence, hold_for=hold_for, hold_for_owner=hold_for_owner
+            completed, located, card, hold_for=hold_for, hold_for_owner=hold_for_owner
         )
 
     def propose_completed(
@@ -310,7 +309,6 @@ class Engine:
         intent: WriteIntent,
         located: kinds.Located,
         card: str | None,
-        evidence: tuple[str, ...],
         *,
         redo: OperationRow | None = None,
         hold_for: str | None = None,
@@ -383,7 +381,7 @@ class Engine:
                     card=card,
                     actor=self.actor(),
                 )
-        self.hold_inputs(intent, handle, evidence)
+        self.hold_inputs(intent, handle)
         return self.proposal_for(
             self.get(handle), intent, decision=decision if redo is None else None
         )
@@ -422,11 +420,9 @@ class Engine:
             payload_sha256=sha,
         )
 
-    def hold_inputs(self, intent: WriteIntent, handle: str, evidence: tuple[str, ...]) -> None:
+    def hold_inputs(self, intent: WriteIntent, handle: str) -> None:
         for attachment in attachments_of(intent):
             self.ctx.services.artifacts.add_owner(attachment.artifact, handle)
-        for item in evidence:
-            self.ctx.services.evidence.link(item, handle)
 
     def scan_before_storing(
         self, intent: MailSend, handle: str, refs: Mapping[str, str], decision: Decision

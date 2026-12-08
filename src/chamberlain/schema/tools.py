@@ -4,10 +4,12 @@ One request and one response model per
 tool; the registry (`schema/registry.py`) pairs them.
 """
 
+import re
+from datetime import UTC, date, datetime, time, timedelta
 from enum import StrEnum
 from typing import Annotated, Literal, Self
 
-from pydantic import Field, StringConstraints, model_validator
+from pydantic import Field, StringConstraints, ValidationInfo, field_validator, model_validator
 
 from chamberlain.domain.capabilities import CapabilityName, HealthState
 from chamberlain.domain.events import EventKind, EventState
@@ -303,6 +305,7 @@ class FindRequest(ToolRequest):
     since: Timestamp | None = None
     """Mail: without it the last 90 days are searched; give an earlier date to look further back."""
     until: Timestamp | None = None
+    """A date alone (2026-12-07) means the start of that day for since, its end for until (UTC)."""
     unread: bool | None = None
     folder: FolderRole | None = None
     """Mail only: limit to the folder with this role (for example the inbox)."""
@@ -318,6 +321,15 @@ class FindRequest(ToolRequest):
         if self.state is not None and (self.scope is not FindScope.CARDS or self.within):
             raise ValueError("state is only for listing cards")
         return self
+
+    @field_validator("since", "until", mode="before")
+    @classmethod
+    def _whole_day(cls, value: object, info: ValidationInfo) -> object:
+        """A bare date is read as a whole day: asking by date is never worth a failed call."""
+        if isinstance(value, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+            day = date.fromisoformat(value) + timedelta(days=info.field_name == "until")
+            return datetime.combine(day, time(), UTC)
+        return value
 
 
 class Hit(Model):
@@ -887,7 +899,6 @@ class ProposeRequest(ToolRequest):
         description="With a mail.send intent: amend this held send, as the owner's edit does.",
     )
     card: CardHandle | None = None
-    evidence: tuple[EvidenceHandle, ...] = ()
     hold_for_owner: bool = Field(
         default=False,
         description="Hold mail.send for the owner even when a standing permission covers it.",

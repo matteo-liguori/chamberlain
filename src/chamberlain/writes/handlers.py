@@ -81,14 +81,11 @@ def make_handlers(pause: Callable[[float], None] | None = None) -> dict[ToolName
             proposal = eng.propose_intent(
                 request.intent,
                 card=request.card,
-                evidence=request.evidence,
                 hold_for=request.action,
                 hold_for_owner=request.hold_for_owner,
             )
         elif request.redo_of is not None:
-            proposal = resend.propose_redo(
-                eng, request.redo_of, card=request.card, evidence=request.evidence
-            )
+            proposal = resend.propose_redo(eng, request.redo_of, card=request.card)
         else:
             assert request.standing is not None
             proposal = eng.propose_standing(request.standing, card=request.card)
