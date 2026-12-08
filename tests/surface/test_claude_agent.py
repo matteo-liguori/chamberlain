@@ -299,7 +299,7 @@ def test_the_chat_shows_what_was_said_not_tool_results_or_thinking(tmp_path: Pat
     assert offset == len(body.encode())
 
 
-def test_a_chat_message_is_a_resumed_turn_in_the_days_session_and_waits_for_a_pass(
+def test_a_chat_message_starts_or_resumes_the_days_session_and_waits_for_a_pass(
     tmp_path: Path,
 ) -> None:
     # Two turns in one Claude session at once would interleave; a message sent while a pass
@@ -316,15 +316,15 @@ def test_a_chat_message_is_a_resumed_turn_in_the_days_session_and_waits_for_a_pa
     )
     with closing(open_app(root, clock=clock)) as app:
         ctx = app.context
-        with pytest.raises(ChamberlainError) as none_yet:
-            api.post(ctx, {"text": "hello"})
-        assert none_yet.value.code is ErrorCode.SOURCE_UNAVAILABLE
+        first = api.post(ctx, {"text": "hello"})  # no session yet today: this one starts it
         with transaction(ctx.db):
             session = claude_days.session_for(ctx, clock.now().date())
-        runner.turns.append((session, True, None, "earlier"))  # the session exists
-        reply = api.post(ctx, {"text": "hello"})
+        assert first["thread"] == session
+        assert runner.turns[-1][:2] == (session, True)
+        assert runner.turns[-1][3] == "hello"
+        reply = api.post(ctx, {"text": "again"})
         assert reply["thread"] == session
-        assert runner.turns[-1] == (session, False, None, "hello")
+        assert runner.turns[-1] == (session, False, None, "again")
         assert api.read(ctx, None, None)["delivery"]["state"] == "seen"
         with transaction(ctx.db):
             ctx.db.execute(
@@ -333,7 +333,7 @@ def test_a_chat_message_is_a_resumed_turn_in_the_days_session_and_waits_for_a_pa
                 "'2026-01-05T09:30:00Z', NULL)"
             )
         with pytest.raises(ChamberlainError) as busy:
-            api.post(ctx, {"text": "again"})
+            api.post(ctx, {"text": "later"})
         assert busy.value.code is ErrorCode.SOURCE_BUSY
 
 

@@ -17,6 +17,7 @@ from chamberlain.runs import dispatch_repo, dispatch_status
 from chamberlain.runs.plan import report_zone
 from chamberlain.runs.schedule import chat_title
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
+from chamberlain.store.db import transaction
 from chamberlain.store.schema import CLAUDE_DAYS_KEY
 from chamberlain.surface.agent import app_server, claude_days, rollout, transcript
 from chamberlain.surface.agent.codex import (
@@ -166,19 +167,16 @@ class ChatAPI:
         return {"queued": False, "pending": True, "thread": thread.id if thread else None}
 
     def _post_claude(self, ctx: Context, today: date, text: str) -> dict[str, object]:
-        """A message to Claude is a turn in the day's session, run in a background worker. It
-        waits for a pass that is running: two turns must not share one session."""
-        thread = _claude_thread(ctx, today)
-        if thread is None:
-            raise ChamberlainError(
-                ErrorCode.SOURCE_UNAVAILABLE,
-                "Today's Claude chat has not started yet. The morning pass starts it.",
-            )
+        """A message to Claude is a turn in the day's session, run in a background worker; with
+        no session yet today, this message starts it. It waits for a pass that is running: two
+        turns must not share one session."""
         if dispatch_repo.pending(ctx.db) is not None or scheduled_pass_in_progress(ctx.db):
             raise ChamberlainError(
                 ErrorCode.SOURCE_BUSY, "A pass is running. Send the message when it has finished."
             )
-        runner, root, key = self.days.claude, ctx.data_root, thread.id
+        with transaction(ctx.db):
+            key = claude_days.session_for(ctx, today)
+        runner, root = self.days.claude, ctx.data_root
         first, name = not runner.has_session(key), chat_title(today.isoformat())
         with self._lock:
             current = self._delivery.get(key)

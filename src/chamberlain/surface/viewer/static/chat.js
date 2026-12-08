@@ -105,7 +105,7 @@
     }
 
     function canSend() {
-      return sendingAllowed && !!thread && day === today && !selection;
+      return sendingAllowed && day === today && !selection;
     }
 
     function updateComposer() {
@@ -146,7 +146,7 @@
       } else if (!day) {
         text = "Loading conversation…";
       } else if (!thread) {
-        text = selection ? "No conversation for this day." : "Today’s conversation is unavailable. The morning pass starts it.";
+        text = selection ? "No conversation for this day." : "No conversation yet today. Your first message starts it.";
       } else if (!messages.childElementCount) {
         text = "No messages yet.";
       }
