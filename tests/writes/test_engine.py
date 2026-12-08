@@ -114,7 +114,7 @@ def test_w11_a_failed_prepare_releases_and_never_burns_the_grant(rig: WriteRig) 
     intent = MailMove(source=MAIL, messages=(handle,), to_folder="f-archive")
     eng = rig.engine()
     proposal = eng.propose_intent(intent)
-    approved = rig.agent_approves(proposal)
+    approved = rig.approve(proposal)
     assert approved.operation is not None
     rig.fake.world.mail[MAIL].clear()
     with fails(ErrorCode.REQUEST_UNKNOWN_HANDLE):
@@ -131,7 +131,7 @@ def test_w4_p14_trash_goes_to_the_recoverable_folder_and_the_handle_survives(
     handle = rig.seed_message("<keep@example.org>")
     before = rig.refs.locate(handle)[1]
     proposal = rig.engine().propose_intent(MailTrash(source=MAIL, messages=(handle,)))
-    approved = rig.agent_approves(proposal)
+    approved = rig.approve(proposal)
     assert approved.operation is not None
     done = rig.engine().do(approved.operation.handle)
     assert done.state is S.CONFIRMED
@@ -147,12 +147,12 @@ def test_w19_restored_mail_can_be_trashed_again_but_active_proposals_still_match
     engine = rig.engine()
     handle = rig.seed_message()
     trash = MailTrash(source=MAIL, messages=(handle,))
-    first = rig.agent_approves(engine.propose_intent(trash)).operation
+    first = rig.approve(engine.propose_intent(trash)).operation
     assert first is not None
     assert engine.do(first.handle).state is S.CONFIRMED
 
     restore = MailMove(source=MAIL, messages=(handle,), to_folder="f-inbox")
-    move = rig.agent_approves(engine.propose_intent(restore)).operation
+    move = rig.approve(engine.propose_intent(restore)).operation
     assert move is not None
     assert engine.do(move.handle).state is S.CONFIRMED
 
@@ -160,7 +160,7 @@ def test_w19_restored_mail_can_be_trashed_again_but_active_proposals_still_match
     assert second.operation is not None
     assert second.operation.handle != first.handle
     assert engine.propose_intent(trash).operation == second.operation
-    approved = rig.agent_approves(second).operation
+    approved = rig.approve(second).operation
     assert approved is not None
     done = engine.do(approved.handle)
     assert done.state is S.CONFIRMED
@@ -173,7 +173,7 @@ def test_p11_an_uncertain_move_reconciles_without_a_second_mutation(rig: WriteRi
     handle = rig.seed_message("<mv@example.org>")
     move = MailMove(source=MAIL, messages=(handle,), to_folder="f-archive")
     proposal = rig.engine().propose_intent(move)
-    approved = rig.agent_approves(proposal)
+    approved = rig.approve(proposal)
     assert approved.operation is not None
     rig.fake.arm(Fault.LOSE_RESPONSE_AFTER_APPLY)
     rig.fake.arm(Fault.STALE, 3)
@@ -235,7 +235,7 @@ def _send_with_attachment(rig: WriteRig, data: bytes) -> tuple[str, str]:
         ),
     )
     proposal = rig.engine().propose_intent(intent)
-    approved = rig.agent_approves(proposal)
+    approved = rig.approve(proposal)
     assert approved.operation is not None
     return artifact, approved.operation.handle
 
@@ -283,7 +283,7 @@ def test_w24_mark_read_reports_per_message_results_and_is_not_retried(rig: Write
     first = rig.seed_message("<one@example.org>")
     second = rig.seed_message("<two@example.org>")
     proposal = rig.engine().propose_intent(MailMarkRead(source=MAIL, messages=(first, second)))
-    approved = rig.agent_approves(proposal)
+    approved = rig.approve(proposal)
     assert approved.operation is not None
 
     def duplicate_the_second_message() -> None:
@@ -298,20 +298,10 @@ def test_w24_mark_read_reports_per_message_results_and_is_not_retried(rig: Write
     assert len(rig.fake.dispatch_log) == 1
 
 
-def test_w23_marking_read_is_a_write_that_needs_authority(rig: WriteRig) -> None:
-    handle = rig.seed_message()
-    proposal = rig.engine().propose_intent(MailMarkRead(source=MAIL, messages=(handle,)))
-    assert not proposal.ready
-    assert proposal.operation is not None
-    with fails(ErrorCode.GRANT_REQUIRED):
-        rig.engine().do(proposal.operation.handle)
-    assert rig.fake.mail.is_unread(MAIL, rig.refs.locate(handle)[1])
-
-
 def test_p16_a_calendar_create_is_exact_and_a_repeat_does_not_duplicate(rig: WriteRig) -> None:
     """Old: test_calendar_write_exact_id_and_old_version."""
     proposal = rig.engine().propose_intent(rig.event())
-    approved = rig.agent_approves(proposal)
+    approved = rig.approve(proposal)
     assert approved.operation is not None
     done = rig.engine().do(approved.operation.handle)
     assert done.state is S.CONFIRMED
@@ -325,7 +315,7 @@ def test_p16_a_calendar_create_is_exact_and_a_repeat_does_not_duplicate(rig: Wri
 def test_p11_a_calendar_timeout_settles_from_a_readback_without_reissuing(rig: WriteRig) -> None:
     """Old: test_calendar_timeout_settles_only_from_exact_readback_without_reissuing."""
     proposal = rig.engine().propose_intent(rig.event("Slow lunch"))
-    approved = rig.agent_approves(proposal)
+    approved = rig.approve(proposal)
     assert approved.operation is not None
 
     def go_slow() -> None:
@@ -342,17 +332,10 @@ def test_p11_a_calendar_timeout_settles_from_a_readback_without_reissuing(rig: W
     assert rig.fake.calendar.count(CALENDAR, done.reconcile_token or "") == 1
 
 
-def test_q2_a_calendar_change_with_attendees_needs_the_human(rig: WriteRig) -> None:
-    proposal = rig.engine().propose_intent(rig.event(attendees=("guest@example.org",)))
-    assert proposal.requirement.value == "human_confirmation"
-    with fails(ErrorCode.GRANT_HUMAN_CONFIRMATION_REQUIRED):
-        rig.agent_approves(proposal)
-
-
-def test_g12_owner_calendar_writes_without_attendees_use_agent_evidence(rig: WriteRig) -> None:
-    """Create, update and delete on an event with no attendees need only your word (G-12a)."""
+def test_d1_owner_calendar_writes_without_attendees_need_nobody(rig: WriteRig) -> None:
+    """Create, update and delete on an event with no attendees tell no one (D1)."""
     created = rig.engine().propose_intent(rig.event())
-    assert created.requirement.value == "agent_evidence"
+    assert created.ready
     fields = rig.event().event
     locator = rig.fake.calendar.add_event(CALENDAR, fields)
     handle = rig.refs.remember(HandleKind.CALENDAR_EVENT, CALENDAR, locator)
@@ -364,11 +347,11 @@ def test_g12_owner_calendar_writes_without_attendees_use_agent_evidence(rig: Wri
         event=fields.model_copy(update={"title": "Lunch moved"}),
     )
     delete = CalendarDelete(source=CALENDAR, event_ref=handle, expected_etag=stored.etag)
-    assert rig.engine().propose_intent(update).requirement.value == "agent_evidence"
-    assert rig.engine().propose_intent(delete).requirement.value == "agent_evidence"
+    assert rig.engine().propose_intent(update).ready
+    assert rig.engine().propose_intent(delete).ready
 
 
-def test_g12c_updating_or_cancelling_an_event_with_guests_needs_only_the_owners_word(
+def test_d1_updating_or_cancelling_an_event_with_guests_needs_the_owner_even_dropping_them(
     rig: WriteRig,
 ) -> None:
     fields = rig.event(attendees=("guest@example.org",)).event
@@ -382,7 +365,7 @@ def test_g12c_updating_or_cancelling_an_event_with_guests_needs_only_the_owners_
     delete = CalendarDelete(source=CALENDAR, event_ref=handle, expected_etag=stored.etag)
     for intent in (update, delete):
         proposal = rig.engine().propose_intent(intent)
-        assert proposal.requirement.value == "agent_evidence"
+        assert proposal.requirement.value == "human_confirmation"
 
 
 def test_r3_propose_runs_the_connector_scan_before_the_operation_is_stored(

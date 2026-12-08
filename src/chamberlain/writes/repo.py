@@ -5,7 +5,6 @@ plain strings; timestamps are the stored D-7 text. Nothing here decides
 anything: rules live in `authorise.py`, `grants.py` and `engine.py`.
 """
 
-import contextlib
 import json
 import sqlite3
 from collections.abc import Iterable
@@ -22,10 +21,8 @@ from chamberlain.domain.operations import (
     OperationState,
     outside_details,
 )
-from chamberlain.domain.senders import AuthorisedSenders
 from chamberlain.domain.timefmt import parse
 from chamberlain.store.db import exists, fetch_one, fetch_text, insert, placeholders, scalar
-from chamberlain.store.schema import AUTHORISED_SENDERS_KEY, get_state
 from chamberlain.writes.models import GrantRow, OperationRow
 
 _RELEASING = tuple(state.value for state in RELEASING_STATES)
@@ -73,7 +70,9 @@ def _grant(row: sqlite3.Row) -> GrantRow:
     values.update(
         kind=GrantKind(row["kind"]),
         state=GrantState(row["state"]),
-        requirement=Requirement(row["requirement"]),
+        requirement=Requirement(
+            "human_confirmation" if row["requirement"] == "agent_evidence" else row["requirement"]
+        ),
         scope=None if scope is None else StandingScope.model_validate_json(scope),
         hold_for_owner=bool(row["hold_for_owner"]),
     )
@@ -196,17 +195,6 @@ def card_state(db: sqlite3.Connection, card: str) -> str | None:
     return fetch_text(db, "SELECT state FROM cards WHERE handle = ?", (card,))
 
 
-def _evidence_facts(row: sqlite3.Row) -> tuple[str | None, str | None]:
-    return row["session"], row["ref"]
-
-
-def evidence_facts(db: sqlite3.Connection, handle: str) -> tuple[str | None, str | None] | None:
-    """`(session, ref)` of an evidence row, or None if it does not exist (G-13)."""
-    return fetch_one(
-        db, "SELECT session, ref FROM evidence WHERE handle = ?", (handle,), _evidence_facts
-    )
-
-
 def compactable_grants(db: sqlite3.Connection, before: str) -> list[str]:
     """Terminal grants ended before `before` with no non-terminal operation holding them (G-10)."""
     rows = db.execute(
@@ -268,15 +256,10 @@ def own_addresses(db: sqlite3.Connection, source_id: str) -> frozenset[str]:
 
 
 def owner_addresses(db: sqlite3.Connection) -> frozenset[str]:
-    """Every address that is the owner's: any configured source's own address, and the
-    `owner` list of `authorised_senders` (G-12a). Lower-cased."""
+    """Every address that is the owner's: any configured source's own address. Lower-cased."""
     found: set[str] = set()
     for row in db.execute("SELECT binding_json FROM sources").fetchall():
         found |= _binding_addresses(str(row["binding_json"]))
-    raw = get_state(db, AUTHORISED_SENDERS_KEY)
-    if raw is not None:
-        with contextlib.suppress(ValueError):
-            found.update(AuthorisedSenders.model_validate_json(raw).owner)
     return frozenset(found)
 
 
@@ -286,12 +269,6 @@ def known_recipients(db: sqlite3.Connection, source_id: str) -> frozenset[str]:
         "SELECT address FROM known_recipients WHERE source_id = ?", (source_id,)
     ).fetchall()
     return frozenset(row["address"] for row in rows) | own_addresses(db, source_id)
-
-
-def known_recipients_anywhere(db: sqlite3.Connection) -> frozenset[str]:
-    """Known recipients of every source (G-12a: a calendar invitation looks across all mail)."""
-    rows = db.execute("SELECT address FROM known_recipients").fetchall()
-    return frozenset(row["address"] for row in rows)
 
 
 def add_known_recipient(
@@ -761,15 +738,6 @@ def _alerts(db: sqlite3.Connection, where: str, args: tuple[str, ...] = ()) -> l
 
 def grants_awaiting_human(db: sqlite3.Connection) -> list[GrantAlert]:
     return _alerts(db, "state = 'proposed' AND requirement = 'human_confirmation'")
-
-
-def grants_for_review(db: sqlite3.Connection, now: str) -> list[GrantAlert]:
-    return _alerts(
-        db,
-        "kind = 'standing' AND ((state IN ('active', 'suspended') "
-        "AND review_at IS NOT NULL AND review_at <= ?) OR state = 'expired')",
-        (now,),
-    )
 
 
 def uncertain_operations(db: sqlite3.Connection, before: str) -> list[OperationAlert]:

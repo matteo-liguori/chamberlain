@@ -6,7 +6,6 @@ import pytest
 from tests.integration.conftest import CALENDAR, MAIL, Stack
 
 from chamberlain.memory.repo import cards_for_ref
-from chamberlain.writes.confirm import confirm_grant
 
 
 @pytest.mark.parametrize("count", [1, 30])
@@ -81,10 +80,7 @@ def test_a_firm_date_from_new_mail_is_checked_added_and_linked(stack: Stack) -> 
             },
         },
     )
-    assert proposed["ready"] is False
-    confirm_grant(
-        stack.app.context, proposed["grant"], {"content_sha256": proposed["content_sha256"]}
-    )
+    assert proposed["ready"] is True  # an event of the owner's own needs nobody (D1)
     result = stack.ok("do", operation=proposed["operation"])
     assert result["operation"]["state"] == "confirmed"
     [event] = stack.ok("find", scope="calendar", **window)["hits"]

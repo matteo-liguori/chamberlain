@@ -274,7 +274,6 @@ def _grant(ctx: Context, handle: str) -> OpenResponse:
         card=row.card,
         granted_at=row.granted_at,
         expires_at=row.expires_at,
-        review_at=row.review_at,
     )
     return OpenResponse(handle=handle, view=view)
 

@@ -131,14 +131,12 @@ def test_a5_a2_a4_a1_g8_every_detector_is_pure_and_raises_exactly_its_and_1_rela
     ]
     assert "1 with a suggested card" in drafts[0].summary
 
-    # g8_grants_waiting_and_due
+    # g8_grants_waiting
     data = DetectorInput(
         now=clock.now(),
         grants=(GrantRow("grant_0000000000000001", "proposed", "human_confirmation", None),),
-        review_grants=(GrantRow("grant_0000000000000002", "expired", "none", None),),
     )
     assert len(list(DETECTORS[EventKind.GRANT_NEEDED](data))) == 1
-    assert len(list(DETECTORS[EventKind.GRANT_REVIEW_DUE](data))) == 1
 
     # a6_new_mail_becomes_events_and_stays_unread
     locator = fake.mail.add_message("mail:test", internet_message_id="<m1@x>", subject="Hi there")

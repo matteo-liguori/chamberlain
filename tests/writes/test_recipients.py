@@ -29,10 +29,6 @@ def sent(rig: WriteRig, number: int, **kwargs: object) -> None:
 def test_a_sources_own_address_is_always_a_known_recipient(rig: WriteRig) -> None:
     bind_mailbox(rig, "Me@Example.org")
     assert "me@example.org" in repo.known_recipients(rig.db, MAIL)
-    proposal = rig.engine().propose_intent(rig.send(to=("me@example.org",)))
-    assert proposal.requirement.value == "agent_evidence"
-    other = rig.engine().propose_intent(rig.send(to=("stranger@example.org",), subject="Other"))
-    assert other.requirement.value == "human_confirmation"
 
 
 def test_seeding_adds_to_and_cc_of_sent_mail_with_the_sent_history_origin(rig: WriteRig) -> None:

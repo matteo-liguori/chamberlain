@@ -22,9 +22,9 @@ from chamberlain.domain.intents import (
     MailSend,
 )
 from chamberlain.domain.operations import OperationState, ReconcileResult, ReconcileStatus
+from chamberlain.safety.approvals import create_token
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.writes import repo
-from chamberlain.writes.confirm import create_token
 from chamberlain.writes.maintenance import maintain
 from chamberlain_dev.fakes import Fault
 from support.write_rig import CALENDAR, MAIL, WriteRig
@@ -58,7 +58,7 @@ def test_w21_an_authorised_operation_whose_grant_expires_before_dispatch_is_rele
 ) -> None:
     rig.know("friend@example.org")
     proposal = rig.engine().propose_intent(rig.send())
-    approved = rig.agent_approves(proposal)
+    approved = rig.approve(proposal)
     assert approved.operation is not None
     rig.mail.crash_in_prepare = True
     from support.write_rig import SimulatedCrash
@@ -84,19 +84,6 @@ def test_g7_using_a_standing_grant_never_renews_or_moves_its_review_date(rig: Wr
         assert proposal.operation is not None
         rig.engine().do(proposal.operation.handle)
     assert repo.get_grant(rig.db, standing.handle) == before
-
-
-def test_g3_g23_a_failed_review_changes_nothing_and_writes_no_audit_row(rig: WriteRig) -> None:
-    """Old: test_failed_review_rolls_back_cross_thread_evidence_copy."""
-    standing = rig.standing_grant()
-    rig.engine().grants.revoke(standing.handle, actor="human:viewer")
-    audit_before = repo.audit_count(rig.db)
-    grant_before = repo.get_grant(rig.db, standing.handle)
-    assert code_of(lambda: rig.engine().grants.keep(standing.handle, actor="human:viewer")) is (
-        ErrorCode.GRANT_NOT_ACTIVE
-    )
-    assert repo.audit_count(rig.db) == audit_before
-    assert repo.get_grant(rig.db, standing.handle) == grant_before
 
 
 def test_g18_the_token_file_is_written_atomically_and_leaves_nothing_behind(
@@ -129,15 +116,12 @@ def test_p16_a_calendar_update_with_a_stale_etag_fails_clean_and_dispatches_noth
         event=fields.model_copy(update={"title": "Review (moved)"}),
     )
     proposal = rig.engine().propose_intent(update)
-    assert proposal.requirement.value == "agent_evidence"
-    proposal = rig.agent_approves(proposal, "Yes, move the review.")
+    assert proposal.ready  # no guests: it tells no one (D1)
     assert proposal.operation is not None
     assert code_of(lambda: rig.engine().do(proposal.operation.handle)) is ErrorCode.REMOTE_CHANGED  # type: ignore[union-attr]
     op = rig.engine().get(proposal.operation.handle)
     assert op.state is S.FAILED_CLEAN
     assert rig.fake.dispatch_log == []
-    grant = rig.grant_for(op)
-    assert grant.state is GrantState.ACTIVE
 
 
 def test_p11_an_uncertain_send_reconciles_after_its_attachment_is_gone(rig: WriteRig) -> None:
@@ -154,7 +138,7 @@ def test_p11_an_uncertain_send_reconciles_after_its_attachment_is_gone(rig: Writ
             AttachmentRef(artifact=artifact, sha256=sha256_bytes(data), filename="a.bin"),
         ),
     )
-    approved = rig.agent_approves(rig.engine().propose_intent(intent))
+    approved = rig.approve(rig.engine().propose_intent(intent))
     assert approved.operation is not None
     unknown = ReconcileResult(status=ReconcileStatus.UNKNOWN)
     rig.mail.reconcile_script = [unknown] * 3
@@ -172,7 +156,7 @@ def test_p11_an_uncertain_send_reconciles_after_its_attachment_is_gone(rig: Writ
 
 def test_p9_a_draft_update_with_the_wrong_old_hash_fails_clean(rig: WriteRig) -> None:
     """Old: test_draft_update_requires_old_raw_hash_and_exact_bound_folder."""
-    saved = rig.agent_approves(
+    saved = rig.approve(
         rig.engine().propose_intent(
             MailDraftSave(source=MAIL, to=("a@example.org",), subject="Draft", body="v1")
         )
@@ -191,7 +175,7 @@ def test_p9_a_draft_update_with_the_wrong_old_hash_fails_clean(rig: WriteRig) ->
         subject="Draft",
         body="v2",
     )
-    proposal = rig.agent_approves(rig.engine().propose_intent(update))
+    proposal = rig.approve(rig.engine().propose_intent(update))
     assert proposal.operation is not None
     assert code_of(lambda: rig.engine().do(proposal.operation.handle)) is ErrorCode.REMOTE_CHANGED  # type: ignore[union-attr]
     assert rig.engine().get(proposal.operation.handle).state is S.FAILED_CLEAN
@@ -204,7 +188,7 @@ def test_p9_a_draft_update_with_the_wrong_old_hash_fails_clean(rig: WriteRig) ->
         subject="Draft",
         body="v2",
     )
-    again = rig.agent_approves(rig.engine().propose_intent(right))
+    again = rig.approve(rig.engine().propose_intent(right))
     assert again.operation is not None
     assert rig.engine().do(again.operation.handle).state is S.CONFIRMED
     assert maintain(rig.ctx, rig.policy).recovered == 0

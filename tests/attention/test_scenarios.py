@@ -88,12 +88,6 @@ def test_a15_a_grant_needing_the_user_brings_its_rule(full_app: App, seed: Any):
     assert ids(reply) == ["grant.confirm", "session.first", "outside.act"]
 
 
-def test_a15_an_agent_evidence_grant_is_not_raised(full_app: App, seed: Any):
-    seed.grant(requirement="agent_evidence")
-    reply = full_app.call("start", {"agent": "test"})
-    assert reply.data.work == ()
-
-
 def test_e3_incomplete_coverage_brings_the_coverage_rule(full_app: App, find: Find, seed: Any):
     session = str(full_app.call("start", {}).data.session)
     find.complete = False
@@ -210,7 +204,6 @@ def test_e4_a19_every_work_item_names_a_valid_call_and_1_related_checks(
     seed.action(card, due_at=seed.ts(hours=-1))
     seed.action(card, snooze_until=seed.ts(hours=-1))
     seed.grant()
-    seed.grant(state="active", review_at=seed.ts(hours=-1))
     seed.operation()
     seed.system("memory.over_budget", "total:600/500")
     seed.system("memory.last_orphan_scan_at", seed.ts())
@@ -222,7 +215,6 @@ def test_e4_a19_every_work_item_names_a_valid_call_and_1_related_checks(
     assert kinds == {
         "operation.uncertain",
         "grant.needed",
-        "grant.review_due",
         "action.due",
         "reminder.due",
         "card.review_due",

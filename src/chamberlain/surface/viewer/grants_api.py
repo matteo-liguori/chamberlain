@@ -1,13 +1,12 @@
 """The grant rows of the route table: the owner's view of, and answer to, each grant (G-19).
 
-The business functions are the writes track's `writes.confirm`; these handlers only read the
-request for them.
+The business functions are `safety.approvals`; these handlers only read the request for them.
 """
 
 from typing import Any
 
+from chamberlain.safety.approvals import grant_action, grant_detail, list_grants
 from chamberlain.surface.viewer.routes import Request
-from chamberlain.writes.confirm import grant_action, grant_detail, list_grants
 
 
 def listing(request: Request) -> dict[str, Any]:
@@ -21,7 +20,7 @@ def show(request: Request) -> dict[str, Any]:
 
 
 def act(request: Request) -> dict[str, Any]:
-    """`POST /api/grants/<handle>/confirm|decline|revoke|keep`."""
+    """`POST /api/grants/<handle>/confirm|decline|revoke`."""
     return grant_action(
         request.ctx, request.match["handle"], request.match["action"], request.json, request.policy
     )

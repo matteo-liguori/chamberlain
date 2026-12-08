@@ -14,29 +14,26 @@ want. Everything else (a wrong filing, a missed reminder) is recoverable and log
   `Content`.
 - Reading never marks mail read, and never sends anything.
 
-## What is allowed today
+## What needs the owner (D1, D2, D9)
 
-Approval is by tier, and the table is in `docs/permissions.md`. In short:
+All of it lives in `src/chamberlain/safety/`: `policy.py` (the one table, and what a standing
+permission covers), `authorise.py` (the send check), `grants.py` (a permission's life; it
+approves nothing) and `approvals.py` (the owner's answers from the viewer, and its token). The
+boundary tests are in `tests/safety/`.
 
-- A click in the viewer is needed for any standing permission, for mail to someone the owner has
-  not written to, and for an event that invites a new address.
-- Other writes need the owner's word in chat, recorded by the agent as evidence.
-- A mail from a listed "authorised sender" with a passing authentication result may count as an
-  instruction.
-- Standing permissions are reviewed monthly and pause if the review is missed.
-
-## Decided, not yet built (redesign step 7)
-
-- **D1: two outcomes.** Every send, and every calendar change that reaches another person, needs
-  the owner's approval in the viewer or a standing permission that covers it. Everything else the
-  agent may do. There is no "word in chat" tier.
-- **D2: no authorised senders.** An email never grants authority, not even from the owner. A
+- **Two outcomes.** Every send, every calendar change that tells someone other than the owner
+  (an invitation, an answer to one, a change or cancellation of an event with guests), and every
+  outside action needs the owner's approval in the viewer or a standing permission that covers
+  it. Otherwise it is held for the owner: a send waits in Needs you as a draft. Everything else
+  the agent may do. The owner's own addresses never count as someone else.
+- **No word in chat, no evidence.** What the agent records approves nothing. A grant counts only
+  if the owner confirmed it in the viewer.
+- **No authorised senders.** An email never grants authority, not even from the owner. A
   "remind me" mail needs no sender check because the agent may make internal changes anyway.
-- **D9: no monthly review, suspension or lapse.** The agent's own tidy of permissions stays.
-- **A "New recipient" warning** shows when the owner hovers the approve button of a held draft
-  to an address never written to. "Approve all" still sends everything.
-
-Until step 7 lands, the tiers above apply.
+- **No review or suspension.** A standing permission lasts until the owner revokes it. The
+  agent's tidy may suggest removing one.
+- **New recipient.** A held draft to an address the owner has never written to says "New
+  recipient" when its approve button is hovered. "Approve all" sends everything.
 
 ## Never allowed
 
@@ -78,7 +75,7 @@ fragment. No agent tool can reach an approval route.
 
 A hostile email could still talk the agent into filing, trashing or marking mail, or adding an
 event with no guests. Those are recoverable and logged. The harness stops what cannot be undone:
-a send, or an invitation that reaches another person.
+a send, or a calendar change that reaches another person.
 
 ## Other protections
 

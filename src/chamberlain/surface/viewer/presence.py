@@ -32,7 +32,7 @@ from chamberlain.limits import VIEWER_DISK_CACHE_BYTES
 from chamberlain.memory.disk import trim_viewer_profile
 from chamberlain.ports.clock import SystemClock
 from chamberlain.procflags import NO_WINDOW
-from chamberlain.writes.confirm import TOKEN_FILE
+from chamberlain.safety.approvals import TOKEN_FILE
 
 STATE_FILE: Final = "viewer.json"
 PAGE_FILE: Final = "viewer-page.json"

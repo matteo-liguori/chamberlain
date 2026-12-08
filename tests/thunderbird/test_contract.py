@@ -58,7 +58,7 @@ def test_w29_batch_reconcile_repoints_each_moved_handle(
         missing = encode_locator(ACCOUNT, stack.folder_id(FolderRole.INBOX), stack.new_message_id())
         skipped = rig.refs.remember(HandleKind.MESSAGE, MAIL, missing)
         intent = MailTrash(source=MAIL, messages=(*handles, skipped))
-        proposal = rig.agent_approves(rig.engine().propose_intent(intent), "Trash these.")
+        proposal = rig.approve(rig.engine().propose_intent(intent))
         assert proposal.operation is not None
         dispatch = stack.mail.dispatch
         calls = []

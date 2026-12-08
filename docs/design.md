@@ -48,14 +48,15 @@ All under `src/chamberlain/`.
 
 | Package | One line |
 | --- | --- |
-| `domain/` | Pure types and rules: handles, intents, grants, permissions, operations, mail and calendar models. No I/O, no clock. |
+| `domain/` | Pure types and rules: handles, intents, grant types, operations, mail and calendar models. No I/O, no clock. |
 | `ports/` | The interfaces a source must meet: mail, calendar, contacts, sync, the clock. |
 | `schema/` | The tool request and reply shapes, the envelope, error codes. |
 | `store/` | SQLite connection, schema and numbered migrations. |
 | `app/` | `App.call`, the one entry point for a tool call; the context a handler receives; wiring. |
 | `memory/` | Cards, actions, notes, facts, kept files, `find`, `open`, the sweeper and backups. |
 | `attention/` | Sync, scan, triage, the event inbox, calendar checks, guidance selection, sessions, the tick. |
-| `writes/` | The write engine: propose, hold, approve, send once, read back; grants, audit log, outside actions; the content-free `tool_calls` table (one row per tool call: tool, session, error code and field, reply size, guidance ids, milliseconds). |
+| `safety/` | What may go out: the one table of what needs the owner, the send check, a permission's life, and the owner's approvals from the viewer (`docs/safety.md`). |
+| `writes/` | The write engine: propose, hold, send once, read back; audit log, outside actions; the content-free `tool_calls` table (one row per tool call: tool, session, error code and field, reply size, guidance ids, milliseconds). |
 | `runs/` | Pass schedule, staging, the report, the digest, appointments, local events, update notices. |
 | `guidance/` | One YAML file per guidance rule, with a lock file of their hashes. |
 | `connectors/` | `thunderbird` (mail, contacts, calendar through an add-on), `google_calendar`, `caldav`, `calendar_support`. |
@@ -95,7 +96,7 @@ connectors ---> attention: sync, scan, watermark, calendar checks
                                                           |
                                                 propose (exact change)
                                                           |
-                                      authorise: does it need the owner?
+                                      safety: does it need the owner?
                                          |                       |
                                         no                      yes
                                          |        held draft, ask or permission

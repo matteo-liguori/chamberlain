@@ -212,7 +212,7 @@ def test_w48_only_an_open_owner_action_can_hold_a_send(rig: WriteRig) -> None:
 
 
 def test_w49_the_confirmation_page_shows_everything_that_will_be_sent(rig: WriteRig) -> None:
-    from chamberlain.writes.confirm import grant_detail
+    from chamberlain.safety.approvals import grant_detail
 
     original = rig.seed_message("<orig@example.org>")
     action = owner_action(rig)

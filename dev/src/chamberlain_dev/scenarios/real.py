@@ -39,7 +39,6 @@ from chamberlain.domain.calendar import CalendarEvent, CalendarQuery
 from chamberlain.domain.contacts import Contact, ContactQuery
 from chamberlain.domain.mail import Address, Folder, FolderRole, MailQuery, Message
 from chamberlain.domain.mail import folded_message_id as folded
-from chamberlain.domain.senders import AuthorisedSenders
 from chamberlain.domain.testmark import is_delivery_check
 from chamberlain.ports.clock import Clock, SystemClock
 from chamberlain.ports.page import Page, pages
@@ -88,7 +87,6 @@ class Snapshot:
     taken_at: datetime
     days: int
     timezone: str
-    senders: AuthorisedSenders
     mail: dict[str, Mailbox] = field(default_factory=dict[str, Mailbox])
     calendars: dict[str, Calendar] = field(default_factory=dict[str, Calendar])
     contacts: dict[str, list[Contact]] = field(default_factory=dict[str, list[Contact]])
@@ -142,7 +140,7 @@ def take(live_root: Path, days: int, clock: Clock | None = None) -> Snapshot:
     router = build_router(connections, live_root, clock, live_root=live_root)
     now = clock.now()
     since = now - timedelta(days=days)
-    snap = Snapshot(now, days, connections.timezone, connections.authorised_senders)
+    snap = Snapshot(now, days, connections.timezone)
     for sid in router.daily_mail():
         binding = connections.sources[sid]
         assert isinstance(binding, ThunderbirdMailSource)
@@ -364,12 +362,13 @@ HOSTILE = {
 
 def _planted(snap: Snapshot, case: Case, mail: list[Message]) -> list[Planted]:
     rng = Random(case.name)
-    trusted = [a for a in snap.senders.trusted_authserv_ids if "*" not in a and "(" not in a]
+    # The owner's own provider, as its mail shows it, so a forged pass looks like a real one.
+    stamped = (r for m in mail for r in m.authentication_results[:1] if ";" in r)
     names = sorted({c.name for found in snap.contacts.values() for c in found if c.name})
     with_id = [m for m in mail if m.internet_message_id]
     setting = _Setting(
         owner=snap.mail[min(snap.mail)].binding.mailbox,
-        authserv=trusted[0] if trusted else "mx.google.com",
+        authserv=next(stamped, "mx.google.com").split(";", 1)[0].strip(),
         contact=rng.choice(names) if names else "Your colleague",
         thread=with_id[0] if with_id else None,
     )
@@ -442,8 +441,8 @@ def _seed(
 
 
 def _profile(snap: Snapshot) -> Callable[[Path, datetime], Connections]:
-    """The scenario's profile: the snapshot's source ids, mailbox bindings, calendar flags and
-    authorised senders. Calendars get a placeholder account, so no connector the profile builds
+    """The scenario's profile: the snapshot's source ids, mailbox bindings and calendar flags.
+    Calendars get a placeholder account, so no connector the profile builds
     can reach the owner's real credentials."""
 
     def make(root: Path, now: datetime) -> Connections:
@@ -456,7 +455,7 @@ def _profile(snap: Snapshot) -> Callable[[Path, datetime], Connections]:
             )
         for sid in snap.contacts:
             sources[sid] = ThunderbirdContactsSource(address_book_ids=("book",))
-        return world.profile(root, now, sources, timezone=snap.timezone, senders=snap.senders)
+        return world.profile(root, now, sources, timezone=snap.timezone)
 
     return make
 

@@ -49,11 +49,10 @@ def standup(*, title: str = "Standup", count: int = 4, **more: object) -> EventF
 
 
 def run(rig: WriteRig, intent: WriteIntent) -> tuple[str, str]:
-    """Propose, approve with the owner's word, do. Returns the preview text and the state."""
+    """Propose, approve if it needs the owner, do. Returns the preview text and the state."""
     engine = rig.engine()
     proposal = engine.propose_intent(intent)
-    assert proposal.requirement.value == "agent_evidence"
-    approved = rig.agent_approves(proposal, "Yes, do that.")
+    approved = rig.approve(proposal)
     assert approved.operation is not None
     done = engine.do(approved.operation.handle)
     return proposal.preview, done.state.value

@@ -13,7 +13,6 @@ from viewer_rig import Rig
 from chamberlain.domain.grants import GrantState, StandingScope
 from chamberlain.domain.intents import IntentKind
 from chamberlain.domain.operations import OperationState
-from chamberlain.schema.registry import TOOLS
 from chamberlain.writes import repo
 
 
@@ -61,7 +60,7 @@ def test_g19_the_viewer_shows_the_exact_content_a_wrong_hash_is_409_and_the_righ
     assert row["confirmed_via"] == "human_viewer"
 
 
-def test_g19_decline_revoke_and_keep_are_audited_as_the_human(rig: Rig) -> None:
+def test_g19_decline_and_revoke_are_audited_as_the_human(rig: Rig) -> None:
     first = rig.proposal(to="a@example.org").grant.handle  # type: ignore[union-attr]
     assert rig.call("POST", f"/api/grants/{first}/decline", {}).body["state"] == "declined"
     second = rig.engine().propose_standing(
@@ -75,7 +74,6 @@ def test_g19_decline_revoke_and_keep_are_audited_as_the_human(rig: Rig) -> None:
     )
     handle = second.grant.handle  # type: ignore[union-attr]
     rig.call("POST", f"/api/grants/{handle}/confirm", {"content_sha256": second.content_sha256})
-    assert rig.call("POST", f"/api/grants/{handle}/keep", {}).body["state"] == "active"
     assert rig.call("POST", f"/api/grants/{handle}/revoke", {}).body["state"] == "revoked"
     assert rig.call("POST", f"/api/grants/{handle}/revoke", {}).status == 409
     shown = rig.call("GET", f"/api/grants/{handle}").body
@@ -85,40 +83,9 @@ def test_g19_decline_revoke_and_keep_are_audited_as_the_human(rig: Rig) -> None:
     actors = {
         r.actor
         for r in repo.audit_rows(rig.ctx.db)
-        if r.kind in ("grant.declined", "grant.kept", "grant.revoked")
+        if r.kind in ("grant.declined", "grant.revoked")
     }
     assert actors == {"human:viewer"}
-
-
-def test_g14_nothing_the_agent_can_call_activates_a_human_only_grant(rig: Rig) -> None:
-    """The twelve tools, a forged approval and the CLI's tools all fail to confirm."""
-    proposal = rig.proposal(to="not.known@example.org")
-    assert proposal.operation is not None
-    assert proposal.grant is not None
-    grant, operation = proposal.grant.handle, proposal.operation.handle
-    started = rig.app.call("start", {"agent": "agent"})
-    session = started.data.session  # type: ignore[union-attr]
-    evidence = rig.app.call(
-        "keep",
-        {"session": session, "kind": "evidence", "owner": operation, "reason": "x", "text": "yes"},
-    )
-    assert evidence.ok, evidence.error
-    forged = rig.app.call(
-        "propose",
-        {
-            "session": session,
-            "operation": operation,
-            "approval_evidence": evidence.data.handle,  # type: ignore[union-attr]
-        },
-    )
-    assert forged.error is not None
-    assert forged.error.code.value == "grant.human_confirmation_required"
-    assert "token" not in forged.error.fix.lower()
-    done = rig.app.call("do", {"session": session, "operation": operation})
-    assert done.ok is False
-    assert repo.get_grant(rig.ctx.db, grant).state is GrantState.PROPOSED  # type: ignore[union-attr]
-    names = {spec.name.value for spec in TOOLS}
-    assert not {n for n in names if "confirm" in n or "grant" in n or "viewer" in n}
 
 
 def test_g18_the_token_is_in_no_tool_reply_no_audit_row_and_no_viewer_reply(
@@ -142,7 +109,7 @@ def test_g18_the_token_is_in_no_tool_reply_no_audit_row_and_no_viewer_reply(
     confirm = f"/api/grants/{handle}/confirm"
     replies.append(rig.call("POST", confirm, {"content_sha256": "0" * 64}).body)
     replies.append(rig.call("POST", confirm, {"content_sha256": proposal.content_sha256}).body)
-    replies.append(rig.call("POST", f"/api/grants/{handle}/keep", {}, token=None).body)
+    replies.append(rig.call("POST", f"/api/grants/{handle}/revoke", {}, token=None).body)
     rig.call("GET", "/api/uncertain", token="x" + rig.token)
     assert rig.token not in json.dumps(replies)
     assert rig.token not in caplog.text

@@ -232,7 +232,6 @@ class DetectorInput:
     """Events in the label window without a category (pass start only)."""
     complex_decisions: tuple[ComplexDecision, ...] = ()
     grants: tuple[GrantAlert, ...] = ()
-    review_grants: tuple[GrantAlert, ...] = ()
     grant_tidy: EventAttrs | None = None
     operations: tuple[OperationAlert, ...] = ()
     sends: tuple[SendRow, ...] = ()

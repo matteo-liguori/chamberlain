@@ -7,9 +7,8 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from chamberlain.domain.grants import GrantKind, GrantState, Requirement, StandingScope
-from chamberlain.domain.intents import IntentKind, MailSend
-from chamberlain.schema.errors import ErrorCode
-from chamberlain.writes.authorise import (
+from chamberlain.domain.intents import IntentKind, MailMarkRead, MailSend
+from chamberlain.safety.authorise import (
     Allow,
     Decision,
     Deny,
@@ -17,6 +16,7 @@ from chamberlain.writes.authorise import (
     Usage,
     authorise,
 )
+from chamberlain.schema.errors import ErrorCode
 from chamberlain.writes.models import GrantRow, WritePolicy
 from support.write_rig import MAIL
 
@@ -51,7 +51,7 @@ def grant(**kwargs: object) -> GrantRow:
         "source_id": MAIL,
         "title": "t",
         "summary": "",
-        "requirement": Requirement.AGENT_EVIDENCE,
+        "requirement": Requirement.HUMAN_CONFIRMATION,
         "content_sha256": HASH,
         "scope": None,
         "card": None,
@@ -61,8 +61,6 @@ def grant(**kwargs: object) -> GrantRow:
         "confirmed_via": "human_viewer",
         "granted_at": NOW - timedelta(days=1),
         "expires_at": NOW + timedelta(days=5),
-        "review_at": None,
-        "last_reviewed_at": None,
         "ended_at": None,
         "compacted_at": None,
     }
@@ -83,7 +81,7 @@ def test_w20_the_same_inputs_give_the_same_decision() -> None:
 
 def test_w22_a_one_off_for_exactly_this_content_beats_a_standing_grant() -> None:
     chosen = one_off(handle="grant_oneoff0000000a")
-    broad = standing(handle="grant_standing000000a", review_at=NOW + timedelta(days=9))
+    broad = standing(handle="grant_standing000000a")
     decision = decide([broad, chosen])
     assert isinstance(decision, Allow)
     assert decision.grant == "grant_oneoff0000000a"
@@ -124,11 +122,12 @@ def test_g2_g8_only_an_active_unexpired_grant_authorises() -> None:
     assert expired.code is ErrorCode.GRANT_NOT_ACTIVE
 
 
-def test_g8_an_overdue_standing_grant_authorises_nothing_after_the_grace_period() -> None:
-    fresh = standing(review_at=NOW - timedelta(days=13))
-    stale = standing(review_at=NOW - timedelta(days=14))
-    assert isinstance(decide([fresh]), Allow)
-    assert isinstance(decide([stale]), Deny)
+def test_d1_a_grant_the_owner_did_not_confirm_in_the_viewer_authorises_nothing() -> None:
+    """Old rows: a one-off activated by the agent's evidence, or an imported standing grant."""
+    for via in ("agent_evidence", "import"):
+        assert isinstance(decide([one_off(confirmed_via=via)]), Deny)
+        assert isinstance(decide([standing(confirmed_via=via)]), Deny)
+    assert isinstance(decide([standing(expires_at=None)]), Allow)  # no review, no timer (D9)
 
 
 def test_w21_a_reserved_grant_that_lapsed_since_denies() -> None:
@@ -184,19 +183,17 @@ def test_g16_the_200_send_boundary_exempts_only_all_owner_recipients() -> None:
         assert denied.code is ErrorCode.GRANT_LIMIT_REACHED
 
 
-def test_g15_an_unknown_recipient_is_reported_and_needs_the_human() -> None:
+def test_d1_a_send_needs_the_owner_and_an_internal_write_needs_nobody() -> None:
     denied = decide([])
-    assert isinstance(denied, Deny)
-    assert denied.code is ErrorCode.RECIPIENT_UNKNOWN
-    assert denied.requirement is Requirement.HUMAN_CONFIRMATION
-    known = decide([], Usage(known_recipients=frozenset({"friend@example.org"})))
-    assert isinstance(known, Deny)
-    assert known.code is ErrorCode.GRANT_REQUIRED
-    assert known.requirement is Requirement.AGENT_EVIDENCE
+    assert denied == Deny(ErrorCode.GRANT_REQUIRED, Requirement.HUMAN_CONFIRMATION)
+    mark = MailMarkRead(source=MAIL, messages=("msg_0123456789abcdef",))
+    assert authorise(mark, FACTS, [], Usage(), POLICY, NOW) == Allow(None)
+    bound = replace(FACTS, reserved_grant="grant_0123456789abcdef")
+    assert isinstance(authorise(mark, bound, [], Usage(), POLICY, NOW), Deny)
 
 
 grant_strategy = st.builds(
-    lambda kind, state, content_same, expires, review, max_per_day, other_source: grant(
+    lambda kind, state, content_same, expires, max_per_day, other_source: grant(
         handle=f"grant_{kind.value}{state.value}"[:30].ljust(14, "0"),
         kind=kind,
         state=state,
@@ -211,14 +208,12 @@ grant_strategy = st.builds(
             max_per_day=max_per_day,
         ),
         expires_at=NOW + timedelta(hours=expires),
-        review_at=None if review is None else NOW + timedelta(days=review),
         source_id="mail:other" if other_source else MAIL,
     ),
     st.sampled_from(GrantKind),
     st.sampled_from(GrantState),
     st.booleans(),
     st.integers(min_value=-48, max_value=48),
-    st.one_of(st.none(), st.integers(min_value=-40, max_value=40)),
     st.integers(min_value=1, max_value=4),
     st.booleans(),
 )
@@ -255,4 +250,3 @@ def test_w20_property_never_allows_what_the_grant_does_not_cover(
         assert chosen.scope is not None
         assert chosen.scope.max_per_day is not None
         assert recent < chosen.scope.max_per_day
-        assert chosen.review_at is None or chosen.review_at + timedelta(days=14) > NOW

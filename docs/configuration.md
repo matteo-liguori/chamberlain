@@ -40,8 +40,7 @@ sources:                         # id prefix gives the role: mail:, calendar:, c
                                  # calendar. Calendar events carrying the live-test marker are
                                  # also left out of the viewer calendar and the clash check.
 
-grants: {review: monthly}        # off keeps standing permissions until withdrawn
-write_policy: {}                 # optional overrides of the grant rules (G-12a defaults)
+write_policy: {}                 # optional: sends_per_hour, which may only be lowered (default 200)
 budgets: {}                      # optional storage budgets (M-27 defaults)
 
 schedules:                       # scheduled passes; applied at every start
@@ -70,14 +69,6 @@ mail_sync:                       # how fresh Thunderbird's folders must be when 
   time_limit_seconds: 300        # all syncing in one call gives up after this long and goes on (default 300)
   delivery_check: true           # a stale mailbox gets a fallback delivery check (default true)
   delivery_check_seconds: 300    # how long that check waits for its message (default 300)
-
-authorised_senders:              # who may instruct by email (see docs/permissions.md)
-  owner: [you@example.com]       # a verified email from these counts like chat
-  others:
-    - address: assistant@example.com
-      scope: [calendar.create]   # intent kinds, or ask_only
-      note: my PA
-  # trusted_authserv_ids: [mx.google.com, "*.outlook.com"]   # whose Authentication-Results to believe
 
 read_state:                      # when the harness may mark mail read (default: never)
   filing_marks_read: false       # a filing move marks the message read
@@ -126,13 +117,9 @@ mailbox's recent Sent mail holds two copies of one message.
 
 ### `read_state`: marking mail read
 
-Mail stays unread by default. Turning an option on does not allow anything by itself (the agent
-could edit this file). Marking mail read also needs a standing permission for the mailbox with
-"mark read allowed", which only your click in the viewer confirms. When an option is on and the
-mailbox has no such permission, the harness proposes it once (never confirms it) and mail stays
-unread until you click. After you confirm it: with `filing_marks_read`, a filing move marks the
-message read; with `reporting_marks_read`, once a pass's report is kept, the mail that pass was
-shown, handled and reported is marked read. Mail that arrived after the pass showed its batch, and
+Mail stays unread by default. Marking mail read reaches no one, so it needs no permission: with
+`filing_marks_read`, a filing move marks the message read; with `reporting_marks_read`, once a
+pass's report is kept, the mail that pass was shown, handled and reported is marked read. Mail that arrived after the pass showed its batch, and
 mail no pass handled, is never touched. Each message is tried once; results are per message in the
 usual write record. `chamberlain import` sets both options from the old settings
 `filing_changes_read_state` and `reporting_marks_read`.
@@ -179,8 +166,8 @@ live_test:
       invitee_mail: mail:home        # optional: the owned mailbox the invitation scenarios invite
       invitee_calendar: calendar:home  # optional: that account's calendar (answers the invitation)
     calendar:home: {}
-  approve_calendar_edits: false      # true: the runner records per-operation evidence citing this
-                                     # setting, so calendar update and delete tests run unattended
+  approve_calendar_edits: false      # true: the calendar scenarios run (they create, change and
+                                     # delete marked events); otherwise they are skipped
   arrival_wait_seconds: 120          # how long to wait for a sent message to arrive
 ```
 

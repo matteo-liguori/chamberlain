@@ -75,6 +75,7 @@
         if (V.chat && V.chat.trackEditing) V.chat.trackEditing(editing, readText, ask.title);
       });
       var send = button("Hold to send", null, true);
+      if (ask.new_recipients && ask.new_recipients.length) send.title = "New recipient: " + ask.new_recipients.join(", ");
       var progress = el("progress", { value: "0", max: String(HOLD_MS), "aria-label": "Send hold progress" });
       actions.appendChild(progress);
       button("Ask for changes", function () {

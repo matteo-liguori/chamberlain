@@ -11,11 +11,13 @@ from chamberlain.memory import repo as memory_repo
 from chamberlain.memory.cards import CardService
 from chamberlain.runs import appointments
 from chamberlain.runs.report_repo import waiting_for_owner
+from chamberlain.safety import approvals as confirm
+from chamberlain.safety.policy import recipients_of
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
 from chamberlain.surface.viewer.routes import Request
-from chamberlain.writes import confirm, held, repo
+from chamberlain.writes import held, repo
 from chamberlain.writes.control import release_holds
 from chamberlain.writes.core import Engine
 from chamberlain.writes.models import GrantRow, OperationRow
@@ -84,6 +86,7 @@ def _draft_card(ctx: Context, grant: GrantRow, op: OperationRow) -> dict[str, An
     parent = _action(ctx, grant.action) if grant.action else None
     related = _action_card(ctx, *parent) if parent else {}
     headers, _ = describe_intent(intent.model_copy(update={"body": ""}), limit=None, refs=op.refs())
+    known = repo.known_recipients(ctx.db, op.source_id)
     return related | {
         "handle": grant.handle,
         "kind": "draft",
@@ -94,6 +97,8 @@ def _draft_card(ctx: Context, grant: GrantRow, op: OperationRow) -> dict[str, An
         "headers": headers,
         "body": intent.body,
         "body_format": intent.body_format,
+        # Addresses the owner has never written to: the approve button warns of them (Q3).
+        "new_recipients": sorted({a.lower() for a in recipients_of(intent)} - known),
     }
 
 
@@ -235,7 +240,7 @@ def _send(request: Request, handle: str, data: dict[str, Any]) -> dict[str, Any]
         if edit is not None:
             grant = held.edit_draft(engine, grant, op, edit)
         approved = confirm.confirm_grant(
-            ctx, grant.handle, {"content_sha256": grant.content_sha256}, policy
+            ctx, grant.handle, {"content_sha256": grant.content_sha256}
         )
     sent = held.send_approved(ctx, approved, policy)
     if sent is None:
@@ -247,12 +252,12 @@ def _send(request: Request, handle: str, data: dict[str, Any]) -> dict[str, Any]
 
 def discard(request: Request) -> dict[str, Any]:
     """`POST /api/owner/<grant>/discard`: decline a held draft."""
-    ctx, handle, data, policy = request.ctx, request.match["handle"], request.json, request.policy
+    ctx, handle, data = request.ctx, request.match["handle"], request.json
     grant, _ = _pending(ctx, handle)
     confirm.check_content(ctx, grant, data.get("content_sha256"))
     with transaction(ctx.db):
         grant, op = _pending(ctx, handle)
-        confirm.decline_grant(ctx, handle, policy)
+        confirm.decline_grant(ctx, handle)
         release_holds(ctx.services.artifacts, op)
         if grant.action and not _has_held_draft(ctx, grant.action):
             CardService(ctx.db, ctx.clock).finish_action(

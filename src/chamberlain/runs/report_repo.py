@@ -175,14 +175,6 @@ def held_drafts(db: sqlite3.Connection) -> set[str]:
 
 
 @dataclass(frozen=True)
-class ReviewGrant:
-    handle: str
-    title: str
-    source: str
-    review_at: str
-
-
-@dataclass(frozen=True)
 class OwnerAsk:
     action: str
     card: str
@@ -207,16 +199,6 @@ def waiting_for_owner(db: sqlite3.Connection, now: str) -> list[OwnerAsk]:
         OwnerAsk(r["handle"], r["card"], r["title"], r["card_title"], r["created_at"], r["ask"])
         for r in rows
     ]
-
-
-def grants_due_for_review(db: sqlite3.Connection, now: str) -> list[ReviewGrant]:
-    rows = db.execute(
-        "SELECT handle, title, source_id, review_at FROM grants WHERE state IN "
-        "('active', 'suspended') AND review_at IS NOT NULL AND review_at <= ? "
-        "ORDER BY review_at, handle",
-        (now,),
-    )
-    return [ReviewGrant(r["handle"], r["title"], r["source_id"], r["review_at"]) for r in rows]
 
 
 # --- local events the owner adds in the viewer ---------------------------------------------------

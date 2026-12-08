@@ -17,7 +17,7 @@ from chamberlain.connections import (
 )
 from chamberlain.connections.build import build_router, build_runtime
 from chamberlain.connections.load import dump_connections, profile_path, set_agent
-from chamberlain.domain.grants import Requirement
+from chamberlain.limits import SENDS_PER_HOUR
 from chamberlain.ports.clock import ManualClock
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from support.memory_secrets import MemorySecrets
@@ -40,7 +40,6 @@ def test_s16_s17_a_missing_profile_is_an_empty_one_and_3_related_checks(
         "calendar:primary",
         "calendar:work",
     ]
-    assert runtime.policy.send_known is Requirement.HUMAN_CONFIRMATION
     assert runtime.policy.sends_per_hour == 10
     assert runtime.policy.zone == "Europe/London"
 
@@ -105,16 +104,9 @@ def test_s16_a_yaml_syntax_error_is_config_invalid(data_root: Path) -> None:
     assert raised.value.code is ErrorCode.CONFIG_INVALID
 
 
-def test_g12_s16_the_policy_cannot_loosen_a_mandatory_row_and_1_related_checks(
+def test_s16_disabled_sources_get_no_connector(
     data_root: Path, secrets: MemorySecrets, clock: ManualClock
 ) -> None:
-    # g12_the_policy_cannot_loosen_a_mandatory_row
-    connections = parse_connections({"write_policy": {"other": "none"}})
-    with pytest.raises(ChamberlainError) as raised:
-        build_runtime(connections, Path("unused"), ManualClock())
-    assert raised.value.code is ErrorCode.CONFIG_INVALID
-
-    # s16_disabled_sources_get_no_connector
     document = full_profile()
     document["sources"]["calendar:icloud"]["enabled"] = False
     write_profile(data_root, document)
@@ -219,45 +211,19 @@ def test_s16_a_malformed_profile_stops_open_app_before_the_and_1_related_checks(
         app.close()
 
 
-def test_authorised_senders_in_the_profile_reach_the_and_1_related_checks(
-    data_root: Path,
-) -> None:
-    # authorised_senders_in_the_profile_reach_the_store_at_start
-    from chamberlain.connections import open_app
-    from chamberlain.store.schema import AUTHORISED_SENDERS_KEY, get_state
-
+def test_a_profile_with_the_retired_permission_settings_still_loads(data_root: Path) -> None:
+    """The word-in-chat tier, the monthly review and authorised senders are gone (D1, D2, D9);
+    a profile that still names them must not stop the owner's install from starting."""
     write_profile(
         data_root,
         {
             "version": 1,
-            "authorised_senders": {
-                "owner": ["Me@Example.org"],
-                "others": [{"address": "pa@example.org", "scope": ["ask_only"], "note": "PA"}],
-            },
+            "write_policy": {"send_known": "human_confirmation", "other": "agent_evidence"},
+            "grants": {"review": "monthly"},
+            "authorised_senders": {"owner": ["me@example.org"]},
         },
     )
-    app = open_app(data_root)
-    try:
-        stored = get_state(app.context.db, AUTHORISED_SENDERS_KEY)
-    finally:
-        app.close()
-    assert stored is not None
-    assert "me@example.org" in stored
-    assert "pa@example.org" in stored
-
-    # a_bad_authorised_sender_scope_is_config_invalid
-    write_profile(
-        data_root,
-        {
-            "version": 1,
-            "authorised_senders": {
-                "others": [{"address": "a@example.org", "scope": ["everything"]}]
-            },
-        },
-    )
-    with pytest.raises(ChamberlainError) as raised:
-        load_connections(data_root)
-    assert raised.value.code is ErrorCode.CONFIG_INVALID
+    assert load_connections(data_root).write_policy.sends_per_hour == SENDS_PER_HOUR
 
 
 def test_s16_the_stored_binding_of_every_kind_keeps_its_field_order() -> None:

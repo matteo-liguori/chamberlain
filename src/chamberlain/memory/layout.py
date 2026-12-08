@@ -42,7 +42,7 @@ FILES: dict[str, tuple[str, ...]] = {
         "viewer-requests.json",
         "viewer-launch.json",
         "viewer-restart.json",
-        "viewer.token",  # writes/confirm.py
+        "viewer.token",  # safety/approvals.py
         "*.tmp",  # atomic writes; the sweeper's `rotate` deletes them after an hour
         "thunderbird-closed",  # connectors/thunderbird/update.py
         "livetest-fault.json",  # livetest/env.py, consumed by the native host

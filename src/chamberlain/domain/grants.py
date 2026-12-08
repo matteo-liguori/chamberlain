@@ -21,15 +21,11 @@ class GrantKind(StrEnum):
     STANDING = "standing"
 
 
-class GrantReview(StrEnum):
-    OFF = "off"
-    MONTHLY = "monthly"
-
-
 class GrantState(StrEnum):
     PROPOSED = "proposed"
     ACTIVE = "active"
     SUSPENDED = "suspended"
+    """Old rows only: the monthly review is gone (D9). It authorises nothing and can be revoked."""
     SPENT = "spent"
     REVOKED = "revoked"
     EXPIRED = "expired"
@@ -51,16 +47,16 @@ GRANT_TRANSITIONS: dict[GrantState, frozenset[GrantState]] = {
 }
 
 
+# Old rows may still say `agent_evidence` (the retired tier, D1): they read as human_confirmation.
 class Requirement(StrEnum):
-    """What it takes to activate a grant (G-12 to G-14)."""
+    """What a write needs: nothing, or the owner."""
 
     NONE = "none"
-    AGENT_EVIDENCE = "agent_evidence"
     HUMAN_CONFIRMATION = "human_confirmation"
 
 
+# Old rows may also say `agent_evidence`: such a grant authorises nothing (D1).
 class ConfirmedVia(StrEnum):
-    AGENT_EVIDENCE = "agent_evidence"
     HUMAN_VIEWER = "human_viewer"
     IMPORT = "import"
 

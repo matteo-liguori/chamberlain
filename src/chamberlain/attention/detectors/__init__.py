@@ -19,7 +19,6 @@ DETECTORS: dict[EventKind, Detector] = {
     EventKind.CARD_REVIEW_DUE: due.card_review_due,
     EventKind.CARD_ROTATION_DUE: due.card_rotation_due,
     EventKind.GRANT_NEEDED: operations.grant_needed,
-    EventKind.GRANT_REVIEW_DUE: operations.grant_review_due,
     EventKind.GRANT_TIDY_DUE: operations.grant_tidy_due,
     EventKind.OPERATION_UNCERTAIN: operations.operation_uncertain,
     EventKind.SEND_MISSING: operations.send_missing,

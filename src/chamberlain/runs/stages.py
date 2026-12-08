@@ -34,7 +34,6 @@ KINDS_BY_STAGE: Final[dict[StageName, tuple[str, ...]]] = {
         "update.available",
         "harness.review",
         "grant.tidy_due",
-        "grant.review_due",
     ),
     "report": ("report.due", "schedule.pass_due", "source.stale", "source.sign_in_needed"),
 }
@@ -103,7 +102,6 @@ _LABELS: Final[dict[str, tuple[str, str]]] = {
     "update.available": ("update notice", "update notices"),
     "harness.review": ("harness review", "harness reviews"),
     "grant.tidy_due": ("permission tidy-up", "permission tidy-ups"),
-    "grant.review_due": ("permission review", "permission reviews"),
     "source.stale": ("source problem", "source problems"),
     "source.sign_in_needed": ("sign-in problem", "sign-in problems"),
 }

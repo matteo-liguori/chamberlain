@@ -23,7 +23,6 @@ from chamberlain.connections.model import (
     WritePolicyConfig,
 )
 from chamberlain.connectors.caldav.credentials import credential_name
-from chamberlain.domain.grants import Requirement
 from chamberlain.domain.read_state import ReadStateConfig
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain_dev.importer.old import Json, OldInstallation
@@ -32,7 +31,6 @@ from chamberlain_dev.importer.report import ImportReport
 ICLOUD_ROOT_URL = "https://caldav.icloud.com/"
 DEFAULT_ZONE = "Europe/London"
 """The old harness's default zone, used when neither file names one."""
-ASK_EVERY_TIME = "ask-every-time"
 _DEFAULT_PROVIDERS = {
     "calendar:work": "outlook",
     "calendar:primary": "google",
@@ -110,17 +108,12 @@ def _permission_defaults(old: OldInstallation) -> dict[str, Any]:
 
 
 def _policy(old: OldInstallation, report: ImportReport) -> WritePolicyConfig:
+    """Sending and calendar writes that reach people always ask the owner now (D1)."""
     merged = _permission_defaults(old)
-    send = Requirement.AGENT_EVIDENCE
-    other = Requirement.AGENT_EVIDENCE
-    if merged.get("sending") == ASK_EVERY_TIME:
-        send = Requirement.HUMAN_CONFIRMATION
-    if merged.get("calendar_writes") == ASK_EVERY_TIME:
-        other = Requirement.HUMAN_CONFIRMATION
     ignored = sorted(set(merged) - {"sending", "calendar_writes", *READ_SETTINGS})
     if ignored:
         report.unmapped_settings["permission_defaults"] = {k: merged[k] for k in ignored}
-    return WritePolicyConfig(send_known=send, other=other)
+    return WritePolicyConfig()
 
 
 READ_SETTINGS = ("filing_changes_read_state", "reporting_marks_read")

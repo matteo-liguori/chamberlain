@@ -5,10 +5,10 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Final
 
-from chamberlain.domain.grant_rules import intent_hash
 from chamberlain.domain.intents import OutsideAction
 from chamberlain.domain.operations import TERMINAL_STATES, OperationState
 from chamberlain.domain.timefmt import ts
+from chamberlain.safety.policy import intent_hash
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.writes import core, repo
 from chamberlain.writes.models import OperationRow

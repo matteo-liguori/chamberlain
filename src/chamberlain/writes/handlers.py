@@ -89,12 +89,9 @@ def make_handlers(pause: Callable[[float], None] | None = None) -> dict[ToolName
             proposal = resend.propose_redo(
                 eng, request.redo_of, card=request.card, evidence=request.evidence
             )
-        elif request.standing is not None:
-            proposal = eng.propose_standing(request.standing, card=request.card)
         else:
-            assert request.operation is not None
-            assert request.approval_evidence is not None
-            proposal = eng.attach_approval(request.operation, request.approval_evidence)
+            assert request.standing is not None
+            proposal = eng.propose_standing(request.standing, card=request.card)
         steps: tuple[NextStep, ...] = ()
         if proposal.ready and proposal.operation is not None:
             steps = (

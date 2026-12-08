@@ -21,7 +21,7 @@ from chamberlain_dev.livetest.markers import CARD_TITLE, grant_title
 from chamberlain_dev.livetest.model import Status
 from chamberlain_dev.livetest.runner import RunOptions, execute, open_lab
 
-LIVETEST = Path(__file__).resolve().parents[2] / "src" / "chamberlain" / "livetest"
+LIVETEST = Path(__file__).resolve().parents[2] / "dev" / "src" / "chamberlain_dev" / "livetest"
 FORBIDDEN_NAMES = {
     "confirm_grant",
     "decline_grant",
@@ -51,7 +51,7 @@ def test_the_runner_cannot_confirm() -> None:
             offenders += [
                 f"{path.name}: {name}"
                 for name in names
-                if name.startswith("chamberlain.writes.confirm") or name in FORBIDDEN_NAMES
+                if name.startswith("chamberlain.safety.approvals") or name in FORBIDDEN_NAMES
             ]
     assert not offenders
 

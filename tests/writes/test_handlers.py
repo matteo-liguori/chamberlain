@@ -4,11 +4,9 @@ import json
 from typing import Any
 
 from chamberlain.app.core import App
-from chamberlain.domain.grants import Requirement
 from chamberlain.writes.handlers import make_handlers
-from chamberlain.writes.models import WritePolicy
 from chamberlain_dev.fakes import Fault
-from support.write_rig import MAIL, SESSION, WriteRig, make_rig
+from support.write_rig import MAIL, SESSION, WriteRig
 
 INTENT = {
     "kind": "mail.send",
@@ -19,17 +17,9 @@ INTENT = {
 }
 
 
-def test_handlers_use_the_policy_on_the_current_context() -> None:
-    rig = make_rig(policy=WritePolicy(send_known=Requirement.HUMAN_CONFIRMATION))
-    try:
-        rig.know("friend@example.org")
-        response = App(rig.ctx, make_handlers()).call(
-            "propose", {"session": SESSION, "intent": INTENT}
-        )
-        assert response.data is not None
-        assert response.data.model_dump()["requirement"] == Requirement.HUMAN_CONFIRMATION
-    finally:
-        rig.close()
+def owner_approves(rig: WriteRig, op: str) -> None:
+    row = rig.engine().get(op)
+    rig.approve(rig.engine().proposal_for(row, row.intent()))
 
 
 class Recorder:
@@ -61,8 +51,7 @@ def test_e11_e12_the_uncertain_error_never_claims_to_be_retryable(rig: WriteRig)
     rig.know("friend@example.org")
     rec = Recorder(rig)
     op = rec.call("propose", "propose", {"intent": INTENT})["data"]["operation"]
-    evidence = rig.evidence.add(text="Yes.", owner=op, session=SESSION)
-    rec.call("approve", "propose", {"operation": op, "approval_evidence": evidence})
+    owner_approves(rig, op)
     rig.fake.arm(Fault.LOSE_BEFORE_APPLY)
     reply = rec.call("do", "do", {"operation": op})
     assert reply["error"]["category"] == "uncertain"
@@ -77,8 +66,7 @@ def test_w14_a_send_that_is_only_client_verified_is_called_submitted_never_deliv
     rig.know("friend@example.org")
     rec = Recorder(rig)
     op = rec.call("propose", "propose", {"intent": INTENT})["data"]["operation"]
-    evidence = rig.evidence.add(text="Yes.", owner=op, session=SESSION)
-    rec.call("approve", "propose", {"operation": op, "approval_evidence": evidence})
+    owner_approves(rig, op)
     rig.fake.arm(Fault.STALE, 10)
     done = rec.call("do", "do", {"operation": op})
     text = json.dumps(done).lower()

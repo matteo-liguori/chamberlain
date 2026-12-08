@@ -34,8 +34,7 @@ def raise_when_due(ctx: Context) -> None:
         grants = [
             g
             for g in grants_in_states(ctx.db, (GrantState.ACTIVE,))
-            if ctx.write_policy.standing_available(g, now)
-            and not kept_recently(ctx, g.handle)  # the owner chose Keep lately
+            if g.in_force(now) and not kept_recently(ctx, g.handle)  # the owner chose Keep lately
         ]
         since, until = ts(now - _INTERVAL), ts(now)
         counts = grant_uses_in_window(ctx.db, (g.handle for g in grants), since, until)

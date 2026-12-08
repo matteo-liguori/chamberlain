@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import TextIO
 
 from chamberlain.cleanup.rules import only_source
-from chamberlain.cleanup.run import propose_grants, run_cleanup
+from chamberlain.cleanup.run import run_cleanup
 from chamberlain.connections import load_connections, open_app
 from chamberlain.schema.errors import ChamberlainError
 from chamberlain.surface.commands.base import (
@@ -19,13 +19,13 @@ from chamberlain.surface.commands.base import (
 
 
 def _arguments(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("action", choices=["plan", "grant", "run"])
+    parser.add_argument("action", choices=["plan", "run"])
     parser.add_argument("--source", help="apply the configured rules only to this mailbox")
 
 
 @rooted(plain=True)
 def _cleanup(root: Path, args: argparse.Namespace, out: TextIO) -> int:
-    """`plan` counts, `grant` proposes the owner's grant, `run` moves to Trash (docs/cleanup.md)."""
+    """`plan` counts, `run` moves to Trash (docs/cleanup.md)."""
     try:
         connections = load_connections(root)
         config = connections.cleanup
@@ -42,11 +42,6 @@ def _cleanup(root: Path, args: argparse.Namespace, out: TextIO) -> int:
                 out.write("No cleanup rules in connections.yaml (see docs/cleanup.md).\n")
             return EXIT_OK
         with closing(open_app(root)) as app:
-            if args.action == "grant":
-                for source, state, handle in propose_grants(app.context, config):
-                    out.write(f"{source}: {state} {handle}\n")
-                out.write("Confirm each waiting grant in the viewer (chamberlain viewer).\n")
-                return EXIT_OK
             report = run_cleanup(app.context, config, dry_run=args.action == "plan")
     except ChamberlainError as error:
         return plain_fail(out, error)
@@ -56,7 +51,7 @@ def _cleanup(root: Path, args: argparse.Namespace, out: TextIO) -> int:
 
 CLEANUP = Command(
     "cleanup",
-    "move old mail to Trash by the cleanup rules (plan, grant or run)",
+    "move old mail to Trash by the cleanup rules (plan or run)",
     _cleanup,
     _arguments,
 )

@@ -14,8 +14,8 @@ from chamberlain.app.context import Context
 from chamberlain.domain.grants import GrantKind, GrantState, StandingScope
 from chamberlain.domain.intents import IntentKind
 from chamberlain.domain.mail import Folder, FolderRole
+from chamberlain.safety.grants import GrantService
 from chamberlain.writes import repo
-from chamberlain.writes.grants import GrantService
 from chamberlain.writes.models import GrantRow
 
 log = logging.getLogger("chamberlain.writes")
@@ -73,5 +73,5 @@ def active_grant(ctx: Context, scope: StandingScope) -> GrantRow | None:
 def propose_missing(ctx: Context, scope: StandingScope) -> str | None:
     """Propose the grant when this mailbox has never had one with this scope, in any state
     (a declined or revoked one is not proposed again). Returns the handle proposed."""
-    service = GrantService(ctx.db, ctx.clock, ctx.services.audit, ctx.write_policy)
+    service = GrantService(ctx.db, ctx.clock, ctx.services.audit)
     return service.propose_standing_once(scope, ACTOR)

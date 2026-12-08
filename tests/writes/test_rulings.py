@@ -8,7 +8,6 @@ from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
 from chamberlain.domain.canonical import sha256_text
-from chamberlain.domain.grant_rules import intent_hash
 from chamberlain.domain.grants import StandingScope
 from chamberlain.domain.intents import IntentKind, MailDraftSave, MailSend
 from chamberlain.domain.operations import (
@@ -21,11 +20,12 @@ from chamberlain.domain.operations import (
     Verification,
 )
 from chamberlain.memory.reading import open_handle
+from chamberlain.safety.approvals import confirm_grant
+from chamberlain.safety.policy import intent_hash
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.schema.tools import OpenRequest, OpenResponse
 from chamberlain.writes import repo
 from chamberlain.writes.audit import verify
-from chamberlain.writes.confirm import confirm_grant
 from chamberlain.writes.core import (
     ALLOW_DUPLICATE_REF,
     CALENDAR_SETTLE_ATTEMPTS,
@@ -201,7 +201,6 @@ def test_r3_allow_duplicate_reaches_prepare_only_for_a_grant_that_sets_it(rig: W
         rig.engine().ctx,
         standing.grant.handle,
         {"content_sha256": standing.content_sha256},
-        rig.policy,
     )
     proposal = rig.engine().propose_intent(rig.send(subject="Another"))
     assert proposal.ready
@@ -216,7 +215,7 @@ def test_r3_allow_duplicate_reaches_prepare_only_for_a_grant_that_sets_it(rig: W
 def test_r4_a_draft_save_returns_a_handle_for_what_it_produced(rig: WriteRig) -> None:
     draft = MailDraftSave(source=MAIL, to=("a@example.org",), subject="Draft", body="b")
     proposal = rig.engine().propose_intent(draft)
-    approved = rig.agent_approves(proposal)
+    approved = rig.approve(proposal)
     assert approved.operation is not None
     done = rig.engine().do(approved.operation.handle)
     view = rig.engine().view(done)
@@ -338,7 +337,7 @@ def test_r6_mail_gives_up_after_three_attempts_and_stays_uncertain(rig: WriteRig
 
 def test_r6_calendar_keeps_trying_for_up_to_a_minute(rig: WriteRig) -> None:
     proposal = rig.engine().propose_intent(rig.event("Retry lunch"))
-    approved = rig.agent_approves(proposal)
+    approved = rig.approve(proposal)
     assert approved.operation is not None
     unknown = ReconcileResult(status=ReconcileStatus.UNKNOWN)
     rig.calendar.reconcile_script = [unknown] * 30

@@ -17,7 +17,6 @@ from chamberlain.domain.intents import (
     CalendarUpdate,
     IntentKind,
     MailDraftUpdate,
-    MailMarkRead,
     MailMove,
     MailTrash,
     OutsideAction,
@@ -31,10 +30,10 @@ from chamberlain.domain.operations import (
     ReconcileResult,
     ReconcileStatus,
 )
-from chamberlain.domain.permissions import recipients_of
 from chamberlain.domain.recurrence import describe
 from chamberlain.ports.calendar import CalendarPort
 from chamberlain.ports.mail import MailPort
+from chamberlain.safety.policy import recipients_of
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.schema.safelog import log_failure
 from chamberlain.writes import read_state
@@ -178,12 +177,7 @@ def locate(ctx: Context, intent: WriteIntent) -> Located:
     )
 
 
-def complete(
-    ctx: Context,
-    intent: WriteIntent,
-    located: Located,
-    card: str | None = None,
-) -> WriteIntent:
+def complete(ctx: Context, intent: WriteIntent, located: Located) -> WriteIntent:
     # Whatever the agent put in a harness-completed field is dropped before hashing (W-1, W-2).
     completed: dict[str, object] = {}
     completed.update(dict.fromkeys(HARNESS_COMPLETED_FIELDS & type(intent).model_fields.keys()))
@@ -198,7 +192,7 @@ def complete(
             )
         completed["from_folder"] = folders.pop()
     if isinstance(intent, MailMove) and not intent.mark_read:
-        completed["mark_read"] = _filing_marks_read(ctx, intent, card)
+        completed["mark_read"] = read_state.options(ctx.db).filing_marks_read
     if isinstance(intent, CalendarRespond):
         completed["organiser"] = located.organiser
     if isinstance(intent, CalendarCreate | CalendarUpdate):
@@ -210,30 +204,12 @@ def complete(
     return intent.model_copy(update=completed)
 
 
-def _filing_marks_read(ctx: Context, move: MailMove, card: str | None) -> bool:
-    """The filing preference acts only through an active read-state grant (G-24)."""
-    if not read_state.options(ctx.db).filing_marks_read:
-        return False
-    source = move.source
-    if (
-        read_state.active_grant(ctx, MailMarkRead(source=source, messages=move.messages), card=card)
-        is not None
-    ):
-        return True
-    read_state.propose_missing(
-        ctx.db, ctx.clock, ctx.services.audit, [source], policy=ctx.write_policy
-    )
-    return False
-
-
-def prepare_intent(
-    ctx: Context, intent: WriteIntent, card: str | None = None
-) -> tuple[WriteIntent, Located]:
+def prepare_intent(ctx: Context, intent: WriteIntent) -> tuple[WriteIntent, Located]:
     caps = capabilities(ctx, intent.source, intent.kind)
     cap = require_write(caps, intent.kind)
     located = locate(ctx, intent)
     _check_calendar_features(caps, intent, located)
-    completed = complete(ctx, intent, located, card)
+    completed = complete(ctx, intent, located)
     _check_limits(ctx, completed, cap)
     return completed, located
 

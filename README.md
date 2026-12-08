@@ -91,7 +91,7 @@ v1 folder is only read, never changed, and it stays the fallback until you switc
 
 - How it works: [docs/design.md](docs/design.md)
 - What the agent may never do, and why mail cannot talk it into anything: [docs/safety.md](docs/safety.md)
-- When you need to click, standing permissions, known recipients and authorised senders: [docs/permissions.md](docs/permissions.md)
+- When you need to click, standing permissions and known recipients: [docs/permissions.md](docs/permissions.md)
 - Working with an agent: [docs/agents.md](docs/agents.md)
 - Third-party notices (the optional voice-input model is CC-BY-4.0): [NOTICE.md](NOTICE.md)
 

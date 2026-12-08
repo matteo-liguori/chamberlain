@@ -34,7 +34,6 @@ from chamberlain.connections.model import (
     ThunderbirdMailSource,
     TickConfig,
 )
-from chamberlain.domain.senders import AuthorisedSenders
 from chamberlain.ports.clock import ManualClock, SystemClock
 from chamberlain_dev.fakes import FakeProvider
 
@@ -104,7 +103,6 @@ def profile(
     sources: dict[str, SourceConfig],
     *,
     timezone: str = "UTC",
-    senders: AuthorisedSenders | None = None,
 ) -> Connections:
     """What a real installation's profile looks like, with a pass that fell due an hour ago. The
     bridge is the scenario root's own, where no Thunderbird listens."""
@@ -119,7 +117,6 @@ def profile(
         schedules=(
             ScheduleConfig(name=PASS_NAME, kind="mail", at=f"{due:%H:%M}", presync_minutes=0),
         ),
-        authorised_senders=senders or AuthorisedSenders(),
         sources=sources,
     )
 

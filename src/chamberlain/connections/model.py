@@ -17,9 +17,7 @@ from chamberlain.connectors.google_calendar.config import GoogleBinding
 from chamberlain.connectors.thunderbird.calendar import OwlBinding
 from chamberlain.connectors.thunderbird.contacts import ContactsBinding
 from chamberlain.connectors.thunderbird.mail_reads import ThunderbirdBinding
-from chamberlain.domain.grants import GrantReview, Requirement
 from chamberlain.domain.read_state import ReadStateConfig
-from chamberlain.domain.senders import AuthorisedSenders
 from chamberlain.limits import CARD_ARTIFACT_BYTES, SENDS_PER_HOUR, TOTAL_ARTIFACT_BYTES
 from chamberlain.schema.base import Model, SourceId
 
@@ -77,17 +75,18 @@ ROLE_OF_KIND: dict[str, str] = {
 
 
 class WritePolicyConfig(Model):
-    """The configurable part of authority (G-12, G-16). It may only tighten."""
+    """The hourly send cap. It may only tighten."""
 
-    send_known: Requirement = Requirement.AGENT_EVIDENCE
-    other: Requirement = Requirement.AGENT_EVIDENCE
     sends_per_hour: int = Field(default=SENDS_PER_HOUR, ge=1, le=SENDS_PER_HOUR)
 
-
-class GrantConfig(Model):
-    """Standing permission timers (G-5 to G-8)."""
-
-    review: GrantReview = GrantReview.MONTHLY
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_retired_tiers(cls, data: Any) -> Any:
+        """`send_known` and `other` set the retired "word in chat" tier (D1): a profile that
+        still has them loads. (`grants` and `authorised_senders` are ignored top-level keys.)"""
+        if isinstance(data, dict):
+            data = {k: v for k, v in data.items() if k not in ("send_known", "other")}  # pyright: ignore[reportUnknownVariableType]
+        return data
 
 
 class BudgetsConfig(Model):
@@ -192,7 +191,6 @@ class Connections(Model):
     version: Literal[1] = PROFILE_VERSION
     timezone: str = "UTC"
     write_policy: WritePolicyConfig = WritePolicyConfig()
-    grants: GrantConfig = GrantConfig()
     budgets: BudgetsConfig = BudgetsConfig()
     bridge_dir: str | None = None
     """Where the Thunderbird bridge keeps its runtime file; default `<data root>/bridge`."""
@@ -205,7 +203,6 @@ class Connections(Model):
     review: ReviewConfig = ReviewConfig()
     tick: TickConfig = TickConfig()
     viewer: ViewerConfig = ViewerConfig()
-    authorised_senders: AuthorisedSenders = AuthorisedSenders()
     sources: dict[SourceId, SourceConfig] = Field(default_factory=dict)
 
     @model_validator(mode="after")

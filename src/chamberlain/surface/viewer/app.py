@@ -195,12 +195,12 @@ class ViewerApp:
                 rf"/api/owner/(?P<handle>{ACTION})/(?P<response>seen|done|decline)",
                 owner_api.respond,
             ),
-            # grants: listing, exact content, confirm, decline, revoke, keep
+            # grants: listing, exact content, confirm, decline, revoke
             route("GET", "/api/grants", grants_api.listing),
             route("GET", rf"/api/grants/(?P<handle>{GRANT})", grants_api.show),
             route(
                 "POST",
-                rf"/api/grants/(?P<handle>{GRANT})/(?P<action>confirm|decline|revoke|keep)",
+                rf"/api/grants/(?P<handle>{GRANT})/(?P<action>confirm|decline|revoke)",
                 grants_api.act,
             ),
             # larger card limits

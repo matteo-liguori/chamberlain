@@ -102,7 +102,6 @@ SYSTEM_KEYS: frozenset[str] = frozenset(
         "writes.audit_checkpoint_hash",
         "writes.audit_head",
         "app.installed_version",
-        "app.authorised_senders",
         "app.mail_sync",
         "app.read_state",
         "importer.last_import",
@@ -120,8 +119,6 @@ SYSTEM_KEYS: frozenset[str] = frozenset(
     }
 )
 """The closed key set of `system_state` (M-2). Prefix is the writing track."""
-AUTHORISED_SENDERS_KEY = "app.authorised_senders"
-"""The profile's `authorised_senders`, mirrored at every start for the tools that check email."""
 READ_STATE_KEY = "app.read_state"
 """The profile's `read_state` options, mirrored at every start (docs/configuration.md)."""
 DELIVERY_CHECK_KEY = "attention.delivery_check"

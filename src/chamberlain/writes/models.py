@@ -1,7 +1,7 @@
 """Plain data the writes track passes around: policy, rows, stored receipts.
 
 Rows are read from the
-store by `repo.py`; the pure rules in `authorise.py` see only these values.
+store by `repo.py`; the pure rules in `safety/authorise.py` see only these values.
 """
 
 import json
@@ -11,11 +11,9 @@ from zoneinfo import ZoneInfo
 
 from pydantic import Field, TypeAdapter
 
-from chamberlain.domain.grant_rules import check_config_requirement, suspend_at
 from chamberlain.domain.grants import (
     ConfirmedVia,
     GrantKind,
-    GrantReview,
     GrantState,
     Requirement,
     StandingScope,
@@ -31,18 +29,13 @@ _INTENT: TypeAdapter[WriteIntent] = TypeAdapter(WriteIntent)
 
 @dataclass(frozen=True)
 class WritePolicy:
-    """The configurable part of authority (G-12, G-16, G-6)."""
+    """The configurable part of sending: the hourly cap, which may only tighten, and the zone."""
 
-    send_known: Requirement = Requirement.AGENT_EVIDENCE
-    other: Requirement = Requirement.AGENT_EVIDENCE
     sends_per_hour: int = SENDS_PER_HOUR
     zone: str = "UTC"
-    grant_review: GrantReview = GrantReview.MONTHLY
 
     def __post_init__(self) -> None:
         try:
-            check_config_requirement(self.send_known)
-            check_config_requirement(self.other)
             ZoneInfo(self.zone)
         except (ValueError, KeyError) as error:
             raise ChamberlainError(
@@ -52,26 +45,6 @@ class WritePolicy:
             raise ChamberlainError(
                 ErrorCode.CONFIG_INVALID, "The send limit may only be tightened."
             )
-
-    def standing_available(self, grant: "GrantRow", now: datetime) -> bool:
-        """Can this confirmed standing row be used at the given instant?"""
-        return (
-            grant.state is GrantState.ACTIVE
-            and grant.confirmed_standing
-            and (
-                # Switching review off never revives a grant whose expiry has already passed.
-                (
-                    self.grant_review is GrantReview.OFF
-                    and (grant.expires_at is None or grant.expires_at > now)
-                )
-                or (
-                    self.grant_review is not GrantReview.OFF
-                    and grant.expires_at is not None
-                    and grant.expires_at > now
-                    and (grant.review_at is None or suspend_at(grant.review_at) > now)
-                )
-            )
-        )
 
     @property
     def tz(self) -> ZoneInfo:
@@ -96,14 +69,10 @@ class GrantRow:
     confirmed_via: str | None
     granted_at: datetime | None
     expires_at: datetime | None
-    review_at: datetime | None
-    last_reviewed_at: datetime | None
     ended_at: datetime | None
     compacted_at: datetime | None
     action: str | None = None
     """A held send: the card action, waiting for the owner, that asks them to approve it."""
-    monthly_expires_at: datetime | None = None
-    """The prior monthly expiry if the standing permission is currently untimed."""
 
     @property
     def confirmed_standing(self) -> bool:
@@ -113,6 +82,14 @@ class GrantRow:
             and self.confirmed_via == ConfirmedVia.HUMAN_VIEWER
             and self.granted_at is not None
             and self.scope is not None
+        )
+
+    def in_force(self, now: datetime) -> bool:
+        """A standing permission the owner confirmed, active and not past an expiry stored on it."""
+        return (
+            self.state is GrantState.ACTIVE
+            and self.confirmed_standing
+            and (self.expires_at is None or self.expires_at > now)
         )
 
     hold_for_owner: bool = False

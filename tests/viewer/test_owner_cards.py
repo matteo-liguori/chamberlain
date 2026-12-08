@@ -3,12 +3,12 @@ from datetime import timedelta
 import pytest
 from viewer_rig import MAIL, Rig
 
-from chamberlain.domain.grant_rules import intent_hash
 from chamberlain.domain.grants import GrantState
 from chamberlain.domain.intents import MailSend
 from chamberlain.domain.operations import OperationState
 from chamberlain.memory.cards import CardService
 from chamberlain.runs.report_repo import waiting_for_owner
+from chamberlain.safety.policy import intent_hash
 from chamberlain.schema.errors import ChamberlainError
 from chamberlain.schema.tools import ActionView, AskKind, OpenResponse, StartResponse
 from chamberlain.store.migrate import stamp

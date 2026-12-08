@@ -1,20 +1,18 @@
-"""`authorise`: the pure decision (W-20 to W-22, G-16).
+"""The send check: may this write go out now, and under which permission?
 
-No clock, no store, no connector. The engine loads the facts, calls this
-inside the transaction that reserves the grant use, and acts on the answer.
+Pure: no clock, store or connector. The engine loads the facts, calls `authorise` inside the
+transaction that reserves the write, and acts on the answer. A write that needs the owner goes
+only under a permission the owner gave in the viewer: a one-off for exactly this content, or a
+standing permission that covers it. Anything else the agent may do with no permission at all.
 """
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from chamberlain.domain.grant_rules import (
-    narrowness,
-    requirement_for,
-    scope_mismatch,
-)
-from chamberlain.domain.grants import GrantKind, GrantState, Requirement
+from chamberlain.domain.grants import ConfirmedVia, GrantKind, GrantState, Requirement
 from chamberlain.domain.intents import IntentKind, MailMarkRead, MailSend, WriteIntent
+from chamberlain.safety.policy import Facts, narrowness, requirement, scope_mismatch
 from chamberlain.schema.errors import ErrorCode
 from chamberlain.writes.models import GrantRow, WritePolicy
 
@@ -27,7 +25,7 @@ class OperationFacts:
     intent_sha256: str
     card: str | None = None
     reserved_grant: str | None = None
-    """Set when `do` is resuming an operation that already reserved a grant (W-21)."""
+    """The permission this operation is bound to (resumed, or run under one): no other counts."""
 
 
 @dataclass(frozen=True)
@@ -35,26 +33,26 @@ class Usage:
     """What the store says is already spent, reserved or known.
 
     All counts exclude the operation being authorised, so a resumed operation
-    is not counted against itself (G-11).
+    is not counted against itself.
     """
 
     live_uses: Mapping[str, int] = field(default_factory=dict[str, int])
-    """Reserved or spent uses per grant, any age (G-11)."""
+    """Reserved or spent uses per grant, any age."""
     recent_uses: Mapping[str, int] = field(default_factory=dict[str, int])
     """Uses per grant that count against `max_per_day`: dispatched in the last 24 hours,
     or reserved and not yet dispatched."""
     source_sends_last_hour: int = 0
-    known_recipients: frozenset[str] = frozenset()
     mail_folders: frozenset[str] = frozenset()
     event_attendees: frozenset[str] = frozenset()
-    """The guests already on the stored event an update acts on (read at propose)."""
+    """The guests already on the stored event an update or delete acts on (read at propose)."""
     owner_addresses: frozenset[str] = frozenset()
-    """The owner's own addresses: every source's address and `authorised_senders.owner`."""
+    """The owner's own addresses: every source's own address."""
 
 
 @dataclass(frozen=True)
 class Allow:
-    grant: str
+    grant: str | None
+    """None: nothing reaches anyone else, so no permission is needed."""
     allow_duplicate: bool = False
 
 
@@ -67,15 +65,8 @@ class Deny:
 Decision = Allow | Deny
 
 
-def requirement_needed(intent: WriteIntent, usage: Usage, policy: WritePolicy) -> Requirement:
-    return requirement_for(
-        intent,
-        usage.known_recipients,
-        send_known=policy.send_known,
-        other=policy.other,
-        stored_attendees=usage.event_attendees,
-        owner_addresses=usage.owner_addresses,
-    )
+def requirement_needed(intent: WriteIntent, usage: Usage) -> Requirement:
+    return requirement(Facts(intent, usage.event_attendees, usage.owner_addresses))
 
 
 def _only_to_owner(intent: WriteIntent, owner: frozenset[str]) -> bool:
@@ -95,8 +86,8 @@ def authorise(
     policy: WritePolicy,
     now: datetime,
 ) -> Decision:
-    """`allow(grant)` or `deny(code, requirement)`. Same inputs, same answer (W-20)."""
-    needed = requirement_needed(intent, usage, policy)
+    """`allow(grant)` or `deny(code, requirement)`. Same inputs, same answer."""
+    needed = requirement_needed(intent, usage)
     if (
         intent.kind is IntentKind.MAIL_SEND
         and usage.source_sends_last_hour >= policy.sends_per_hour
@@ -111,24 +102,20 @@ def authorise(
         pool = _candidates(grants, operation, intent)
     denials: list[ErrorCode] = []
     for grant in pool:
-        verdict = _verdict(grant, intent, operation, usage, policy, now)
+        verdict = _verdict(grant, intent, operation, usage, now)
         if verdict is None:
             scope = grant.scope
             return Allow(grant.handle, allow_duplicate=scope is not None and scope.allow_duplicate)
         denials.append(verdict)
-    code = _best(denials)
-    if code is None:
-        new_recipient = needed is Requirement.HUMAN_CONFIRMATION and (
-            intent.kind is IntentKind.MAIL_SEND
-        )
-        code = ErrorCode.RECIPIENT_UNKNOWN if new_recipient else ErrorCode.GRANT_REQUIRED
-    return Deny(code, needed)
+    if needed is Requirement.NONE and operation.reserved_grant is None:
+        return Allow(None)
+    return Deny(_best(denials) or ErrorCode.GRANT_REQUIRED, needed)
 
 
 def _candidates(
     grants: Sequence[GrantRow], operation: OperationFacts, intent: WriteIntent
 ) -> list[GrantRow]:
-    """One-offs for exactly this content first, then standing grants narrowest first (W-22)."""
+    """One-offs for exactly this content first, then standing grants narrowest first."""
     live = [g for g in grants if g.covers(intent.source) and g.state is GrantState.ACTIVE]
     one_offs = [
         g
@@ -145,16 +132,16 @@ def _verdict(
     intent: WriteIntent,
     operation: OperationFacts,
     usage: Usage,
-    policy: WritePolicy,
     now: datetime,
 ) -> ErrorCode | None:
     """None if this grant authorises the intent now, else the reason it does not."""
-    if grant.state is not GrantState.ACTIVE or not grant.covers(intent.source):
-        return ErrorCode.GRANT_NOT_ACTIVE
-    if grant.kind is GrantKind.STANDING:
-        if not policy.standing_available(grant, now):
-            return ErrorCode.GRANT_NOT_ACTIVE
-    elif grant.expires_at is None or grant.expires_at <= now:
+    if (
+        grant.state is not GrantState.ACTIVE
+        or not grant.covers(intent.source)
+        or grant.confirmed_via != ConfirmedVia.HUMAN_VIEWER  # the owner's, in the viewer
+        or grant.granted_at is None
+        or (grant.expires_at is not None and grant.expires_at <= now)
+    ):
         return ErrorCode.GRANT_NOT_ACTIVE
     if grant.card is not None and grant.card != operation.card:
         return ErrorCode.GRANT_SCOPE_MISMATCH

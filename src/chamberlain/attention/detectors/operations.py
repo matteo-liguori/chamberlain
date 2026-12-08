@@ -49,16 +49,6 @@ def grant_needed(data: DetectorInput) -> Iterable[EventDraft]:
         )
 
 
-def grant_review_due(data: DetectorInput) -> Iterable[EventDraft]:
-    for grant in data.review_grants:
-        yield draft(
-            EventKind.GRANT_REVIEW_DUE,
-            grant.handle,
-            f"Grant {grant.handle} is due for the user to review.",
-            EventAttrs(reason=grant.state, card=grant.card),
-        )
-
-
 def grant_tidy_due(data: DetectorInput) -> Iterable[EventDraft]:
     attrs = data.grant_tidy
     if attrs is not None and attrs.permissions:

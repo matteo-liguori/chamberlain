@@ -15,7 +15,6 @@ from chamberlain.connections.model import ThunderbirdMailSource
 from chamberlain.domain.calendar import CalendarEvent, EventFields, EventStatus
 from chamberlain.domain.contacts import Contact
 from chamberlain.domain.mail import Address, Folder, FolderRole, Message, folded_message_id
-from chamberlain.domain.senders import AuthorisedSenders
 from chamberlain.ports.clock import ManualClock
 from chamberlain_dev.fakes import FakeProvider
 from chamberlain_dev.scenarios import real
@@ -68,7 +67,7 @@ def _snapshot() -> real.Snapshot:
         source="contacts:main", locator="c1", name="Dana Reyes", emails=("dana@example.test",)
     )
     return real.Snapshot(
-        START + timedelta(days=20), 30, "UTC", AuthorisedSenders(owner=(OWNER,)),
+        START + timedelta(days=20), 30, "UTC",
         mail={"mail:main": real.Mailbox(binding, FOLDERS, messages)},
         calendars={"calendar:work": real.Calendar(OWNER, True, False, [event])},
         contacts={"contacts:main": [person]},

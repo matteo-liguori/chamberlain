@@ -25,12 +25,12 @@ from chamberlain.connections import load_connections, open_app, policy_of
 from chamberlain.connectors.thunderbird.native_host import private_directory
 from chamberlain.dataroot import refuse_inside_checkout
 from chamberlain.ports.clock import Clock
+from chamberlain.safety.approvals import TOKEN_FILE, create_token, resume_token
 from chamberlain.surface.agent.runtime import show_desktop
 from chamberlain.surface.viewer import presence
 from chamberlain.surface.viewer.app import ViewerApp
 from chamberlain.surface.viewer.dictation_api import TRANSCRIBE_PATH, DictationAPI, local_engine
 from chamberlain.surface.viewer.restart import Activity, SelfRestart
-from chamberlain.writes.confirm import TOKEN_FILE, create_token, resume_token
 from chamberlain.writes.models import WritePolicy
 
 BIND_ADDRESS = "127.0.0.1"

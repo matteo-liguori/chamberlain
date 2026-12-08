@@ -1,23 +1,9 @@
-"""Pure grant rules."""
-
-import calendar
-from datetime import UTC, datetime, timedelta
-from zoneinfo import ZoneInfo
+"""Pure grant rules: what a standing scope covers, matched on exact fields."""
 
 import pytest
-from hypothesis import given
-from hypothesis import strategies as st
 from pydantic import ValidationError
 
-from chamberlain.domain.grant_rules import (
-    anniversary,
-    check_config_requirement,
-    next_review,
-    scope_mismatch,
-    stricter,
-    suspend_at,
-)
-from chamberlain.domain.grants import Requirement, StandingScope
+from chamberlain.domain.grants import StandingScope
 from chamberlain.domain.intents import (
     CalendarDelete,
     IntentKind,
@@ -27,94 +13,16 @@ from chamberlain.domain.intents import (
     MailTrash,
 )
 from chamberlain.limits import SENDS_PER_HOUR
+from chamberlain.safety.policy import scope_mismatch
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.writes.models import WritePolicy
 from support.write_rig import CALENDAR, MAIL, WriteRig
 
-LONDON = ZoneInfo("Europe/London")
-UTC_ZONE = ZoneInfo("UTC")
-R = Requirement
 SEND = MailSend(source=MAIL, to=("friend@example.org",), subject="s", body="b")
 
 
-def at(*parts: int) -> datetime:
-    return datetime(*parts, tzinfo=UTC)
-
-
-# --- G-6: anniversaries -----------------------------------------------------------------
-
-
-def test_g6_anniversary_short_months_clamp_without_drifting() -> None:
-    """Old: test_anniversary_short_months_and_london_dst."""
-    granted = at(2027, 1, 31, 10, 0)
-    assert anniversary(granted, 1, UTC_ZONE) == at(2027, 2, 28, 10, 0)
-    assert anniversary(granted, 2, UTC_ZONE) == at(2027, 3, 31, 10, 0)
-    assert anniversary(granted, 3, UTC_ZONE) == at(2027, 4, 30, 10, 0)
-    leap = at(2027, 12, 31, 10, 0)
-    assert anniversary(leap, 2, UTC_ZONE) == at(2028, 2, 29, 10, 0)
-
-
-def test_g6_anniversary_keeps_the_london_wall_clock_across_daylight_saving() -> None:
-    granted = at(2026, 1, 15, 9, 30)
-    assert anniversary(granted, 2, LONDON) == at(2026, 3, 15, 9, 30)
-    assert anniversary(granted, 3, LONDON) == at(2026, 4, 15, 8, 30)
-    assert anniversary(granted, 10, LONDON) == at(2026, 11, 15, 9, 30)
-    summer = at(2026, 7, 10, 8, 0)
-    assert anniversary(summer, 4, LONDON) == at(2026, 11, 10, 9, 0)
-
-
-def test_g6_an_unknown_grant_date_is_due_now_not_at_the_migration_date() -> None:
-    """Old: test_unknown_grant_due_now_not_migration_date."""
-    now = at(2026, 5, 5, 12, 0)
-    assert next_review(None, now, UTC_ZONE) == now
-
-
-def test_g7_the_next_review_is_the_first_anniversary_after_now_even_when_overdue() -> None:
-    granted = at(2026, 1, 10, 9, 0)
-    assert next_review(granted, at(2026, 1, 10, 9, 0), UTC_ZONE) == at(2026, 2, 10, 9, 0)
-    assert next_review(granted, at(2026, 8, 1, 0, 0), UTC_ZONE) == at(2026, 8, 10, 9, 0)
-    assert next_review(granted, at(2026, 8, 10, 9, 0), UTC_ZONE) == at(2026, 9, 10, 9, 0)
-
-
-def test_g8_an_unreviewed_grant_is_suspended_fourteen_days_after_review_is_due() -> None:
-    assert suspend_at(at(2026, 3, 1)) == at(2026, 3, 1) + timedelta(days=14)
-
-
-@given(
-    granted=st.datetimes(
-        min_value=datetime(2025, 1, 1, tzinfo=UTC), max_value=datetime(2030, 1, 1, tzinfo=UTC)
-    ),
-    months=st.integers(min_value=1, max_value=40),
-    zone=st.sampled_from(("UTC", "Europe/London", "America/New_York")),
-)
-def test_g6_property_the_schedule_never_drifts_from_the_grant_date(
-    granted: datetime, months: int, zone: str
-) -> None:
-    tz = ZoneInfo(zone)
-    start = granted
-    local = start.astimezone(tz)
-    got = anniversary(start, months, tz).astimezone(tz)
-    index = local.year * 12 + local.month - 1 + months
-    year, month = index // 12, index % 12 + 1
-    assert (got.year, got.month) == (year, month)
-    assert got.day == min(local.day, calendar.monthrange(year, month)[1])
-    assert anniversary(start, months + 1, tz) > anniversary(start, months, tz)
-    gap = local.hour * 60 + local.minute
-    if not 60 <= gap <= 180:  # wall times near a daylight-saving gap may legitimately shift
-        assert (got.hour, got.minute, got.second) == (local.hour, local.minute, local.second)
-
-
-# --- G-12: requirement selection --------------------------------------------------------
-
-
-def test_g12_config_may_tighten_but_never_loosen() -> None:
-    assert check_config_requirement(R.HUMAN_CONFIRMATION) is R.HUMAN_CONFIRMATION
-    with pytest.raises(ValueError, match="configured"):
-        check_config_requirement(R.NONE)
-    assert stricter(R.NONE, R.AGENT_EVIDENCE) is R.AGENT_EVIDENCE
+def test_g12_config_may_tighten_the_send_cap_but_never_loosen_it() -> None:
     for bad in (
-        {"send_known": R.NONE},
-        {"other": R.NONE},
         {"zone": "Mars/Base"},
         {"sends_per_hour": SENDS_PER_HOUR + 1},
         {"sends_per_hour": 0},

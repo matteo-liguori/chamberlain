@@ -156,7 +156,7 @@ def test_a12_a18_every_rule_file_has_only_the_known_keys_and_3_related_checks(
     put_patch(
         data_root,
         "b",
-        {"id": "keep.owner", "base_version": 2, "op": "replace", "text": "Own words."},
+        {"id": "keep.owner", "base_version": 3, "op": "replace", "text": "Own words."},
     )
     put_patch(data_root, "c", {"id": "storage.orphans", "base_version": 1, "op": "disable"})
     applied = apply_overrides(RULES, data_root)
@@ -199,7 +199,7 @@ def test_a18_a_patch_for_an_older_version_still_applies_and_and_2_related_checks
         data_root, "a", {"id": "do.once", "base_version": 2, "op": "replace", "text": "Run {it}."}
     )
     put_patch(
-        data_root, "b", {"id": "keep.owner", "base_version": 2, "op": "append", "text": "x" * 700}
+        data_root, "b", {"id": "keep.owner", "base_version": 3, "op": "append", "text": "x" * 700}
     )
     put_patch(data_root, "c", {"id": "no.such.rule", "base_version": 1, "op": "disable"})
     (data_root / "config" / "guidance" / "d.yaml").write_text("not: [a patch", encoding="utf-8")
@@ -216,7 +216,7 @@ def test_a18_a_patch_for_an_older_version_still_applies_and_and_2_related_checks
     reply = app.call("guide", {"id": "do.once"})
     assert reply.data.rules[0].text == "Mine."  # type: ignore[union-attr]
     put_patch(
-        data_root, "b", {"id": "keep.owner", "base_version": 2, "op": "replace", "text": "{bad}"}
+        data_root, "b", {"id": "keep.owner", "base_version": 3, "op": "replace", "text": "{bad}"}
     )
     status = {c.id: c.status for c in guidance_checks(ctx)}
     assert status["guidance.overrides"] == "warn"

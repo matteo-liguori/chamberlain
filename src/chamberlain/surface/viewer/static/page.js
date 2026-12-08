@@ -152,7 +152,6 @@
       { class: "card" },
       el("h3", { text: summary.title }),
       el("div", { class: "muted", text: summary.kind + ", " + summary.state + ", " + (summary.sources || [summary.source]).join(", ") }),
-      summary.review_at ? el("div", { class: "muted", text: "Review due: " + when(summary.review_at) }) : null,
       el("button", { class: "act", text: "Open", onclick: function () { openGrant(summary.handle); } })
     );
   }
@@ -212,7 +211,6 @@
         buttons.appendChild(decision("act", "Decline", "decline"));
       }
       if (grant.state === "active" || grant.state === "suspended") {
-        if (grant.can_review) buttons.appendChild(decision("act", "Keep (reviewed)", "keep"));
         buttons.appendChild(decision("act danger", "Revoke", "revoke"));
       }
       buttons.appendChild(close);
@@ -388,7 +386,7 @@
     return box;
   }
 
-  // The standing permissions in force: open one to see its use, review or revoke it.
+  // The standing permissions in force: open one to see its use or revoke it.
   function permissionsView() {
     return grantsList(["active", "suspended"], "No standing permissions are in force.");
   }

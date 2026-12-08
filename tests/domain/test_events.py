@@ -13,7 +13,6 @@ def test_a1_event_kinds_have_exact_public_names() -> None:
         "CARD_ROTATION_DUE": "card.rotation_due",
         "GRANT_NEEDED": "grant.needed",
         "GRANT_TIDY_DUE": "grant.tidy_due",
-        "GRANT_REVIEW_DUE": "grant.review_due",
         "OPERATION_UNCERTAIN": "operation.uncertain",
         "SEND_MISSING": "send.missing",
         "SOURCE_STALE": "source.stale",

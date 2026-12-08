@@ -1,7 +1,7 @@
 """The three engine properties, as Hypothesis state machines.
 
 Random sequences of propose, approve, confirm, do, fault, crash, restart,
-reconcile, agent evidence, revocation, expiry and maintenance, against the
+reconcile, revocation, expiry and maintenance, against the
 fake provider with every `Fault` armed at random. After every step:
 
 1. No grant yields two confirmed operations beyond its limit, and a one-off
@@ -34,10 +34,10 @@ from chamberlain.domain.operations import (
     ReconcileResult,
     ReconcileStatus,
 )
+from chamberlain.safety.approvals import confirm_grant
 from chamberlain.schema.errors import ChamberlainError
 from chamberlain.writes import repo
 from chamberlain.writes.audit import verify
-from chamberlain.writes.confirm import confirm_grant
 from chamberlain.writes.maintenance import maintain
 from chamberlain.writes.resend import propose_redo
 from chamberlain_dev.fakes import Fault
@@ -110,7 +110,6 @@ class WriteMachine(RuleBasedStateMachine):
             return "op_missing00000"
         assert proposal.operation is not None
         handle = proposal.operation.handle
-        self.agent_approves(handle)
         self.human_confirms(handle, honest=True)
         if fault is not None:
             self.r.fake.arm(fault)
@@ -123,15 +122,6 @@ class WriteMachine(RuleBasedStateMachine):
         proposal = self.engine().propose_intent(self.r.event(title))
         assert proposal.operation is not None
         return proposal.operation.handle
-
-    @rule(op=ops)
-    def agent_approves(self, op: str) -> None:
-        row = repo.get_operation(self.r.db, op)
-        if row is None:
-            return
-        evidence = self.r.evidence.add(text="Yes, go ahead.", owner=op, session="ses_testsession01")
-        with contextlib.suppress(ChamberlainError):
-            self.engine().attach_approval(op, evidence)
 
     @rule(op=ops, honest=st.booleans())
     def human_confirms(self, op: str, honest: bool) -> None:
@@ -345,7 +335,7 @@ def test_w8_w17_an_uncertain_send_followed_by_any_calls_never_makes_a_second_cop
                     rig.engine().propose_intent(rig.send(subject="Different"))
                 elif step == "approve_other":
                     other = rig.engine().propose_intent(rig.send(subject="Different"))
-                    rig.agent_approves(other)
+                    rig.approve(other)
                 elif step == "reconcile":
                     rig.engine().reconcile(first.handle)
                 else:

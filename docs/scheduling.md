@@ -98,7 +98,7 @@ count towards the small-pass limit, so it never turns a short pass into several 
 The stages, in order: `cards` (reviews and rotation, due actions, reminders, owner answers and
 notes, permissions needing a decision), `mail` (new mail, sent mail to check, uncertain
 operations), `calendar` (conflicts, events needing a colour category), `maintenance` (storage,
-update notices, harness review, permission tidy and review) and `report` (the report, source
+update notices, harness review, permission tidy) and `report` (the report, source
 problems and anything left over). Cards come first so the cards are fresh in mind when the mail
 is sorted.
 
@@ -271,10 +271,9 @@ every token and Origin check is unchanged.
   text. If what is stored differs, nothing is granted (409) and you are asked to look again.
 - The page loads nothing from the internet and builds every element as plain text.
 
-Only a person confirms: standing grants, sends to someone not yet known, and inviting a new
-stranger to an event (an address that is neither yours nor one you already write to, G-12a).
-Other writes, including calendar changes on events that already have guests, follow your
-configuration and need only your word in chat.
+Only a person confirms: standing permissions, every send, every calendar change that tells
+someone other than you, and every outside action, unless a standing permission covers it. Other
+writes need no one (docs/permissions.md).
 
 ## Updates
 

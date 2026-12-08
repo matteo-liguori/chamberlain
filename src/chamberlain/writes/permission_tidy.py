@@ -20,7 +20,7 @@ def suggest(ctx: Context, card: str, expected_version: int | None, grant_handle:
     """Only a live standing permission can be placed before the owner for removal."""
     with transaction(ctx.db):
         grant = Engine(ctx).grants.get(grant_handle)
-        if not ctx.write_policy.standing_available(grant, ctx.clock.now()):
+        if not grant.in_force(ctx.clock.now()):
             raise ChamberlainError(
                 ErrorCode.GRANT_NOT_ACTIVE, "That permission is no longer active."
             )
