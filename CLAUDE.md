@@ -8,6 +8,12 @@ Run `.venv/Scripts/python -m chamberlain_dev.gate check` before committing. Keep
 source and synthetic tests here. Use the clock for current time, keep SQL with its
 owning feature and return ChamberlainError for errors an agent can encounter.
 
+The repository is public. Nothing from the owner's real mail, calendars, contacts, chats or
+data root goes into it: no names, addresses, subjects, places, events, cases or phrasing, even
+in an example, a docstring, a tool description, a test or a commit message. Real data you saw
+while working is never a template. Prefer no example; when one helps the agent, invent it
+(example.org addresses, made-up people and errands), unless it is utterly mundane.
+
 Keep a test when it catches a consequential mistake that ordinary execution can
 silently accept. One proof per failure mode is enough. An error that already
 fails loudly in normal use needs no separate test just to show that it fails.
