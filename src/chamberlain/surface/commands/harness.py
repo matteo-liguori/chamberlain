@@ -7,12 +7,13 @@ from pathlib import Path
 from typing import Any, TextIO
 
 from chamberlain.app.wiring import run_tick
-from chamberlain.connections import open_app
+from chamberlain.connections import load_connections, open_app
 from chamberlain.connections.desktop import ensure_thunderbird
 from chamberlain.runs.plan import due_passes
 from chamberlain.surface.agent import dispatch
 from chamberlain.surface.agent.runtime import archive_expired
 from chamberlain.surface.commands.base import Command, print_json, rooted
+from chamberlain.surface.viewer.presence import ensure_viewer
 
 
 def _tick_arguments(parser: argparse.ArgumentParser) -> None:
@@ -25,6 +26,8 @@ def _tick_arguments(parser: argparse.ArgumentParser) -> None:
 def _run_tick(root: Path, args: argparse.Namespace, out: TextIO) -> int:
     with closing(open_app(root)) as app:
         ensure_thunderbird(root)
+        if load_connections(root).viewer.open_on_start:
+            ensure_viewer(root)
         ran, wake = run_tick(app)
         if ran:
             archive_expired(app.context)
