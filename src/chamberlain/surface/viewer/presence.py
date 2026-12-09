@@ -393,3 +393,17 @@ def open_viewer(
             "--browser",
         ]
     )
+
+
+def ensure_viewer(
+    data_root: Path,
+    *,
+    answers: Callable[[int], bool] | None = None,
+    spawn: Spawner = spawn_detached,
+) -> bool:
+    """Start the viewer when none serves this data root, as after a restart: the viewer never
+    stops by itself, so this does not reopen a window the owner closed. True when started."""
+    if running_url(data_root, answers=answers) is not None:
+        return False
+    open_viewer(data_root, answers=answers, spawn=spawn)
+    return True

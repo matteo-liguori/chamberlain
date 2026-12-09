@@ -317,3 +317,16 @@ def test_a_viewer_launch_trims_the_profile_after_closing_windows_and_before_chro
     )
     opener("http://127.0.0.1:1/#token=t")
     assert steps == ["close", "trim", "spawn"]
+
+
+def test_the_tick_starts_a_missing_viewer_but_never_reopens_a_running_ones_window(
+    tmp_path: Path,
+) -> None:
+    # After a restart nothing serves the viewer; a running one whose window the owner closed
+    # must not get a new window every hour.
+    spawned: list[Sequence[str]] = []
+    assert presence.ensure_viewer(tmp_path, spawn=spawned.append, answers=lambda port: True)
+    assert len(spawned) == 1
+    running_viewer(tmp_path)
+    assert not presence.ensure_viewer(tmp_path, spawn=spawned.append, answers=lambda port: True)
+    assert len(spawned) == 1
