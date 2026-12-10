@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "chamberlain_dev"
-version = "2.3.0"
+version = "3.0.0"
 description = "Developer tools for Chamberlain: the fake world, the live test, the v1 importer and the gate."
 readme = "README.md"
 requires-python = ">=3.12"
