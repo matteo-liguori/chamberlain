@@ -5,6 +5,15 @@ Add new items at the top; remove one when it ships.
 
 Nothing open.
 
+Shipped 13 Dec 2026:
+- Test activity stays out of routine passes: daily operation skips live-test mail that lands in
+  real mailboxes and the test mailbox's held older mail (no more stale item or doctor warning
+  for it), and the doubled-Sent check ignores test and delivery-check mail. The live test still
+  sees all of it.
+- From the agent's real passes: `mail.move` accepts `folder`; a missing or unknown intent field
+  names what that kind takes; an over-full card is told to compact first, then to ask for a
+  larger one.
+
 Shipped 7 Dec 2026:
 - Calendar: the harness suggests likely duplicate entries alongside its clash checks; the agent
   records "same" (the viewer shows one item, the source entries are untouched) or "checked, no
