@@ -1,5 +1,7 @@
 """Cards, actions and notes."""
 
+from datetime import timedelta
+
 import pytest
 from memory_helpers import keep_text
 
@@ -335,3 +337,21 @@ def test_move_action_keeps_id_dates_and_notes_and_refuses_closed_or_finished(
     cards.finish_action(action, None, "Done")
     other = cards.create(title="Another").handle
     refused(lambda: cards.move_action(action, other, None), ErrorCode.REQUEST_INVALID)
+
+
+def test_an_action_of_the_agents_own_with_no_date_comes_back_in_three_days(
+    cards: CardService, clock: ManualClock
+) -> None:
+    # Without a date nothing ever brings an action back, so what the owner cared about could
+    # go quiet; an ask is shown to the owner anyway and needs no date.
+    card = cards.create(title="Waiting on a letter")
+    mine = cards.add_action(
+        card.handle, None, title="Check it came", due_at=None, snooze_until=None
+    )
+    [own] = [a for a in mine.actions if a.title == "Check it came"]
+    assert own.snooze_until == clock.now().replace(microsecond=0) + timedelta(days=3)
+    asked = cards.add_action(
+        card.handle, None, title="Did it come?", due_at=None, snooze_until=None, for_owner=True
+    )
+    [ask] = [a for a in asked.actions if a.title == "Did it come?"]
+    assert ask.snooze_until is None

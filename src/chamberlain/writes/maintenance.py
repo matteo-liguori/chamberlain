@@ -3,11 +3,13 @@
 Attention's tick calls `maintain(ctx)`; it never raises into a tool call.
 """
 
+import json
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from chamberlain.app.context import Context
+from chamberlain.domain.testmark import DELIVERY_MARK
 from chamberlain.domain.timefmt import ts
 from chamberlain.limits import AUDIT_DAYS, OPERATION_COMPACT_DAYS, UNCERTAIN_ABANDON_DAYS
 from chamberlain.store.db import transaction
@@ -52,6 +54,13 @@ def abandon_stale(engine: Engine) -> int:
     closed = 0
     for op in repo.stale_uncertain(engine.db, cutoff):
         closed += 1 if resend.abandon(engine, op) is not None else 0
+    # The delivery check's own message to the owner's address is never resent, so an uncertain
+    # one has nothing left to decide after a day: keeping it open only repeats a warning.
+    checks = ts(engine.ctx.clock.now() - timedelta(days=1))
+    for op in repo.stale_uncertain_sends(engine.db, checks):
+        if DELIVERY_MARK in str(json.loads(op.intent_json or "{}").get("subject", "")):
+            why = "A delivery check to the owner's own address is never resent; closed after a day."
+            closed += 1 if resend.abandon(engine, op, why) is not None else 0
     return closed
 
 

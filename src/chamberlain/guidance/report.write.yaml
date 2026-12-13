@@ -1,11 +1,12 @@
 id: report.write
-version: 5
+version: 6
 title: Writing the pass report
 when: {event: report.due}
 text: >
   Open the report outline. Write from its guide and facts in your own words,
   then keep it: kind artifact (not note), owner the run the
-  outline names, reason, text.
+  outline names, reason, text. Needs you lists exactly the asks waiting for the
+  owner; anything new they must know or do becomes an ask on its card first.
 max_chars: 380
 once_per: event
 priority: 70

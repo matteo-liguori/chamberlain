@@ -11,6 +11,7 @@ from chamberlain.domain.cards import card_over_cap, card_size
 from chamberlain.domain.handles import HandleKind, new_handle
 from chamberlain.domain.timefmt import parse, plus, ts
 from chamberlain.limits import (
+    ACTION_CHECK_DAYS,
     ACTION_OUTCOME_DAYS,
     ACTION_TITLE_MAX,
     CARD_GOAL_MAX,
@@ -364,6 +365,8 @@ class CardService:
                 field="actions",
             )
         now = self._clock.now()
+        if due_at is None and snooze_until is None and not for_owner:
+            snooze_until = plus(now, days=ACTION_CHECK_DAYS)  # without a date it never comes back
         with transaction(self._db):
             repo.insert_action(
                 self._db,

@@ -1,12 +1,13 @@
 id: owner.waiting
-version: 2
+version: 3
 title: Things wait for the owner
 when: {result: data.waiting_for_you != null}
 text: >
   Asks wait for the owner. Lead with them, word for word. When the owner
   answers, record it as the outcome and finish the action, or move it on. A
   reminder ends when they press OK, seen. Never say something "remains open"
-  without the ask itself.
-max_chars: 260
+  without the ask itself. A report line alone is not an ask: whatever the owner
+  must know or do is one.
+max_chars: 340
 once_per: session
 priority: 92

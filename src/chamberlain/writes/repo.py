@@ -542,6 +542,16 @@ def stale_uncertain(db: sqlite3.Connection, before: str) -> list[OperationRow]:
     return [_operation(row) for row in rows]
 
 
+def stale_uncertain_sends(db: sqlite3.Connection, before: str) -> list[OperationRow]:
+    """Mail sends uncertain since they were made before `before` (the caller picks its own)."""
+    rows = db.execute(
+        "SELECT * FROM operations WHERE state = 'uncertain' AND kind = 'mail.send' "
+        "AND created_at <= ? ORDER BY created_at, handle",
+        (before,),
+    ).fetchall()
+    return [_operation(row) for row in rows]
+
+
 def unverified_confirmed(db: sqlite3.Connection, since: str) -> list[OperationRow]:
     """Confirmed writes since `since` that no server read has verified (W-14)."""
     rows = db.execute(

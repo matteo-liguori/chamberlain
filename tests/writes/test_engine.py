@@ -582,3 +582,18 @@ def test_logs_carry_the_error_type_and_code_never_message_content(
     assert secret not in caplog.text
     assert not any(secret in str(record.exc_info) for record in caplog.records)
     assert all(record.exc_info is None for record in caplog.records)
+
+
+def test_only_a_delivery_check_left_uncertain_is_closed_after_a_day(rig: WriteRig) -> None:
+    # The delivery check's message to the owner is never resent, so it should stop repeating
+    # its warning; a real send left uncertain must stay open for the owner to decide (W-40).
+    ops = []
+    for subject in ("CHAMBERLAIN DELIVERY CHECK mail:main 20261207T083919Z", "Hello"):
+        op = rig.ready_send(subject=subject)
+        rig.fake.arm(Fault.LOSE_BEFORE_APPLY)
+        with fails(ErrorCode.OPERATION_UNCERTAIN):
+            rig.engine().do(op.handle)
+        ops.append(op.handle)
+    rig.clock.advance(hours=25)
+    maintain(rig.ctx, rig.policy)
+    assert [rig.state(h) for h in ops] == ["abandoned", "uncertain"]

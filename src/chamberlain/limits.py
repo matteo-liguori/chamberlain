@@ -56,6 +56,8 @@ COMPLEX_REASON_MAX: Final = 240
 IMPORTED_CONTEXT_DAYS: Final = 60
 """Context carried over from the old harness expires on its own after this many days."""
 CARD_OPEN_ACTIONS_MAX: Final = 7
+ACTION_CHECK_DAYS: Final = 3
+"""An action of the agent's own with no date comes back after this many days: nothing goes quiet."""
 CARD_MILESTONE_ACTIONS_MAX: Final = 20
 """Open important (appointment milestone) actions on one card, counted apart from the 7."""
 ACTION_TITLE_MAX: Final = 160

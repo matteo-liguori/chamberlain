@@ -41,14 +41,15 @@ def supersede(engine: core.Engine, original: OperationRow, resend: str) -> None:
     )
 
 
-def abandon(engine: core.Engine, op: OperationRow) -> OperationRow | None:
+def abandon(engine: core.Engine, op: OperationRow, why: str | None = None) -> OperationRow | None:
     """Close an uncertain operation nothing can resend. It frees no grant and claims nothing."""
     return engine.transition(
         op,
         OperationState.ABANDONED,
         actor="system:tick",
-        summary="Closed unsettled after "
-        f"{UNCERTAIN_ABANDON_DAYS} days; nothing can send it again; no grant was freed.",
+        summary=why
+        or f"Closed unsettled after {UNCERTAIN_ABANDON_DAYS} days; nothing can send it again; "
+        "no grant was freed.",
     )
 
 

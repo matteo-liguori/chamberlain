@@ -747,7 +747,11 @@ class ActionFields(Model):
     )
     title: str | None = Field(default=None, min_length=1, max_length=ACTION_TITLE_MAX)
     due_at: Timestamp | None = None
-    snooze_until: Timestamp | None = None
+    snooze_until: Timestamp | None = Field(
+        default=None,
+        description="When it comes back to you. An action of your own with neither date comes "
+        "back in 3 days.",
+    )
     important: bool | None = None
     """Mark an appointment reminder important (you decide, from the card's rules and context);
     due_at is the appointment's start and snooze_until when this reminder surfaces."""

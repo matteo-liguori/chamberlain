@@ -120,8 +120,8 @@
   "version": 3
  },
  "owner.waiting": {
-  "hash": "ff4bb350cabe2eee58b175377c7e1775493dc3f28f257c534d3dced64e853736",
-  "version": 2
+  "hash": "20c40f70bf54942890158e2f51a962097d972a7dc88b3d457a8954d6e82b4c59",
+  "version": 3
  },
  "propose.check": {
   "hash": "d40bade2d7c686893e5e0ab6649ddef932d907404e74c8fe21c7e043bf07a791",
@@ -140,8 +140,8 @@
   "version": 2
  },
  "report.write": {
-  "hash": "ad5b5495a3d5cdd573998393b0681c56486e984447f42ebc19f7cc406f0df54f",
-  "version": 5
+  "hash": "31bf41147718a37e877e6d46948f845861277be975e6d231a9a447c5a9d9ec2e",
+  "version": 6
  },
  "send.missing": {
   "hash": "9beca542f0463ea022b624204cc6fa25d15912a844fc977b7f972bf1580ee7c9",
