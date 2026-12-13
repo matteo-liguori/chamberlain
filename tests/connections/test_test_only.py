@@ -12,6 +12,7 @@ import pytest
 from conn_support import full_profile, write_profile
 
 from chamberlain.app.context import Context, SourceRouter
+from chamberlain.attention import older, repo
 from chamberlain.attention.collect import collect
 from chamberlain.connections import load_connections
 from chamberlain.connections.build import build_runtime
@@ -141,3 +142,27 @@ def test_open_runtime_marks_test_only_sources(data_root: Path, clock: ManualCloc
     live = build_runtime(connections, data_root, clock, secrets=secrets, include_test=True).sources
     assert live.test_only == frozenset()
     assert not live.hide_test_marked
+
+
+def test_daily_operation_skips_live_test_mail_and_the_test_mailboxs_held_mail(
+    world: Context,
+    fake: FakeProvider,
+    clock: ManualClock,
+    db: sqlite3.Connection,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Live-test sends land in real mailboxes and the test mailbox piles up older mail; neither
+    # is the owner's work, so daily passes must not see them (the live test still does).
+    collect(world)
+    clock.advance(minutes=5)
+    fake.mail.add_message("mail:test", internet_message_id="<real@example.org>", subject="Hello")
+    fake.mail.add_message("mail:test", internet_message_id="<lt@example.org>", subject=MARKED)
+    clock.advance(minutes=5)
+    collect(world)
+    seen = db.execute("SELECT COUNT(*) FROM mail_seen WHERE source_id = 'mail:test'").fetchone()
+    assert seen[0] == 1
+    held = repo.Held("2026-11-01T00:00:00Z", "2026-11-02T00:00:00Z", "declined", None, None)
+    monkeypatch.setattr(repo, "mail_held", lambda _db: [("mail:lab", held), ("mail:test", held)])
+    assert [s for s, _ in older.held(world)] == ["mail:test"]
+    live = replace(world, sources=replace(world.sources, test_only=frozenset()))
+    assert [s for s, _ in older.held(live)] == ["mail:lab", "mail:test"]

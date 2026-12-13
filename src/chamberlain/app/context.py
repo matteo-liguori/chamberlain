@@ -47,8 +47,8 @@ class SourceRouter:
         """Mailboxes daily operation works on, sorted: every mail source but test-only ones."""
         return sorted(s for s in self.mail if s not in self.test_only)
 
-    def is_hidden_event_title(self, title: str) -> bool:
-        """True when daily operation leaves out a calendar event with this title."""
+    def hides_test_item(self, title: str) -> bool:
+        """True when daily operation leaves out an event title or mail subject: a live-test item."""
         return self.hide_test_marked and carries_marker(title)
 
     def daily_calendars(self) -> list[str]:

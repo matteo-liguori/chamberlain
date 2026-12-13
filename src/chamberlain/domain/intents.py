@@ -3,7 +3,7 @@
 from enum import StrEnum
 from typing import Annotated, Literal, Self
 
-from pydantic import Field, model_validator
+from pydantic import AliasChoices, Field, model_validator
 
 from chamberlain.domain.calendar import EventFields
 from chamberlain.limits import MAIL_BODY_MAX, MARK_READ_MAX, MOVE_BATCH_MAX
@@ -111,7 +111,7 @@ class _MailBatch(Model):
 
 class MailMove(_MailBatch):
     kind: Literal[IntentKind.MAIL_MOVE] = IntentKind.MAIL_MOVE
-    to_folder: str = Field(min_length=1)
+    to_folder: str = Field(min_length=1, validation_alias=AliasChoices("to_folder", "folder"))
     mark_read: bool = False
 
 

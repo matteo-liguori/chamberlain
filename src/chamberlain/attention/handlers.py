@@ -444,7 +444,7 @@ def source_checks(ctx: Context) -> list[CheckResult]:
     health = repo.health_rows(ctx.db)
     bad = sorted(s for s, row in health.items() if row.state is not HealthState.OK)
     summary = f"{len(bad)} of {len(health)} sources need attention."
-    held = repo.mail_held(ctx.db)
+    held = older.held(ctx)
     unsynced = repo.sync_failures(ctx.db)
     sign_in = [
         CheckResult(

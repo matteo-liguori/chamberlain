@@ -142,7 +142,7 @@ def _read_window(ctx: Context, source: str, now: datetime) -> list[tuple[str, Ev
     found: list[tuple[str, EventFields]] = []
     for page in pages(lambda cursor: port.events(source, query, cursor), limit=LABEL_PAGES):
         for event in page.items:
-            if event.my_response is Response.DECLINED or ctx.sources.is_hidden_event_title(
+            if event.my_response is Response.DECLINED or ctx.sources.hides_test_item(
                 event.fields.title
             ):
                 continue

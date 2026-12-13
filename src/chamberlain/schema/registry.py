@@ -3,10 +3,11 @@
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, get_args
 
 from pydantic import JsonValue, ValidationError
 
+from chamberlain.domain.intents import WriteIntent
 from chamberlain.schema import tools as t
 from chamberlain.schema.base import Model, ToolName
 from chamberlain.schema.envelope import NextStep
@@ -167,11 +168,49 @@ _PLAIN = {
     "timezone_aware": "needs a date, time and timezone, like 2026-12-07T09:00:00Z",
     "datetime_from_date_parsing": "needs a date, time and timezone, like 2026-12-07T09:00:00Z",
     "union_tag_not_found": "needs its kind, for example kind mail.send",
-    "union_tag_invalid": "has an unknown kind; use one of {expected_tags}",
-    "extra_forbidden": "is not a field of this tool",
+    "union_tag_invalid": "has an unknown kind",
+    "extra_forbidden": "is not a field here",
     "missing": "is required",
 }
 """Pydantic's error types in words, with the limit from its context; never the input."""
+
+_INTENT_HELP = frozenset({"missing", "extra_forbidden", "union_tag_invalid", "union_tag_not_found"})
+_HARNESS_FILLS = frozenset({"kind", "from_folder", "message_id"})
+"""Intent fields the agent never gives: the kind names itself, the harness completes the rest."""
+
+
+def _intents() -> dict[str, type[Model]]:
+    """Each write intent's model by its kind."""
+    found: dict[str, type[Model]] = {}
+    pending: list[object] = [get_args(WriteIntent)[0]]
+    while pending:
+        item = pending.pop()
+        if isinstance(item, type) and issubclass(item, Model):
+            found[str(item.model_fields["kind"].default.value)] = item
+        else:
+            pending.extend(get_args(item))
+    return found
+
+
+def _intent_help(problem: str, loc: tuple[object, ...]) -> str:
+    """Name what an intent kind takes, or the kinds there are, when the agent got it wrong."""
+    intents = _intents()
+    if problem == "union_tag_invalid" or (problem == "union_tag_not_found" and loc == ("intent",)):
+        return "; kinds: " + ", ".join(sorted(intents))
+    if len(loc) >= 2 and loc[0] == "intent" and str(loc[1]) in intents:
+        model = intents[str(loc[1])]
+        need = [
+            n for n, f in model.model_fields.items() if f.is_required() and n not in _HARNESS_FILLS
+        ]
+        may = [
+            n
+            for n, f in model.model_fields.items()
+            if not f.is_required() and n not in _HARNESS_FILLS
+        ]
+        return f"; {loc[1]} takes {', '.join(need)}" + (
+            f", and may take {', '.join(may)}" if may else ""
+        )
+    return ""
 
 
 def _clamped(request: type[Model], raw: dict[str, Any]) -> dict[str, Any]:
@@ -204,10 +243,13 @@ def parse_request(spec: ToolSpec, raw: dict[str, Any]) -> t.ToolRequest:
         field = ".".join(str(part) for part in first["loc"]) or None
         problem = str(first["type"])
         if problem in _PLAIN:
+            kind_help = (
+                _intent_help(problem, tuple(first["loc"])) if problem in _INTENT_HELP else ""
+            )
             try:
-                problem = _PLAIN[problem].format(**first.get("ctx", {}))
+                problem = _PLAIN[problem].format(**first.get("ctx", {})) + kind_help
             except (KeyError, IndexError):
-                problem = _PLAIN[problem].split(";")[0].split("{")[0].strip()
+                problem = _PLAIN[problem].split("{")[0].strip() + kind_help
         elif problem == "value_error":
             # Our own validators' text, never the input. A whole-request rule has no field of
             # its own, so one that begins with a field's name points at that field.

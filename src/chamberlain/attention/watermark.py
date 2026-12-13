@@ -244,6 +244,8 @@ def _read(
             for item in items:
                 if is_delivery_check(item.subject, item.sender.address, own):
                     continue  # the fallback delivery check's own message: never mail to handle
+                if ctx.sources.hides_test_item(item.subject):
+                    continue  # a live-test message: only the live test reads it
                 if item.folder_id not in skipped:
                     key = message_key(item.internet_message_id, item.locator)
                     found.setdefault(key, []).append(item)
