@@ -64,8 +64,12 @@ def _resolve(target: str) -> tuple[str, Path, str | None]:
     """(agent, transcript, session to focus on) for a view target."""
     homes = agent_homes()
     if SESSION_HANDLE.match(target):
+        # The transcript whose own Chamberlain calls ran in that session, not one that only
+        # mentions it (a developer's chat quoting the handle, say).
         for agent, path in reader.find_transcripts(homes):
-            if target.encode() in path.read_bytes():
+            if target.encode() in path.read_bytes() and any(
+                call.session == target for call in reader.read_transcript(agent, path).calls
+            ):
                 return agent, path, target
     elif target == "latest":
         for agent, path in reader.find_transcripts(homes):

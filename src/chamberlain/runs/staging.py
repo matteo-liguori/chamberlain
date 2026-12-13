@@ -15,6 +15,7 @@ unclear counts as work: the pass runs.
 from collections import Counter
 
 from chamberlain.app.context import Context
+from chamberlain.attention import older
 from chamberlain.attention import repo as attention_repo
 from chamberlain.attention.tuning import RERAISE_AT_PASS
 from chamberlain.domain.capabilities import HealthState
@@ -85,7 +86,7 @@ def sources_trusted(ctx: Context) -> bool:
             or now - parse(row.fresh_as_of) > SOURCE_FRESH_MAX
         ):
             return False
-    return not attention_repo.sync_failures(ctx.db) and not attention_repo.mail_held(ctx.db)
+    return not attention_repo.sync_failures(ctx.db) and not older.held(ctx)
 
 
 def owns_the_day(ctx: Context) -> bool:

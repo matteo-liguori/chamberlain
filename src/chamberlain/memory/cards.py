@@ -51,7 +51,9 @@ def _over(field: str, size: int, limit: int) -> ChamberlainError:
         ErrorCode.CARD_OVER_CAP,
         f"{'The card with its open actions' if whole else field} is {size} characters; "
         f"the limit is {limit}.",
-        fix="Shorten the position, or finish or merge an open action."
+        fix="Compact the card: cut stale lines from the position, finish done actions and merge "
+        "overlapping ones. Only if it truly needs the room, ask the owner for a larger card "
+        "(op update with complex_reason)."
         if whole
         else f"Shorten {field} to {limit} characters; keep current facts only.",
         field=field,

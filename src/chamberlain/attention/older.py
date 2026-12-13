@@ -19,6 +19,11 @@ from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import transaction
 
 
+def held(ctx: Context) -> list[tuple[str, repo.Held]]:
+    """Older mail held back on the sources daily operation reads, never a test-only mailbox."""
+    return [(s, h) for s, h in repo.mail_held(ctx.db) if s not in ctx.sources.test_only]
+
+
 def _is_question(event: EventRow) -> bool:
     return (
         event.kind is EventKind.SOURCE_STALE

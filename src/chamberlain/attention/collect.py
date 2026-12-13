@@ -12,7 +12,7 @@ from datetime import timedelta
 from functools import partial
 
 from chamberlain.app.context import Context
-from chamberlain.attention import delivery_check, repo
+from chamberlain.attention import delivery_check, older, repo
 from chamberlain.attention.models import (
     BudgetRow,
     CalendarSlot,
@@ -161,7 +161,7 @@ def _read_calendar(ctx: Context, source: str) -> list[CalendarSlot] | None:
     slots: list[CalendarSlot] = []
     for page in pages(lambda cursor: port.events(source, query, cursor), limit=CONFLICT_PAGES):
         for event in page.items:
-            if ctx.sources.is_hidden_event_title(event.fields.title):
+            if ctx.sources.hides_test_item(event.fields.title):
                 continue
             slot = _slot(event)
             if slot is not None:
@@ -310,7 +310,7 @@ def collect(ctx: Context) -> Collected:
         mail=tuple(repo.mail_batches(ctx.db)),
         mail_gaps=tuple(repo.mail_gaps(ctx.db)),
         sync_gaps=_sync_gaps(ctx),
-        mail_held=tuple(repo.mail_held(ctx.db)),
+        mail_held=tuple(older.held(ctx)),
         open_cards=tuple(
             memory_repo.card_rows(
                 ctx.db.execute(

@@ -12,8 +12,10 @@ from typing import Final
 
 from chamberlain.app.context import Context
 from chamberlain.domain.mail import FolderRole, MailQuery
+from chamberlain.domain.testmark import carries_marker, is_delivery_check
 from chamberlain.schema.safelog import log_failure
 from chamberlain.schema.tools import CheckResult
+from chamberlain.writes.repo import own_addresses
 
 LOOKBACK: Final = timedelta(days=14)
 PAGE: Final = 100
@@ -32,7 +34,14 @@ def doubled_sent(ctx: Context, source: str) -> int | None:
     except Exception:
         log_failure(log, "could not list Sent for %s", source)
         return None
-    counts = Counter(item.internet_message_id for item in page.items if item.internet_message_id)
+    own = own_addresses(ctx.db, source)
+    counts = Counter(
+        item.internet_message_id
+        for item in page.items
+        if item.internet_message_id
+        and not carries_marker(item.subject)
+        and not is_delivery_check(item.subject, item.sender.address, own)
+    )
     return sum(1 for n in counts.values() if n > 1)
 
 

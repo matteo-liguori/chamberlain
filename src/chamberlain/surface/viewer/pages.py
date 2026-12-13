@@ -257,7 +257,7 @@ def calendar(ctx: Context, zone: str, start: str | None, until: str | None) -> d
                 rows.extend(
                     _event_row(e, source, tone, tz, given, info)
                     for e in page.items
-                    if not ctx.sources.is_hidden_event_title(e.fields.title)
+                    if not ctx.sources.hides_test_item(e.fields.title)
                 )
                 complete = page.complete
                 cursor = page.cursor
