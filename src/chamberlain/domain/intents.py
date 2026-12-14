@@ -213,6 +213,40 @@ MailIntent = (
 CalendarIntent = CalendarCreate | CalendarUpdate | CalendarDelete | CalendarRespond
 WriteIntent = Annotated[MailIntent | CalendarIntent | OutsideAction, Field(discriminator="kind")]
 
+
+class Reach(StrEnum):
+    """Who a write reaches besides the owner. The send rule (`safety/policy.py`) reads it."""
+
+    OTHERS = "others"
+    """Always goes to other people: a send."""
+    GUESTS = "guests"
+    """Tells other people when the event has or names guests."""
+    AS_OWNER = "as_owner"
+    """Acts as the owner outside Chamberlain."""
+    NO_ONE = "no_one"
+    """Stays in the owner's own mailbox or calendar."""
+
+
+REACH: dict[IntentKind, Reach] = {
+    IntentKind.MAIL_SEND: Reach.OTHERS,
+    IntentKind.MAIL_DRAFT_SAVE: Reach.NO_ONE,
+    IntentKind.MAIL_DRAFT_UPDATE: Reach.NO_ONE,
+    IntentKind.MAIL_DRAFT_DISCARD: Reach.NO_ONE,
+    IntentKind.MAIL_MOVE: Reach.NO_ONE,
+    IntentKind.MAIL_TRASH: Reach.NO_ONE,
+    IntentKind.MAIL_MARK_READ: Reach.NO_ONE,
+    IntentKind.CALENDAR_CREATE: Reach.GUESTS,
+    IntentKind.CALENDAR_UPDATE: Reach.GUESTS,
+    IntentKind.CALENDAR_DELETE: Reach.GUESTS,
+    IntentKind.CALENDAR_RESPOND: Reach.GUESTS,
+    IntentKind.OUTSIDE_ACTION: Reach.AS_OWNER,
+}
+"""Every intent kind. A kind missing here needs the owner (the send rule fails closed)."""
+
+SENDS = frozenset(k for k, reach in REACH.items() if reach is Reach.OTHERS)
+"""The kinds the hourly cap counts and a standing permission must name recipients for."""
+
+
 HARNESS_COMPLETED_FIELDS = frozenset({"message_id", "uid", "from_folder", "organiser"})
 """Fields the agent leaves empty; the harness fills them before hashing (W-1, W-2)."""
 
