@@ -25,7 +25,6 @@ from chamberlain.safety.policy import intent_hash
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.schema.tools import OpenRequest, OpenResponse
 from chamberlain.writes import repo
-from chamberlain.writes.audit import verify
 from chamberlain.writes.core import (
     ALLOW_DUPLICATE_REF,
     CALENDAR_SETTLE_ATTEMPTS,
@@ -267,7 +266,6 @@ def test_r5_a_late_applied_result_after_takeover_confirms_through_the_reconcile_
     ]
     assert len(rig.fake.dispatch_log) == 1
     assert rig.sent_copies() == 1
-    assert verify(rig.db).ok
 
 
 def test_r5_a_taken_over_process_preserves_the_newer_reconcile_receipt(rig: WriteRig) -> None:

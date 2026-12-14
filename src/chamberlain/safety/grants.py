@@ -29,7 +29,7 @@ from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
 from chamberlain.writes import repo
-from chamberlain.writes.audit import AuditChain
+from chamberlain.writes.audit import AuditLog
 from chamberlain.writes.models import GrantRow
 from chamberlain.writes.transitions import build_receipt, move_operation
 
@@ -37,7 +37,7 @@ from chamberlain.writes.transitions import build_receipt, move_operation
 class GrantService:
     """Everything but approval that changes a grant, each change audited in its transaction."""
 
-    def __init__(self, db: sqlite3.Connection, clock: Clock, audit: AuditChain) -> None:
+    def __init__(self, db: sqlite3.Connection, clock: Clock, audit: AuditLog) -> None:
         self._db = db
         self._clock = clock
         self._audit = audit

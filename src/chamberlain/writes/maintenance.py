@@ -15,7 +15,7 @@ from chamberlain.limits import AUDIT_DAYS, OPERATION_COMPACT_DAYS, UNCERTAIN_ABA
 from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
 from chamberlain.writes import outside, repo, resend, tool_calls
-from chamberlain.writes.audit import AuditChain, prune
+from chamberlain.writes.audit import AuditLog, prune
 from chamberlain.writes.core import Engine
 from chamberlain.writes.models import StoredReceipt, WritePolicy
 
@@ -78,7 +78,7 @@ def maintain(ctx: Context, policy: WritePolicy | None = None) -> MaintenanceRepo
     with transaction(ctx.db):
         removed = repo.delete_compacted_operations(ctx.db, before)
         removed += repo.delete_compacted_grants(ctx.db, before)
-    pruned = prune(ctx.db, ctx.clock, AuditChain(ctx.db, ctx.clock))
+    pruned = prune(ctx.db, ctx.clock, AuditLog(ctx.db, ctx.clock))
     with transaction(ctx.db):
         tool_calls.prune(ctx.db, ctx.clock)
     return MaintenanceReport(recovered, changed, compacted, removed, pruned, abandoned, rechecked)

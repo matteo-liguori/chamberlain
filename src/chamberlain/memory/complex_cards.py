@@ -16,7 +16,7 @@ from chamberlain.memory.cards import CardService
 from chamberlain.ports.clock import Clock
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import transaction
-from chamberlain.writes.audit import AuditChain
+from chamberlain.writes.audit import AuditLog
 
 OWNER_ACTOR = "human:viewer"
 """Who the audit log names for an owner's decision (as the viewer's other decisions)."""
@@ -27,7 +27,7 @@ def _refuse(message: str, fix: str) -> ChamberlainError:
 
 
 class ComplexCards:
-    def __init__(self, db: sqlite3.Connection, clock: Clock, audit: AuditChain) -> None:
+    def __init__(self, db: sqlite3.Connection, clock: Clock, audit: AuditLog) -> None:
         self._db = db
         self._clock = clock
         self._audit = audit

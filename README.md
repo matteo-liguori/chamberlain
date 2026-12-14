@@ -25,8 +25,7 @@ Nothing changes your mail or calendar without authority you can check:
   near-duplicate of a recent message is refused unless you say otherwise.
 - **Unread stays unread.** Reading or filing mail leaves it unread unless you have chosen
   otherwise.
-- **Audit.** Every write and every permission is recorded in an append-only, hash-chained audit
-  log that the harness verifies.
+- **Audit.** Every write and every permission is recorded in an append-only audit log.
 - **Off limits.** Passwords, payments and accepting terms are refused whatever is granted.
   Secrets live only in the operating system's credential store, and the data folder may never sit
   inside the code checkout.
@@ -63,7 +62,7 @@ The harness does the bookkeeping, so the agent spends its tokens on your mail, n
 - **Tested for real.** `chamberlain live-test` exercises every capability end to end against your
   own mailboxes and calendars: sends, replies, drafts, attachments, filing, trash and restore, lost
   replies and calendar edits. It cleans up everything it made and reports a score.
-- **It checks itself.** `chamberlain doctor` verifies the audit chain, the schema, storage and the
+- **It checks itself.** `chamberlain doctor` checks the schema, storage and the
   health of every source. Sync gaps and stale sources are reported, never hidden. It can also
   review how agents actually use the harness.
 

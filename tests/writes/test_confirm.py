@@ -8,7 +8,6 @@ import pytest
 from chamberlain.domain.operations import OperationState
 from chamberlain.safety.approvals import create_token
 from chamberlain.surface.viewer.app import ViewerApp
-from chamberlain.writes.audit import verify
 from chamberlain_dev.fakes import Fault
 from support.write_rig import SESSION, WriteRig
 from support.wsgi import ORIGIN, Response, call
@@ -62,14 +61,3 @@ def test_g18_a_token_is_never_accepted_as_a_tool_argument() -> None:
             spec, {"session": SESSION, "operation": "op_0123456789abcdef", "token": "abc"}
         )
     assert raised.value.code.value == "request.invalid"
-
-
-def test_g20_the_whole_exchange_leaves_a_verifying_chain(rig: WriteRig, viewer: Viewer) -> None:
-    proposal = new_proposal(rig)
-    handle = proposal.grant.handle  # type: ignore[union-attr]
-    viewer.call("POST", f"/api/grants/{handle}/confirm", {"content_sha256": "1" * 64}, token=None)
-    viewer.call(
-        "POST", f"/api/grants/{handle}/confirm", {"content_sha256": proposal.content_sha256}
-    )
-    assert verify(rig.db).ok
-    assert SESSION  # the agent session is unrelated to the viewer's actor

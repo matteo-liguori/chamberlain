@@ -24,7 +24,7 @@ from chamberlain.safety.grants import GrantService
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.migrate import stamp
 from chamberlain.writes import repo
-from chamberlain.writes.audit import AuditChain
+from chamberlain.writes.audit import AuditLog
 from chamberlain.writes.models import GrantRow, OperationRow
 from chamberlain.writes.transitions import build_receipt, move_operation
 
@@ -53,7 +53,7 @@ def close_ask(db: sqlite3.Connection, clock: Clock, grant: GrantRow) -> None:
 def cancel_operation(
     db: sqlite3.Connection,
     clock: Clock,
-    audit: AuditChain,
+    audit: AuditLog,
     grants: GrantService,
     handle: str,
     *,
@@ -113,7 +113,7 @@ class Control:
         self,
         db: sqlite3.Connection,
         clock: Clock,
-        audit: AuditChain,
+        audit: AuditLog,
         artifacts: ArtifactService,
     ) -> None:
         self._db = db

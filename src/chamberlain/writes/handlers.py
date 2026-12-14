@@ -21,7 +21,6 @@ from chamberlain.schema.tools import (
     ReconcileResponse,
 )
 from chamberlain.writes import held, repo, resend
-from chamberlain.writes.audit import verify
 from chamberlain.writes.core import Engine
 from chamberlain.writes.models import Proposal
 
@@ -139,24 +138,13 @@ def make_handlers(pause: Callable[[float], None] | None = None) -> dict[ToolName
 
 
 def audit_checks(ctx: Context) -> list[CheckResult]:
-    """The chain verifies, and the confirmation channel says what it is (G-18, G-21)."""
-    report = verify(ctx.db)
-    chain = CheckResult(
-        id="audit.chain",
-        status="ok" if report.ok else "fail",
-        summary=(
-            f"The audit chain of {report.rows} rows verifies."
-            if report.ok
-            else f"The audit chain breaks at seq {report.first_bad_seq}: {report.problem}."
-        ),
-        fix=None if report.ok else "Do not write more. Stop; tell the owner to restore a backup.",
-    )
+    """What the confirmation channel is, and the recipients each source knows (G-18)."""
     channel = CheckResult(
         id="audit.confirmation_channel",
         status="ok",
         summary="Viewer confirmation raises the bar against a manipulated agent; not a sandbox.",
     )
-    return [chain, channel, *recipient_checks(ctx)]
+    return [channel, *recipient_checks(ctx)]
 
 
 def check_id(prefix: str, source: str) -> str:

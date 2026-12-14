@@ -8,7 +8,7 @@ anything: rules live in `authorise.py`, `grants.py` and `engine.py`.
 import json
 import sqlite3
 from collections.abc import Iterable
-from dataclasses import asdict, dataclass, fields
+from dataclasses import dataclass, fields
 from datetime import datetime
 from typing import Any, cast
 
@@ -658,16 +658,10 @@ class AuditRow:
     subject: str | None
     summary: str
     payload_sha256: str | None
-    prev_hash: str
-    hash: str
 
 
 def _audit(row: sqlite3.Row) -> AuditRow:
     return AuditRow(**{f.name: row[f.name] for f in fields(AuditRow)})
-
-
-def audit_last(db: sqlite3.Connection) -> AuditRow | None:
-    return fetch_one(db, "SELECT * FROM audit_log ORDER BY seq DESC LIMIT 1", (), _audit)
 
 
 def last_audit_at(db: sqlite3.Connection, kind: str, subject: str) -> str | None:
@@ -678,31 +672,29 @@ def last_audit_at(db: sqlite3.Connection, kind: str, subject: str) -> str | None
     )
 
 
-def audit_next_seq(db: sqlite3.Connection) -> int:
-    row = db.execute("SELECT seq FROM sqlite_sequence WHERE name = 'audit_log'").fetchone()
-    return 1 if row is None else int(row["seq"]) + 1
-
-
-def audit_insert(db: sqlite3.Connection, row: AuditRow) -> None:
-    insert(db, "audit_log", asdict(row))
+def audit_insert(
+    db: sqlite3.Connection,
+    at: str,
+    actor: str,
+    kind: str,
+    subject: str | None,
+    summary: str,
+    payload_sha256: str | None,
+) -> int:
+    cursor = db.execute(
+        "INSERT INTO audit_log (at, actor, kind, subject, summary, payload_sha256) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
+        (at, actor, kind, subject, summary, payload_sha256),
+    )
+    return int(cursor.lastrowid or 0)
 
 
 def audit_rows(db: sqlite3.Connection) -> list[AuditRow]:
     return [_audit(row) for row in db.execute("SELECT * FROM audit_log ORDER BY seq")]
 
 
-def audit_rows_before(db: sqlite3.Connection, cutoff: str) -> list[AuditRow]:
-    """The leading run of rows older than `cutoff` (the log is in time order)."""
-    found: list[AuditRow] = []
-    for row in db.execute("SELECT * FROM audit_log ORDER BY seq"):
-        if row["at"] >= cutoff:
-            break
-        found.append(_audit(row))
-    return found
-
-
-def audit_delete_through(db: sqlite3.Connection, seq: int) -> int:
-    return db.execute("DELETE FROM audit_log WHERE seq <= ?", (seq,)).rowcount
+def audit_delete_before(db: sqlite3.Connection, cutoff: str) -> int:
+    return db.execute("DELETE FROM audit_log WHERE at < ?", (cutoff,)).rowcount
 
 
 def audit_count(db: sqlite3.Connection) -> int:

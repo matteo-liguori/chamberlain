@@ -22,14 +22,14 @@ from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
 from chamberlain.writes import repo
-from chamberlain.writes.audit import AuditChain
+from chamberlain.writes.audit import AuditLog
 from chamberlain.writes.models import OperationRow, StoredReceipt
 
 
 def move_operation(
     db: sqlite3.Connection,
     clock: Clock,
-    audit: AuditChain,
+    audit: AuditLog,
     op: OperationRow,
     to: OperationState,
     *,
