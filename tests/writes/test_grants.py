@@ -10,7 +10,7 @@ from chamberlain.domain.canonical import canonical_json
 from chamberlain.domain.grants import GrantKind, GrantState, StandingScope
 from chamberlain.domain.intents import IntentKind
 from chamberlain.domain.operations import OperationState
-from chamberlain.limits import WRITE_RECORD_DAYS
+from chamberlain.limits import AUDIT_DAYS
 from chamberlain.safety.approvals import confirm_grant
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.migrate import stamp
@@ -223,7 +223,7 @@ def test_g10_an_ended_grant_goes_once_nothing_refers_to_it(rig: WriteRig) -> Non
     op = rig.ready_send()
     done = rig.engine().do(op.handle)
     handle = done.grant or ""
-    rig.clock.advance(hours=24 * (WRITE_RECORD_DAYS + 1))
+    rig.clock.advance(hours=24 * (AUDIT_DAYS + 1))
     maintain(rig.ctx, rig.policy)
     assert repo.get_operation(rig.db, op.handle) is None
     assert repo.get_grant(rig.db, handle) is None

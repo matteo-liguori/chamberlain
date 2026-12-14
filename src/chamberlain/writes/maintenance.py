@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 from chamberlain.app.context import Context
 from chamberlain.domain.testmark import DELIVERY_MARK
 from chamberlain.domain.timefmt import ts
-from chamberlain.limits import UNCERTAIN_ABANDON_DAYS, WRITE_RECORD_DAYS
+from chamberlain.limits import AUDIT_DAYS, UNCERTAIN_ABANDON_DAYS
 from chamberlain.store.db import transaction
 from chamberlain.writes import outside, repo, resend, tool_calls
 from chamberlain.writes.audit import AuditLog, prune
@@ -30,10 +30,8 @@ class MaintenanceReport:
 
 
 def delete_old_records(ctx: Context, now: datetime | None = None) -> int:
-    """Delete finished operations, then ended grants, `WRITE_RECORD_DAYS` after they ended.
-
-    The audit log keeps its one-line record of each (W-25, G-2)."""
-    cutoff = ts((now or ctx.clock.now()) - timedelta(days=WRITE_RECORD_DAYS))
+    """Delete finished operations, then ended grants, `AUDIT_DAYS` after they ended (W-25, G-2)."""
+    cutoff = ts((now or ctx.clock.now()) - timedelta(days=AUDIT_DAYS))
     with transaction(ctx.db):
         deleted = repo.delete_finished_operations(ctx.db, cutoff)
         return deleted + repo.delete_ended_grants(ctx.db, cutoff)

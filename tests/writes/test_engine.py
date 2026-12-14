@@ -22,9 +22,9 @@ from chamberlain.domain.intents import (
 from chamberlain.domain.operations import OperationState, ReconcileResult, ReconcileStatus
 from chamberlain.limits import (
     ABSENCE_MARGIN_SECONDS,
+    AUDIT_DAYS,
     CONNECTOR_DEADLINE_SECONDS,
     SETTLE_AFTER_MINUTES,
-    WRITE_RECORD_DAYS,
 )
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.writes import control, repo
@@ -424,7 +424,7 @@ def test_w25_only_finished_operations_are_deleted_by_age(rig: WriteRig) -> None:
     rig.fake.arm(Fault.LOSE_BEFORE_APPLY)
     with fails(ErrorCode.OPERATION_UNCERTAIN):
         rig.engine().do(unsure.handle)
-    rig.clock.advance(hours=24 * (WRITE_RECORD_DAYS + 1))
+    rig.clock.advance(hours=24 * (AUDIT_DAYS + 1))
     delete_old_records(rig.ctx)
     assert repo.get_operation(rig.db, done.handle) is None
     assert rig.engine().get(unsure.handle).state is S.UNCERTAIN
