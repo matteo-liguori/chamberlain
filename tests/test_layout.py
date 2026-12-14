@@ -59,33 +59,75 @@ def test_no_semicolon_joined_statements() -> None:
 
 # --- one home: these counts may only go down --------------------------------------------
 
+MAIL_TYPE = "MailSend type test outside writes/ and connectors/ (the send rule reads REACH)"
+CONNECTOR = "connector import outside connectors/ and connections/"
+ROLE = "role prefix written out outside schema/ (read ROLES and role_of)"
+LAUNCH = "process started without procflags.NO_WINDOW (a console flashes under the tick)"
 ALLOWED: dict[str, dict[str, int]] = {
-    "MailSend type test outside writes/ and connectors/ (the send rule reads REACH)": {
+    MAIL_TYPE: {
         "domain/intents.py": 1,
         "safety/policy.py": 1,
         "schema/tools.py": 1,
         "surface/viewer/owner_api.py": 4,
     },
-    "connector import outside connectors/ and connections/": {
+    CONNECTOR: {
         "surface/agent/app_server.py": 1,
         "surface/commands/thunderbird.py": 1,
         "surface/viewer/server.py": 1,
         "surface/viewer/signin_api.py": 2,
     },
-    "role prefix written out outside schema/ (read ROLES and role_of)": {
+    ROLE: {
         "connectors/caldav/setup.py": 1,
         "surface/commands/cleanup.py": 1,
     },
+    LAUNCH: {  # interactive commands, a windowed app, non-Windows branches, agent children
+        "connections/agent_setup.py": 1,
+        "connectors/thunderbird/setup.py": 1,
+        "connectors/thunderbird/update.py": 3,
+        "surface/agent/codex.py": 1,
+        "surface/mcp_server.py": 2,
+        "surface/schedule_install.py": 1,
+        "surface/viewer/presence.py": 1,
+    },
 }
 ROLE_PREFIX = re.compile(rf"({'|'.join(ROLES)}):")
+LAUNCHERS = frozenset({"run", "Popen", "check_output", "call"})
 CYCLES = [2, 12]
 """Sizes of the groups of top-level packages that import each other: domain and schema, and
 twelve feature packages. Untangling them is its own work; a new or larger group fails."""
 
 
+def _kind(node: ast.AST, package: str) -> str | None:
+    """Which counted kind `node` is, if any."""
+    if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("chamberlain."):
+        target = (node.module or "").split(".")[1]
+        if target == "connectors" and package not in ("connectors", "connections"):
+            return CONNECTOR
+    if isinstance(node, ast.Call):
+        func = node.func
+        if getattr(func, "id", "") == "isinstance" and "MailSend" in ast.unparse(node.args[1]):
+            return MAIL_TYPE if package not in ("writes", "connectors") else None
+        if (
+            isinstance(func, ast.Attribute)
+            and getattr(func.value, "id", "") == "subprocess"
+            and func.attr in LAUNCHERS
+            and not any(k.arg == "creationflags" for k in node.keywords)
+        ):
+            return LAUNCH
+    if isinstance(node, ast.MatchClass) and ast.unparse(node.cls) == "MailSend":
+        return MAIL_TYPE if package not in ("writes", "connectors") else None
+    if (
+        isinstance(node, ast.Constant)
+        and isinstance(node.value, str)
+        and package != "schema"
+        and ROLE_PREFIX.match(node.value)
+    ):
+        return ROLE
+    return None
+
+
 def _one_home() -> tuple[dict[str, Counter[str]], dict[str, set[str]]]:
-    kinds = list(ALLOWED)
-    found: dict[str, Counter[str]] = {kind: Counter[str]() for kind in kinds}
+    found: dict[str, Counter[str]] = {kind: Counter[str]() for kind in ALLOWED}
     imports: dict[str, set[str]] = {}
     for path in sorted(SRC.rglob("*.py")):
         rel = path.relative_to(SRC).as_posix()
@@ -95,22 +137,9 @@ def _one_home() -> tuple[dict[str, Counter[str]], dict[str, set[str]]]:
                 target = (node.module or "").split(".")[1]
                 if target != package:
                     imports.setdefault(package, set()).add(target)
-                if target == "connectors" and package not in ("connectors", "connections"):
-                    found[kinds[1]][rel] += 1
-            mail_type = (
-                isinstance(node, ast.Call)
-                and getattr(node.func, "id", "") == "isinstance"
-                and "MailSend" in ast.unparse(node.args[1])
-            ) or (isinstance(node, ast.MatchClass) and ast.unparse(node.cls) == "MailSend")
-            if mail_type and package not in ("writes", "connectors"):
-                found[kinds[0]][rel] += 1
-            if (
-                isinstance(node, ast.Constant)
-                and isinstance(node.value, str)
-                and package != "schema"
-                and ROLE_PREFIX.match(node.value)
-            ):
-                found[kinds[2]][rel] += 1
+            kind = _kind(node, package)
+            if kind is not None:
+                found[kind][rel] += 1
     return found, imports
 
 

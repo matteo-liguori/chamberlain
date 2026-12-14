@@ -17,6 +17,7 @@ from pathlib import Path
 from chamberlain import __version__
 from chamberlain.app.context import Context
 from chamberlain.domain.timefmt import parse, ts
+from chamberlain.procflags import NO_WINDOW
 from chamberlain.runs.tuning import TAG_PREFIX, UPDATE_CHECK_EVERY, UPDATE_RETRY_AFTER
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import transaction
@@ -78,6 +79,7 @@ def git_tag_lister(remote: str, *, cwd: Path | None = None, timeout: float = 8.0
             text=True,
             timeout=timeout,
             check=True,
+            creationflags=NO_WINDOW,
         )
         names: list[str] = []
         for line in done.stdout.splitlines():
@@ -111,6 +113,7 @@ def release_notes(tag: str, *, cwd: Path | None = None, timeout: float = 8.0) ->
             errors="replace",
             timeout=timeout,
             check=True,
+            creationflags=NO_WINDOW,
         )
     except (OSError, subprocess.SubprocessError) as error:
         raise ChamberlainError(
