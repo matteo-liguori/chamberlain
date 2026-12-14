@@ -16,6 +16,7 @@ from datetime import datetime, timedelta
 from typing import Any, cast
 
 from chamberlain.app.core import App
+from chamberlain.attention.owner_rules import OUTSIDE_BUDGET
 from chamberlain.domain.handles import HandleKind
 from chamberlain.domain.mail import FolderRole
 from chamberlain.domain.operations import MAY_HAVE_HAPPENED_STATES, TERMINAL_STATES, OperationState
@@ -66,9 +67,12 @@ class Call:
 
     @property
     def guidance_chars(self) -> int:
-        """Characters of guidance text in this reply (a pointer counts as its own text)."""
+        """Characters of guidance text in this reply (a pointer counts as its own text). The
+        owner's own groups arrive whole outside the budget, as the harness counts it (A-28)."""
         total = 0
         for item in self.raw.get("guidance", []):
+            if item.get("id") in OUTSIDE_BUDGET:
+                continue
             total += len(str(item.get("text") or item.get("more") or ""))
         return total
 
