@@ -19,7 +19,7 @@ from chamberlain.connectors.thunderbird.contacts import ContactsBinding
 from chamberlain.connectors.thunderbird.mail_reads import ThunderbirdBinding
 from chamberlain.domain.read_state import ReadStateConfig
 from chamberlain.limits import CARD_ARTIFACT_BYTES, SENDS_PER_HOUR, TOTAL_ARTIFACT_BYTES
-from chamberlain.schema.base import Model, SourceId
+from chamberlain.schema.base import Model, Role, SourceId
 
 PROFILE_VERSION = 1
 
@@ -65,7 +65,7 @@ SourceConfig = Annotated[
     Field(discriminator="kind"),
 ]
 
-ROLE_OF_KIND: dict[str, str] = {
+ROLE_OF_KIND: dict[str, Role] = {
     "thunderbird": "mail",
     "thunderbird_contacts": "contacts",
     "owl": "calendar",

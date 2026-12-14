@@ -1,8 +1,9 @@
 # Plan: WhatsApp as an optional source
 
-14 Dec 2026. A plan only; nothing in the code is changed yet. Two stages: first a "one home"
-pass so a new kind of source plugs in at one place, then the WhatsApp module itself, read-only.
-Replies come later, and only through the same send rule as mail.
+14 Dec 2026. Two stages: first a "one home" pass so a new kind of source plugs in at one place,
+then the WhatsApp module itself, read-only. Replies come later, and only through the same send
+rule as mail. Stage 0 is done (14 Dec); its reports in `reports/` say where it differs from the
+text below. Stage 1 is not started.
 
 ## What was measured
 

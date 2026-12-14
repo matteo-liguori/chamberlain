@@ -18,37 +18,40 @@ plain = "The optional module: read-only first, replies later through the owner's
 
 [[package]]
 id = "s1"
+checked = "6038219"
 title = "The send rule reads one table"
 detail = "detailed"
-status = "planned"
+status = "done"
 track = "S"
-work = "One table in domain/intents.py says, for every intent kind, whether it reaches someone other than the owner. The owner-approval rows, the hourly send cap, the only-to-owner check, holding, the duplicate scan, the server check and the viewer's held-draft card read it instead of testing for MailSend. A kind missing from the table needs the owner: the rule fails closed. Behaviour for today's kinds does not change."
+work = "REACH in domain/intents.py says for every intent kind whom it reaches: others (a send), guests (a calendar change), the outside world as the owner, or no one. The owner-approval rows, the hourly send cap and its count, the only-to-owner exemption, the standing-scope check and REACHES_PEOPLE read it. A kind missing from it needs the owner: the rule fails closed. Code that reads mail fields (holding, the duplicate scan, the draft card) still narrows to MailSend."
 evidence = "A test that every intent kind is in the table; a made-up new send kind is held for the owner, not sent; the existing safety and writes tests pass unchanged."
 risks = "Touches the most safety-critical code: every place that tests for MailSend (23 today) must move, or a send could skip a check. About half a day."
-checked = "9d8490b"
+commit = "6038219"
 
 [[package]]
 id = "s2"
+checked = "c6f5b03"
 title = "Source roles come from one table"
 detail = "detailed"
-status = "planned"
+status = "done"
 track = "S"
-work = "One place lists the roles (mail, calendar, contacts) with each one's source-id prefix, ref kind, handle prefix and whether cards can link to it. The source-id patterns, handle and ref kinds, CardService.link, the CardLink handle union, SourceRouter, ROLE_OF_KIND, setup and FindScope read from it. SourceRouter.port raises on an unknown role instead of routing it to contacts. The database still lists roles in two CHECK constraints, so a new role also needs one small migration."
+work = "Role and ROLES in schema/base.py list the roles. The source-id patterns, the status the agent sees, ROLE_OF_KIND and the capability check in the tick read them; SourceRouter.port no longer routes an unknown role to contacts. Handle kinds, card links and find scopes stay typed per item, and the ROLES docstring lists them with the CHECK migration a new role needs."
 evidence = "Adding a made-up role in a test needs only the table entry and the migration; an unknown role is refused with a clear error; the gate passes."
 risks = "Wide but mechanical. About half a day."
-checked = "5b9a40d"
+commit = "c6f5b03"
 
 [[package]]
 id = "s3"
+checked = "c6f5b03"
 title = "A ratchet so it stays that way"
 detail = "detailed"
-status = "planned"
+status = "done"
 track = "S"
 depends = ["s1", "s2"]
-work = "A plain ast test beside tests/test_layout.py counts what should live in one home and appears elsewhere: role literals, connector names outside connectors and connections, and MailSend type tests outside writes. It compares with a checked-in allow-list that may only go down, and fails if the number of cross-package import cycles rises. No new tools: the gate stays ruff, pyright and pytest."
+work = "A plain ast test in tests/test_layout.py counts, per file, MailSend type tests outside writes and connectors, connector imports outside connectors and connections, and role prefixes written out outside schema, against an allow-list that may only go down. It also fails if the groups of packages that import each other grow. No new tools."
 evidence = "The test fails on a planted role literal and on a new cycle; the allow-list matches today's counts after s1 and s2."
 risks = "An allow-list that is too coarse lets duplication back in under an existing count. About two hours."
-checked = "9d8490b"
+commit = "444f473"
 
 [[package]]
 id = "w1"
@@ -134,13 +137,12 @@ id = "approve"
 title = "Decide who approves"
 stage = "writes"
 in = "both"
-kind = "changed"
+kind = "same"
 plain = "Each proposed change is checked against the one owner-approval table."
-today = "Sends are recognised as MailSend; an unknown kind falls to a row that needs no owner."
-after = "The rows read the reach table; an unknown kind needs the owner."
+today = "The rows read the reach table in domain/intents.py; a kind missing from it needs the owner."
 packages = ["s1"]
 modules = ["src/chamberlain/safety/policy.py"]
-checked = "f0bf238"
+checked = "6038219"
 
 [[step]]
 id = "send"
@@ -189,12 +191,15 @@ title = "Stage 0 before WhatsApp?"
 question = "Do the one-home pass before the WhatsApp module?"
 decides = "the owner"
 before = "w1"
+status = "settled"
+chosen = "Stage 0 first"
+reason = "The owner chose to start stage 0 on 14 Dec 2026."
 modules = ["src/chamberlain/safety/policy.py"]
 options = [
   { label = "Stage 0 first", effect = "The send rule fails closed and roles have one home before a fourth role arrives; about a day later start on WhatsApp." },
   { label = "WhatsApp first", effect = "Faster to reading chats, but the role lists are edited by hand in a dozen places and stage 0 then has more to undo." },
 ]
-checked = "f0bf238"
+checked = "6038219"
 
 [[decision]]
 id = "helper"

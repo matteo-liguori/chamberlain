@@ -42,7 +42,7 @@ modules = ["src/chamberlain/runs/", "src/chamberlain/surface/agent/"]
 
 [[stage]]
 id = "tools"
-checked = "5b9a40d"
+checked = "c6f5b03"
 title = "The agent's tools"
 plain = "The twelve tools the agent calls (start, next, guide, find, open, keep, forget, card, propose, do, reconcile, doctor), served over MCP. One entry point, one reply envelope with an error code, a field and a fix, capped and paged; guidance chosen for the moment."
 gives = ["tool replies"]
@@ -66,7 +66,7 @@ modules = ["src/chamberlain/memory/"]
 
 [[stage]]
 id = "writes"
-checked = "5b9a40d"
+checked = "6038219"
 title = "Writes and safety"
 plain = "Every change goes out one way: propose stores the exact change and the one table in safety decides whether the owner must approve it; do writes a journal row, sends once and reads the provider back; reconcile settles an unclear outcome by reading, never by resending."
 gives = ["sent changes", "audit"]
@@ -92,7 +92,7 @@ modules = [
 
 [[support]]
 id = "domain"
-checked = "5b9a40d"
+checked = "6038219"
 title = "Shared types and numbers"
 plain = "Pure types and rules every part uses: handles, intents, capabilities, operations, mail, calendar and card models, and every shared limit. No input or output and no clock."
 modules = ["src/chamberlain/domain/", "src/chamberlain/limits.py"]
@@ -106,7 +106,7 @@ modules = ["src/chamberlain/store/"]
 
 [[support]]
 id = "connections"
-checked = "f0bf238"
+checked = "c6f5b03"
 title = "Profile and setup"
 plain = "The owner's private profile of sources, building each source's connector from it, guided setup and sign-in, and keeping Thunderbird running."
 modules = ["src/chamberlain/connections/"]
