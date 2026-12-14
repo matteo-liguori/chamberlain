@@ -381,10 +381,7 @@ def _verify(old_root: Path, data_root: Path, report_snapshot: Path | None = None
                 or row[2] is not None
                 or row[3] != "human_confirmation"
                 or row[4] != expected_hash
-                or (
-                    kind == "standing"
-                    and row[1] not in {"suspended", "expired", "revoked", "lapsed"}
-                )
+                or (kind == "standing" and row[1] not in {"expired", "revoked", "lapsed"})
             ):
                 differences.append(f"grant {approval.id}: authority differs")
             if db.execute(

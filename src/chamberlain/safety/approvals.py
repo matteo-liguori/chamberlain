@@ -265,7 +265,7 @@ def activate(ctx: Context, handle: str, recipients: Iterable[str] = ()) -> Grant
                         ctx.db, source, address.lower(), grant.handle, stamp(ctx.clock)
                     )
             old = None if grant.supersedes is None else repo.get_grant(ctx.db, grant.supersedes)
-            if old is not None and old.state in (GrantState.ACTIVE, GrantState.SUSPENDED):
+            if old is not None and old.state is GrantState.ACTIVE:
                 grants.end(old, GrantState.REVOKED, actor=ACTOR, reason="superseded")
             return grants.get(grant.handle)
     # The lapse and cancellation must commit before reporting the refusal.
@@ -288,8 +288,8 @@ def decline_grant(ctx: Context, handle: str) -> GrantRow:
 
 
 def revoke_grant(ctx: Context, handle: str) -> GrantRow:
-    """`POST .../revoke`: `active | suspended -> revoked`."""
+    """`POST .../revoke`: `active -> revoked`."""
     grant = _grant(ctx, handle)
-    if grant.state not in (GrantState.ACTIVE, GrantState.SUSPENDED):
+    if grant.state is not GrantState.ACTIVE:
         raise ChamberlainError(ErrorCode.GRANT_NOT_ACTIVE, "Only a live grant can be revoked.")
     return GrantService(ctx.db, ctx.clock, ctx.services.audit).revoke(handle, actor=ACTOR)

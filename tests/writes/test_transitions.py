@@ -166,7 +166,6 @@ def test_w6_a_terminal_operation_state_is_final_in_the_database_too(rig: WriteRi
 def test_g2_g4_the_grant_transitions_are_the_lifecycle_diagram() -> None:
     G = GrantState
     assert GRANT_TRANSITIONS[G.PROPOSED] == {G.ACTIVE, G.DECLINED, G.LAPSED}
-    assert GRANT_TRANSITIONS[G.ACTIVE] == {G.SPENT, G.REVOKED, G.EXPIRED, G.SUSPENDED}
-    assert GRANT_TRANSITIONS[G.SUSPENDED] == {G.ACTIVE, G.REVOKED, G.EXPIRED}
+    assert GRANT_TRANSITIONS[G.ACTIVE] == {G.SPENT, G.REVOKED, G.EXPIRED}
     for final in (G.SPENT, G.REVOKED, G.EXPIRED, G.DECLINED, G.LAPSED):
         assert GRANT_TRANSITIONS[final] == frozenset()

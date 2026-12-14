@@ -53,11 +53,7 @@ def pending(ctx: Context) -> list[dict[str, Any]]:
     result: list[dict[str, Any]] = []
     for row in memory_repo.open_permission_actions(ctx.db):
         grant = repo.get_grant(ctx.db, row["permission_grant"])
-        if (
-            grant is not None
-            and grant.confirmed_standing
-            and grant.state in (GrantState.ACTIVE, GrantState.SUSPENDED)
-        ):
+        if grant is not None and grant.confirmed_standing and grant.state is GrantState.ACTIVE:
             result.append(
                 {
                     "action": row["handle"],
@@ -79,10 +75,7 @@ def decide(ctx: Context, action: str, *, remove: bool) -> None:
             )
         grants = Engine(ctx).grants
         grant = grants.get(row["permission_grant"])
-        if not grant.confirmed_standing or grant.state not in (
-            GrantState.ACTIVE,
-            GrantState.SUSPENDED,
-        ):
+        if not grant.confirmed_standing or grant.state is not GrantState.ACTIVE:
             raise ChamberlainError(ErrorCode.GRANT_NOT_ACTIVE, "That permission has already ended.")
         if remove:
             grants.revoke(grant.handle, actor=_VIEWER)  # also finishes the linked action
