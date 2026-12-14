@@ -10,7 +10,6 @@ import logging
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import replace
-from typing import Literal
 
 from chamberlain import codeprint
 from chamberlain.app.context import Context, DoctorCheckFn, Handler, Hooks, Result
@@ -35,7 +34,7 @@ from chamberlain.runs import dispatch_repo, report_repo
 from chamberlain.runs import plan as runs_plan
 from chamberlain.runs import repo as runs_repo
 from chamberlain.runs.stages import Plan
-from chamberlain.schema.base import ToolName
+from chamberlain.schema.base import ToolName, role_of
 from chamberlain.schema.envelope import Coverage, ok_reply
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.schema.safelog import log_failure
@@ -56,8 +55,6 @@ from chamberlain.schema.tools import (
 )
 from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
-
-SourceKind = Literal["mail", "calendar", "contacts"]
 
 log = logging.getLogger("chamberlain.attention")
 
@@ -153,13 +150,8 @@ def _offer(
     raise ChamberlainError(ErrorCode.REPLY_TOO_LARGE, "The work reply was too large to return.")
 
 
-def _kind(source: str) -> SourceKind:
-    role = source.split(":", 1)[0]
-    return "mail" if role == "mail" else "calendar" if role == "calendar" else "contacts"
-
-
 def _cannot(ctx: Context, source: str) -> tuple[CapabilityName, ...]:
-    kind = _kind(source)
+    kind = role_of(source)
     try:
         has = set(ctx.sources.port(source).capabilities(source).names())
     except Exception:
@@ -187,7 +179,7 @@ def _sources(
         shown.append(
             SourceStatus(
                 id=source,
-                kind=_kind(source),
+                kind=role_of(source),
                 state=state,
                 cannot=cannot or None,
                 fix=None if health is None else health.fix,

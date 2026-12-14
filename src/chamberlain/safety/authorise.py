@@ -11,8 +11,14 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from chamberlain.domain.grants import ConfirmedVia, GrantKind, GrantState, Requirement
-from chamberlain.domain.intents import IntentKind, MailMarkRead, MailSend, WriteIntent
-from chamberlain.safety.policy import Facts, narrowness, requirement, scope_mismatch
+from chamberlain.domain.intents import SENDS, MailMarkRead, WriteIntent
+from chamberlain.safety.policy import (
+    Facts,
+    narrowness,
+    recipients_of,
+    requirement,
+    scope_mismatch,
+)
 from chamberlain.schema.errors import ErrorCode
 from chamberlain.writes.models import GrantRow, WritePolicy
 
@@ -72,10 +78,8 @@ def requirement_needed(intent: WriteIntent, usage: Usage) -> Requirement:
 def _only_to_owner(intent: WriteIntent, owner: frozenset[str]) -> bool:
     """Every recipient is one of the owner's own addresses: the hourly cap guards against
     mistaken mail to other people, so it does not apply (a live test sends only like this)."""
-    if not isinstance(intent, MailSend):
-        return False
-    people = [*intent.to, *intent.cc, *intent.bcc]
-    return bool(people) and all(str(p).lower() in owner for p in people)
+    people = recipients_of(intent)
+    return bool(people) and all(p.lower() in owner for p in people)
 
 
 def authorise(
@@ -89,7 +93,7 @@ def authorise(
     """`allow(grant)` or `deny(code, requirement)`. Same inputs, same answer."""
     needed = requirement_needed(intent, usage)
     if (
-        intent.kind is IntentKind.MAIL_SEND
+        intent.kind in SENDS
         and usage.source_sends_last_hour >= policy.sends_per_hour
         and not _only_to_owner(intent, usage.owner_addresses)
     ):

@@ -19,7 +19,8 @@ want. Everything else (a wrong filing, a missed reminder) is recoverable and log
 All of it lives in `src/chamberlain/safety/`: `policy.py` (the one table, and what a standing
 permission covers), `authorise.py` (the send check), `grants.py` (a permission's life; it
 approves nothing) and `approvals.py` (the owner's answers from the viewer, and its token). The
-boundary tests are in `tests/safety/`.
+table reads `REACH` in `domain/intents.py`, which says for each write kind whom it reaches; a
+kind missing there needs the owner. The boundary tests are in `tests/safety/`.
 
 - **Two outcomes.** Every send, every calendar change that tells someone other than the owner
   (an invitation, an answer to one, a change or cancellation of an event with guests), and every
