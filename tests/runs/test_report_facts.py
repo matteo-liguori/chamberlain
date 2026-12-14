@@ -5,7 +5,6 @@ import json
 import pytest
 from runs_rig import MAIL, Rig
 
-from chamberlain.app.wiring import run_tick
 from chamberlain.attention.repo import SyncFolder, save_sync_folder
 from chamberlain.review import findings
 from chamberlain.review import repo as review_repo
@@ -15,6 +14,7 @@ from chamberlain.runs.models import PassKind, RunRow, RunState
 from chamberlain.runs.schedule import ScheduleSpec, set_schedule
 from chamberlain.runs.template import ReportGuide, load_template
 from chamberlain.store.migrate import stamp
+from chamberlain.wiring.app import run_tick
 
 
 def test_outline_adds_facts_after_work_has_started_and_report_draws_agent_text(rig: Rig) -> None:

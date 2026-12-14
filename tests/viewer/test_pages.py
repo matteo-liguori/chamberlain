@@ -9,7 +9,6 @@ from typing import Any
 
 from viewer_rig import CALENDAR, Rig
 
-from chamberlain.app.wiring import run_tick
 from chamberlain.domain.calendar import EventFields
 from chamberlain.runs import repo as runs_repo
 from chamberlain.runs.models import PassKind
@@ -17,6 +16,7 @@ from chamberlain.runs.reports import store_report
 from chamberlain.runs.schedule import ScheduleSpec, set_schedule
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.surface.agent.codex import CODEX_MODEL
+from chamberlain.wiring.app import run_tick
 
 OLD = "2025-12-30T08:00:00Z"
 NOW = "2026-01-05T08:00:00Z"

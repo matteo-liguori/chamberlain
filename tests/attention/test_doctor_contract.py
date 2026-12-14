@@ -7,8 +7,8 @@ import pytest
 
 from chamberlain.app.context import Context
 from chamberlain.app.core import App
-from chamberlain.app.wiring import app_handlers
 from chamberlain.schema.tools import DoctorCheck, DoctorResponse
+from chamberlain.wiring.app import app_handlers
 
 
 def test_t16_doctor_runs_six_check_groups_and_returns_metrics(ctx: Context) -> None:

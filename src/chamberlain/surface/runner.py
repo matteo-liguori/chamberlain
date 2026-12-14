@@ -5,10 +5,10 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
-from chamberlain.connections import open_app
 from chamberlain.schema.base import Model
 from chamberlain.schema.envelope import Reply, error_reply
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
+from chamberlain.wiring.startup import open_app
 
 DATA_ENV = "CHAMBERLAIN_DATA"
 ToolCaller = Callable[[str, Mapping[str, Any]], Reply[Model]]

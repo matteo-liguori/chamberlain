@@ -108,8 +108,14 @@ modules = ["src/chamberlain/store/"]
 id = "connections"
 checked = "c6f5b03"
 title = "Profile and setup"
-plain = "The owner's private profile of sources, building each source's connector from it, guided setup and sign-in, and keeping Thunderbird running."
+plain = "The owner's private profile of sources, guided setup and sign-in, and keeping Thunderbird running."
 modules = ["src/chamberlain/connections/"]
+
+[[support]]
+id = "wiring"
+title = "Assembling the app"
+plain = "The top of the import graph: open_app, which every surface calls, builds each source's connector from the profile and assembles the app, its tool handlers and tick steps."
+modules = ["src/chamberlain/wiring/"]
 
 [[support]]
 id = "cli"

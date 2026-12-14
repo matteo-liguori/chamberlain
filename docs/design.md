@@ -52,7 +52,7 @@ All under `src/chamberlain/`.
 | `ports/` | The interfaces a source must meet: mail, calendar, contacts, sync, the clock. |
 | `schema/` | The tool request and reply shapes, the envelope, error codes. |
 | `store/` | SQLite connection, schema and numbered migrations. |
-| `app/` | `App.call`, the one entry point for a tool call; the context a handler receives; wiring. |
+| `app/` | `App.call`, the one entry point for a tool call; the context a handler receives; the doctor. |
 | `memory/` | Cards, actions, notes, facts, kept files, `find`, `open`, the sweeper and backups. |
 | `attention/` | Sync, scan, triage, the event inbox, calendar checks, guidance selection, sessions, the tick. |
 | `safety/` | What may go out: the one table of what needs the owner, the send check, a permission's life, and the owner's approvals from the viewer (`docs/safety.md`). |
@@ -60,7 +60,8 @@ All under `src/chamberlain/`.
 | `runs/` | Pass schedule, staging, the report, the digest, appointments, local events, update notices. |
 | `guidance/` | One YAML file per guidance rule, with a lock file of their hashes. |
 | `connectors/` | `thunderbird` (mail, contacts, calendar through an add-on), `google_calendar`, `caldav`, `calendar_support`. |
-| `connections/` | The private profile, building sources from it, setup and sign-in. |
+| `connections/` | The private profile, setup and sign-in. |
+| `wiring/` | Assembles the running app from every feature: `open_app` (what every surface calls), the connector router built from the profile, the tool handlers and tick steps. The top of the import graph. |
 | `surface/` | The command line, the MCP server, the viewer, and the code that hands a pass to Codex or Claude. |
 | `dictation/` | Local speech to text for the viewer's chat box. |
 | `cleanup/` | Owner-chosen clean-up rules for old mail. |

@@ -4,9 +4,9 @@ from typing import Any
 
 from runs_rig import MAIL, Rig
 
-from chamberlain.app.wiring import run_tick
 from chamberlain.limits import ACTION_TITLE_MAX
 from chamberlain.schema.tools import OWNER_ASKS_MAX
+from chamberlain.wiring.app import run_tick
 
 ASK = "Sam (landlord, 05 Jan 06:00) asks which day the boiler engineer can come in"
 

@@ -12,7 +12,6 @@ from pathlib import Path
 import pytest
 
 from chamberlain.app.context import SourceRouter
-from chamberlain.app.wiring import run_tick
 from chamberlain.attention import delivery_check
 from chamberlain.domain.capabilities import HealthState
 from chamberlain.domain.grants import GrantState
@@ -22,6 +21,7 @@ from chamberlain.runs.facts import report_facts
 from chamberlain.runs.models import RunRow, RunState
 from chamberlain.safety.approvals import confirm_grant
 from chamberlain.store.schema import MAIL_SYNC_KEY, set_state
+from chamberlain.wiring.app import run_tick
 from chamberlain.writes import delivery_check as grants
 from chamberlain.writes import repo
 from chamberlain_dev.fakes import FakeProvider

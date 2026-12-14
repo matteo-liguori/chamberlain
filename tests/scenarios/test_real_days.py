@@ -9,13 +9,13 @@ import pytest
 from tests.scenarios.test_scenarios import Standin
 
 from chamberlain.app.context import SourceRouter
-from chamberlain.connections import open_app
 from chamberlain.connections.load import atomic_write, dump_connections, profile_path
 from chamberlain.connections.model import ThunderbirdMailSource
 from chamberlain.domain.calendar import CalendarEvent, EventFields, EventStatus
 from chamberlain.domain.contacts import Contact
 from chamberlain.domain.mail import Address, Folder, FolderRole, Message, folded_message_id
 from chamberlain.ports.clock import ManualClock
+from chamberlain.wiring.startup import open_app
 from chamberlain_dev.fakes import FakeProvider
 from chamberlain_dev.scenarios import real
 from chamberlain_dev.scenarios.run import run

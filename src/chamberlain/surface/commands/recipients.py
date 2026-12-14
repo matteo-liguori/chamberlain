@@ -5,7 +5,6 @@ from contextlib import closing
 from pathlib import Path
 from typing import TextIO
 
-from chamberlain.connections import open_app
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.surface.commands.base import (
     EXIT_FAILED,
@@ -14,6 +13,7 @@ from chamberlain.surface.commands.base import (
     print_json,
     rooted,
 )
+from chamberlain.wiring.startup import open_app
 from chamberlain.writes.seed import DEFAULT_MONTHS, seed_all
 
 

@@ -8,9 +8,9 @@ from pathlib import Path
 import pytest
 
 from chamberlain.app.context import Context
-from chamberlain.app.wiring import LIVE_TEST_AGENT, tick_steps
 from chamberlain.surface.cli import main
 from chamberlain.surface.viewer import presence
+from chamberlain.wiring.app import LIVE_TEST_AGENT, tick_steps
 
 
 def running_viewer(root: Path, port: int = 51234, token: str = "tok-123") -> None:

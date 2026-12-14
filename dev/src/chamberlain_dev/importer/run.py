@@ -15,7 +15,6 @@ from zoneinfo import ZoneInfo
 from pydantic import ValidationError
 
 from chamberlain.app.context import Services
-from chamberlain.connections.build import build_router, policy_of
 from chamberlain.connections.load import (
     add_sources,
     atomic_write,
@@ -35,6 +34,7 @@ from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import transaction
 from chamberlain.store.migrate import open_store, stamp
 from chamberlain.store.schema import get_state, set_state
+from chamberlain.wiring.router import build_router, policy_of
 from chamberlain.writes.seed import DEFAULT_MONTHS, seed_all
 from chamberlain_dev.importer import authority, instructions, records
 from chamberlain_dev.importer.credentials import icloud_credential, move_secrets

@@ -5,13 +5,13 @@ from typing import Any
 
 from runs_rig import Rig
 
-from chamberlain.app.wiring import run_tick
 from chamberlain.attention.sessions import configured_zone
 from chamberlain.domain.timefmt import ts
 from chamberlain.runs import repo
 from chamberlain.runs.models import PassKind, RunRow, RunState
 from chamberlain.runs.reports import read_reports
 from chamberlain.runs.schedule import ScheduleSpec, set_schedule
+from chamberlain.wiring.app import run_tick
 
 
 def begin_pass(rig: Rig, schedule: str, at: datetime) -> RunRow:

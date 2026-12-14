@@ -7,8 +7,8 @@ under test never can (`test_authority.py`).
 from tests.livetest.conftest import confirm_all, seed_owner_state
 
 from chamberlain.app.core import App
-from chamberlain.app.wiring import build_app
 from chamberlain.domain.mail import FolderRole
+from chamberlain.wiring.app import build_app
 from chamberlain_dev.fakes import Fault
 from chamberlain_dev.livetest.fakeworld import (
     ADDRESS_A,

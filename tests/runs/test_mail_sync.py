@@ -12,7 +12,6 @@ from typing import Any
 import pytest
 from runs_rig import MAIL, Rig
 
-from chamberlain.app.wiring import run_tick
 from chamberlain.attention import repo as attention_repo
 from chamberlain.attention import watermark
 from chamberlain.attention.handlers import source_checks
@@ -22,6 +21,7 @@ from chamberlain.runs.models import PassKind, RunRow, RunState
 from chamberlain.runs.schedule import ScheduleSpec, set_schedule
 from chamberlain.store.db import transaction
 from chamberlain.store.schema import MAIL_SYNC_KEY, set_state
+from chamberlain.wiring.app import run_tick
 
 MORNING = ScheduleSpec("morning", PassKind.MAIL, "08:00", "UTC", presync_minutes=5)
 ARCHIVE = "f-archive"

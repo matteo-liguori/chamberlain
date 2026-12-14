@@ -74,7 +74,6 @@ intent = "Port the scout scripts (Serena call graph, Grimp, Semgrep, jscpd) into
 
 [[decision]]
 id = "root"
-checked = "f0bf238"
 title = "Wiring on top?"
 question = "Move the three wiring modules into one top package?"
 decides = "the owner"
@@ -82,11 +81,12 @@ before = "o4"
 status = "settled"
 chosen = "Move them"
 reason = "The owner wants easy tidiness that makes later upgrades cheaper in time and tokens (14 Dec 2026)."
-modules = ["src/chamberlain/app/wiring.py", "src/chamberlain/connections/build.py", "src/chamberlain/connections/app.py"]
+modules = ["src/chamberlain/wiring/app.py", "src/chamberlain/wiring/router.py", "src/chamberlain/wiring/startup.py"]
 options = [
   { label = "Move them", effect = "The map and the ratchet show true layers (knot of 12 becomes 7); about 40 import lines change." },
   { label = "Leave them", effect = "No churn; the knot stays a labelling matter that never affects the owner or the agent." },
 ]
+checked = "f0bf238"
 
 [[touch]]
 target = "src/chamberlain/connectors/thunderbird/update.py"
@@ -138,21 +138,21 @@ note = "Writes the iCloud sources to the profile."
 packages = ["o3"]
 
 [[touch]]
-target = "src/chamberlain/app/wiring.py"
+target = "src/chamberlain/wiring/app.py"
 change = "changed"
-note = "Moves to the top package."
+note = "Moved here from app/wiring.py."
 packages = ["o4"]
 
 [[touch]]
-target = "src/chamberlain/connections/build.py"
+target = "src/chamberlain/wiring/router.py"
 change = "changed"
-note = "Moves to the top package."
+note = "Moved here from connections/build.py."
 packages = ["o4"]
 
 [[touch]]
-target = "src/chamberlain/connections/app.py"
+target = "src/chamberlain/wiring/startup.py"
 change = "changed"
-note = "Moves to the top package."
+note = "Moved here from connections/app.py."
 packages = ["o4"]
 
 [[touch]]

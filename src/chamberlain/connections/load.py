@@ -28,6 +28,13 @@ CONFIG_DIR = "config"
 CONFIG_FILE = "connections.yaml"
 
 
+BRIDGE_DIR_NAME = "bridge"
+
+
+def bridge_directory(connections: Connections, data_root: Path) -> Path:
+    return Path(connections.bridge_dir) if connections.bridge_dir else data_root / BRIDGE_DIR_NAME
+
+
 def profile_path(data_root: Path) -> Path:
     return data_root / CONFIG_DIR / CONFIG_FILE
 

@@ -21,8 +21,6 @@ from typing import Any
 import chamberlain
 import chamberlain_dev
 from chamberlain.agents import CODEX_MODEL
-from chamberlain.app.wiring import run_tick
-from chamberlain.connections import open_app
 from chamberlain.dataroot import AGENTS_DIR
 from chamberlain.ports.clock import SystemClock
 from chamberlain.procflags import NO_WINDOW
@@ -38,6 +36,8 @@ from chamberlain.surface.agent.claude import (
 from chamberlain.surface.agent.codex import CODEX_EFFORT, CodexAdapter, codex_exe
 from chamberlain.surface.agent.days import DayChats
 from chamberlain.surface.agent.jsonl import decode, json_object
+from chamberlain.wiring.app import run_tick
+from chamberlain.wiring.startup import open_app
 from chamberlain_dev.agentview import friction, reader, view
 from chamberlain_dev.scenarios import world
 from chamberlain_dev.scenarios.catalogue import Ran, Scenario, approve_held_drafts, waiting_drafts
