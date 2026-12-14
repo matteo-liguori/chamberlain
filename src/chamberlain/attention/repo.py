@@ -529,11 +529,6 @@ def untriaged_mail(db: sqlite3.Connection) -> int:
     return scalar(db, "SELECT COUNT(*) FROM mail_seen WHERE triaged = 0")
 
 
-def pending_mail(db: sqlite3.Connection) -> int:
-    """Messages waiting for a decision and not deferred to the next pass."""
-    return scalar(db, "SELECT COUNT(*) FROM mail_seen WHERE triaged = 0 AND deferred = 0")
-
-
 # --- mail watermark and the batch awaiting triage (0060, 0120) ----------------------------
 
 
