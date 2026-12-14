@@ -46,6 +46,7 @@ from chamberlain.schema.base import (
     Model,
     NoteHandle,
     OperationHandle,
+    Role,
     RunHandle,
     SessionHandle,
     Sha256,
@@ -74,7 +75,7 @@ class ToolRequest(Model):
 
 class SourceStatus(Model):
     id: SourceId
-    kind: Literal["mail", "calendar", "contacts"]
+    kind: Role
     state: HealthState
     cannot: tuple[CapabilityName, ...] | None = None
     """What this source cannot do that its kind can, when it is short of anything."""
