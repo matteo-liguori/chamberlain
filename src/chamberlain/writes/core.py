@@ -217,9 +217,14 @@ class Engine:
     def release(
         self, op: OperationRow, summary: str, *, actor: str, owner: str | None = None
     ) -> OperationRow | None:
-        """Give up the lease; the operation stays uncertain. None when the lease was lost."""
+        """Give up the lease read in `op`; the operation stays uncertain. None when that lease
+        was lost, even to another thread of this process."""
+        if op.lease_expires_at is None:
+            return None
         with transaction(self.db):
-            if not repo.release_lease(self.db, op.handle, owner or self.worker, self.now()):
+            if not repo.release_lease(
+                self.db, op.handle, owner or self.worker, ts(op.lease_expires_at), self.now()
+            ):
                 return None
             self.audit.append(
                 actor=actor,

@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from typing import Any
 
 import pytest
 from hypothesis import HealthCheck, given, settings
@@ -31,6 +32,7 @@ from chamberlain.writes.core import (
     MAIL_SETTLE_ATTEMPTS,
     MAIL_SETTLE_WINDOW_SECONDS,
 )
+from chamberlain.writes.models import OperationRow
 from chamberlain_dev.fakes import Fault
 from support.write_rig import MAIL, WriteRig, make_rig
 
@@ -305,6 +307,33 @@ def test_r5_property_only_an_expired_lease_is_recovered(elapsed: int) -> None:
             assert (moved, after.lease_owner) == (0, "doomed")
         else:
             assert (moved, after.lease_owner) == (1, None)
+
+
+def test_r5_recovery_never_clears_a_lease_its_own_process_took_again(
+    rig: WriteRig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The lease owner is per process: a thread that reconciles after the lease ran out keeps
+    its lock even though a recovery read the old lease first."""
+    from chamberlain.writes import core
+    from support.write_rig import SimulatedCrash
+
+    op = rig.ready_send()
+    rig.mail.crash_after_dispatch = True
+    with pytest.raises(SimulatedCrash):
+        rig.engine(worker="p").do(op.handle)
+    rig.clock.advance(minutes=6)
+    real = core.repo.operations_in_states
+    held: list[OperationRow | None] = []
+
+    def read_then_another_thread_reconciles(db: Any, states: Any) -> Any:
+        rows = real(db, states)
+        held.append(rig.engine(worker="p").hold(rig.engine().get(op.handle), "r", actor="t"))
+        return rows
+
+    monkeypatch.setattr(core.repo, "operations_in_states", read_then_another_thread_reconciles)
+    assert rig.engine(worker="p").recover() == 0
+    assert held[0] is not None
+    assert rig.engine().get(op.handle).lease_owner == "p"
 
 
 # --- R6: bounded immediate settle ------------------------------------------------------

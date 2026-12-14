@@ -399,12 +399,15 @@ def take_lease(db: sqlite3.Connection, handle: str, owner: str, until: str, now:
     )
 
 
-def release_lease(db: sqlite3.Connection, handle: str, owner: str, now: str) -> bool:
+def release_lease(db: sqlite3.Connection, handle: str, owner: str, until: str, now: str) -> bool:
+    """Release the one lease that was read: the owner is per process, so the expiry tells this
+    lease from a later one another thread of the process took once it ran out."""
     return (
         db.execute(
             "UPDATE operations SET lease_owner = NULL, lease_expires_at = NULL, updated_at = ? "
-            "WHERE handle = ? AND state = 'uncertain' AND lease_owner = ?",
-            (now, handle, owner),
+            "WHERE handle = ? AND state = 'uncertain' AND lease_owner = ? "
+            "AND lease_expires_at = ?",
+            (now, handle, owner, until),
         ).rowcount
         == 1
     )
