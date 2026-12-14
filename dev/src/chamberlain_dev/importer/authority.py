@@ -10,10 +10,10 @@ Safety rules, in the order they matter:
 2. **An old approval authorises nothing new.** The old message hash cannot equal a new
    canonical intent hash, so an imported one-off grant is inert by construction. It is
    imported with its original dates and hash for the record, not re-hashed.
-3. **Standing grants are re-confirmed.** Each imports as `suspended` with human
-   confirmation required, no scope (the old scope was free text, not a `StandingScope`)
-   and a review due now. The old wording is kept as evidence so the owner can recreate
-   it. No recipient becomes known (G-15).
+3. **Standing grants are proposed afresh.** Each imports as `revoked` (ended at the import)
+   with no scope: the old scope was free text, not a `StandingScope`. The old wording is kept
+   as evidence so the agent can propose a v2 permission for the owner to confirm. No
+   recipient becomes known (G-15).
 """
 
 import json
@@ -201,11 +201,11 @@ def _insert_grant(
     )
     ended: str | None = None
     if standing:
-        state = GrantState.SUSPENDED
+        state, ended = GrantState.REVOKED, ctx.now
         if expires is not None and expires <= ctx.now:
             state, ended = GrantState.EXPIRED, expires
         ctx.report.standing_grants.append(f"{handle} (old {approval.id}): {_grant_title(approval)}")
-        review: str | None = ctx.now
+        review: str | None = None
     else:
         review = None
         if finished or status in DONE_STATUSES:
@@ -239,7 +239,7 @@ def _insert_grant(
         actor=ACTOR,
         kind="grant.imported",
         subject=handle,
-        summary=f"Imported {approval.kind} grant as {state.value}; it needs confirming again.",
+        summary=f"Imported {approval.kind} grant as {state.value}; propose it afresh if wanted.",
         payload_sha256=None if stored is None else stored.content_sha256,
     )
     ctx.report.count("grants", new=True)

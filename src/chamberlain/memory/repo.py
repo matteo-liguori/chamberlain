@@ -38,7 +38,7 @@ LIVE_OPERATION = (
     "'superseded', 'agent_reported') "
     "OR COALESCE(settled_at, updated_at) > :grace_edge"
 )
-LIVE_GRANT = "SELECT handle FROM grants WHERE state IN ('proposed', 'active', 'suspended')"
+LIVE_GRANT = "SELECT handle FROM grants WHERE state IN ('proposed', 'active')"
 LIVE_SESSION = "SELECT handle FROM sessions WHERE ended_at IS NULL AND last_seen_at > :idle_edge"
 
 LIVE_RUN = "SELECT handle FROM runs"
@@ -593,11 +593,10 @@ def move_action(db: sqlite3.Connection, handle: str, card: str, now: str) -> Non
 
 
 def live_grant_for_action(db: sqlite3.Connection, action: str) -> str | None:
-    """A proposed, active or suspended grant (a held draft) that names this action."""
+    """A proposed or active grant (a held draft) that names this action."""
     return fetch_text(
         db,
-        "SELECT handle FROM grants WHERE action = ? "
-        "AND state IN ('proposed', 'active', 'suspended') LIMIT 1",
+        "SELECT handle FROM grants WHERE action = ? AND state IN ('proposed', 'active') LIMIT 1",
         (action,),
     )
 

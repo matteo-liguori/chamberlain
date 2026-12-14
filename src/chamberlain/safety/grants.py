@@ -174,7 +174,7 @@ class GrantService:
                 self.end(grant, GrantState.DECLINED, actor=actor, reason="withdrawn")
                 self._cancel_waiting(grant, actor)
                 self._close_held_action(grant)
-            elif grant.state in (GrantState.ACTIVE, GrantState.SUSPENDED):
+            elif grant.state is GrantState.ACTIVE:
                 self.end(grant, GrantState.REVOKED, actor=actor, reason="revoked")
             return self.get(handle)
 
@@ -254,9 +254,7 @@ class GrantService:
         now = self._clock.now()
         changed = 0
         with transaction(self._db):
-            for grant in repo.grants_in_states(
-                self._db, (GrantState.PROPOSED, GrantState.ACTIVE, GrantState.SUSPENDED)
-            ):
+            for grant in repo.grants_in_states(self._db, (GrantState.PROPOSED, GrantState.ACTIVE)):
                 changed += self.sweep_one(grant, now)
             before = ts(now - timedelta(days=GRANT_COMPACT_DAYS))
             for handle in repo.compactable_grants(self._db, before):

@@ -24,7 +24,6 @@ class GrantKind(StrEnum):
 class GrantState(StrEnum):
     PROPOSED = "proposed"
     ACTIVE = "active"
-    SUSPENDED = "suspended"
     """Old rows only: the monthly review is gone (D9). It authorises nothing and can be revoked."""
     SPENT = "spent"
     REVOKED = "revoked"
@@ -37,8 +36,7 @@ _G = GrantState
 
 GRANT_TRANSITIONS: dict[GrantState, frozenset[GrantState]] = {
     _G.PROPOSED: frozenset({_G.ACTIVE, _G.DECLINED, _G.LAPSED}),
-    _G.ACTIVE: frozenset({_G.SPENT, _G.REVOKED, _G.EXPIRED, _G.SUSPENDED}),
-    _G.SUSPENDED: frozenset({_G.ACTIVE, _G.REVOKED, _G.EXPIRED}),
+    _G.ACTIVE: frozenset({_G.SPENT, _G.REVOKED, _G.EXPIRED}),
     _G.SPENT: frozenset(),
     _G.REVOKED: frozenset(),
     _G.EXPIRED: frozenset(),

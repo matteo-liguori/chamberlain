@@ -78,7 +78,7 @@ Read the summary and `ROOT/import/report.json`. It is private: do not paste it i
 
 ## 8. Recreate permissions
 
-v1's standing grants arrive suspended, with their scope as free text. They authorise nothing.
+v1's standing grants arrive revoked, with their scope as free text. They authorise nothing.
 
 - Agent: run `chamberlain migrate grants OLD_ROOT`. It lists each live old standing grant with its
   title, source, old wording and a proposed v2 scope. Show the old wording to the owner as

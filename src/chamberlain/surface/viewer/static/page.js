@@ -210,7 +210,7 @@
         } }));
         buttons.appendChild(decision("act", "Decline", "decline"));
       }
-      if (grant.state === "active" || grant.state === "suspended") {
+      if (grant.state === "active") {
         buttons.appendChild(decision("act danger", "Revoke", "revoke"));
       }
       buttons.appendChild(close);
@@ -388,7 +388,7 @@
 
   // The standing permissions in force: open one to see its use or revoke it.
   function permissionsView() {
-    return grantsList(["active", "suspended"], "No standing permissions are in force.");
+    return grantsList(["active"], "No standing permissions are in force.");
   }
 
   var MODES = [["cards", "Cards", cardsView], ["timeline", "Timeline", timelineView], ["permissions", "Permissions", permissionsView]];
