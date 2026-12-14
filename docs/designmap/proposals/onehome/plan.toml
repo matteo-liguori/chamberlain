@@ -1,0 +1,159 @@
+title = "One home, round two: what the function-level scout found"
+summary = "The panelphysolve scouting tools (Serena call graph, Grimp, Semgrep, jscpd, an ast pass) run on Chamberlain. The code is lean: little copy-paste, no package writes another package's tables, and only one import cycle between modules, a harmless one inside writes. What is worth doing: stop the hidden tick flashing console windows, cut four dead functions, keep the connector layer clean before WhatsApp, put the wiring modules on top so the map shows real layers, and lock it in with the ratchet."
+
+[[track]]
+id = "O"
+title = "One home, round two"
+plain = "Small fixes the function-level scout found, each with a ratchet line so it stays fixed."
+
+[[package]]
+id = "o1"
+checked = "81dae15"
+title = "Quiet launches from the hidden tick"
+detail = "detailed"
+status = "planned"
+track = "O"
+work = "Every process the windowless tick or the native host can start passes procflags.NO_WINDOW: tasklist, the PowerShell process checks and the Thunderbird start in connectors/thunderbird/update.py, git in runs/updates.py, icacls in the native host. Interactive commands and non-Windows branches stay as they are. A ratchet line in tests/test_layout.py lists the launches allowed without the flag; a new one fails."
+evidence = "Watch one tick on Windows: no console window. The ratchet fails on a planted unflagged launch."
+risks = "Low. A launch that needs a visible console would lose it; none of these does. About an hour."
+
+[[package]]
+id = "o2"
+checked = "9146006"
+title = "Cut four dead functions"
+detail = "detailed"
+status = "planned"
+track = "O"
+work = "Remove pending_mail (attention/repo.py), actions_created_since and open_cards (memory/repo.py) and latest_run_for_schedule (runs/repo.py). Nothing calls them: the call graph and grep agree."
+evidence = "The gate passes; the four names appear nowhere."
+risks = "None worth naming. Minutes."
+
+[[package]]
+id = "o3"
+checked = "952ee89"
+title = "Connectors import nothing above them"
+detail = "detailed"
+status = "planned"
+track = "O"
+work = "connectors/caldav/setup.py stops importing connections.load: its register step returns the profile entries, and connections/setup.py, which already calls each connector's setup, writes them with write_sources. A ratchet line allows connectors to import only connectors, domain, schema, ports, dataroot, limits and procflags, so a WhatsApp connector lands in a clean layer."
+evidence = "The ratchet passes with no allowance for connectors; iCloud setup still writes the same profile (its existing test)."
+risks = "Touches setup for the iCloud calendar only. About an hour. Do before WhatsApp w1."
+
+[[package]]
+id = "o4"
+checked = "f0bf238"
+title = "The wiring modules on top"
+detail = "detailed"
+status = "planned"
+track = "O"
+depends = ["o3"]
+work = "app/wiring.py, connections/build.py and connections/app.py, the three modules that assemble the running app from every feature, move into one top package. The context, doctor and metrics stay in app. About 40 import lines change, nothing else. The package knot shrinks from 12 to 7, and the map and the ratchet show the real layers."
+evidence = "The cycle check in tests/test_layout.py drops from [2, 12] to the new sizes; the gate passes."
+risks = "A wide but mechanical rename; the v1 importer and the dev tools import these modules too. About two hours."
+
+[[package]]
+id = "o5"
+checked = "c040ecb"
+title = "The ratchet learns modules and SQL homes"
+detail = "detailed"
+status = "planned"
+track = "O"
+depends = ["o3", "o4"]
+work = "tests/test_layout.py also checks cycles between modules (one allowed today: the writes engine split over core, held, outside and resend) and counts SQL statements outside a repo module per file against an allow-list that may only go down (16 files today). Package cycles stay checked as well."
+evidence = "Fails on a planted import cycle between two modules and on SQL added outside a repo module."
+risks = "An allow-list that is too coarse hides new SQL in an already listed file. About an hour."
+
+[[package]]
+id = "o6"
+title = "The scout as an optional dev tool"
+detail = "sketch"
+status = "planned"
+track = "O"
+depends = ["o5"]
+intent = "Port the scout scripts (Serena call graph, Grimp, Semgrep, jscpd) into chamberlain_dev.designmap as an optional WSL command that writes a snapshot the map reads, so the page shows which function calls which. Never part of the gate."
+
+[[decision]]
+id = "root"
+checked = "f0bf238"
+title = "Wiring on top?"
+question = "Move the three wiring modules into one top package?"
+decides = "the owner"
+before = "o4"
+modules = ["src/chamberlain/app/wiring.py", "src/chamberlain/connections/build.py", "src/chamberlain/connections/app.py"]
+options = [
+  { label = "Move them", effect = "The map and the ratchet show true layers (knot of 12 becomes 7); about 40 import lines change." },
+  { label = "Leave them", effect = "No churn; the knot stays a labelling matter that never affects the owner or the agent." },
+]
+
+[[touch]]
+target = "src/chamberlain/connectors/thunderbird/update.py"
+change = "changed"
+note = "Process checks and the Thunderbird start pass the no-window flag."
+packages = ["o1"]
+
+[[touch]]
+target = "src/chamberlain/runs/updates.py"
+change = "changed"
+note = "git ls-remote and the tag lookup pass the no-window flag."
+packages = ["o1"]
+
+[[touch]]
+target = "src/chamberlain/connectors/thunderbird/native_host.py"
+change = "changed"
+note = "icacls passes the no-window flag."
+packages = ["o1"]
+
+[[touch]]
+target = "src/chamberlain/attention/repo.py"
+change = "changed"
+note = "pending_mail removed."
+packages = ["o2"]
+
+[[touch]]
+target = "src/chamberlain/memory/repo.py"
+change = "changed"
+note = "actions_created_since and open_cards removed."
+packages = ["o2"]
+
+[[touch]]
+target = "src/chamberlain/runs/repo.py"
+change = "changed"
+note = "latest_run_for_schedule removed."
+packages = ["o2"]
+
+[[touch]]
+target = "src/chamberlain/connectors/caldav/setup.py"
+change = "changed"
+today = "Writes the profile through connections.load."
+after = "Returns what to register; connections/setup.py writes it."
+packages = ["o3"]
+
+[[touch]]
+target = "src/chamberlain/connections/setup.py"
+change = "changed"
+note = "Writes the iCloud sources to the profile."
+packages = ["o3"]
+
+[[touch]]
+target = "src/chamberlain/app/wiring.py"
+change = "changed"
+note = "Moves to the top package."
+packages = ["o4"]
+
+[[touch]]
+target = "src/chamberlain/connections/build.py"
+change = "changed"
+note = "Moves to the top package."
+packages = ["o4"]
+
+[[touch]]
+target = "src/chamberlain/connections/app.py"
+change = "changed"
+note = "Moves to the top package."
+packages = ["o4"]
+
+[[touch]]
+target = "src/chamberlain/writes/core.py"
+change = "reads"
+note = "The one module cycle the check allows."
+packages = ["o5"]
