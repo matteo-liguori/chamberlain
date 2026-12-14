@@ -1,5 +1,6 @@
 """The write state machine against the fake provider."""
 
+import sqlite3
 from contextlib import AbstractContextManager
 from typing import Any
 
@@ -23,10 +24,11 @@ from chamberlain.limits import (
     ABSENCE_MARGIN_SECONDS,
     CONNECTOR_DEADLINE_SECONDS,
     SETTLE_AFTER_MINUTES,
+    WRITE_RECORD_DAYS,
 )
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.writes import control, repo
-from chamberlain.writes.maintenance import maintain
+from chamberlain.writes.maintenance import delete_old_records, maintain
 from chamberlain_dev.fakes import Fault
 from support.write_rig import (
     CALENDAR,
@@ -415,18 +417,19 @@ def test_t11_a_cancel_that_loses_to_do_is_not_reported_as_withdrawn(
     assert rig.engine().get(op.handle).state is S.CONFIRMED
 
 
-def test_w25_settled_operations_compact_to_a_one_line_receipt(rig: WriteRig) -> None:
-    op = rig.ready_send()
-    rig.engine().do(op.handle)
-    rig.clock.advance(hours=24 * 31)
-    report = maintain(rig.ctx, rig.policy)
-    assert report.operations_compacted == 1
-    compact = rig.engine().get(op.handle)
-    assert compact.intent_json is None
-    assert compact.prepared_json is None
-    assert compact.receipt_json is not None
-    assert len(compact.receipt_json) < 400
-    assert rig.engine().do(op.handle).state is S.CONFIRMED
+def test_w25_only_finished_operations_are_deleted_by_age(rig: WriteRig) -> None:
+    done = rig.ready_send(subject="done")
+    rig.engine().do(done.handle)
+    unsure = rig.ready_send(subject="unsure")
+    rig.fake.arm(Fault.LOSE_BEFORE_APPLY)
+    with fails(ErrorCode.OPERATION_UNCERTAIN):
+        rig.engine().do(unsure.handle)
+    rig.clock.advance(hours=24 * (WRITE_RECORD_DAYS + 1))
+    delete_old_records(rig.ctx)
+    assert repo.get_operation(rig.db, done.handle) is None
+    assert rig.engine().get(unsure.handle).state is S.UNCERTAIN
+    with pytest.raises(sqlite3.DatabaseError):
+        rig.db.execute("DELETE FROM operations WHERE handle = ?", (unsure.handle,))
 
 
 def test_w25_an_uncertain_operation_is_never_compacted(rig: WriteRig) -> None:
@@ -504,7 +507,7 @@ def test_w9_w25_the_tick_seams_recover_compact_and_sweep_grants(rig: WriteRig) -
     rig.clock.advance(minutes=6)
     recover_operations(rig.ctx)
     assert rig.engine().get(op.handle).state is S.UNCERTAIN
-    assert [name for name, _ in COMPACTORS] == ["operations_compacted", "grants_changed"]
+    assert [name for name, _ in COMPACTORS] == ["write_records_deleted", "grants_changed"]
     changed = [fn(rig.ctx, rig.clock.now()) for _, fn in COMPACTORS]
     assert changed == [0, 0]
 

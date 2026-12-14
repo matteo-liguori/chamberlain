@@ -46,8 +46,8 @@ LIVE_CARD = "SELECT handle FROM cards WHERE state = 'open'"
 _EVIDENCE_LIVE = {
     "card": LIVE_CARD,
     "action": LIVE_ACTION,
-    "grant": "SELECT handle FROM grants WHERE compacted_at IS NULL",
-    "operation": "SELECT handle FROM operations WHERE compacted_at IS NULL",
+    "grant": "SELECT handle FROM grants",
+    "operation": "SELECT handle FROM operations",
 }
 """Evidence outlives a grant or operation until compaction, not until it ends (M-15)."""
 
@@ -720,7 +720,7 @@ def delete_unreferenced_evidence(db: sqlite3.Connection) -> int:
 
 
 def delete_dead_evidence_refs(db: sqlite3.Connection) -> int:
-    """Referrers that are gone or compacted no longer hold evidence (M-15)."""
+    """Referrers that are gone no longer hold evidence (M-15)."""
     return db.execute(
         f"DELETE FROM evidence_refs WHERE NOT ({_live_owner('', _EVIDENCE_LIVE)})"
     ).rowcount

@@ -159,8 +159,6 @@ def test_w6_a_terminal_operation_state_is_final_in_the_database_too(rig: WriteRi
         rig.db.execute(
             "UPDATE operations SET intent_sha256 = ? WHERE handle = ?", ("e" * 64, handle)
         )
-    with pytest.raises(sqlite3.DatabaseError):
-        rig.db.execute("DELETE FROM operations WHERE handle = ?", (handle,))
 
 
 def test_g2_g4_the_grant_transitions_are_the_lifecycle_diagram() -> None:

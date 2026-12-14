@@ -1,4 +1,4 @@
-"""What the tick does for writes: recovery, grant timers, compaction, audit pruning.
+"""What the tick does for writes: recovery, grant timers, deleting old records, audit pruning.
 
 Attention's tick calls `maintain(ctx)`; it never raises into a tool call.
 """
@@ -11,39 +11,32 @@ from datetime import datetime, timedelta
 from chamberlain.app.context import Context
 from chamberlain.domain.testmark import DELIVERY_MARK
 from chamberlain.domain.timefmt import ts
-from chamberlain.limits import AUDIT_DAYS, OPERATION_COMPACT_DAYS, UNCERTAIN_ABANDON_DAYS
+from chamberlain.limits import UNCERTAIN_ABANDON_DAYS, WRITE_RECORD_DAYS
 from chamberlain.store.db import transaction
-from chamberlain.store.migrate import stamp
 from chamberlain.writes import outside, repo, resend, tool_calls
 from chamberlain.writes.audit import AuditLog, prune
 from chamberlain.writes.core import Engine
-from chamberlain.writes.models import StoredReceipt, WritePolicy
+from chamberlain.writes.models import WritePolicy
 
 
 @dataclass(frozen=True)
 class MaintenanceReport:
     recovered: int = 0
     grants_changed: int = 0
-    operations_compacted: int = 0
-    rows_removed: int = 0
+    records_deleted: int = 0
     audit_pruned: int = 0
     abandoned: int = 0
     rechecked: int = 0
 
 
-def compact_operations(ctx: Context, now: datetime | None = None) -> int:
-    """Replace settled operations older than 30 days with a one-line receipt (W-25)."""
-    cutoff = ts((now or ctx.clock.now()) - timedelta(days=OPERATION_COMPACT_DAYS))
-    count = 0
+def delete_old_records(ctx: Context, now: datetime | None = None) -> int:
+    """Delete finished operations, then ended grants, `WRITE_RECORD_DAYS` after they ended.
+
+    The audit log keeps its one-line record of each (W-25, G-2)."""
+    cutoff = ts((now or ctx.clock.now()) - timedelta(days=WRITE_RECORD_DAYS))
     with transaction(ctx.db):
-        for op in repo.compactable_operations(ctx.db, cutoff):
-            if op.receipt_json is None:
-                continue
-            summary = StoredReceipt.model_validate_json(op.receipt_json).summary
-            line = StoredReceipt(summary=summary).model_dump_json(exclude_none=True)
-            repo.compact_operation(ctx.db, op.handle, stamp(ctx.clock), line)
-            count += 1
-    return count
+        deleted = repo.delete_finished_operations(ctx.db, cutoff)
+        return deleted + repo.delete_ended_grants(ctx.db, cutoff)
 
 
 def abandon_stale(engine: Engine) -> int:
@@ -65,23 +58,19 @@ def abandon_stale(engine: Engine) -> int:
 
 
 def maintain(ctx: Context, policy: WritePolicy | None = None) -> MaintenanceReport:
-    """One pass: crash recovery, grant timers, compaction, then the audit window."""
+    """One pass: crash recovery, grant timers, old records, then the audit window."""
     engine = Engine(ctx, policy)
     recovered = engine.recover()
     outside.close_unreported_outside(engine)
     rechecked = resend.recheck_sends(engine)
     engine.upgrade_verification()
     changed = engine.grants.sweep()
-    compacted = compact_operations(ctx)
     abandoned = abandon_stale(engine)
-    before = ts(ctx.clock.now() - timedelta(days=AUDIT_DAYS))
-    with transaction(ctx.db):
-        removed = repo.delete_compacted_operations(ctx.db, before)
-        removed += repo.delete_compacted_grants(ctx.db, before)
+    deleted = delete_old_records(ctx)
     pruned = prune(ctx.db, ctx.clock, AuditLog(ctx.db, ctx.clock))
     with transaction(ctx.db):
         tool_calls.prune(ctx.db, ctx.clock)
-    return MaintenanceReport(recovered, changed, compacted, removed, pruned, abandoned, rechecked)
+    return MaintenanceReport(recovered, changed, deleted, pruned, abandoned, rechecked)
 
 
 def recover_operations(ctx: Context) -> None:
@@ -89,13 +78,13 @@ def recover_operations(ctx: Context) -> None:
     Engine(ctx).recover()
 
 
-def compact_grants(ctx: Context, now: datetime) -> int:
-    """Grant timers and compaction (G-2, G-8, G-9) for the sweeper's `compactors` seam."""
+def grant_timers(ctx: Context, now: datetime) -> int:
+    """Grant timers (G-8, G-9) for the sweeper's `compactors` seam."""
     return Engine(ctx).grants.sweep()
 
 
 COMPACTORS: list[tuple[str, Callable[[Context, datetime], int]]] = [
-    ("operations_compacted", compact_operations),
-    ("grants_changed", compact_grants),
+    ("write_records_deleted", delete_old_records),
+    ("grants_changed", grant_timers),
 ]
 """Pass to `memory.sweeper.sweep(..., compactors=COMPACTORS)`; each applies writes' own rules."""

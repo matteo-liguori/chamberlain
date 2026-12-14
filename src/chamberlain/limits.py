@@ -99,14 +99,15 @@ NOTE_IDLE_DAYS: Final = 30
 QUARANTINE_DAYS: Final = 14
 CARD_OUTCOME_DAYS: Final = 365
 ACTION_OUTCOME_DAYS: Final = 90
-OPERATION_COMPACT_DAYS: Final = 30
 UNCERTAIN_ABANDON_DAYS: Final = 14
 """An uncertain operation nothing can resend is closed unsettled after this many days.
 Never applies to a send the harness holds the text of (W-40)."""
 UNCERTAIN_SEND_RECHECK_HOURS: Final = 24
 """An uncertain mail send is looked for once more after this long (W-37)."""
 OPERATION_OWNER_GRACE_HOURS: Final = 24
-GRANT_COMPACT_DAYS: Final = 90
+WRITE_RECORD_DAYS: Final = 90
+"""A finished operation, or an ended grant nothing refers to, is deleted this long after it
+ended; until then it keeps its content hash, so the duplicate check sees it (W-25, G-2)."""
 AUDIT_DAYS: Final = 730
 BACKUP_DAILY_SLOTS: Final = 2
 BACKUP_WEEKLY_SLOTS: Final = 2

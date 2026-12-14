@@ -195,31 +195,14 @@ def card_state(db: sqlite3.Connection, card: str) -> str | None:
     return fetch_text(db, "SELECT state FROM cards WHERE handle = ?", (card,))
 
 
-def compactable_grants(db: sqlite3.Connection, before: str) -> list[str]:
-    """Terminal grants ended before `before` with no non-terminal operation holding them (G-10)."""
-    rows = db.execute(
-        "SELECT handle FROM grants WHERE compacted_at IS NULL "
-        "AND state IN ('spent', 'revoked', 'expired', 'declined', 'lapsed') "
-        "AND ended_at IS NOT NULL AND ended_at <= ? "
-        "AND NOT EXISTS (SELECT 1 FROM operations o WHERE o.grant = grants.handle "
-        f"AND o.state NOT IN ({placeholders(_TERMINAL)}))",
-        (before, *_TERMINAL),
-    ).fetchall()
-    return [row["handle"] for row in rows]
-
-
-def compact_grant(db: sqlite3.Connection, handle: str, at: str, compact_scope: str) -> None:
-    db.execute(
-        "UPDATE grants SET scope_json = NULL, summary = '', compacted_at = ?, "
-        "title = ? WHERE handle = ?",
-        (at, compact_scope, handle),
-    )
-
-
-def delete_compacted_grants(db: sqlite3.Connection, before: str) -> int:
+def delete_ended_grants(db: sqlite3.Connection, before: str) -> int:
+    """Ended grants nothing refers to any more: no operation, known recipient or newer grant."""
     cursor = db.execute(
-        "DELETE FROM grants WHERE compacted_at IS NOT NULL AND ended_at <= ? "
-        "AND NOT EXISTS (SELECT 1 FROM operations o WHERE o.grant = grants.handle)",
+        "DELETE FROM grants WHERE state IN ('spent', 'revoked', 'expired', 'declined', 'lapsed') "
+        "AND ended_at IS NOT NULL AND ended_at <= ? "
+        "AND NOT EXISTS (SELECT 1 FROM operations o WHERE o.grant = grants.handle) "
+        "AND NOT EXISTS (SELECT 1 FROM known_recipients k WHERE k.grant = grants.handle) "
+        "AND NOT EXISTS (SELECT 1 FROM grants g WHERE g.supersedes = grants.handle)",
         (before,),
     )
     return cursor.rowcount
@@ -618,26 +601,11 @@ def stale_outside(db: sqlite3.Connection, before: str) -> list[OperationRow]:
     return [_operation(row) for row in rows]
 
 
-def compactable_operations(db: sqlite3.Connection, before: str) -> list[OperationRow]:
-    rows = db.execute(
-        "SELECT * FROM operations WHERE compacted_at IS NULL AND settled_at IS NOT NULL "
-        f"AND settled_at <= ? AND state IN ({placeholders(_TERMINAL)})",
-        (before, *_TERMINAL),
-    ).fetchall()
-    return [_operation(row) for row in rows]
-
-
-def compact_operation(db: sqlite3.Connection, handle: str, at: str, receipt_json: str) -> None:
-    db.execute(
-        "UPDATE operations SET intent_json = NULL, prepared_json = NULL, refs_json = NULL, "
-        "receipt_json = ?, compacted_at = ? WHERE handle = ?",
-        (receipt_json, at, handle),
-    )
-
-
-def delete_compacted_operations(db: sqlite3.Connection, before: str) -> int:
+def delete_finished_operations(db: sqlite3.Connection, before: str) -> int:
     cursor = db.execute(
-        "DELETE FROM operations WHERE compacted_at IS NOT NULL AND settled_at <= ?", (before,)
+        f"DELETE FROM operations WHERE state IN ({placeholders(_TERMINAL)}) "
+        "AND settled_at IS NOT NULL AND settled_at <= ?",
+        (*_TERMINAL, before),
     )
     return cursor.rowcount
 
