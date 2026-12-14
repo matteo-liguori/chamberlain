@@ -10,57 +10,62 @@ plain = "Small fixes the function-level scout found, each with a ratchet line so
 id = "o1"
 title = "Quiet launches from the hidden tick"
 detail = "detailed"
-status = "planned"
+status = "done"
 track = "O"
 work = "Every process the windowless tick or the native host can start passes procflags.NO_WINDOW: tasklist, the PowerShell process checks and the Thunderbird start in connectors/thunderbird/update.py, git in runs/updates.py, icacls in the native host. Interactive commands and non-Windows branches stay as they are. A ratchet line in tests/test_layout.py lists the launches allowed without the flag; a new one fails."
 evidence = "Watch one tick on Windows: no console window. The ratchet fails on a planted unflagged launch."
 risks = "Low. A launch that needs a visible console would lose it; none of these does. About an hour."
-checked = "81dae15"
+commit = "58271f9"
+checked = "58271f9"
 
 [[package]]
 id = "o2"
 title = "Cut four dead functions"
 detail = "detailed"
-status = "planned"
+status = "done"
 track = "O"
 work = "Remove pending_mail (attention/repo.py), actions_created_since and open_cards (memory/repo.py) and latest_run_for_schedule (runs/repo.py). Nothing calls them: the call graph and grep agree."
 evidence = "The gate passes; the four names appear nowhere."
 risks = "None worth naming. Minutes."
-checked = "9146006"
+commit = "200823c"
+checked = "200823c"
 
 [[package]]
 id = "o3"
+checked = "c0998a0"
 title = "Connectors import nothing above them"
 detail = "detailed"
-status = "planned"
+status = "done"
 track = "O"
-work = "connectors/caldav/setup.py stops importing connections.load: its register step returns the profile entries, and connections/setup.py, which already calls each connector's setup, writes them with write_sources. A ratchet line allows connectors to import only connectors, domain, schema, ports, dataroot, limits and procflags, so a WhatsApp connector lands in a clean layer."
+work = "connectors/caldav/setup.py stops importing connections.load: it builds the profile entries, and its caller passes connections.load.add_sources to write them. A ratchet line allows connectors to import only connectors, domain, schema, ports, dataroot, limits and procflags, so a WhatsApp connector lands in a clean layer."
 evidence = "The ratchet passes with no allowance for connectors; iCloud setup still writes the same profile (its existing test)."
 risks = "Touches setup for the iCloud calendar only. About an hour. Do before WhatsApp w1."
-checked = "952ee89"
+commit = "9d7508c"
 
 [[package]]
 id = "o4"
+checked = "c0998a0"
 title = "The wiring modules on top"
 detail = "detailed"
-status = "planned"
+status = "done"
 track = "O"
 depends = ["o3"]
-work = "app/wiring.py, connections/build.py and connections/app.py, the three modules that assemble the running app from every feature, move into one top package. The context, doctor and metrics stay in app. About 40 import lines change, nothing else. The package knot shrinks from 12 to 7, and the map and the ratchet show the real layers."
+work = "app/wiring.py, connections/build.py and connections/app.py, the three modules that assemble the running app from every feature, move into one top package, wiring/ (app.py, router.py, startup.py). The context, doctor and metrics stay in app. Only imports change. The package knot shrinks to 7, and the map and the ratchet show the real layers."
 evidence = "The cycle check in tests/test_layout.py drops from [2, 12] to the new sizes; the gate passes."
 risks = "A wide but mechanical rename; the v1 importer and the dev tools import these modules too. About two hours."
-checked = "f0bf238"
+commit = "c0998a0"
 
 [[package]]
 id = "o5"
 title = "The ratchet learns modules and SQL homes"
 detail = "detailed"
-status = "planned"
+status = "done"
 track = "O"
 depends = ["o3", "o4"]
 work = "tests/test_layout.py also checks cycles between modules (one allowed today: the writes engine split over core, held, outside and resend) and counts SQL statements outside a repo module per file against an allow-list that may only go down (16 files today). Package cycles stay checked as well."
 evidence = "Fails on a planted import cycle between two modules and on SQL added outside a repo module."
 risks = "An allow-list that is too coarse hides new SQL in an already listed file. About an hour."
+commit = "7838a7d"
 checked = "c040ecb"
 
 [[package]]
@@ -86,7 +91,7 @@ options = [
   { label = "Move them", effect = "The map and the ratchet show true layers (knot of 12 becomes 7); about 40 import lines change." },
   { label = "Leave them", effect = "No churn; the knot stays a labelling matter that never affects the owner or the agent." },
 ]
-checked = "f0bf238"
+checked = "c0998a0"
 
 [[touch]]
 target = "src/chamberlain/connectors/thunderbird/update.py"

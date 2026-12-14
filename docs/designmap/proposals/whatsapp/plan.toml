@@ -30,7 +30,7 @@ commit = "6038219"
 
 [[package]]
 id = "s2"
-checked = "c6f5b03"
+checked = "c0998a0"
 title = "Source roles come from one table"
 detail = "detailed"
 status = "done"
