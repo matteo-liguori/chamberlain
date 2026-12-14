@@ -7,6 +7,7 @@ import yaml
 from cal_keyring import MemoryKeyring
 from cal_radicale import PASSWORD, USER, RadicaleServer
 
+from chamberlain.connections.load import add_sources, profile_path, write_sources
 from chamberlain.connectors.caldav import setup
 from chamberlain.connectors.caldav.config import CalDavBinding
 from chamberlain.connectors.caldav.credentials import SERVICE, credential_name, password_source
@@ -91,12 +92,12 @@ def test_discovery_lists_the_event_calendars_of_a_real_server(radicale: Radicale
 
 
 def test_registering_is_idempotent_and_holds_no_password(tmp_path: Path) -> None:
-    path = setup.profile_path(tmp_path)
+    path = profile_path(tmp_path)
     home = setup.Discovered("Home", "https://p01-caldav.icloud.com/123/calendars/home/")
-    assert setup.register_all(path, APPLE_ID, [("calendar:icloud", home)])
-    assert not setup.register_all(path, APPLE_ID, [("calendar:icloud", home)])
+    assert write_sources(path, setup.profile_entries(APPLE_ID, [("calendar:icloud", home)]))
+    assert not write_sources(path, setup.profile_entries(APPLE_ID, [("calendar:icloud", home)]))
     work = setup.Discovered("Work", "https://p01-caldav.icloud.com/123/calendars/work/")
-    assert setup.register_all(path, APPLE_ID, [("calendar:work", work)])
+    assert write_sources(path, setup.profile_entries(APPLE_ID, [("calendar:work", work)]))
     profile = yaml.safe_load(path.read_text(encoding="utf-8"))
     assert profile["version"] == 1
     assert set(profile["sources"]) == {"calendar:icloud", "calendar:work"}
@@ -104,14 +105,14 @@ def test_registering_is_idempotent_and_holds_no_password(tmp_path: Path) -> None
 
 
 def test_registering_keeps_the_owners_comments_and_other_settings(tmp_path: Path) -> None:
-    path = setup.profile_path(tmp_path)
+    path = profile_path(tmp_path)
     path.parent.mkdir(parents=True)
     original = (
         "# mine\nversion: 1\nsources:\n  # first\n  calendar:a: {kind: fake}\ntick:\n  agent: x\n"
     )
     path.write_text(original, encoding="utf-8", newline="")
     home = setup.Discovered("Home", "https://p01-caldav.icloud.com/123/calendars/home/")
-    assert setup.register_all(path, APPLE_ID, [("calendar:icloud", home)])
+    assert write_sources(path, setup.profile_entries(APPLE_ID, [("calendar:icloud", home)]))
     text = path.read_text(encoding="utf-8")
     assert text.startswith('# mine\nversion: 1\nsources:\n  # first\n  "calendar:icloud":')
     assert text.endswith("calendar:a: {kind: fake}\ntick:\n  agent: x\n")
@@ -127,10 +128,14 @@ def test_the_forget_command_removes_the_password(
     setup.save_credential(store, APPLE_ID, GOOD, lambda *a: [])
     lines: list[str] = []
     assert (
-        setup.main(["--data", str(tmp_path), "forget", "--apple-id", APPLE_ID], say=lines.append)
+        setup.main(
+            ["--data", str(tmp_path), "forget", "--apple-id", APPLE_ID],
+            add=add_sources,
+            say=lines.append,
+        )
         == 0
     )
     assert lines == ["Removed the saved credential."]
     assert store.get(SERVICE, credential_name(APPLE_ID)) is None
-    assert setup.main(["forget", "--apple-id", APPLE_ID]) == 2
+    assert setup.main(["forget", "--apple-id", APPLE_ID], add=add_sources) == 2
     assert "data root" in capsys.readouterr().err

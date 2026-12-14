@@ -62,6 +62,7 @@ def test_no_semicolon_joined_statements() -> None:
 MAIL_TYPE = "MailSend type test outside writes/ and connectors/ (the send rule reads REACH)"
 CONNECTOR = "connector import outside connectors/ and connections/"
 ROLE = "role prefix written out outside schema/ (read ROLES and role_of)"
+LAYER = "connector importing above its layer (connectors, domain, schema, ports and helpers)"
 LAUNCH = "process started without procflags.NO_WINDOW (a console flashes under the tick)"
 ALLOWED: dict[str, dict[str, int]] = {
     MAIL_TYPE: {
@@ -80,6 +81,7 @@ ALLOWED: dict[str, dict[str, int]] = {
         "connectors/caldav/setup.py": 1,
         "surface/commands/cleanup.py": 1,
     },
+    LAYER: {},
     LAUNCH: {  # interactive commands, a windowed app, non-Windows branches, agent children
         "connections/agent_setup.py": 1,
         "connectors/thunderbird/setup.py": 1,
@@ -91,10 +93,13 @@ ALLOWED: dict[str, dict[str, int]] = {
     },
 }
 ROLE_PREFIX = re.compile(rf"({'|'.join(ROLES)}):")
+BELOW_CONNECTORS = frozenset(
+    {"connectors", "domain", "schema", "ports", "dataroot", "limits", "procflags"}
+)
 LAUNCHERS = frozenset({"run", "Popen", "check_output", "call"})
-CYCLES = [2, 12]
+CYCLES = [2, 11]
 """Sizes of the groups of top-level packages that import each other: domain and schema, and
-twelve feature packages. Untangling them is its own work; a new or larger group fails."""
+eleven feature packages. Untangling them is its own work; a new or larger group fails."""
 
 
 def _kind(node: ast.AST, package: str) -> str | None:
@@ -103,6 +108,8 @@ def _kind(node: ast.AST, package: str) -> str | None:
         target = (node.module or "").split(".")[1]
         if target == "connectors" and package not in ("connectors", "connections"):
             return CONNECTOR
+        if package == "connectors" and target not in BELOW_CONNECTORS:
+            return LAYER
     if isinstance(node, ast.Call):
         func = node.func
         if getattr(func, "id", "") == "isinstance" and "MailSend" in ast.unparse(node.args[1]):

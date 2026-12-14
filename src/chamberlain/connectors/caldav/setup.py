@@ -1,9 +1,9 @@
 """Guided CalDAV setup, written for iCloud and usable for any standard server.
 
-    python -m chamberlain.connectors.caldav.setup credential [--apple-id you@example.com]
-    python -m chamberlain.connectors.caldav.setup check [--apple-id ...]
-    python -m chamberlain.connectors.caldav.setup register [--apple-id ...] [--calendar NAME]
-    python -m chamberlain.connectors.caldav.setup forget [--apple-id ...]
+    chamberlain setup icloud credential [--apple-id you@example.com]
+    chamberlain setup icloud check [--apple-id ...]
+    chamberlain setup icloud register [--apple-id ...] [--calendar NAME]
+    chamberlain setup icloud forget [--apple-id ...]
 
 Apple has no sign-in flow for outside tools: create an app-specific password for your
 Apple account and this command checks it against iCloud before it saves anything. The
@@ -23,7 +23,6 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urljoin
 
-from chamberlain.connections.load import profile_path, write_sources
 from chamberlain.connectors.caldav import dav
 from chamberlain.connectors.caldav.credentials import SERVICE, credential_name
 from chamberlain.connectors.calendar_support.http import (
@@ -154,16 +153,20 @@ def saved_password(store: SecretStore, username: str) -> str:
         raise ChamberlainError(
             ErrorCode.SOURCE_NOT_CONFIGURED,
             "No saved iCloud credential.",
-            fix='Run "python -m chamberlain.connectors.caldav.setup credential".',
+            fix=f'Run "chamberlain setup icloud credential --apple-id {username}".',
         )
     return password
 
 
-def register_all(path: Path, username: str, calendars: list[tuple[str, Discovered]]) -> bool:
-    """Add calendars to the profile in one write. True when anything changed.
+AddSources = Callable[[Path, dict[str, dict[str, Any]]], bool]
+"""Adds source entries to the profile under a data root; True when it changed. The caller
+passes `connections.load.add_sources`, so this connector never touches the profile itself."""
 
-    Idempotent. The owner's comments and layout in the profile stay as they were.
-    """
+
+def profile_entries(
+    username: str, calendars: list[tuple[str, Discovered]]
+) -> dict[str, dict[str, Any]]:
+    """The profile entries for these calendars. They hold no password."""
     entries: dict[str, dict[str, Any]] = {}
     for source, calendar in calendars:
         entry: dict[str, Any] = {
@@ -175,7 +178,7 @@ def register_all(path: Path, username: str, calendars: list[tuple[str, Discovere
         if calendar.name.strip():
             entry["label"] = calendar.name.strip()[:80]
         entries[source] = entry
-    return write_sources(path, entries)
+    return entries
 
 
 _PRIMARY_NAMES = ("calendar", "home")
@@ -194,7 +197,8 @@ def _slug(name: str, room: int = 22) -> str:
 
 
 def connect_icloud(
-    path: Path,
+    add: AddSources,
+    root: Path,
     store: SecretStore,
     username: str,
     *,
@@ -226,13 +230,13 @@ def connect_icloud(
                 number += 1
         used.add(sid)
         chosen.append((sid, calendar))
-    register_all(path, username, chosen)
+    add(root, profile_entries(username, chosen))
     return [(sid, calendar.name) for sid, calendar in chosen]
 
 
-def main(argv: list[str] | None = None, *, say: Say = print) -> int:
+def main(argv: list[str] | None = None, *, add: AddSources, say: Say = print) -> int:
     parser = argparse.ArgumentParser(
-        prog="python -m chamberlain.connectors.caldav.setup",
+        prog="chamberlain setup icloud",
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -273,7 +277,7 @@ def main(argv: list[str] | None = None, *, say: Say = print) -> int:
                 raise ChamberlainError(
                     ErrorCode.REQUEST_INVALID, f"Name one calendar with --calendar: {names}."
                 )
-            changed = register_all(profile_path(root), apple_id, [(args.source, chosen[0])])
+            changed = add(root, profile_entries(apple_id, [(args.source, chosen[0])]))
             say("Added to the profile." if changed else "Already in the profile.")
         else:
             say(
@@ -285,7 +289,3 @@ def main(argv: list[str] | None = None, *, say: Say = print) -> int:
         print(f"Setup stopped: {error}", file=sys.stderr)
         return 2
     return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())
