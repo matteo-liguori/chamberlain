@@ -1,0 +1,96 @@
+:root {
+  --bg: #f3f4f7;
+  --fg: #1c2230;
+  --muted: #566073;
+  --line: #c4cad6;
+  --panel: #ffffff;
+  --node: #ffffff;
+  --node-line: #8791a5;
+  --edge: #7a8398;
+  --lane: #e9ecf2;
+  --accent: #b04a0a;
+  --accent-bg: #fbeadc;
+  --added: #1b7d4f;
+  --added-bg: #e1f2e8;
+  --changed: #9a6200;
+  --changed-bg: #fbf0d4;
+  --removed: #b3261e;
+  --removed-bg: #fbe3e1;
+  --decision: #6d3fc0;
+  --decision-bg: #ece4fa;
+  --pin: #b02a62;
+  --pin-bg: #fbe4ee;
+  --done: #1b7650;
+  --done-bg: #e0f1e8;
+  --prog: #1f56a6;
+  --prog-bg: #e2ebf9;
+  --plan: #5f677b;
+  --plan-bg: #eceef3;
+  --focus: #0b57d0;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #13161c;
+    --fg: #e5e8ef;
+    --muted: #9ba4b6;
+    --line: #333a49;
+    --panel: #1a1e26;
+    --node: #20252f;
+    --node-line: #6a7387;
+    --edge: #7b859a;
+    --lane: #181c23;
+    --accent: #f2a263;
+    --accent-bg: #3b2a1b;
+    --added: #62c99d;
+    --added-bg: #153126;
+    --changed: #f0b44c;
+    --changed-bg: #3a2d12;
+    --removed: #ff8f86;
+    --removed-bg: #3d1c1a;
+    --decision: #b79af6;
+    --decision-bg: #2a2040;
+    --pin: #f290b9;
+    --pin-bg: #3a1b2b;
+    --done: #62c99d;
+    --done-bg: #17312a;
+    --prog: #82b2f6;
+    --prog-bg: #1b2940;
+    --plan: #a5adbf;
+    --plan-bg: #272c37;
+    --focus: #82b2ff;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #13161c;
+  --fg: #e5e8ef;
+  --muted: #9ba4b6;
+  --line: #333a49;
+  --panel: #1a1e26;
+  --node: #20252f;
+  --node-line: #6a7387;
+  --edge: #7b859a;
+  --lane: #181c23;
+  --accent: #f2a263;
+  --accent-bg: #3b2a1b;
+  --added: #62c99d;
+  --added-bg: #153126;
+  --changed: #f0b44c;
+  --changed-bg: #3a2d12;
+  --removed: #ff8f86;
+  --removed-bg: #3d1c1a;
+  --decision: #b79af6;
+  --decision-bg: #2a2040;
+  --pin: #f290b9;
+  --pin-bg: #3a1b2b;
+  --done: #62c99d;
+  --done-bg: #17312a;
+  --prog: #82b2f6;
+  --prog-bg: #1b2940;
+  --plan: #a5adbf;
+  --plan-bg: #272c37;
+  --focus: #82b2ff;
+  color-scheme: dark;
+}

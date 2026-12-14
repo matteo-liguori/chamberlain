@@ -1,0 +1,361 @@
+title = "WhatsApp as an optional source, after one home for roles and sends"
+summary = "WhatsApp messages become a source the agent reads like mail, as an optional module: a local helper linked to the owner's WhatsApp as an extra device keeps a SQLite file current, and Chamberlain reads that file. First a one-home pass: today 'there are three roles' and 'a send is a MailSend' are written out in a dozen or more places, and the owner-approval table fails open for any send kind it does not know. Replies come later and only through the same approval rule as mail."
+
+[[track]]
+id = "A"
+title = "Main track"
+plain = "Who or what does this work."
+
+[[track]]
+id = "S"
+title = "Stage 0: one home"
+plain = "Roles and the send rule each get one table that everything reads; a ratchet test keeps it so. Worth doing whether or not WhatsApp happens."
+
+[[track]]
+id = "W"
+title = "Stage 1 and 2: WhatsApp"
+plain = "The optional module: read-only first, replies later through the owner's approval."
+
+[[package]]
+id = "s1"
+title = "The send rule reads one table"
+detail = "detailed"
+status = "planned"
+track = "S"
+work = "One table in domain/intents.py says, for every intent kind, whether it reaches someone other than the owner. The owner-approval rows, the hourly send cap, the only-to-owner check, holding, the duplicate scan, the server check and the viewer's held-draft card read it instead of testing for MailSend. A kind missing from the table needs the owner: the rule fails closed. Behaviour for today's kinds does not change."
+evidence = "A test that every intent kind is in the table; a made-up new send kind is held for the owner, not sent; the existing safety and writes tests pass unchanged."
+risks = "Touches the most safety-critical code: every place that tests for MailSend (23 today) must move, or a send could skip a check. About half a day."
+checked = "9d8490b"
+
+[[package]]
+id = "s2"
+title = "Source roles come from one table"
+detail = "detailed"
+status = "planned"
+track = "S"
+work = "One place lists the roles (mail, calendar, contacts) with each one's source-id prefix, ref kind, handle prefix and whether cards can link to it. The source-id patterns, handle and ref kinds, CardService.link, the CardLink handle union, SourceRouter, ROLE_OF_KIND, setup and FindScope read from it. SourceRouter.port raises on an unknown role instead of routing it to contacts. The database still lists roles in two CHECK constraints, so a new role also needs one small migration."
+evidence = "Adding a made-up role in a test needs only the table entry and the migration; an unknown role is refused with a clear error; the gate passes."
+risks = "Wide but mechanical. About half a day."
+checked = "5b9a40d"
+
+[[package]]
+id = "s3"
+title = "A ratchet so it stays that way"
+detail = "detailed"
+status = "planned"
+track = "S"
+depends = ["s1", "s2"]
+work = "A plain ast test beside tests/test_layout.py counts what should live in one home and appears elsewhere: role literals, connector names outside connectors and connections, and MailSend type tests outside writes. It compares with a checked-in allow-list that may only go down, and fails if the number of cross-package import cycles rises. No new tools: the gate stays ruff, pyright and pytest."
+evidence = "The test fails on a planted role literal and on a new cycle; the allow-list matches today's counts after s1 and s2."
+risks = "An allow-list that is too coarse lets duplication back in under an existing count. About two hours."
+checked = "9d8490b"
+
+[[package]]
+id = "w1"
+title = "WhatsApp, read-only"
+detail = "detailed"
+status = "planned"
+track = "W"
+depends = ["s1", "s2", "s3"]
+work = "A trial that wacli builds and runs on Windows, else neonize. Then role messages: a port shaped like the contacts port, message types, a connector that reads the helper's SQLite file read-only, a new-message scan with a per-source cursor raising work like new mail, find and open for messages, card links, guided setup, the tick keeping the helper running like Thunderbird and the viewer, and a freshness check that says when to scan the QR code again. Installed as the extra chamberlain[whatsapp]; nothing in core imports the connector. One-to-one chats by default, groups only when listed; media named, not downloaded."
+evidence = "A contract suite on an invented helper file; the agent sees a new message as work and can link it to a card; without the extra and a messages source nothing changes; one real check on the owner's machine after linking, outside the gate."
+risks = "The helper's file layout is someone else's and can change: one adapter module reads it. WhatsApp unlinks a device after 14 days of an unused phone or 30 of an unused device. An unofficial client is against WhatsApp's terms; read-only personal use is judged near zero risk. About two to three days."
+checked = "9146006"
+
+[[package]]
+id = "w2"
+title = "Replies, approved by the owner"
+detail = "sketch"
+status = "planned"
+track = "W"
+depends = ["w1"]
+intent = "A send intent for messages, in the s1 table as reaching someone, so it needs the owner's click or a standing permission like mail, sent through the helper. Replies only, low volume."
+
+[[step]]
+id = "readmail"
+title = "Read new mail"
+stage = "tick"
+in = "both"
+kind = "same"
+plain = "Each mail source is scanned once per message, oldest first, skipping trash, junk and drafts."
+modules = ["src/chamberlain/attention/watermark.py"]
+gives = ["new messages"]
+checked = "9d8490b"
+
+[[step]]
+id = "readchats"
+title = "Read new WhatsApp messages"
+stage = "tick"
+in = "proposal"
+kind = "new"
+plain = "The connector reads what the helper stored since the source's cursor."
+packages = ["w1"]
+modules = ["whatsappconnector", "messagescan"]
+gives = ["new messages"]
+
+[[step]]
+id = "work"
+title = "Raise work"
+stage = "tick"
+in = "both"
+kind = "same"
+plain = "New messages nothing has matched become work items."
+modules = ["src/chamberlain/attention/detectors/operations.py"]
+needs = ["new messages"]
+gives = ["work items"]
+checked = "9146006"
+
+[[step]]
+id = "triage"
+title = "Triage in a pass"
+stage = "passes"
+in = "both"
+kind = "same"
+plain = "The agent works through the items in a staged pass of the day chat."
+modules = ["src/chamberlain/runs/staging.py"]
+needs = ["work items"]
+checked = "9d8490b"
+
+[[step]]
+id = "link"
+title = "Keep it on a card"
+stage = "memory"
+in = "both"
+kind = "changed"
+plain = "The agent links the message to a card and adds an action."
+today = "Cards link only to mail and calendar events."
+after = "Cards link to any role the role table allows, chat messages included."
+packages = ["s2", "w1"]
+modules = ["src/chamberlain/memory/cards.py"]
+checked = "5b9a40d"
+
+[[step]]
+id = "approve"
+title = "Decide who approves"
+stage = "writes"
+in = "both"
+kind = "changed"
+plain = "Each proposed change is checked against the one owner-approval table."
+today = "Sends are recognised as MailSend; an unknown kind falls to a row that needs no owner."
+after = "The rows read the reach table; an unknown kind needs the owner."
+packages = ["s1"]
+modules = ["src/chamberlain/safety/policy.py"]
+checked = "f0bf238"
+
+[[step]]
+id = "send"
+title = "Send once, read back"
+stage = "writes"
+in = "both"
+kind = "same"
+plain = "Journal row first, one send, then the provider is read to confirm."
+modules = ["src/chamberlain/writes/core.py"]
+checked = "c040ecb"
+
+[[step]]
+id = "report"
+title = "Report"
+stage = "report"
+in = "both"
+kind = "same"
+plain = "The day's report from a digest of the store."
+modules = ["src/chamberlain/runs/digest.py"]
+checked = "81dae15"
+
+[flow]
+today = [
+  ["readmail", "work"],
+  ["work", "triage"],
+  ["triage", "link"],
+  ["triage", "approve"],
+  ["approve", "send"],
+  ["link", "report"],
+  ["send", "report"],
+]
+proposal = [
+  ["readmail", "work"],
+  ["readchats", "work"],
+  ["work", "triage"],
+  ["triage", "link"],
+  ["triage", "approve"],
+  ["approve", "send"],
+  ["link", "report"],
+  ["send", "report"],
+]
+
+[[decision]]
+id = "order"
+title = "Stage 0 before WhatsApp?"
+question = "Do the one-home pass before the WhatsApp module?"
+decides = "the owner"
+before = "w1"
+modules = ["src/chamberlain/safety/policy.py"]
+options = [
+  { label = "Stage 0 first", effect = "The send rule fails closed and roles have one home before a fourth role arrives; about a day later start on WhatsApp." },
+  { label = "WhatsApp first", effect = "Faster to reading chats, but the role lists are edited by hand in a dozen places and stage 0 then has more to undo." },
+]
+checked = "f0bf238"
+
+[[decision]]
+id = "helper"
+title = "Which helper links to WhatsApp?"
+question = "wacli (an existing Go tool) or neonize (Python bindings, our own small helper)?"
+decides = "the owner"
+before = "w1"
+options = [
+  { label = "wacli", effect = "No WhatsApp protocol code of ours; an outside binary with access to every chat; its file layout can change." },
+  { label = "neonize", effect = "More of our own code and libmagic on Windows; one less outside program." },
+]
+checked = "9146006"
+
+[[decision]]
+id = "groups"
+title = "Which chats are read?"
+question = "Group chats: none by default with a list to add them, or all?"
+decides = "the owner"
+before = "w1"
+options = [
+  { label = "Listed groups only", effect = "Less noise for the agent; a new group needs adding to the binding." },
+  { label = "All chats", effect = "Nothing missed; much more for triage to wade through." },
+]
+checked = "9146006"
+
+[[touch]]
+target = "src/chamberlain/domain/intents.py"
+change = "changed"
+note = "Gets the one table of which intent kinds reach someone."
+packages = ["s1"]
+
+[[touch]]
+target = "src/chamberlain/safety/policy.py"
+change = "changed"
+today = "The send row matches isinstance(intent, MailSend); the last row needs no owner and matches anything."
+after = "Rows read the reach table; an unknown kind needs the owner."
+packages = ["s1"]
+
+[[touch]]
+target = "src/chamberlain/safety/authorise.py"
+change = "changed"
+note = "Hourly cap and only-to-owner check read the table."
+packages = ["s1"]
+
+[[touch]]
+target = "src/chamberlain/writes/core.py"
+change = "changed"
+note = "Holding, the duplicate scan and the server check read the table."
+packages = ["s1"]
+
+[[touch]]
+target = "src/chamberlain/surface/viewer/owner_api.py"
+change = "changed"
+note = "The held-draft card no longer asserts MailSend."
+packages = ["s1"]
+
+[[touch]]
+target = "src/chamberlain/schema/base.py"
+change = "changed"
+note = "Source-id patterns come from the role table."
+packages = ["s2"]
+
+[[touch]]
+target = "src/chamberlain/domain/handles.py"
+change = "changed"
+note = "Handle and ref kinds come from the role table."
+packages = ["s2"]
+
+[[touch]]
+target = "src/chamberlain/app/context.py"
+change = "changed"
+note = "SourceRouter reads the role table and refuses an unknown role."
+packages = ["s2"]
+
+[[touch]]
+target = "src/chamberlain/memory/cards.py"
+change = "changed"
+note = "Cards can link to any role the table allows."
+packages = ["s2"]
+
+[[touch]]
+target = "src/chamberlain/connections/model.py"
+change = "changed"
+note = "Source kinds and roles from the table. w1 then adds the messages role as one table entry and its binding here."
+packages = ["s2"]
+
+[[touch]]
+target = "src/chamberlain/connections/desktop.py"
+change = "changed"
+note = "The tick starts the helper when it is not running, like Thunderbird."
+packages = ["w1"]
+
+[[touch]]
+target = "src/chamberlain/attention/rules.py"
+change = "changed"
+note = "whatsapp joins the words that must not reach the agent."
+packages = ["w1"]
+
+[[touch]]
+target = "src/chamberlain/memory/find.py"
+change = "changed"
+note = "find searches messages."
+packages = ["w1"]
+
+[[touch]]
+target = "src/chamberlain/memory/reading.py"
+change = "changed"
+note = "open reads a message."
+packages = ["w1"]
+
+[[touch]]
+target = "src/chamberlain/ports/messages.py"
+change = "added"
+new = true
+stage = "sources"
+note = "The port a messages source meets, shaped like the contacts port."
+packages = ["w1"]
+
+[[touch]]
+target = "src/chamberlain/domain/messages.py"
+change = "added"
+new = true
+stage = "sources"
+note = "Chat and message types."
+packages = ["w1"]
+
+[[touch]]
+id = "whatsappconnector"
+title = "WhatsApp connector"
+change = "added"
+new = true
+stage = "sources"
+note = "Reads the helper's SQLite file read-only; one adapter module knows its layout."
+packages = ["w1"]
+
+[[touch]]
+id = "messagescan"
+title = "New-message scan"
+change = "added"
+new = true
+stage = "tick"
+note = "A per-source cursor; raises work like new mail."
+packages = ["w1"]
+
+[[touch]]
+id = "helperhealth"
+title = "Helper freshness check"
+change = "added"
+new = true
+stage = "tick"
+note = "Says when the helper is stale or unlinked, with the fix: scan the QR code again."
+packages = ["w1"]
+
+[[touch]]
+target = "src/chamberlain/domain/intents.py"
+change = "reads"
+note = "The ratchet counts MailSend tests outside the reach table's home."
+packages = ["s3"]
+
+[[touch]]
+target = "src/chamberlain/schema/base.py"
+change = "reads"
+note = "The ratchet counts role literals outside the role table."
+packages = ["s3"]
