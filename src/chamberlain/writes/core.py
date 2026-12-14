@@ -70,19 +70,8 @@ from chamberlain.writes.transitions import build_receipt, move_operation
 
 log = logging.getLogger("chamberlain.writes")
 
-_RESERVABLE_STATES: Final = frozenset(
-    {OperationState.PROPOSED, OperationState.AUTHORISED, OperationState.PREPARED}
-)
+_RESERVABLE_STATES: Final = frozenset({OperationState.PROPOSED, OperationState.AUTHORISED})
 """The only states `do` may reserve from; later ones belong to the dispatching worker."""
-_SENT_STATES: Final = frozenset(
-    {
-        OperationState.DISPATCHED,
-        OperationState.UNCERTAIN,
-        OperationState.RECONCILING,
-        OperationState.CONFIRMED,
-    }
-)
-"""States from `dispatched` onward, where nothing may be declared "failed clean" unseen."""
 
 LEASE_SECONDS: Final = 300
 """Longer than a connector deadline plus the immediate-settle budget (R5, R6)."""
@@ -157,23 +146,20 @@ class Engine:
         *,
         actor: str | None = None,
         expected_lease: str | bool | None = False,
+        audit_kind: str | None = None,
         **columns: str | int | None,
     ) -> OperationRow | None:
-        leased = (OperationState.DISPATCHED, OperationState.RECONCILING)
-        if to in leased:
-            columns["lease_owner"] = self.worker
-            columns["lease_expires_at"] = ts(
-                self.ctx.clock.now() + timedelta(seconds=LEASE_SECONDS)
-            )
-        elif op.state in leased:
+        """Leaving `uncertain` needs the lease: this worker's, or nobody's (d1 states.md)."""
+        if to is OperationState.UNCERTAIN:
+            columns.update(lease_owner=self.worker, lease_expires_at=self._lease_end())
+        elif op.state is OperationState.UNCERTAIN:
             if expected_lease is False:
-                expected_lease = self.worker
+                expected_lease = self.worker if op.lease_owner == self.worker else None
             columns.update(lease_owner=None, lease_expires_at=None)
         if (
             to
             in (
                 OperationState.FAILED_CLEAN,
-                OperationState.CONFIRMED_ABSENT,
                 OperationState.ABANDONED,
                 OperationState.SUPERSEDED,
             )
@@ -191,6 +177,7 @@ class Engine:
                 actor=actor,
                 summary=summary,
                 expected_lease=expected_lease,
+                audit_kind=audit_kind,
                 **columns,
             )
             if (
@@ -201,12 +188,45 @@ class Engine:
                 self.grants.mark_spent(moved.grant, actor=actor)
             if moved and to in (
                 OperationState.CONFIRMED,
-                OperationState.CONFIRMED_ABSENT,
                 OperationState.ABANDONED,
                 OperationState.FAILED_CLEAN,
             ):
                 release_holds(self.ctx.services.artifacts, moved)
             return moved
+
+    def _lease_end(self) -> str:
+        return ts(self.ctx.clock.now() + timedelta(seconds=LEASE_SECONDS))
+
+    def hold(self, op: OperationRow, summary: str, *, actor: str) -> OperationRow | None:
+        """Take the lease of an uncertain operation nobody is working on: the reconcile lock.
+        None when another worker holds it."""
+        with transaction(self.db):
+            if not repo.take_lease(self.db, op.handle, self.worker, self._lease_end(), self.now()):
+                return None
+            self.audit.append(
+                actor=actor,
+                kind="operation.reconciling",
+                subject=op.handle,
+                summary=summary,
+                payload_sha256=op.intent_sha256,
+            )
+        return self.get(op.handle)
+
+    def release(
+        self, op: OperationRow, summary: str, *, actor: str, owner: str | None = None
+    ) -> OperationRow | None:
+        """Give up the lease; the operation stays uncertain. None when the lease was lost."""
+        with transaction(self.db):
+            if not repo.release_lease(self.db, op.handle, owner or self.worker, self.now()):
+                return None
+            self.audit.append(
+                actor=actor,
+                kind="operation.uncertain",
+                subject=op.handle,
+                summary=summary,
+                payload_sha256=op.intent_sha256,
+            )
+        return self.get(op.handle)
 
     def transition_required(
         self,
@@ -217,11 +237,18 @@ class Engine:
         changed: str = "That operation changed.",
         actor: str | None = None,
         expected_lease: str | bool | None = False,
+        audit_kind: str | None = None,
         **columns: str | int | None,
     ) -> OperationRow:
         """`transition`; a row another worker moved first raises OPERATION_ALREADY_SETTLED."""
         moved = self.transition(
-            op, to, summary, actor=actor, expected_lease=expected_lease, **columns
+            op,
+            to,
+            summary,
+            actor=actor,
+            expected_lease=expected_lease,
+            audit_kind=audit_kind,
+            **columns,
         )
         if moved is None:
             raise ChamberlainError(ErrorCode.OPERATION_ALREADY_SETTLED, changed)
@@ -674,8 +701,7 @@ class Engine:
         if op.redo_of is not None and op.state is OperationState.PROPOSED:
             resend.guard_resend(self, op.redo_of)
         op = self.reserve(op, intent)
-        op = self._prepare(op)
-        final = self._dispatch(op)
+        final = self._dispatch(op, self._prepare(op))
         if final.state in TERMINAL_STATES:
             return self.terminal_reply(final)
         raise self.uncertain(final.handle)
@@ -700,7 +726,7 @@ class Engine:
             return op
         if op.state is OperationState.FAILED_CLEAN:
             raise ChamberlainError(
-                _stored_code(op) or ErrorCode.SOURCE_UNAVAILABLE,
+                _stored_code(op) or ErrorCode.OPERATION_ALREADY_SETTLED,
                 f"Operation {op.handle} changed nothing. Propose the write again if still wanted.",
                 fix="Nothing was changed. Propose the write again if it is still wanted.",
                 retryable=False,
@@ -768,10 +794,10 @@ class Engine:
     ) -> OperationRow | None:
         """Proven nothing happened: release the grant use (W-10, W-11).
 
-        From `dispatched` onward only the worker holding the lease can prove that, so
-        a caller without `expected_lease` is refused.
+        Once journalled only the worker holding the lease can prove that, so a caller
+        without `expected_lease` is refused.
         """
-        if op.state in _SENT_STATES and not isinstance(expected_lease, str):
+        if op.state is OperationState.UNCERTAIN and not isinstance(expected_lease, str):
             raise ChamberlainError(
                 ErrorCode.INTERNAL_UNEXPECTED,
                 f"Operation {op.handle} may have happened and cannot be failed clean.",
@@ -788,10 +814,8 @@ class Engine:
             error_code=code.value,
         )
 
-    def _prepare(self, op: OperationRow) -> OperationRow:
+    def _prepare(self, op: OperationRow) -> Prepared:
         """Read-only. A failure cannot have changed anything and frees the grant (W-11)."""
-        if op.state is OperationState.PREPARED:
-            return op
         intent = op.intent()
         refs = op.refs()
         grant = repo.get_grant(self.db, op.grant) if op.grant else None
@@ -809,12 +833,7 @@ class Engine:
             raise ChamberlainError(
                 ErrorCode.SOURCE_UNAVAILABLE, "The source could not prepare the write."
             ) from error
-        return self.transition_required(
-            op,
-            OperationState.PREPARED,
-            "Prepared by a read-only connector call.",
-            prepared_json=prepared.model_dump_json(exclude_none=True),
-        )
+        return prepared
 
     def _read_attachments(self, intent: WriteIntent) -> dict[str, bytes]:
         """Attachment bytes from the artifact store, matched by hash (W-3)."""
@@ -828,12 +847,11 @@ class Engine:
             payloads[attachment.sha256] = data
         return payloads
 
-    def _dispatch(self, op: OperationRow) -> OperationRow:
-        """Journal `dispatched`, commit, then make the one mutation call (W-7, W-8)."""
+    def _dispatch(self, op: OperationRow, prepared: Prepared) -> OperationRow:
+        """Journal it, leased and `uncertain`, commit, then make the one mutation call (W-7, W-8).
+
+        The journal's compare-and-set on `authorised` is the last moment to withdraw."""
         intent = op.intent()
-        if op.prepared_json is None:
-            raise ChamberlainError(ErrorCode.INTERNAL_UNEXPECTED, "A prepared write is missing.")
-        prepared = Prepared.model_validate_json(op.prepared_json)
         try:
             payloads = self._read_attachments(intent)
         except ChamberlainError as error:
@@ -841,10 +859,12 @@ class Engine:
             raise
         journal = self.transition_required(
             op,
-            OperationState.DISPATCHED,
+            OperationState.UNCERTAIN,
             "Journalled before the one mutation call.",
+            audit_kind="operation.dispatched",
             dispatched_at=self.now(),
             worker=self.worker,
+            prepared_json=prepared.model_dump_json(exclude_none=True),
         )
         try:
             result = kinds.port_dispatch(
@@ -873,11 +893,7 @@ class Engine:
                 journal, ErrorCode.SOURCE_BUSY, expected_lease=self.worker, detail=result.detail
             )
             return row or self.get(journal.handle)
-        moved = self.transition(
-            journal,
-            OperationState.UNCERTAIN,
-            summary="Outcome unknown; it may have happened.",
-        )
+        moved = self.release(journal, "Outcome unknown; it may have happened.", actor=self.actor())
         if moved is None:
             return self.get(journal.handle)
         return self._reconcile(moved, window=self._window(moved), allow_absent=False)
@@ -885,16 +901,14 @@ class Engine:
     def _late_applied(self, journal: OperationRow, receipt: ProviderReceipt) -> OperationRow:
         """An `applied` that arrives after another process took over (R5).
 
-        It is evidence, never a second dispatch: `uncertain -> reconciling ->
-        confirmed`, through the reconcile path.
+        It is evidence, never a second dispatch: the lease is taken, as by a reconcile, and the
+        operation confirmed.
         """
         current = self.get(journal.handle)
         if current.state is not OperationState.UNCERTAIN:
             return current
         with transaction(self.db):
-            held = self.transition(
-                current, OperationState.RECONCILING, "Late result recorded as evidence."
-            )
+            held = self.hold(current, "Late result recorded as evidence.", actor=self.actor())
             if held is None:
                 return self.get(journal.handle)
             self.confirm_receipt(
@@ -992,7 +1006,7 @@ class Engine:
     def _reconcile(
         self, op: OperationRow, *, window: tuple[int, int], allow_absent: bool
     ) -> OperationRow:
-        """`uncertain -> reconciling -> confirmed | confirmed_absent | uncertain` (W-8, W-12)."""
+        """Hold the lease, read, then `confirmed`, `failed_clean` or release it (W-8, W-12)."""
         return self.reconcile_reading(op, window=window, allow_absent=allow_absent)[0]
 
     def reconcile_reading(
@@ -1009,9 +1023,7 @@ class Engine:
         if op.prepared_json is None:
             return op, None
         prepared = Prepared.model_validate_json(op.prepared_json)
-        held = self.transition(
-            op, OperationState.RECONCILING, "Read-only reconcile started.", actor=who
-        )
+        held = self.hold(op, "Read-only reconcile started.", actor=who)
         if held is None:
             return self.get(op.handle), None
         reading = self._reconcile_loop(held, intent, prepared, window)
@@ -1026,17 +1038,16 @@ class Engine:
         if allow_absent and reading.proof and self._absence_proven(held, intent):
             absent = self.transition(
                 held,
-                OperationState.CONFIRMED_ABSENT,
+                OperationState.FAILED_CLEAN,
                 actor=who,
                 summary="Reconcile proved the write did not happen; grant use released.",
             )
             return absent or self.get(op.handle), reading
-        back = self.transition(
+        back = self.release(
             held,
-            OperationState.UNCERTAIN,
-            actor=who,
-            summary="Still uncertain after a read-only reconcile."
+            "Still uncertain after a read-only reconcile."
             + (" An exact copy is queued." if reading.status is ReconcileStatus.QUEUED else ""),
+            actor=who,
         )
         return (back or self.get(op.handle)), reading
 
@@ -1105,20 +1116,19 @@ class Engine:
             )
 
     def recover(self) -> int:
-        """Move operations whose lease has expired to `uncertain` (W-9, R5)."""
+        """Clear leases that ran out: the worker is gone; still may have happened (W-9, R5)."""
         now = self.ctx.clock.now()
         moved = 0
-        for op in repo.operations_in_states(
-            self.db, (OperationState.DISPATCHED, OperationState.RECONCILING)
-        ):
-            if op.lease_expires_at is not None and op.lease_expires_at > now:
+        for op in repo.operations_in_states(self.db, (OperationState.UNCERTAIN,)):
+            if op.lease_owner is None or (
+                op.lease_expires_at is not None and op.lease_expires_at > now
+            ):
                 continue
-            row = self.transition(
+            row = self.release(
                 op,
-                OperationState.UNCERTAIN,
+                "Lease expired; treated as may have happened.",
                 actor="system:tick",
-                summary="Lease expired; treated as may have happened.",
-                expected_lease=op.lease_owner,
+                owner=op.lease_owner,
             )
             moved += 1 if row is not None else 0
         return moved

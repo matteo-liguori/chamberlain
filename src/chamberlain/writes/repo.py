@@ -47,7 +47,7 @@ def session_has_active_lease(db: sqlite3.Connection, session: str, now: str) -> 
     return exists(
         db,
         "SELECT 1 FROM operations WHERE session = ? AND lease_expires_at > ? "
-        "AND state IN ('dispatched', 'reconciling') LIMIT 1",
+        "AND state = 'uncertain' LIMIT 1",
         (session, now),
     )
 
@@ -365,9 +365,11 @@ def update_operation(
     *,
     expected_state: OperationState,
     expected_lease: str | bool | None = False,
+    now: str | None = None,
     **columns: str | int | None,
 ) -> bool:
-    """Compare-and-set on the state, and on the lease owner when `expected_lease` is given.
+    """Compare-and-set on the state, and on the lease owner when `expected_lease` is given:
+    None means nobody holds it, or the lease ran out before `now`.
 
     A process that lost its lease finds the row moved and the update refused (R5).
     """
@@ -376,11 +378,36 @@ def update_operation(
     args: list[Any] = [*columns.values(), handle, expected_state.value]
     if expected_lease is not False:
         if expected_lease is None:
-            sql += " AND lease_owner IS NULL"
+            sql += " AND (lease_owner IS NULL OR lease_expires_at <= ?)"
+            args.append(now or "")
         else:
             sql += " AND lease_owner = ?"
             args.append(expected_lease)
     return db.execute(sql, args).rowcount == 1
+
+
+def take_lease(db: sqlite3.Connection, handle: str, owner: str, until: str, now: str) -> bool:
+    """Lease an uncertain operation nobody holds, or whose lease ran out (the reconcile lock)."""
+    return (
+        db.execute(
+            "UPDATE operations SET lease_owner = ?, lease_expires_at = ?, updated_at = ? "
+            "WHERE handle = ? AND state = 'uncertain' "
+            "AND (lease_owner IS NULL OR lease_expires_at <= ?)",
+            (owner, until, now, handle, now),
+        ).rowcount
+        == 1
+    )
+
+
+def release_lease(db: sqlite3.Connection, handle: str, owner: str, now: str) -> bool:
+    return (
+        db.execute(
+            "UPDATE operations SET lease_owner = NULL, lease_expires_at = NULL, updated_at = ? "
+            "WHERE handle = ? AND state = 'uncertain' AND lease_owner = ?",
+            (now, handle, owner),
+        ).rowcount
+        == 1
+    )
 
 
 def operations_in_states(
@@ -493,7 +520,7 @@ def sends_since(db: sqlite3.Connection, source_id: str, since: str, other_than: 
         db,
         f"SELECT COUNT(*) FROM operations WHERE source_id = ? AND kind IN ({placeholders(SENDS)}) "
         "AND state <> 'failed_clean' AND handle <> ? AND (dispatched_at >= ? "
-        "OR (dispatched_at IS NULL AND state IN ('authorised', 'prepared')))",
+        "OR (dispatched_at IS NULL AND state = 'authorised'))",
         (source_id, *SENDS, other_than, since),
     )
 
@@ -777,7 +804,7 @@ def audit_between(db: sqlite3.Connection, start: str, end: str, limit: int) -> l
 def permission_metric_counts(db: sqlite3.Connection) -> tuple[int, int, int]:
     row = db.execute(
         "SELECT "
-        "(SELECT count(*) FROM operations WHERE state IN ('uncertain', 'reconciling')), "
+        "(SELECT count(*) FROM operations WHERE state = 'uncertain'), "
         "(SELECT count(*) FROM grants WHERE state = 'active'), "
         "(SELECT count(*) FROM grants WHERE state = 'proposed' "
         " AND requirement = 'human_confirmation')"

@@ -245,7 +245,7 @@ class WriteMachine(RuleBasedStateMachine):
             per_grant[row["grant"]] += effects
             if row["state"] == "confirmed":
                 confirmed[row["grant"]] += 1
-            if row["state"] in ("failed_clean", "confirmed_absent", "cancelled"):
+            if row["state"] in ("failed_clean", "cancelled"):
                 assert effects == 0, (row["state"], row["handle"])
         for handle, count in per_grant.items():
             grant = repo.get_grant(rig.db, handle)
@@ -263,11 +263,12 @@ class WriteMachine(RuleBasedStateMachine):
             "SELECT subject, kind FROM audit_log WHERE kind LIKE 'operation.%' ORDER BY seq"
         ):
             history.setdefault(row["subject"], []).append(row["kind"].split(".", 1)[1])
+        lease_only = ("verified", "rechecked", "reconciling", "uncertain")
         for row in rig.db.execute("SELECT handle, state, receipt_json FROM operations"):
             states = [
-                OperationState(s)
+                OperationState("uncertain" if s == "dispatched" else s)
                 for s in history[row["handle"]]
-                if s not in ("verified", "rechecked")
+                if s not in lease_only
             ]
             assert states[0] is OperationState.PROPOSED
             assert states[-1].value == row["state"]
@@ -275,8 +276,7 @@ class WriteMachine(RuleBasedStateMachine):
                 assert after in TRANSITIONS[before], (before, after)
             if OperationState(row["state"]) in TERMINAL_STATES:
                 assert row["receipt_json"], row["handle"]
-            if OperationState.DISPATCHED in states:
-                assert states.count(OperationState.DISPATCHED) == 1
+            assert states.count(OperationState.UNCERTAIN) <= 1  # journalled once: one dispatch
 
     @precondition(lambda self: self.rig is not None)
     @invariant()

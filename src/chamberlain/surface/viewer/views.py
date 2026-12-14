@@ -24,7 +24,7 @@ def _iso(moment: datetime | None) -> str | None:
 def uncertain(ctx: Context) -> dict[str, Any]:
     """Operations that may or may not have happened: what each was, when, and how to check."""
     found: list[dict[str, Any]] = []
-    states = (OperationState.UNCERTAIN, OperationState.RECONCILING)
+    states = (OperationState.UNCERTAIN,)
     for op in writes_repo.operations_in_states(ctx.db, states):
         calendar = op.kind.value.startswith("calendar.")
         found.append(

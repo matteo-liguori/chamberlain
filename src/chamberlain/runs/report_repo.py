@@ -140,7 +140,7 @@ def change_facts(db: sqlite3.Connection, since: str, until: str) -> list[ChangeF
         "COALESCE(json_extract(o.receipt_json, '$.summary.items_failed'), 0) AS items_failed "
         "FROM operations o LEFT JOIN cards c ON c.handle = o.card "
         "WHERE o.kind <> 'outside.action' AND ("
-        " (o.state IN ('confirmed', 'failed_clean', 'confirmed_absent') "
+        " (o.state IN ('confirmed', 'failed_clean') "
         "AND o.settled_at BETWEEN ? AND ?) OR "
         f" (o.state IN ({marks}) AND o.dispatched_at BETWEEN ? AND ?)) "
         "AND NOT EXISTS (SELECT 1 FROM audit_log a WHERE a.subject = o.handle "

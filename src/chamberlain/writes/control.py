@@ -75,11 +75,6 @@ def cancel_operation(
             ErrorCode.OPERATION_NEEDS_RECONCILE,
             f"Operation {handle} may have happened. Call reconcile; never send again.",
         )
-    if op.state is OperationState.PREPARED:
-        raise ChamberlainError(
-            ErrorCode.REQUEST_WRONG_KIND,
-            f"Operation {handle} is already prepared; withdrawing it is too late. Ask the owner.",
-        )
     moved = move_operation(
         db,
         clock,

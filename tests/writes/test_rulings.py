@@ -299,11 +299,12 @@ def test_r5_property_only_an_expired_lease_is_recovered(elapsed: int) -> None:
             rig.engine(worker="doomed").do(op.handle)
         rig.clock.advance(seconds=elapsed)
         moved = rig.engine().recover()
-        state = rig.engine().get(op.handle).state
+        after = rig.engine().get(op.handle)
+        assert after.state is S.UNCERTAIN
         if elapsed < 300:
-            assert (moved, state) == (0, S.DISPATCHED)
+            assert (moved, after.lease_owner) == (0, "doomed")
         else:
-            assert (moved, state) == (1, S.UNCERTAIN)
+            assert (moved, after.lease_owner) == (1, None)
 
 
 # --- R6: bounded immediate settle ------------------------------------------------------
@@ -394,7 +395,7 @@ def test_r7_an_applied_result_with_a_warning_is_confirmed_and_surfaces_the_warni
     assert opened.view == rig.engine().view(done)  # W-30: `open` shows what the write did
 
 
-def test_r5_late_worker_cannot_replace_a_confirmed_absent_reconcile(provable_rig: WriteRig) -> None:
+def test_r5_late_worker_cannot_replace_a_proven_absent_reconcile(provable_rig: WriteRig) -> None:
     op = provable_rig.ready_send()
 
     def take_over_and_reconcile() -> None:
@@ -405,10 +406,10 @@ def test_r5_late_worker_cannot_replace_a_confirmed_absent_reconcile(provable_rig
         ]
         newer, changed = provable_rig.engine(worker="rescuer").reconcile(op.handle)
         assert changed
-        assert newer.state is S.CONFIRMED_ABSENT
+        assert newer.state is S.FAILED_CLEAN
 
     provable_rig.mail.during_dispatch = take_over_and_reconcile
     with pytest.raises(ChamberlainError) as raised:
         provable_rig.engine(worker="original").do(op.handle)
     assert raised.value.code is ErrorCode.OPERATION_ALREADY_SETTLED
-    assert provable_rig.engine().get(op.handle).state is S.CONFIRMED_ABSENT
+    assert provable_rig.engine().get(op.handle).state is S.FAILED_CLEAN
