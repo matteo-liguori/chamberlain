@@ -52,10 +52,7 @@ def test_m3_m15_evidence_referrers_are_independent_and_the_and_3_related_checks(
     )
     assert evidence.created_in_session(item, "ses_aaaaaaaa0001")
     assert not evidence.created_in_session(item, "ses_aaaaaaaa0002")
-    ctx.db.execute(
-        "UPDATE grants SET compacted_at = ? WHERE handle = 'grant_compacted0001'",
-        ("2026-01-06T00:00:00Z",),
-    )
+    ctx.db.execute("DELETE FROM grants WHERE handle = 'grant_compacted0001'")
     sweep(ctx, clock.now())
     assert repo.get_evidence(ctx.db, item) is None
     assert not evidence.created_in_session(item, "ses_aaaaaaaa0001")

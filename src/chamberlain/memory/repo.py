@@ -34,8 +34,8 @@ REF_CHUNK = 500
 LIVE_ACTION = "SELECT handle FROM actions WHERE state = 'open'"
 LIVE_OPERATION = (
     "SELECT handle FROM operations WHERE "
-    "state NOT IN ('confirmed', 'failed_clean', 'confirmed_absent', 'cancelled', 'abandoned', "
-    "'superseded', 'agent_reported') "
+    "state NOT IN ('confirmed', 'failed_clean', 'cancelled', 'abandoned', 'superseded', "
+    "'agent_reported') "
     "OR COALESCE(settled_at, updated_at) > :grace_edge"
 )
 LIVE_GRANT = "SELECT handle FROM grants WHERE state IN ('proposed', 'active')"
@@ -46,8 +46,8 @@ LIVE_CARD = "SELECT handle FROM cards WHERE state = 'open'"
 _EVIDENCE_LIVE = {
     "card": LIVE_CARD,
     "action": LIVE_ACTION,
-    "grant": "SELECT handle FROM grants WHERE compacted_at IS NULL",
-    "operation": "SELECT handle FROM operations WHERE compacted_at IS NULL",
+    "grant": "SELECT handle FROM grants",
+    "operation": "SELECT handle FROM operations",
 }
 """Evidence outlives a grant or operation until compaction, not until it ends (M-15)."""
 
@@ -720,7 +720,7 @@ def delete_unreferenced_evidence(db: sqlite3.Connection) -> int:
 
 
 def delete_dead_evidence_refs(db: sqlite3.Connection) -> int:
-    """Referrers that are gone or compacted no longer hold evidence (M-15)."""
+    """Referrers that are gone no longer hold evidence (M-15)."""
     return db.execute(
         f"DELETE FROM evidence_refs WHERE NOT ({_live_owner('', _EVIDENCE_LIVE)})"
     ).rowcount
@@ -1063,8 +1063,8 @@ def delete_stale_refs(db: sqlite3.Connection, edge: str) -> int:
         "AND handle NOT IN (SELECT ref FROM card_links) "
         "AND handle NOT IN (SELECT ref FROM evidence WHERE ref IS NOT NULL) "
         "AND NOT EXISTS (SELECT 1 FROM operations o WHERE o.refs_json LIKE '%' || refs.handle "
-        "|| '%' AND o.state NOT IN ('confirmed', 'failed_clean', 'confirmed_absent', "
-        "'cancelled', 'abandoned', 'superseded', 'agent_reported'))",
+        "|| '%' AND o.state NOT IN ('confirmed', 'failed_clean', 'cancelled', 'abandoned', "
+        "'superseded', 'agent_reported'))",
         (edge,),
     ).rowcount
 

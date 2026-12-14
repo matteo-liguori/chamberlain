@@ -15,7 +15,6 @@ from chamberlain.domain.operations import OperationState
 from chamberlain.safety.approvals import confirm_grant
 from chamberlain.wiring.app import run_tick
 from chamberlain.writes import repo
-from chamberlain.writes.audit import verify
 from chamberlain.writes.models import OperationRow
 from chamberlain_dev.fakes import Fault
 
@@ -115,8 +114,6 @@ def test_the_whole_scenario_confirms_a_send_exactly_once(stack: Stack) -> None:
     assert again["state"] == "confirmed"
     assert len(stack.fake.dispatch_log) == 1
 
-    # the audit chain is intact and recorded the whole story
-    assert verify(stack.app.context.db).ok
     assert stack.app.context.db.execute("SELECT count(*) FROM tool_calls").fetchone()[0] >= 10
 
     # a scheduled pass: the clock moves past an artifact's expiry, the tick sweeps it away
@@ -141,7 +138,6 @@ def test_the_whole_scenario_confirms_a_send_exactly_once(stack: Stack) -> None:
     gone = stack.call("open", handle=kept["handle"], part="body")
     assert gone["ok"] is False
     assert gone["error"]["code"] == "artifact.expired"
-    assert verify(stack.app.context.db).ok
 
 
 def approve(stack: Stack, proposal: dict[str, Any]) -> None:
@@ -188,7 +184,6 @@ def test_an_unanswered_reconcile_keeps_the_operation_uncertain_until_it_is_read(
         assert settled["operation"]["state"] == "confirmed"
         assert len(stack.fake.dispatch_log) == 1
         assert sent_copies(stack, token_of(stack, operation)) == 1
-        assert verify(stack.app.context.db).ok
     finally:
         stack.app.close()
 
@@ -248,7 +243,6 @@ def test_the_same_scenario_through_the_thunderbird_connector(thunderbird_stack: 
     assert view["state"] == "confirmed"
     token = token_of(thunderbird_stack, operation)
     assert rig.copies(token, rig.folder_id(FolderRole.SENT)) == 1
-    assert verify(thunderbird_stack.app.context.db).ok
 
 
 def test_a_send_waiting_for_the_owner_tells_any_agent_where_it_waits(stack: Stack) -> None:

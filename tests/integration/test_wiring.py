@@ -15,7 +15,7 @@ from chamberlain.memory.evidence import EvidenceService
 from chamberlain.memory.refs import RefService
 from chamberlain.store.schema import SYSTEM_KEYS
 from chamberlain.surface.cli import main
-from chamberlain.writes.audit import AuditChain, verify
+from chamberlain.writes.audit import AuditLog
 
 REPO = Path(__file__).resolve().parents[2]
 SRC = REPO / "src" / "chamberlain"
@@ -23,7 +23,7 @@ SRC = REPO / "src" / "chamberlain"
 
 def test_the_app_binds_the_audit_and_memory_services(stack: Stack) -> None:
     services = stack.app.context.services
-    assert isinstance(services.audit, AuditChain)
+    assert isinstance(services.audit, AuditLog)
     assert isinstance(services.artifacts, ArtifactService)
     assert isinstance(services.evidence, EvidenceService)
     assert isinstance(services.refs, RefService)
@@ -84,10 +84,9 @@ def test_the_largest_reply_is_measured_from_the_audit_log_and_3_related_checks(
     figures = json.loads(out.getvalue())["data"]["metrics"]
     assert "grants_awaiting_human" in figures
 
-    # the_audit_chain_verifies_after_wired_use
+    # the_doctor_runs_after_wired_use
     stack.start()
     stack.ok("doctor")
-    assert verify(stack.app.context.db).ok
 
 
 def test_doctor_metrics_reports_stored_bytes_history(stack: Stack) -> None:

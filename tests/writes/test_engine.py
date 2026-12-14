@@ -1,5 +1,6 @@
 """The write state machine against the fake provider."""
 
+import sqlite3
 from contextlib import AbstractContextManager
 from typing import Any
 
@@ -21,12 +22,13 @@ from chamberlain.domain.intents import (
 from chamberlain.domain.operations import OperationState, ReconcileResult, ReconcileStatus
 from chamberlain.limits import (
     ABSENCE_MARGIN_SECONDS,
+    AUDIT_DAYS,
     CONNECTOR_DEADLINE_SECONDS,
     SETTLE_AFTER_MINUTES,
 )
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.writes import control, repo
-from chamberlain.writes.maintenance import maintain
+from chamberlain.writes.maintenance import delete_old_records, maintain
 from chamberlain_dev.fakes import Fault
 from support.write_rig import (
     CALENDAR,
@@ -415,18 +417,19 @@ def test_t11_a_cancel_that_loses_to_do_is_not_reported_as_withdrawn(
     assert rig.engine().get(op.handle).state is S.CONFIRMED
 
 
-def test_w25_settled_operations_compact_to_a_one_line_receipt(rig: WriteRig) -> None:
-    op = rig.ready_send()
-    rig.engine().do(op.handle)
-    rig.clock.advance(hours=24 * 31)
-    report = maintain(rig.ctx, rig.policy)
-    assert report.operations_compacted == 1
-    compact = rig.engine().get(op.handle)
-    assert compact.intent_json is None
-    assert compact.prepared_json is None
-    assert compact.receipt_json is not None
-    assert len(compact.receipt_json) < 400
-    assert rig.engine().do(op.handle).state is S.CONFIRMED
+def test_w25_only_finished_operations_are_deleted_by_age(rig: WriteRig) -> None:
+    done = rig.ready_send(subject="done")
+    rig.engine().do(done.handle)
+    unsure = rig.ready_send(subject="unsure")
+    rig.fake.arm(Fault.LOSE_BEFORE_APPLY)
+    with fails(ErrorCode.OPERATION_UNCERTAIN):
+        rig.engine().do(unsure.handle)
+    rig.clock.advance(hours=24 * (AUDIT_DAYS + 1))
+    delete_old_records(rig.ctx)
+    assert repo.get_operation(rig.db, done.handle) is None
+    assert rig.engine().get(unsure.handle).state is S.UNCERTAIN
+    with pytest.raises(sqlite3.DatabaseError):
+        rig.db.execute("DELETE FROM operations WHERE handle = ?", (unsure.handle,))
 
 
 def test_w25_an_uncertain_operation_is_never_compacted(rig: WriteRig) -> None:
@@ -446,11 +449,12 @@ def test_w9_a_crash_after_the_journal_becomes_uncertain_once_the_lease_expires(
     rig.mail.crash_after_dispatch = True
     with pytest.raises(SimulatedCrash):
         rig.engine(worker="doomed").do(op.handle)
-    assert rig.engine().get(op.handle).state is S.DISPATCHED
+    journal = rig.engine().get(op.handle)
+    assert (journal.state, journal.lease_owner) == (S.UNCERTAIN, "doomed")
     assert rig.engine().recover() == 0
     rig.clock.advance(minutes=6)
     assert rig.engine().recover() == 1
-    assert rig.engine().get(op.handle).state is S.UNCERTAIN
+    assert rig.engine().get(op.handle).lease_owner is None
     rig.mail.crash_after_dispatch = False
     settled, changed = rig.engine().reconcile(op.handle)
     assert changed
@@ -471,7 +475,7 @@ def test_w9_authorised_operations_survive_a_crash_and_do_resumes(rig: WriteRig) 
     assert len(rig.fake.dispatch_log) == 1
 
 
-def test_w9_prepared_operations_survive_a_crash_and_do_resumes(rig: WriteRig) -> None:
+def test_w9_a_crash_between_prepare_and_the_journal_leaves_it_authorised(rig: WriteRig) -> None:
     artifact, handle = _send_with_attachment(rig, b"bytes")
     reads = {"count": 0}
     original = rig.artifacts.read_bytes
@@ -485,7 +489,7 @@ def test_w9_prepared_operations_survive_a_crash_and_do_resumes(rig: WriteRig) ->
     rig.artifacts.read_bytes = flaky  # type: ignore[method-assign]
     with pytest.raises(SimulatedCrash):
         rig.engine().do(handle)
-    assert rig.engine().get(handle).state is S.PREPARED
+    assert rig.engine().get(handle).state is S.AUTHORISED
     done = rig.engine().do(handle)
     assert done.state is S.CONFIRMED
     assert rig.fake.dispatch_log[0].applied
@@ -504,7 +508,7 @@ def test_w9_w25_the_tick_seams_recover_compact_and_sweep_grants(rig: WriteRig) -
     rig.clock.advance(minutes=6)
     recover_operations(rig.ctx)
     assert rig.engine().get(op.handle).state is S.UNCERTAIN
-    assert [name for name, _ in COMPACTORS] == ["operations_compacted", "grants_changed"]
+    assert [name for name, _ in COMPACTORS] == ["write_records_deleted", "grants_changed"]
     changed = [fn(rig.ctx, rig.clock.now()) for _, fn in COMPACTORS]
     assert changed == [0, 0]
 
@@ -528,7 +532,7 @@ def test_w12_an_absent_proof_never_frees_a_grant_before_deadline_plus_margin(ela
             assert after.state is S.UNCERTAIN
         if elapsed >= SETTLE_AFTER_MINUTES * 60:
             assert changed
-            assert after.state is S.CONFIRMED_ABSENT
+            assert after.state is S.FAILED_CLEAN
             grant = repo.get_grant(rig.db, after.grant or "")
             assert grant is not None
             assert grant.state.value == "active"
@@ -541,22 +545,45 @@ def test_w12_the_settle_wait_covers_the_deadline_and_margin() -> None:
     assert SETTLE_AFTER_MINUTES * 60 >= CONNECTOR_DEADLINE_SECONDS + ABSENCE_MARGIN_SECONDS
 
 
-def test_w17_a_racing_do_cannot_fail_clean_a_dispatched_operation(rig: WriteRig) -> None:
-    """The second `do` read the row early; the first has since journalled `dispatched`."""
+def test_w17_a_racing_do_cannot_fail_clean_a_journalled_operation(rig: WriteRig) -> None:
+    """The second `do` read the row early; the first has since journalled it, leased."""
     op = rig.ready_send()
     eng = rig.engine()
     stale = eng.get(op.handle)
-    rig.db.execute("UPDATE operations SET state = 'dispatched' WHERE handle = ?", (op.handle,))
+    rig.db.execute(
+        "UPDATE operations SET state = 'uncertain', lease_owner = 'first', "
+        "lease_expires_at = '2999-01-01T00:00:00Z' WHERE handle = ?",
+        (op.handle,),
+    )
     grant = rig.grant_for(op)
     rig.db.execute("UPDATE grants SET state = 'revoked' WHERE handle = ?", (grant.handle,))
     with fails(ErrorCode.OPERATION_NEEDS_RECONCILE):
         eng.reserve(stale, stale.intent())
     after = eng.get(op.handle)
-    assert after.state is S.DISPATCHED
+    assert after.state is S.UNCERTAIN
     assert after.error_code is None
     with pytest.raises(ChamberlainError):
         eng._fail_clean(after, ErrorCode.SOURCE_BUSY)
-    assert eng.get(op.handle).state is S.DISPATCHED
+    assert eng.get(op.handle).state is S.UNCERTAIN
+
+
+def test_w38_a_send_in_flight_is_never_superseded_or_abandoned_by_its_own_process(
+    rig: WriteRig,
+) -> None:
+    """The worker id is per process: a viewer thread shares it with the one sending."""
+    from chamberlain.writes import resend
+
+    op = rig.ready_send()
+    rig.mail.crash_after_dispatch = True
+    with pytest.raises(SimulatedCrash):
+        rig.engine(worker="w").do(op.handle)
+    same = rig.engine(worker="w")
+    journal = same.get(op.handle)
+    assert journal.lease_owner == "w"
+    with fails(ErrorCode.OPERATION_ALREADY_SETTLED):
+        resend.supersede(same, journal, "op_000000000000beef")
+    assert resend.abandon(same, journal) is None
+    assert same.get(op.handle).state is S.UNCERTAIN
 
 
 def test_logs_carry_the_error_type_and_code_never_message_content(

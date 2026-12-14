@@ -21,23 +21,15 @@ S = OperationState
 ARROWS = {
     (S.PROPOSED, S.AUTHORISED),
     (S.PROPOSED, S.CANCELLED),
-    (S.AUTHORISED, S.PREPARED),
+    (S.AUTHORISED, S.UNCERTAIN),  # journalled before the one mutation call
     (S.AUTHORISED, S.FAILED_CLEAN),
     (S.AUTHORISED, S.CANCELLED),
     (S.AUTHORISED, S.AGENT_REPORTED),  # an outside action the assistant reports (W-46)
     (S.AUTHORISED, S.ABANDONED),  # ... or never reports
-    (S.PREPARED, S.DISPATCHED),
-    (S.PREPARED, S.FAILED_CLEAN),
-    (S.DISPATCHED, S.CONFIRMED),
-    (S.DISPATCHED, S.FAILED_CLEAN),
-    (S.DISPATCHED, S.UNCERTAIN),
-    (S.UNCERTAIN, S.RECONCILING),
     (S.UNCERTAIN, S.CONFIRMED),
+    (S.UNCERTAIN, S.FAILED_CLEAN),  # only with the lease and proof
     (S.UNCERTAIN, S.ABANDONED),
     (S.UNCERTAIN, S.SUPERSEDED),
-    (S.RECONCILING, S.CONFIRMED),
-    (S.RECONCILING, S.CONFIRMED_ABSENT),
-    (S.RECONCILING, S.UNCERTAIN),
 }
 
 
@@ -47,7 +39,6 @@ def test_w6_the_legal_transitions_are_exactly_the_arrows_of_the_diagram() -> Non
     assert {
         S.CONFIRMED,
         S.FAILED_CLEAN,
-        S.CONFIRMED_ABSENT,
         S.CANCELLED,
         S.ABANDONED,
         S.SUPERSEDED,
@@ -118,7 +109,7 @@ def test_w6_w7_every_pair_is_taken_or_refused_before_touching_the_store(rig: Wri
 
 
 def test_w7_a_terminal_transition_without_a_receipt_is_refused(rig: WriteRig) -> None:
-    handle = _make(rig, S.DISPATCHED)
+    handle = _make(rig, S.UNCERTAIN)
     row = repo.get_operation(rig.db, handle)
     assert row is not None
     with pytest.raises(ChamberlainError):
@@ -129,7 +120,7 @@ def test_w7_a_terminal_transition_without_a_receipt_is_refused(rig: WriteRig) ->
 
 
 def test_w7_a_lost_race_changes_nothing_and_writes_no_audit_row(rig: WriteRig) -> None:
-    handle = _make(rig, S.DISPATCHED)
+    handle = _make(rig, S.AUTHORISED)
     row = repo.get_operation(rig.db, handle)
     assert row is not None
     rig.db.execute("UPDATE operations SET state = 'uncertain' WHERE handle = ?", (handle,))
@@ -159,8 +150,6 @@ def test_w6_a_terminal_operation_state_is_final_in_the_database_too(rig: WriteRi
         rig.db.execute(
             "UPDATE operations SET intent_sha256 = ? WHERE handle = ?", ("e" * 64, handle)
         )
-    with pytest.raises(sqlite3.DatabaseError):
-        rig.db.execute("DELETE FROM operations WHERE handle = ?", (handle,))
 
 
 def test_g2_g4_the_grant_transitions_are_the_lifecycle_diagram() -> None:

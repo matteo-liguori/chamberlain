@@ -202,7 +202,7 @@ def test_interrupted_report_read_dispatch_reconciles_the_original_operation(
     with pytest.raises(SystemExit, match="response lost"):
         plan.plan_runs(rig.ctx)
     [original] = rig.rows("SELECT handle, state FROM operations WHERE kind = 'mail.mark_read'")
-    assert original["state"] == "dispatched"
+    assert original["state"] == "uncertain"
     assert not rig.fake.mail.is_unread(MAIL, locator)
     assert rig.rows("SELECT read_marked_at FROM mail_seen WHERE locator = ?", locator)[0][0] is None
 

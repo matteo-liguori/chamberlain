@@ -242,7 +242,7 @@ def test_native_end_only_settles_its_own_started_dispatch(tmp_path: Path, outcom
                 ctx.db,
                 "op_leased",
                 expected_state=OperationState.PROPOSED,
-                state=OperationState.DISPATCHED.value,
+                state=OperationState.UNCERTAIN.value,
                 lease_owner="worker",
                 lease_expires_at=ts(clock.now() + timedelta(seconds=30)),
             )

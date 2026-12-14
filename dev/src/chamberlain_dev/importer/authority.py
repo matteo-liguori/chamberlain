@@ -33,7 +33,7 @@ from chamberlain.limits import EVIDENCE_MAX, EVIDENCE_PER_OPEN_CARD_TARGET
 from chamberlain.memory import repo as memory
 from chamberlain.ports.clock import Clock
 from chamberlain.writes import repo as writes
-from chamberlain.writes.audit import AuditChain
+from chamberlain.writes.audit import AuditLog
 from chamberlain.writes.models import StoredReceipt
 from chamberlain_dev.importer.convert import derive, is_sha256, norm_ts, shorten
 from chamberlain_dev.importer.old import Json, OldApproval, OldInstallation, OldJournal
@@ -71,7 +71,7 @@ _KINDS: dict[str, IntentKind] = {
 @dataclass
 class Context:
     db: sqlite3.Connection
-    audit: AuditChain
+    audit: AuditLog
     old: OldInstallation
     mapped: MappedProfile
     zone: ZoneInfo

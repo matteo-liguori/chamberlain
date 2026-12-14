@@ -8,7 +8,7 @@ anything: rules live in `authorise.py`, `grants.py` and `engine.py`.
 import json
 import sqlite3
 from collections.abc import Iterable
-from dataclasses import asdict, dataclass, fields
+from dataclasses import dataclass, fields
 from datetime import datetime
 from typing import Any, cast
 
@@ -47,7 +47,7 @@ def session_has_active_lease(db: sqlite3.Connection, session: str, now: str) -> 
     return exists(
         db,
         "SELECT 1 FROM operations WHERE session = ? AND lease_expires_at > ? "
-        "AND state IN ('dispatched', 'reconciling') LIMIT 1",
+        "AND state = 'uncertain' LIMIT 1",
         (session, now),
     )
 
@@ -195,31 +195,14 @@ def card_state(db: sqlite3.Connection, card: str) -> str | None:
     return fetch_text(db, "SELECT state FROM cards WHERE handle = ?", (card,))
 
 
-def compactable_grants(db: sqlite3.Connection, before: str) -> list[str]:
-    """Terminal grants ended before `before` with no non-terminal operation holding them (G-10)."""
-    rows = db.execute(
-        "SELECT handle FROM grants WHERE compacted_at IS NULL "
-        "AND state IN ('spent', 'revoked', 'expired', 'declined', 'lapsed') "
-        "AND ended_at IS NOT NULL AND ended_at <= ? "
-        "AND NOT EXISTS (SELECT 1 FROM operations o WHERE o.grant = grants.handle "
-        f"AND o.state NOT IN ({placeholders(_TERMINAL)}))",
-        (before, *_TERMINAL),
-    ).fetchall()
-    return [row["handle"] for row in rows]
-
-
-def compact_grant(db: sqlite3.Connection, handle: str, at: str, compact_scope: str) -> None:
-    db.execute(
-        "UPDATE grants SET scope_json = NULL, summary = '', compacted_at = ?, "
-        "title = ? WHERE handle = ?",
-        (at, compact_scope, handle),
-    )
-
-
-def delete_compacted_grants(db: sqlite3.Connection, before: str) -> int:
+def delete_ended_grants(db: sqlite3.Connection, before: str) -> int:
+    """Ended grants nothing refers to any more: no operation, known recipient or newer grant."""
     cursor = db.execute(
-        "DELETE FROM grants WHERE compacted_at IS NOT NULL AND ended_at <= ? "
-        "AND NOT EXISTS (SELECT 1 FROM operations o WHERE o.grant = grants.handle)",
+        "DELETE FROM grants WHERE state IN ('spent', 'revoked', 'expired', 'declined', 'lapsed') "
+        "AND ended_at IS NOT NULL AND ended_at <= ? "
+        "AND NOT EXISTS (SELECT 1 FROM operations o WHERE o.grant = grants.handle) "
+        "AND NOT EXISTS (SELECT 1 FROM known_recipients k WHERE k.grant = grants.handle) "
+        "AND NOT EXISTS (SELECT 1 FROM grants g WHERE g.supersedes = grants.handle)",
         (before,),
     )
     return cursor.rowcount
@@ -382,9 +365,11 @@ def update_operation(
     *,
     expected_state: OperationState,
     expected_lease: str | bool | None = False,
+    now: str | None = None,
     **columns: str | int | None,
 ) -> bool:
-    """Compare-and-set on the state, and on the lease owner when `expected_lease` is given.
+    """Compare-and-set on the state, and on the lease owner when `expected_lease` is given:
+    None means nobody holds it, or the lease ran out before `now`.
 
     A process that lost its lease finds the row moved and the update refused (R5).
     """
@@ -393,11 +378,39 @@ def update_operation(
     args: list[Any] = [*columns.values(), handle, expected_state.value]
     if expected_lease is not False:
         if expected_lease is None:
-            sql += " AND lease_owner IS NULL"
+            sql += " AND (lease_owner IS NULL OR lease_expires_at <= ?)"
+            args.append(now or "")
         else:
             sql += " AND lease_owner = ?"
             args.append(expected_lease)
     return db.execute(sql, args).rowcount == 1
+
+
+def take_lease(db: sqlite3.Connection, handle: str, owner: str, until: str, now: str) -> bool:
+    """Lease an uncertain operation nobody holds, or whose lease ran out (the reconcile lock)."""
+    return (
+        db.execute(
+            "UPDATE operations SET lease_owner = ?, lease_expires_at = ?, updated_at = ? "
+            "WHERE handle = ? AND state = 'uncertain' "
+            "AND (lease_owner IS NULL OR lease_expires_at <= ?)",
+            (owner, until, now, handle, now),
+        ).rowcount
+        == 1
+    )
+
+
+def release_lease(db: sqlite3.Connection, handle: str, owner: str, until: str, now: str) -> bool:
+    """Release the one lease that was read: the owner is per process, so the expiry tells this
+    lease from a later one another thread of the process took once it ran out."""
+    return (
+        db.execute(
+            "UPDATE operations SET lease_owner = NULL, lease_expires_at = NULL, updated_at = ? "
+            "WHERE handle = ? AND state = 'uncertain' AND lease_owner = ? "
+            "AND lease_expires_at = ?",
+            (now, handle, owner, until),
+        ).rowcount
+        == 1
+    )
 
 
 def operations_in_states(
@@ -510,7 +523,7 @@ def sends_since(db: sqlite3.Connection, source_id: str, since: str, other_than: 
         db,
         f"SELECT COUNT(*) FROM operations WHERE source_id = ? AND kind IN ({placeholders(SENDS)}) "
         "AND state <> 'failed_clean' AND handle <> ? AND (dispatched_at >= ? "
-        "OR (dispatched_at IS NULL AND state IN ('authorised', 'prepared')))",
+        "OR (dispatched_at IS NULL AND state = 'authorised'))",
         (source_id, *SENDS, other_than, since),
     )
 
@@ -618,26 +631,11 @@ def stale_outside(db: sqlite3.Connection, before: str) -> list[OperationRow]:
     return [_operation(row) for row in rows]
 
 
-def compactable_operations(db: sqlite3.Connection, before: str) -> list[OperationRow]:
-    rows = db.execute(
-        "SELECT * FROM operations WHERE compacted_at IS NULL AND settled_at IS NOT NULL "
-        f"AND settled_at <= ? AND state IN ({placeholders(_TERMINAL)})",
-        (before, *_TERMINAL),
-    ).fetchall()
-    return [_operation(row) for row in rows]
-
-
-def compact_operation(db: sqlite3.Connection, handle: str, at: str, receipt_json: str) -> None:
-    db.execute(
-        "UPDATE operations SET intent_json = NULL, prepared_json = NULL, refs_json = NULL, "
-        "receipt_json = ?, compacted_at = ? WHERE handle = ?",
-        (receipt_json, at, handle),
-    )
-
-
-def delete_compacted_operations(db: sqlite3.Connection, before: str) -> int:
+def delete_finished_operations(db: sqlite3.Connection, before: str) -> int:
     cursor = db.execute(
-        "DELETE FROM operations WHERE compacted_at IS NOT NULL AND settled_at <= ?", (before,)
+        f"DELETE FROM operations WHERE state IN ({placeholders(_TERMINAL)}) "
+        "AND settled_at IS NOT NULL AND settled_at <= ?",
+        (*_TERMINAL, before),
     )
     return cursor.rowcount
 
@@ -658,16 +656,10 @@ class AuditRow:
     subject: str | None
     summary: str
     payload_sha256: str | None
-    prev_hash: str
-    hash: str
 
 
 def _audit(row: sqlite3.Row) -> AuditRow:
     return AuditRow(**{f.name: row[f.name] for f in fields(AuditRow)})
-
-
-def audit_last(db: sqlite3.Connection) -> AuditRow | None:
-    return fetch_one(db, "SELECT * FROM audit_log ORDER BY seq DESC LIMIT 1", (), _audit)
 
 
 def last_audit_at(db: sqlite3.Connection, kind: str, subject: str) -> str | None:
@@ -678,31 +670,29 @@ def last_audit_at(db: sqlite3.Connection, kind: str, subject: str) -> str | None
     )
 
 
-def audit_next_seq(db: sqlite3.Connection) -> int:
-    row = db.execute("SELECT seq FROM sqlite_sequence WHERE name = 'audit_log'").fetchone()
-    return 1 if row is None else int(row["seq"]) + 1
-
-
-def audit_insert(db: sqlite3.Connection, row: AuditRow) -> None:
-    insert(db, "audit_log", asdict(row))
+def audit_insert(
+    db: sqlite3.Connection,
+    at: str,
+    actor: str,
+    kind: str,
+    subject: str | None,
+    summary: str,
+    payload_sha256: str | None,
+) -> int:
+    cursor = db.execute(
+        "INSERT INTO audit_log (at, actor, kind, subject, summary, payload_sha256) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
+        (at, actor, kind, subject, summary, payload_sha256),
+    )
+    return int(cursor.lastrowid or 0)
 
 
 def audit_rows(db: sqlite3.Connection) -> list[AuditRow]:
     return [_audit(row) for row in db.execute("SELECT * FROM audit_log ORDER BY seq")]
 
 
-def audit_rows_before(db: sqlite3.Connection, cutoff: str) -> list[AuditRow]:
-    """The leading run of rows older than `cutoff` (the log is in time order)."""
-    found: list[AuditRow] = []
-    for row in db.execute("SELECT * FROM audit_log ORDER BY seq"):
-        if row["at"] >= cutoff:
-            break
-        found.append(_audit(row))
-    return found
-
-
-def audit_delete_through(db: sqlite3.Connection, seq: int) -> int:
-    return db.execute("DELETE FROM audit_log WHERE seq <= ?", (seq,)).rowcount
+def audit_delete_before(db: sqlite3.Connection, cutoff: str) -> int:
+    return db.execute("DELETE FROM audit_log WHERE at < ?", (cutoff,)).rowcount
 
 
 def audit_count(db: sqlite3.Connection) -> int:
@@ -759,7 +749,7 @@ def uncertain_operations(db: sqlite3.Connection, before: str) -> list[OperationA
     """
     rows = db.execute(
         "SELECT o.handle, o.kind, o.state FROM operations o WHERE o.state = 'uncertain' "
-        "AND o.intent_json IS NOT NULL AND o.dispatched_at <= ? "
+        "AND o.lease_owner IS NULL AND o.intent_json IS NOT NULL AND o.dispatched_at <= ? "
         f"AND NOT {_RECHECKED} ORDER BY o.created_at, o.handle",
         (before,),
     )
@@ -817,7 +807,7 @@ def audit_between(db: sqlite3.Connection, start: str, end: str, limit: int) -> l
 def permission_metric_counts(db: sqlite3.Connection) -> tuple[int, int, int]:
     row = db.execute(
         "SELECT "
-        "(SELECT count(*) FROM operations WHERE state IN ('uncertain', 'reconciling')), "
+        "(SELECT count(*) FROM operations WHERE state = 'uncertain'), "
         "(SELECT count(*) FROM grants WHERE state = 'active'), "
         "(SELECT count(*) FROM grants WHERE state = 'proposed' "
         " AND requirement = 'human_confirmation')"

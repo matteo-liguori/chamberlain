@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from typing import Any
 
 import pytest
 from hypothesis import HealthCheck, given, settings
@@ -25,13 +26,13 @@ from chamberlain.safety.policy import intent_hash
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.schema.tools import OpenRequest, OpenResponse
 from chamberlain.writes import repo
-from chamberlain.writes.audit import verify
 from chamberlain.writes.core import (
     ALLOW_DUPLICATE_REF,
     CALENDAR_SETTLE_ATTEMPTS,
     MAIL_SETTLE_ATTEMPTS,
     MAIL_SETTLE_WINDOW_SECONDS,
 )
+from chamberlain.writes.models import OperationRow
 from chamberlain_dev.fakes import Fault
 from support.write_rig import MAIL, WriteRig, make_rig
 
@@ -267,7 +268,6 @@ def test_r5_a_late_applied_result_after_takeover_confirms_through_the_reconcile_
     ]
     assert len(rig.fake.dispatch_log) == 1
     assert rig.sent_copies() == 1
-    assert verify(rig.db).ok
 
 
 def test_r5_a_taken_over_process_preserves_the_newer_reconcile_receipt(rig: WriteRig) -> None:
@@ -301,11 +301,39 @@ def test_r5_property_only_an_expired_lease_is_recovered(elapsed: int) -> None:
             rig.engine(worker="doomed").do(op.handle)
         rig.clock.advance(seconds=elapsed)
         moved = rig.engine().recover()
-        state = rig.engine().get(op.handle).state
+        after = rig.engine().get(op.handle)
+        assert after.state is S.UNCERTAIN
         if elapsed < 300:
-            assert (moved, state) == (0, S.DISPATCHED)
+            assert (moved, after.lease_owner) == (0, "doomed")
         else:
-            assert (moved, state) == (1, S.UNCERTAIN)
+            assert (moved, after.lease_owner) == (1, None)
+
+
+def test_r5_recovery_never_clears_a_lease_its_own_process_took_again(
+    rig: WriteRig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The lease owner is per process: a thread that reconciles after the lease ran out keeps
+    its lock even though a recovery read the old lease first."""
+    from chamberlain.writes import core
+    from support.write_rig import SimulatedCrash
+
+    op = rig.ready_send()
+    rig.mail.crash_after_dispatch = True
+    with pytest.raises(SimulatedCrash):
+        rig.engine(worker="p").do(op.handle)
+    rig.clock.advance(minutes=6)
+    real = core.repo.operations_in_states
+    held: list[OperationRow | None] = []
+
+    def read_then_another_thread_reconciles(db: Any, states: Any) -> Any:
+        rows = real(db, states)
+        held.append(rig.engine(worker="p").hold(rig.engine().get(op.handle), "r", actor="t"))
+        return rows
+
+    monkeypatch.setattr(core.repo, "operations_in_states", read_then_another_thread_reconciles)
+    assert rig.engine(worker="p").recover() == 0
+    assert held[0] is not None
+    assert rig.engine().get(op.handle).lease_owner == "p"
 
 
 # --- R6: bounded immediate settle ------------------------------------------------------
@@ -396,7 +424,7 @@ def test_r7_an_applied_result_with_a_warning_is_confirmed_and_surfaces_the_warni
     assert opened.view == rig.engine().view(done)  # W-30: `open` shows what the write did
 
 
-def test_r5_late_worker_cannot_replace_a_confirmed_absent_reconcile(provable_rig: WriteRig) -> None:
+def test_r5_late_worker_cannot_replace_a_proven_absent_reconcile(provable_rig: WriteRig) -> None:
     op = provable_rig.ready_send()
 
     def take_over_and_reconcile() -> None:
@@ -407,10 +435,10 @@ def test_r5_late_worker_cannot_replace_a_confirmed_absent_reconcile(provable_rig
         ]
         newer, changed = provable_rig.engine(worker="rescuer").reconcile(op.handle)
         assert changed
-        assert newer.state is S.CONFIRMED_ABSENT
+        assert newer.state is S.FAILED_CLEAN
 
     provable_rig.mail.during_dispatch = take_over_and_reconcile
     with pytest.raises(ChamberlainError) as raised:
         provable_rig.engine(worker="original").do(op.handle)
     assert raised.value.code is ErrorCode.OPERATION_ALREADY_SETTLED
-    assert provable_rig.engine().get(op.handle).state is S.CONFIRMED_ABSENT
+    assert provable_rig.engine().get(op.handle).state is S.FAILED_CLEAN

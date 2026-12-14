@@ -20,8 +20,7 @@ from chamberlain.domain.grants import (
 )
 from chamberlain.domain.handles import HandleKind, new_handle
 from chamberlain.domain.operations import OperationState
-from chamberlain.domain.timefmt import ts
-from chamberlain.limits import GRANT_COMPACT_DAYS, PROPOSAL_LAPSE_DAYS
+from chamberlain.limits import PROPOSAL_LAPSE_DAYS
 from chamberlain.memory import repo as memory_repo
 from chamberlain.memory.cards import CardService
 from chamberlain.ports.clock import Clock
@@ -29,7 +28,7 @@ from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
 from chamberlain.writes import repo
-from chamberlain.writes.audit import AuditChain
+from chamberlain.writes.audit import AuditLog
 from chamberlain.writes.models import GrantRow
 from chamberlain.writes.transitions import build_receipt, move_operation
 
@@ -37,7 +36,7 @@ from chamberlain.writes.transitions import build_receipt, move_operation
 class GrantService:
     """Everything but approval that changes a grant, each change audited in its transaction."""
 
-    def __init__(self, db: sqlite3.Connection, clock: Clock, audit: AuditChain) -> None:
+    def __init__(self, db: sqlite3.Connection, clock: Clock, audit: AuditLog) -> None:
         self._db = db
         self._clock = clock
         self._audit = audit
@@ -250,17 +249,12 @@ class GrantService:
     # --- time-driven changes (the sweep) -------------------------------------------
 
     def sweep(self) -> int:
-        """Lapse, expire, close card-bound grants, compact. Returns changes made."""
+        """Lapse, expire and close card-bound grants. Returns changes made."""
         now = self._clock.now()
         changed = 0
         with transaction(self._db):
             for grant in repo.grants_in_states(self._db, (GrantState.PROPOSED, GrantState.ACTIVE)):
                 changed += self.sweep_one(grant, now)
-            before = ts(now - timedelta(days=GRANT_COMPACT_DAYS))
-            for handle in repo.compactable_grants(self._db, before):
-                grant = self.get(handle)
-                repo.compact_grant(self._db, handle, stamp(self._clock), grant.title)
-                changed += 1
         return changed
 
     def sweep_one(self, grant: GrantRow, now: datetime) -> int:

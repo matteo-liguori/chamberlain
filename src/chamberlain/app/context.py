@@ -22,7 +22,7 @@ from chamberlain.schema.envelope import Coverage, NextStep, Reply
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.schema.registry import ToolSpec
 from chamberlain.schema.tools import CheckResult, ToolRequest
-from chamberlain.writes.audit import AuditChain
+from chamberlain.writes.audit import AuditLog
 from chamberlain.writes.control import Control
 from chamberlain.writes.models import WritePolicy
 
@@ -124,7 +124,7 @@ class SyncBudget:
 
 @dataclass(frozen=True)
 class Services:
-    audit: AuditChain
+    audit: AuditLog
     artifacts: ArtifactService
     evidence: EvidenceService
     refs: RefService
@@ -142,7 +142,7 @@ class Services:
     ) -> Self:
         """Bind all services to the same store and clock (S-3)."""
         artifacts = ArtifactService(db, clock, data_root, budgets)
-        audit = AuditChain(db, clock)
+        audit = AuditLog(db, clock)
         return cls(
             audit=audit,
             artifacts=artifacts,

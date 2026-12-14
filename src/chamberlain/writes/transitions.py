@@ -22,20 +22,21 @@ from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
 from chamberlain.writes import repo
-from chamberlain.writes.audit import AuditChain
+from chamberlain.writes.audit import AuditLog
 from chamberlain.writes.models import OperationRow, StoredReceipt
 
 
 def move_operation(
     db: sqlite3.Connection,
     clock: Clock,
-    audit: AuditChain,
+    audit: AuditLog,
     op: OperationRow,
     to: OperationState,
     *,
     actor: str,
     summary: str,
     expected_lease: str | bool | None = False,
+    audit_kind: str | None = None,
     **columns: str | int | None,
 ) -> OperationRow | None:
     """Move `op` to `to`. Returns the new row, or None if someone else moved it first."""
@@ -53,6 +54,7 @@ def move_operation(
             op.handle,
             expected_state=op.state,
             expected_lease=expected_lease,
+            now=now,
             state=to.value,
             updated_at=now,
             **columns,
@@ -61,7 +63,7 @@ def move_operation(
             return None
         audit.append(
             actor=actor,
-            kind=f"operation.{to.value}",
+            kind=audit_kind or f"operation.{to.value}",
             subject=op.handle,
             summary=summary,
             payload_sha256=op.intent_sha256,

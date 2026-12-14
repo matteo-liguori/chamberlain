@@ -541,7 +541,7 @@ def fault_lost_response(lab: Lab, t: Target) -> None:
         )
     state = _state_after(lab, operation)
     lab.check(
-        state in {"confirmed", "uncertain", "reconciling"},
+        state in {"confirmed", "uncertain"},
         f"after a lost response the operation is {state}",
     )
     _one_sent(lab, t.source, subject, "Sent after a lost response")

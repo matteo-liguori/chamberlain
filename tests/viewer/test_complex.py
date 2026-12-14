@@ -19,7 +19,6 @@ from chamberlain.limits import (
     COMPLEX_POSITION_MAX,
 )
 from chamberlain.writes import repo as writes_repo
-from chamberlain.writes.audit import verify as audit_verify
 
 
 class Agent:
@@ -203,7 +202,6 @@ def test_m36_every_step_is_in_the_audit_chain_with_the_right_actor(rig: Rig, age
     ]
     assert {r.actor for r in rows if r.kind != "card.complex_requested"} == {"human:viewer"}
     assert all(r.actor.startswith("agent:") for r in rows if r.kind == "card.complex_requested")
-    assert audit_verify(rig.ctx.db).ok
 
 
 def test_m36_the_agent_cannot_approve_its_own_request(rig: Rig, agent: Agent) -> None:

@@ -48,7 +48,7 @@ def guidance_budgets(lab: Lab, t: Target) -> None:
     last=True,
 )
 def doctor_clean(lab: Lab, t: Target) -> None:
-    pending = {"uncertain", "reconciling"}
+    pending = {"uncertain"}
     stuck: list[str] = []
     for handle in sorted(lab.run_handles - lab.accepted_uncertain):
         if not handle.startswith("op_"):

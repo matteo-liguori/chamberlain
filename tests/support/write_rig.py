@@ -35,7 +35,7 @@ from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import MEMORY, connect
 from chamberlain.store.migrate import migrate, stamp
 from chamberlain.writes import repo
-from chamberlain.writes.audit import AuditChain
+from chamberlain.writes.audit import AuditLog
 from chamberlain.writes.control import Control
 from chamberlain.writes.core import Engine
 from chamberlain.writes.models import GrantRow, OperationRow, Proposal, WritePolicy
@@ -329,7 +329,7 @@ def make_rig(*, send_absence_provable: bool = False, policy: WritePolicy | None 
     evidence = EvidenceService(db, clock)
     refs = RefService(db, clock)
     configured_policy = policy if policy is not None else WritePolicy()
-    audit = AuditChain(db, clock)
+    audit = AuditLog(db, clock)
     control = Control(db, clock, audit, artifacts)
     ctx = Context(
         db=db,

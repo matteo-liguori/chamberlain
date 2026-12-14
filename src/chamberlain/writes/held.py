@@ -33,9 +33,7 @@ from chamberlain.writes.models import GrantRow, OperationRow, Proposal, WritePol
 from chamberlain.writes.render import grant_summary, grant_title
 
 ACTOR: Final = "system:approved-send"
-_SENDABLE: Final = frozenset(
-    {OperationState.PROPOSED, OperationState.AUTHORISED, OperationState.PREPARED}
-)
+_SENDABLE: Final = frozenset({OperationState.PROPOSED, OperationState.AUTHORISED})
 
 
 # --- holding --------------------------------------------------------------------------------

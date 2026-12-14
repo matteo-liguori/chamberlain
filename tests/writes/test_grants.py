@@ -10,6 +10,7 @@ from chamberlain.domain.canonical import canonical_json
 from chamberlain.domain.grants import GrantKind, GrantState, StandingScope
 from chamberlain.domain.intents import IntentKind
 from chamberlain.domain.operations import OperationState
+from chamberlain.limits import AUDIT_DAYS
 from chamberlain.safety.approvals import confirm_grant
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.migrate import stamp
@@ -212,24 +213,20 @@ def test_g10_expiry_does_not_release_an_uncertain_operation_and_it_is_not_compac
     assert held.state is S.UNCERTAIN
     assert repo.live_uses(rig.db, [handle], "x") == {handle: 1}
     rig.mail.reconcile_script = []
-    assert repo.compactable_grants(rig.db, "2999-01-01T00:00:00Z") == []
+    assert repo.delete_ended_grants(rig.db, "2999-01-01T00:00:00Z") == 0
     with pytest.raises(ChamberlainError) as raised:
         rig.engine().do(op.handle)
     assert raised.value.code is ErrorCode.OPERATION_NEEDS_RECONCILE
 
 
-def test_g10_a_terminal_grant_compacts_after_ninety_days_when_nothing_holds_it(
-    rig: WriteRig,
-) -> None:
+def test_g10_an_ended_grant_goes_once_nothing_refers_to_it(rig: WriteRig) -> None:
     op = rig.ready_send()
     done = rig.engine().do(op.handle)
     handle = done.grant or ""
-    rig.clock.advance(hours=24 * 91)
+    rig.clock.advance(hours=24 * (AUDIT_DAYS + 1))
     maintain(rig.ctx, rig.policy)
-    compact = grant_of(rig, handle)
-    assert compact.compacted_at is not None
-    assert compact.scope is None
-    assert compact.summary == ""
+    assert repo.get_operation(rig.db, op.handle) is None
+    assert repo.get_grant(rig.db, handle) is None
 
 
 def test_g11_usage_is_derived_from_operations_not_a_counter(rig: WriteRig) -> None:

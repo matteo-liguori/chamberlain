@@ -14,13 +14,13 @@ from chamberlain.schema.errors import ChamberlainError, ErrorCode
 class OperationState(StrEnum):
     PROPOSED = "proposed"
     AUTHORISED = "authorised"
-    PREPARED = "prepared"
-    DISPATCHED = "dispatched"
+    """The grant use is reserved. The prepared write is stored only when it is journalled."""
+    UNCERTAIN = "uncertain"
+    """May have happened: journalled before the one mutation call, or not settled since. A lease
+    names the worker calling the source or reconciling; without one nobody is working on it."""
     CONFIRMED = "confirmed"
     FAILED_CLEAN = "failed_clean"
-    UNCERTAIN = "uncertain"
-    RECONCILING = "reconciling"
-    CONFIRMED_ABSENT = "confirmed_absent"
+    """Proven not to have happened: refused before the call, or proven absent afterwards."""
     CANCELLED = "cancelled"
     ABANDONED = "abandoned"
     SUPERSEDED = "superseded"
@@ -34,33 +34,29 @@ _S = OperationState
 TRANSITIONS: dict[OperationState, frozenset[OperationState]] = {
     _S.PROPOSED: frozenset({_S.AUTHORISED, _S.CANCELLED}),
     _S.AUTHORISED: frozenset(
-        {_S.PREPARED, _S.FAILED_CLEAN, _S.CANCELLED, _S.AGENT_REPORTED, _S.ABANDONED}
+        {_S.UNCERTAIN, _S.FAILED_CLEAN, _S.CANCELLED, _S.AGENT_REPORTED, _S.ABANDONED}
     ),
-    _S.PREPARED: frozenset({_S.DISPATCHED, _S.FAILED_CLEAN}),
-    _S.DISPATCHED: frozenset({_S.CONFIRMED, _S.FAILED_CLEAN, _S.UNCERTAIN}),
-    _S.UNCERTAIN: frozenset({_S.RECONCILING, _S.CONFIRMED, _S.ABANDONED, _S.SUPERSEDED}),
-    _S.RECONCILING: frozenset({_S.CONFIRMED, _S.CONFIRMED_ABSENT, _S.UNCERTAIN}),
+    _S.UNCERTAIN: frozenset({_S.CONFIRMED, _S.FAILED_CLEAN, _S.ABANDONED, _S.SUPERSEDED}),
     _S.CONFIRMED: frozenset(),
     _S.FAILED_CLEAN: frozenset(),
-    _S.CONFIRMED_ABSENT: frozenset(),
     _S.CANCELLED: frozenset(),
     _S.ABANDONED: frozenset(),
     _S.SUPERSEDED: frozenset(),
     _S.AGENT_REPORTED: frozenset(),
 }
-"""Exactly the arrows of the state diagram (W-6).
+"""Exactly the arrows of the state diagram (W-6). The mapping from the older 13 states is
+docs/designmap/proposals/roadmap/docs/d1/states.md.
 
-`uncertain -> confirmed` directly records happened evidence or a match for an imported
-operation (W-13, W-13a). Proof of absence goes through `reconciling`.
+`uncertain -> failed_clean` needs the lease and the source's word or a proof of absence.
 """
 
 TERMINAL_STATES = frozenset(state for state, targets in TRANSITIONS.items() if not targets)
 
-RELEASING_STATES = frozenset({_S.FAILED_CLEAN, _S.CONFIRMED_ABSENT, _S.CANCELLED, _S.SUPERSEDED})
+RELEASING_STATES = frozenset({_S.FAILED_CLEAN, _S.CANCELLED, _S.SUPERSEDED})
 """States that free the grant use (G-11). `proposed` never reserved one. `superseded` frees it
 because the resend that replaces the send takes it over in the same transaction (W-38)."""
 
-MAY_HAVE_HAPPENED_STATES = frozenset({_S.DISPATCHED, _S.UNCERTAIN, _S.RECONCILING})
+MAY_HAVE_HAPPENED_STATES = frozenset({_S.UNCERTAIN})
 """`do` in these states fails with `operation.needs_reconcile` (W-17)."""
 
 

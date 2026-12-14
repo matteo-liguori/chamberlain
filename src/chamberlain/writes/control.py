@@ -24,7 +24,7 @@ from chamberlain.safety.grants import GrantService
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.migrate import stamp
 from chamberlain.writes import repo
-from chamberlain.writes.audit import AuditChain
+from chamberlain.writes.audit import AuditLog
 from chamberlain.writes.models import GrantRow, OperationRow
 from chamberlain.writes.transitions import build_receipt, move_operation
 
@@ -53,7 +53,7 @@ def close_ask(db: sqlite3.Connection, clock: Clock, grant: GrantRow) -> None:
 def cancel_operation(
     db: sqlite3.Connection,
     clock: Clock,
-    audit: AuditChain,
+    audit: AuditLog,
     grants: GrantService,
     handle: str,
     *,
@@ -74,11 +74,6 @@ def cancel_operation(
         raise ChamberlainError(
             ErrorCode.OPERATION_NEEDS_RECONCILE,
             f"Operation {handle} may have happened. Call reconcile; never send again.",
-        )
-    if op.state is OperationState.PREPARED:
-        raise ChamberlainError(
-            ErrorCode.REQUEST_WRONG_KIND,
-            f"Operation {handle} is already prepared; withdrawing it is too late. Ask the owner.",
         )
     moved = move_operation(
         db,
@@ -113,7 +108,7 @@ class Control:
         self,
         db: sqlite3.Connection,
         clock: Clock,
-        audit: AuditChain,
+        audit: AuditLog,
         artifacts: ArtifactService,
     ) -> None:
         self._db = db

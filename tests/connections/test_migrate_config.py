@@ -17,7 +17,6 @@ from chamberlain.store.migrate import (
     discover,
     migrate,
 )
-from chamberlain.writes.audit import AuditChain, verify
 
 PROFILE = (
     b"\xef\xbb\xbf# Keep this comment and these line endings.\r\nversion: 1\r\ntimezone: UTC\r\n"
@@ -40,13 +39,16 @@ def _older_store(data_root: Path, clock: ManualClock) -> Path:
             clock,
             migrations=[m for m in discover() if m.version <= BASELINE_VERSION],
         )
-        AuditChain(installed, clock).append(
-            actor="system:test", kind="sweep", subject=None, summary="Kept through upgrade."
+        installed.execute(  # a row as the old, hash-chained table held it
+            "INSERT INTO audit_log (at, actor, kind, subject, summary, prev_hash, hash) "
+            "VALUES ('2026-01-01T00:00:00Z', 'system:test', 'sweep', NULL, 'Kept through upgrade.',"
+            " '0', '1')"
         )
+        installed.commit()
     return path
 
 
-def test_config_migrate_proves_preview_and_keeps_the_audit_chain(
+def test_config_migrate_proves_preview_and_keeps_the_audit_log(
     data_root: Path, clock: ManualClock
 ) -> None:
     database = _older_store(data_root, clock)
@@ -65,9 +67,7 @@ def test_config_migrate_proves_preview_and_keeps_the_audit_chain(
     assert result.applied == preview.pending
     with closing(connect(database)) as store:
         assert max(applied_versions(store)) == current
-        audit = verify(store)
-        assert audit.ok
-        assert audit.rows == 1
+        assert store.execute("SELECT count(*) FROM audit_log").fetchone()[0] == 1
 
     current_bytes = database.read_bytes()
     current_contents = {p.relative_to(data_root) for p in data_root.rglob("*")}

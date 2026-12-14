@@ -82,4 +82,4 @@ a send, or a calendar change that reaches another person.
 
 - The data folder may not sit inside the repository checkout.
 - A tool server running out-of-date code is detected, so the agent does not get wrong answers.
-- The audit log is a hash chain, so tampering shows.
+- The audit log is append-only: the database refuses to change a row.
