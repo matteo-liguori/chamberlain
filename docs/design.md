@@ -74,7 +74,8 @@ Two installable packages live in this repository. `chamberlain` (above) is all a
 `chamberlain_dev`, in `dev/`, is for the owner as developer (`pip install -e . -e ./dev`; see
 `dev/README.md`): `fakes/` (the fake mail, calendar and contacts), `livetest/`, `importer/` (the
 v1 carry-over, frozen), `agentview/` (what the agent saw and where it struggled, from its own
-transcripts and the `tool_calls` table) and `gate.py`. Nothing in `chamberlain` imports it. It adds commands
+transcripts and the `tool_calls` table), `designmap/` (the code as a map, with planned changes
+over it; see `docs/designmap/`) and `gate.py`. Nothing in `chamberlain` imports it. It adds commands
 (`live-test`, `add-test-calendar`, `migrate`, `import`, `cards`, `agent-view`, `agent-friction`) through the
 `chamberlain.commands` entry-point group, and reads its own `live_test` section of the profile,
 which the core loads and leaves untouched.

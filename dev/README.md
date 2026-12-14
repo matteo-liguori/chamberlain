@@ -39,6 +39,9 @@ It holds:
   hours before now, unread. Results go to `chamberlain-dev-real/results/NAME/`, never beside the
   checkout (`agent-compare --results <that folder>`). Real mail never goes in the repository.
 - `gate.py`: the gate, `python -m chamberlain_dev.gate check` (format, lint, types, tests).
+- `designmap/`: `python -m chamberlain_dev.designmap` builds `docs/designmap/dist/index.html`,
+  a clickable map of the code today with planned changes laid over it. The map and the plans
+  live in `docs/designmap/`; plans are changed only through its editor (`format` prints how).
 
 Its tests are in the repository's `tests/` beside the core's (`tests/livetest/`; the fakes are
 exercised by the core tests that use them). The root `pyproject.toml` configures ruff, pyright
