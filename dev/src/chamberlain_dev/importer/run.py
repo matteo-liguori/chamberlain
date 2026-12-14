@@ -17,6 +17,7 @@ from pydantic import ValidationError
 from chamberlain.app.context import Services
 from chamberlain.connections.build import build_router, policy_of
 from chamberlain.connections.load import (
+    add_sources,
     atomic_write,
     dump_connections,
     load_connections,
@@ -135,7 +136,7 @@ def _connect_icloud(
 ) -> None:
     """Sign in to iCloud with the moved password and connect its calendars; never fails."""
     try:
-        connected = connect_icloud(profile_path(data_root), store, username, check=check)
+        connected = connect_icloud(add_sources, data_root, store, username, check=check)
     except (ChamberlainError, OSError) as error:
         report.warnings.append(
             f"iCloud was not connected ({error}). Once you are online, run "

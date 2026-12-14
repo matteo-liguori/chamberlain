@@ -249,6 +249,11 @@ def _with_sources(text: str, entries: dict[str, dict[str, Any]]) -> str:
     return text
 
 
+def add_sources(data_root: Path, entries: dict[str, dict[str, Any]]) -> bool:
+    """`write_sources` on the profile under `data_root`; what a connector's setup is given."""
+    return write_sources(profile_path(data_root), entries)
+
+
 def write_sources(path: Path, entries: dict[str, dict[str, Any]]) -> bool:
     """Add or update source entries in the profile. True when the file changed.
 
