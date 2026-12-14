@@ -26,7 +26,7 @@ from zoneinfo import ZoneInfo
 from pydantic import BaseModel
 
 from chamberlain.attention.tuning import MAIL_SKIPPED_ROLES
-from chamberlain.connections import build_router, load_connections
+from chamberlain.connections import load_connections
 from chamberlain.connections.model import (
     Connections,
     GoogleCalendarSource,
@@ -43,6 +43,7 @@ from chamberlain.domain.testmark import is_delivery_check
 from chamberlain.ports.clock import Clock, SystemClock
 from chamberlain.ports.page import Page, pages
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
+from chamberlain.wiring.router import build_router
 from chamberlain_dev.fakes import FakeProvider
 from chamberlain_dev.scenarios import world
 from chamberlain_dev.scenarios.catalogue import (

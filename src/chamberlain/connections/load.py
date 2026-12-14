@@ -28,6 +28,13 @@ CONFIG_DIR = "config"
 CONFIG_FILE = "connections.yaml"
 
 
+BRIDGE_DIR_NAME = "bridge"
+
+
+def bridge_directory(connections: Connections, data_root: Path) -> Path:
+    return Path(connections.bridge_dir) if connections.bridge_dir else data_root / BRIDGE_DIR_NAME
+
+
 def profile_path(data_root: Path) -> Path:
     return data_root / CONFIG_DIR / CONFIG_FILE
 
@@ -247,6 +254,11 @@ def _with_sources(text: str, entries: dict[str, dict[str, Any]]) -> str:
     for start, end, replacement in sorted(edits, reverse=True):
         text = text[:start] + replacement + text[end:]
     return text
+
+
+def add_sources(data_root: Path, entries: dict[str, dict[str, Any]]) -> bool:
+    """`write_sources` on the profile under `data_root`; what a connector's setup is given."""
+    return write_sources(profile_path(data_root), entries)
 
 
 def write_sources(path: Path, entries: dict[str, dict[str, Any]]) -> bool:

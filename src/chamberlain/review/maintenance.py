@@ -20,4 +20,4 @@ def prune(ctx: Context, now: datetime) -> int:
 
 
 COMPACTORS = [("review_pruned", prune)]
-"""Added to `app.wiring.COMPACTORS`."""
+"""Added to `wiring.app.COMPACTORS`."""

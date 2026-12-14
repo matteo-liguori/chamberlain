@@ -4,11 +4,12 @@ import argparse
 from pathlib import Path
 from typing import TextIO
 
-from chamberlain.connections import build_runtime, load_connections, to_document
+from chamberlain.connections import load_connections, to_document
 from chamberlain.ports.clock import SystemClock
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.surface.commands.base import EXIT_OK, Command, print_json, rooted
 from chamberlain.surface.config_updates import config_migrate, report_guide, updates
+from chamberlain.wiring.router import build_runtime
 
 
 class _NoSecrets:

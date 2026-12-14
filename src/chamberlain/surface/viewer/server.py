@@ -21,7 +21,7 @@ from typing import Any, TextIO
 from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 
 from chamberlain.app.core import App
-from chamberlain.connections import load_connections, open_app, policy_of
+from chamberlain.connections import load_connections
 from chamberlain.connectors.thunderbird.native_host import private_directory
 from chamberlain.dataroot import refuse_inside_checkout
 from chamberlain.ports.clock import Clock
@@ -31,6 +31,8 @@ from chamberlain.surface.viewer import presence
 from chamberlain.surface.viewer.app import ViewerApp
 from chamberlain.surface.viewer.dictation_api import TRANSCRIBE_PATH, DictationAPI, local_engine
 from chamberlain.surface.viewer.restart import Activity, SelfRestart
+from chamberlain.wiring.router import policy_of
+from chamberlain.wiring.startup import open_app
 from chamberlain.writes.models import WritePolicy
 
 BIND_ADDRESS = "127.0.0.1"

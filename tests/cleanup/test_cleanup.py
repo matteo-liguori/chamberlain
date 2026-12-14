@@ -5,11 +5,11 @@ from datetime import timedelta
 from pathlib import Path
 
 from chamberlain.app.core import App
-from chamberlain.app.wiring import app_handlers, tick_steps
 from chamberlain.attention.handlers import HOOKS
 from chamberlain.cleanup.rules import CleanupConfig, CleanupRule, own_folders
 from chamberlain.cleanup.run import CleanupReport, daily_cleanup, run_cleanup
 from chamberlain.domain.mail import Folder, FolderRole, MailQuery
+from chamberlain.wiring.app import app_handlers, tick_steps
 from chamberlain_dev.livetest.fakeworld import FAKE_MAIL_A, build_fake_lab
 
 RULES = CleanupConfig(

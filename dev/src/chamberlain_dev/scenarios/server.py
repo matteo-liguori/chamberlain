@@ -11,12 +11,12 @@ from io import TextIOWrapper
 from pathlib import Path
 from typing import Any
 
-from chamberlain.connections import open_app
 from chamberlain.dataroot import refuse_inside_checkout
 from chamberlain.schema.base import Model
 from chamberlain.schema.envelope import Reply, error_reply
 from chamberlain.schema.errors import ChamberlainError
 from chamberlain.surface.mcp_server import serve
+from chamberlain.wiring.startup import open_app
 from chamberlain_dev.scenarios.world import router
 
 

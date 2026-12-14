@@ -6,7 +6,6 @@ from typing import Any
 import pytest
 from runs_rig import Rig
 
-from chamberlain.app.wiring import run_tick
 from chamberlain.runs.updates import (
     check_for_update,
     git_tag_lister,
@@ -15,6 +14,7 @@ from chamberlain.runs.updates import (
     parse_tag,
     recorded_update,
 )
+from chamberlain.wiring.app import run_tick
 
 
 def live(rig: Rig, kind: str) -> list[Any]:

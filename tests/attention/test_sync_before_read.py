@@ -7,7 +7,6 @@ import pytest
 
 from chamberlain.app.context import Context
 from chamberlain.app.core import App
-from chamberlain.app.wiring import app_handlers
 from chamberlain.attention import repo
 from chamberlain.attention.handlers import HOOKS
 from chamberlain.attention.tuning import SYNC_FRESH, SYNC_LIMIT
@@ -19,6 +18,7 @@ from chamberlain.ports.clock import ManualClock
 from chamberlain.ports.page import Page
 from chamberlain.ports.sync import SyncReport
 from chamberlain.schema.tools import FindResponse, NextResponse, OpenResponse, StartResponse
+from chamberlain.wiring.app import app_handlers
 from chamberlain_dev.fakes import FakeProvider
 
 SOURCE = "mail:test"

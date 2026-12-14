@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from chamberlain.app.context import SourceRouter
+from chamberlain.connections.load import bridge_directory
 from chamberlain.connections.model import (
     CalDavSource,
     Connections,
@@ -37,8 +38,6 @@ from chamberlain.ports.mail import MailPort
 from chamberlain.store.db import DB_NAME
 from chamberlain.writes.models import WritePolicy
 
-BRIDGE_DIR_NAME = "bridge"
-
 
 @dataclass(frozen=True)
 class Runtime:
@@ -47,10 +46,6 @@ class Runtime:
     sources: SourceRouter
     policy: WritePolicy
     budgets: Budgets
-
-
-def bridge_directory(connections: Connections, data_root: Path) -> Path:
-    return Path(connections.bridge_dir) if connections.bridge_dir else data_root / BRIDGE_DIR_NAME
 
 
 def build_router(

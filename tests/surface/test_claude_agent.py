@@ -11,8 +11,7 @@ from uuid import uuid4
 
 import pytest
 
-from chamberlain.app.wiring import run_tick
-from chamberlain.connections import load_connections, open_app
+from chamberlain.connections import load_connections
 from chamberlain.connections.load import set_agent
 from chamberlain.dataroot import AGENTS_DIR
 from chamberlain.memory import layout
@@ -26,6 +25,8 @@ from chamberlain.surface.agent.claude import ClaudeRunner
 from chamberlain.surface.agent.codex import CodexAdapter
 from chamberlain.surface.agent.days import DayChats
 from chamberlain.surface.viewer.chat_api import ChatAPI
+from chamberlain.wiring.app import run_tick
+from chamberlain.wiring.startup import open_app
 
 DAY = "2026-01-05"
 

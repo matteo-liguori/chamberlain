@@ -5,5 +5,6 @@ context.py   Context, Result, Handler, Hooks, SourceRouter
 services.py  protocols one track offers the others
 doubles.py   in-memory stand-ins for those protocols
 doctor.py    the doctor handler
-wiring.py    assembles the app from the track modules
+
+The app is assembled in `wiring/`.
 """

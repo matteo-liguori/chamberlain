@@ -7,7 +7,6 @@ import pytest
 from chamberlain.app.context import Context, Handler, Result
 from chamberlain.app.core import App
 from chamberlain.app.doctor import make_doctor
-from chamberlain.app.wiring import build_app
 from chamberlain.limits import MAX_REPLY_CHARS
 from chamberlain.ports.clock import ManualClock
 from chamberlain.schema.base import Model, ToolName
@@ -22,6 +21,7 @@ from chamberlain.schema.tools import (
     StartResponse,
     ToolRequest,
 )
+from chamberlain.wiring.app import build_app
 from chamberlain.writes.repo import audit_rows
 
 SESSION = "ses_0123456789abcdef"

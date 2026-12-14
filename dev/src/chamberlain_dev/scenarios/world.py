@@ -16,7 +16,6 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from chamberlain.app.context import SourceRouter
-from chamberlain.connections import open_app
 from chamberlain.connections.load import (
     atomic_write,
     dump_connections,
@@ -35,6 +34,7 @@ from chamberlain.connections.model import (
     TickConfig,
 )
 from chamberlain.ports.clock import ManualClock, SystemClock
+from chamberlain.wiring.startup import open_app
 from chamberlain_dev.fakes import FakeProvider
 
 OWNER = "owner@example.test"

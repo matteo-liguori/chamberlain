@@ -23,4 +23,4 @@ COMPACTORS = [
     ("runs_trimmed", trim_runs),
     ("local_events_trimmed", local_events.trim),
 ]
-"""Added to `app.wiring.COMPACTORS`."""
+"""Added to `wiring.app.COMPACTORS`."""

@@ -5,10 +5,10 @@ from contextlib import closing
 from pathlib import Path
 from typing import TextIO
 
-from chamberlain.connections import open_app
 from chamberlain.export.thread import export_thread, parse_ids
 from chamberlain.schema.errors import ChamberlainError
 from chamberlain.surface.commands.base import EXIT_FAILED, EXIT_OK, Command, plain_fail, rooted
+from chamberlain.wiring.startup import open_app
 
 
 def _arguments(parser: argparse.ArgumentParser) -> None:

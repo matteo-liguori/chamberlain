@@ -13,8 +13,7 @@ from urllib.parse import urlsplit
 
 from pydantic import Field, ValidationError, model_validator
 
-from chamberlain.connections.build import bridge_directory
-from chamberlain.connections.load import load_connections, profile_path
+from chamberlain.connections.load import bridge_directory, load_connections, profile_path
 from chamberlain.connections.model import (
     CalDavSource,
     Connections,

@@ -15,7 +15,6 @@ import pytest
 from viewer_rig import CALENDAR, MAIL, Rig
 
 from chamberlain import codeprint
-from chamberlain.app.wiring import run_tick
 from chamberlain.attention.repo import end_session
 from chamberlain.domain.calendar import EventFields
 from chamberlain.domain.intents import MailSend
@@ -25,6 +24,7 @@ from chamberlain.runs import repo as runs_repo
 from chamberlain.runs.models import PassKind
 from chamberlain.runs.schedule import ScheduleSpec, set_schedule
 from chamberlain.surface.viewer.presence import queue_grant
+from chamberlain.wiring.app import run_tick
 
 MORNING = ScheduleSpec("morning", PassKind.MAIL, "08:00", "UTC")
 

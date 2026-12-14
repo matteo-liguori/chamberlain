@@ -6,14 +6,15 @@ from contextlib import closing
 from pathlib import Path
 from typing import Any, TextIO
 
-from chamberlain.app.wiring import run_tick
-from chamberlain.connections import load_connections, open_app
+from chamberlain.connections import load_connections
 from chamberlain.connections.desktop import ensure_thunderbird
 from chamberlain.runs.plan import due_passes
 from chamberlain.surface.agent import dispatch
 from chamberlain.surface.agent.runtime import archive_expired
 from chamberlain.surface.commands.base import Command, print_json, rooted
 from chamberlain.surface.viewer.presence import ensure_viewer
+from chamberlain.wiring.app import run_tick
+from chamberlain.wiring.startup import open_app
 
 
 def _tick_arguments(parser: argparse.ArgumentParser) -> None:
