@@ -507,7 +507,7 @@ developer package, about 36,500 lines of tests.
 
 ### Defer: tidying of working code
 
-Do one of these only when a real change trips over it. Each stays a single-worktree job when
+Do one of these only when a real change trips over it. The first three are on the design map's roadmap as d1 to d3. Each stays a single-worktree job when
 its time comes.
 
 | Item | What it would save | What deferring costs | Do it when |
