@@ -42,6 +42,7 @@ from chamberlain.connectors.thunderbird.protocol import (
     Welcome,
 )
 from chamberlain.dataroot import refuse_inside_checkout
+from chamberlain.procflags import NO_WINDOW
 from chamberlain.schema.base import Model
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
@@ -147,6 +148,7 @@ def _restrict_to_user(path: Path) -> None:
         capture_output=True,
         text=True,
         check=False,
+        creationflags=NO_WINDOW,
     )
     if result.returncode:
         raise ChamberlainError(

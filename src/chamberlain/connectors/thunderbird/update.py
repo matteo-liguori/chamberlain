@@ -24,6 +24,7 @@ from chamberlain.connectors.thunderbird.client import BridgeClient, RuntimeConne
 from chamberlain.connectors.thunderbird.protocol import Command, StatusArgs
 from chamberlain.connectors.thunderbird.setup import EXTENSION_ID, addon_version, build_package
 from chamberlain.ports.clock import SystemClock
+from chamberlain.procflags import NO_WINDOW
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
 TRAY_PREFS: Final = ("mail.closeToTray", "mail.closeToTray.startInTray")
@@ -307,7 +308,9 @@ def _powershell(command: str) -> Sequence[str]:
 
 
 def _run(args: Sequence[str]) -> str:
-    done = subprocess.run(list(args), capture_output=True, text=True, check=False)
+    done = subprocess.run(
+        list(args), capture_output=True, text=True, check=False, creationflags=NO_WINDOW
+    )
     return done.stdout
 
 

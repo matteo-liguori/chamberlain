@@ -5,10 +5,10 @@ from typing import Any, cast
 
 from runs_rig import MAIL, Rig
 
-from chamberlain.app.wiring import run_tick
 from chamberlain.ports.sync import FOLDER_SECONDS
 from chamberlain.store.db import transaction
 from chamberlain.store.schema import MAIL_SYNC_KEY, set_state
+from chamberlain.wiring.app import run_tick
 
 SECOND = "mail:zz-second"  # sorts after MAIL: synced second
 LIMIT_SECONDS = 60

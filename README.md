@@ -133,10 +133,10 @@ Python; on macOS or Linux use `.venv/bin/python`.
    operating system's credential store.
 
    ```
-   .venv/Scripts/python -m chamberlain.connectors.google_calendar.setup client
-   .venv/Scripts/python -m chamberlain.connectors.google_calendar.setup link you@example.com
-   .venv/Scripts/python -m chamberlain.connectors.caldav.setup credential   # iCloud
-   .venv/Scripts/python -m chamberlain.connectors.caldav.setup register
+   chamberlain setup google client
+   chamberlain setup google link you@example.com
+   chamberlain setup icloud credential   # iCloud
+   chamberlain setup icloud register
    ```
 
    Upgrading from the old harness? Skip these: the import (step 4) moves the saved Google and

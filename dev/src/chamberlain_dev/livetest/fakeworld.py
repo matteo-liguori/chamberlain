@@ -13,7 +13,6 @@ from typing import Any, cast
 
 from chamberlain.app.context import SourceRouter
 from chamberlain.app.core import App
-from chamberlain.app.wiring import build_app
 from chamberlain.connections.model import Connections, GoogleCalendarSource, ThunderbirdMailSource
 from chamberlain.connections.repo import sync_sources
 from chamberlain.domain.intents import IntentKind, MailIntent
@@ -22,6 +21,7 @@ from chamberlain.ports.clock import ManualClock
 from chamberlain.ports.mail import MailPort
 from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
+from chamberlain.wiring.app import build_app
 from chamberlain_dev.fakes import FakeProvider, Fault
 from chamberlain_dev.livetest.config import LiveCalendar, LiveMailbox, LivePair, LiveTestConfig
 from chamberlain_dev.livetest.env import Environment, PortProbe

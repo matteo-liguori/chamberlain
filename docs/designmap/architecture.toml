@@ -18,7 +18,7 @@ ignore = ["__init__.py"]
 
 [[stage]]
 id = "sources"
-checked = "b813aba"
+checked = "9d7508c"
 title = "Sources"
 plain = "Reads the owner's mail, calendars and contacts through one port per role. Thunderbird (mail, contacts and the Owl calendar, through the add-on, whose TypeScript is not drawn), Google Calendar and CalDAV. Remote text is wrapped as content, never as instructions. Connectors never touch the database."
 gives = ["messages", "events", "contacts"]
@@ -26,7 +26,7 @@ modules = ["src/chamberlain/connectors/", "src/chamberlain/ports/"]
 
 [[stage]]
 id = "tick"
-checked = "9d8490b"
+checked = "200823c"
 title = "Tick: sync, scan, detect"
 plain = "The hourly tick syncs and scans each source once per message, records what is new, and raises work: new mail, due actions, calendar clashes and duplicates, stale sources, expired permissions. Then it runs upkeep and decides whether a pass is due."
 gives = ["work items", "source health"]
@@ -34,7 +34,7 @@ modules = ["src/chamberlain/attention/"]
 
 [[stage]]
 id = "passes"
-checked = "9d8490b"
+checked = "c0998a0"
 title = "Passes"
 plain = "A pass is the agent's scheduled day of work: a plan, its stages (mail triage, calendar, upkeep, report) sized from the store, each run as a short turn of the day chat through Codex or Claude. With nothing new the agent is not called."
 gives = ["agent turns"]
@@ -42,7 +42,7 @@ modules = ["src/chamberlain/runs/", "src/chamberlain/surface/agent/"]
 
 [[stage]]
 id = "tools"
-checked = "c6f5b03"
+checked = "c0998a0"
 title = "The agent's tools"
 plain = "The twelve tools the agent calls (start, next, guide, find, open, keep, forget, card, propose, do, reconcile, doctor), served over MCP. One entry point, one reply envelope with an error code, a field and a fix, capped and paged; guidance chosen for the moment."
 gives = ["tool replies"]
@@ -58,7 +58,7 @@ modules = [
 
 [[stage]]
 id = "memory"
-checked = "5b9a40d"
+checked = "200823c"
 title = "Memory: cards, notes, facts"
 plain = "The agent's long-term memory: cards with their actions and links to messages and events, notes, facts and kept files, with find and open over all of it, the sweeper and backups."
 gives = ["cards", "facts"]
@@ -74,7 +74,7 @@ modules = ["src/chamberlain/safety/", "src/chamberlain/writes/"]
 
 [[stage]]
 id = "report"
-checked = "9d8490b"
+checked = "c0998a0"
 title = "Report and viewer"
 plain = "The day's report, written by the agent from a digest read out of the store, and the viewer: the front page with what needs the owner, the approvals only a click there can give, and the chat with the agent."
 gives = []
@@ -106,14 +106,21 @@ modules = ["src/chamberlain/store/"]
 
 [[support]]
 id = "connections"
-checked = "c6f5b03"
+checked = "c0998a0"
 title = "Profile and setup"
-plain = "The owner's private profile of sources, building each source's connector from it, guided setup and sign-in, and keeping Thunderbird running."
+plain = "The owner's private profile of sources, guided setup and sign-in, and keeping Thunderbird running."
 modules = ["src/chamberlain/connections/"]
 
 [[support]]
+id = "wiring"
+checked = "c0998a0"
+title = "Assembling the app"
+plain = "The top of the import graph: open_app, which every surface calls, builds each source's connector from the profile and assembles the app, its tool handlers and tick steps."
+modules = ["src/chamberlain/wiring/"]
+
+[[support]]
 id = "cli"
-checked = "14a4ac3"
+checked = "c0998a0"
 title = "Command line and scheduling"
 plain = "The chamberlain command and its subcommands, the runner, configuration updates and installing the hourly tick in the operating system's scheduler."
 modules = [
@@ -138,7 +145,7 @@ modules = [
 
 [[support]]
 id = "review"
-checked = "354823d"
+checked = "c0998a0"
 title = "Review of the agent's work"
 plain = "Watches what the agent does outside the tools and runs the review round."
 modules = ["src/chamberlain/review/"]

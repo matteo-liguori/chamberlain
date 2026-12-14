@@ -2,12 +2,13 @@
 
 import argparse
 from contextlib import redirect_stdout
+from functools import partial
 from pathlib import Path
 from typing import TextIO
 
 from chamberlain.agents import AGENT_NAMES
 from chamberlain.connections import agent_setup
-from chamberlain.connections.build import BRIDGE_DIR_NAME
+from chamberlain.connections.load import BRIDGE_DIR_NAME, add_sources
 from chamberlain.connections.onboarding import SetupProvider, setup_select, setup_status
 from chamberlain.connectors.caldav import setup as icloud_setup
 from chamberlain.connectors.google_calendar import setup as google_setup
@@ -82,7 +83,7 @@ def provider_setup(provider: str | None, argv: list[str], data_root: Path, out: 
         if provider == "google":
             setup = google_setup.main
         elif provider == "icloud":
-            setup = icloud_setup.main
+            setup = partial(icloud_setup.main, add=add_sources)
         else:
             print(
                 f"Unknown provider: {provider}. Choose agent, thunderbird, google or icloud.",

@@ -1,7 +1,6 @@
-"""The private connection profile and the connector router built from it (S-16, S-17)."""
+"""The private connection profile, setup and sign-in (S-16, S-17). `wiring/` builds the
+connector router from it."""
 
-from chamberlain.connections.app import open_app
-from chamberlain.connections.build import Runtime, build_router, build_runtime, policy_of
 from chamberlain.connections.load import (
     load_connections,
     parse_connections,
@@ -12,13 +11,8 @@ from chamberlain.connections.model import Connections
 
 __all__ = [
     "Connections",
-    "Runtime",
-    "build_router",
-    "build_runtime",
     "load_connections",
-    "open_app",
     "parse_connections",
-    "policy_of",
     "profile_path",
     "to_document",
 ]

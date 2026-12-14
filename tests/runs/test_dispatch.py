@@ -11,7 +11,6 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from chamberlain.app.context import Context
-from chamberlain.app.wiring import build_app, run_tick
 from chamberlain.attention.repo import end_session, get_session
 from chamberlain.domain.intents import IntentKind
 from chamberlain.domain.operations import OperationState
@@ -28,6 +27,7 @@ from chamberlain.surface.agent.codex import CodexAdapter, Thread
 from chamberlain.surface.agent.days import DayChats
 from chamberlain.surface.viewer import schedule_api
 from chamberlain.surface.viewer.chat_api import ChatAPI
+from chamberlain.wiring.app import build_app, run_tick
 from chamberlain.writes import repo as writes_repo
 
 DAY = "2026-01-05"

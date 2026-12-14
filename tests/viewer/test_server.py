@@ -172,7 +172,7 @@ def test_the_viewer_runs_on_the_configured_app(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """It gets the profile's policy and schedules through `open_app`, like every surface."""
-    from chamberlain.connections import open_app
+    from chamberlain.wiring.startup import open_app
 
     opened = threading.Event()
 

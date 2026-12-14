@@ -10,7 +10,6 @@ from pathlib import Path
 
 import pytest
 
-from chamberlain.connections import open_app
 from chamberlain.ports.clock import ManualClock
 from chamberlain.runs import dispatch_repo, repo
 from chamberlain.runs.models import RunState
@@ -20,6 +19,7 @@ from chamberlain.surface.agent import app_server, dispatch
 from chamberlain.surface.agent.codex import CodexAdapter
 from chamberlain.surface.agent.days import manual_marker
 from chamberlain.surface.commands import harness
+from chamberlain.wiring.startup import open_app
 from support.rollout import write_rollout
 
 DAY = "2026-01-05"

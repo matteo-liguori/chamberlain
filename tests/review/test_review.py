@@ -8,12 +8,12 @@ from typing import Any
 
 import pytest
 
-from chamberlain.app.wiring import build_app
 from chamberlain.ports.clock import ManualClock
 from chamberlain.review import findings, normalise
 from chamberlain.review.homes import AgentHomes
 from chamberlain.review.rounds import RoundRule
 from chamberlain.review.scan import ReviewSettings, scan
+from chamberlain.wiring.app import build_app
 
 SECRETS = ("TOPSECRET", "alice@example.org", "Quarterly", "hunter2")
 NOW = datetime(2026, 3, 2, 9, 0, tzinfo=UTC)

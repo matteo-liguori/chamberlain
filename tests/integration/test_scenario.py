@@ -10,10 +10,10 @@ from typing import Any
 
 from tests.integration.conftest import MAIL, Stack, UnknownReconciles, build_stack
 
-from chamberlain.app.wiring import run_tick
 from chamberlain.domain.mail import FolderRole
 from chamberlain.domain.operations import OperationState
 from chamberlain.safety.approvals import confirm_grant
+from chamberlain.wiring.app import run_tick
 from chamberlain.writes import repo
 from chamberlain.writes.audit import verify
 from chamberlain.writes.models import OperationRow

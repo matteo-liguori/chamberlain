@@ -9,17 +9,13 @@ import pytest
 import yaml
 from conn_support import full_profile, write_profile
 
-from chamberlain.connections import (
-    load_connections,
-    open_app,
-    parse_connections,
-    to_document,
-)
-from chamberlain.connections.build import build_router, build_runtime
+from chamberlain.connections import load_connections, parse_connections, to_document
 from chamberlain.connections.load import dump_connections, profile_path, set_agent
 from chamberlain.limits import SENDS_PER_HOUR
 from chamberlain.ports.clock import ManualClock
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
+from chamberlain.wiring.router import build_router, build_runtime
+from chamberlain.wiring.startup import open_app
 from support.memory_secrets import MemorySecrets
 
 

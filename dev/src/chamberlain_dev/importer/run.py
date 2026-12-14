@@ -15,8 +15,8 @@ from zoneinfo import ZoneInfo
 from pydantic import ValidationError
 
 from chamberlain.app.context import Services
-from chamberlain.connections.build import build_router, policy_of
 from chamberlain.connections.load import (
+    add_sources,
     atomic_write,
     dump_connections,
     load_connections,
@@ -34,6 +34,7 @@ from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import transaction
 from chamberlain.store.migrate import open_store, stamp
 from chamberlain.store.schema import get_state, set_state
+from chamberlain.wiring.router import build_router, policy_of
 from chamberlain.writes.seed import DEFAULT_MONTHS, seed_all
 from chamberlain_dev.importer import authority, instructions, records
 from chamberlain_dev.importer.credentials import icloud_credential, move_secrets
@@ -135,7 +136,7 @@ def _connect_icloud(
 ) -> None:
     """Sign in to iCloud with the moved password and connect its calendars; never fails."""
     try:
-        connected = connect_icloud(profile_path(data_root), store, username, check=check)
+        connected = connect_icloud(add_sources, data_root, store, username, check=check)
     except (ChamberlainError, OSError) as error:
         report.warnings.append(
             f"iCloud was not connected ({error}). Once you are online, run "

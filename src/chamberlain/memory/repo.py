@@ -536,10 +536,6 @@ def action_for_permission(db: sqlite3.Connection, grant: str) -> Row | None:
     )
 
 
-def actions_created_since(db: sqlite3.Connection, at: str) -> int:
-    return scalar(db, "SELECT count(*) FROM actions WHERE created_at >= ?", (at,))
-
-
 def open_actions(db: sqlite3.Connection, card: str) -> list[Row]:
     return fetch_all(
         db,
@@ -1397,18 +1393,6 @@ def fact_subjects(db: sqlite3.Connection) -> list[tuple[str, str]]:
         db, "SELECT handle, subject FROM facts ORDER BY updated_at DESC, subject, field"
     )
     return [(str(row["handle"]), str(row["subject"])) for row in rows]
-
-
-def open_cards(db: sqlite3.Connection, limit: int) -> list[CardRow]:
-    """Open cards, most recently updated first, each with its count of open actions."""
-    return card_rows(
-        db.execute(
-            "SELECT c.handle, c.title, c.review_at, c.over_cap, (SELECT count(*) FROM actions a "
-            "WHERE a.card = c.handle AND a.state = 'open') AS open_actions "
-            "FROM cards c WHERE c.state = 'open' ORDER BY c.updated_at DESC, c.handle LIMIT ?",
-            (limit,),
-        )
-    )
 
 
 def open_card_details(db: sqlite3.Connection, handle: str | None, limit: int) -> list[CardRow]:
