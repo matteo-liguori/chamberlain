@@ -182,15 +182,6 @@ def runs_in_states(db: sqlite3.Connection, states: tuple[str, ...]) -> list[RunR
     return [_run(row) for row in rows]
 
 
-def latest_run_for_schedule(db: sqlite3.Connection, schedule: str) -> RunRow | None:
-    return fetch_one(
-        db,
-        f"SELECT {_RUN_COLUMNS} FROM runs WHERE schedule = ? ORDER BY day DESC LIMIT 1",
-        (schedule,),
-        _run,
-    )
-
-
 def started_times(db: sqlite3.Connection, day: str, excluding: str) -> list[str]:
     """When the other passes of local `day` started."""
     rows = db.execute(
