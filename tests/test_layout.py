@@ -122,7 +122,8 @@ SQL_TEXT = re.compile(
 LAUNCHERS = frozenset({"run", "Popen", "check_output", "call"})
 CYCLES = [2, 2, 7]
 """Sizes of the groups of top-level packages that import each other: domain and schema; wiring
-and surface (the commands open the app it assembles); and attention, memory, review, runs,
+and surface (the commands open the app it assembles; it takes the pass adapter, transcripts
+and viewer keeper from surface/agent and surface/viewer); and attention, memory, review, runs,
 safety, writes and app, which lean on each other's stores. A new or larger group fails."""
 
 
