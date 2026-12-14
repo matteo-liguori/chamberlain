@@ -1,5 +1,6 @@
 """Repository rules: imports at module top, a docstring on every module, one statement per line,
-and a ratchet that keeps roles, connectors and the send rule in one home."""
+and a ratchet that keeps roles, connectors, the send rule and SQL each in one home, connectors
+below the features, and import cycles from growing."""
 
 import ast
 import re
@@ -63,6 +64,7 @@ MAIL_TYPE = "MailSend type test outside writes/ and connectors/ (the send rule r
 CONNECTOR = "connector import outside connectors/, connections/ and wiring/"
 ROLE = "role prefix written out outside schema/ (read ROLES and role_of)"
 LAYER = "connector importing above its layer (connectors, domain, schema, ports and helpers)"
+SQL = "SQL outside a repo module (keep it in the owning package's repo.py)"
 LAUNCH = "process started without procflags.NO_WINDOW (a console flashes under the tick)"
 ALLOWED: dict[str, dict[str, int]] = {
     MAIL_TYPE: {
@@ -82,6 +84,24 @@ ALLOWED: dict[str, dict[str, int]] = {
         "surface/commands/cleanup.py": 1,
     },
     LAYER: {},
+    SQL: {
+        "attention/collect.py": 6,
+        "attention/suggest.py": 2,
+        "attention/triage.py": 1,
+        "attention/vanished.py": 2,
+        "connections/owl_freshness.py": 5,
+        "memory/artifacts.py": 1,
+        "memory/checks.py": 2,
+        "memory/history.py": 3,
+        "memory/index.py": 1,
+        "memory/metrics.py": 3,
+        "memory/rotation.py": 4,
+        "memory/sweeper.py": 1,
+        "safety/approvals.py": 2,
+        "writes/handlers.py": 3,
+        "writes/held.py": 1,
+        "writes/tool_calls.py": 3,
+    },
     LAUNCH: {  # interactive commands, a windowed app, non-Windows branches, agent children
         "connections/agent_setup.py": 1,
         "connectors/thunderbird/setup.py": 1,
@@ -96,6 +116,9 @@ ROLE_PREFIX = re.compile(rf"({'|'.join(ROLES)}):")
 BELOW_CONNECTORS = frozenset(
     {"connectors", "domain", "schema", "ports", "dataroot", "limits", "procflags"}
 )
+SQL_TEXT = re.compile(
+    r"\s*(SELECT\b.*\bFROM|INSERT (OR \w+ )?INTO|UPDATE \w+ SET|DELETE FROM|REPLACE INTO)\b", re.S
+)
 LAUNCHERS = frozenset({"run", "Popen", "check_output", "call"})
 CYCLES = [2, 2, 7]
 """Sizes of the groups of top-level packages that import each other: domain and schema; wiring
@@ -103,7 +126,7 @@ and surface (the commands open the app it assembles); and attention, memory, rev
 safety, writes and app, which lean on each other's stores. A new or larger group fails."""
 
 
-def _kind(node: ast.AST, package: str) -> str | None:
+def _kind(node: ast.AST, package: str, rel: str) -> str | None:
     """Which counted kind `node` is, if any."""
     if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("chamberlain."):
         target = (node.module or "").split(".")[1]
@@ -131,6 +154,13 @@ def _kind(node: ast.AST, package: str) -> str | None:
         and ROLE_PREFIX.match(node.value)
     ):
         return ROLE
+    if isinstance(node, ast.JoinedStr | ast.Constant) and package != "store":
+        text = "".join(
+            str(part.value) if isinstance(part, ast.Constant) else "x"
+            for part in (node.values if isinstance(node, ast.JoinedStr) else [node])
+        )
+        if SQL_TEXT.match(text) and not rel.endswith(("/repo.py", "_repo.py")):
+            return SQL
     return None
 
 
@@ -145,10 +175,49 @@ def _one_home() -> tuple[dict[str, Counter[str]], dict[str, set[str]]]:
                 target = (node.module or "").split(".")[1]
                 if target != package:
                     imports.setdefault(package, set()).add(target)
-            kind = _kind(node, package)
+            kind = _kind(node, package, rel)
             if kind is not None:
                 found[kind][rel] += 1
     return found, imports
+
+
+MODULE_CYCLES = [["writes.core", "writes.held", "writes.outside", "writes.resend"]]
+"""Groups of modules that import each other. The one allowed is the write engine split over
+four files that take the engine as an argument."""
+
+
+def _module_cycles() -> list[list[str]]:
+    paths = {
+        path.relative_to(SRC)
+        .with_suffix("")
+        .as_posix()
+        .replace("/", ".")
+        .removesuffix(".__init__"): path
+        for path in SRC.rglob("*.py")
+    }
+    edges: dict[str, set[str]] = {}
+    for name, path in paths.items():
+        out = edges.setdefault(name, set())
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("chamberlain."):
+                base = (node.module or "").removeprefix("chamberlain.")
+                out |= {
+                    f"{base}.{a.name}" if f"{base}.{a.name}" in paths else base for a in node.names
+                }
+    reach: dict[str, set[str]] = {}
+    for start in edges:
+        seen: set[str] = set()
+        todo = [start]
+        while todo:
+            for nxt in edges.get(todo.pop(), ()):
+                if nxt not in seen:
+                    seen.add(nxt)
+                    todo.append(nxt)
+        reach[start] = seen
+    groups = {
+        frozenset({n, *(m for m in reach[n] if n in reach[m])}) for n in edges if n in reach[n]
+    }
+    return sorted(sorted(group) for group in groups)
 
 
 def _cycle_sizes(imports: dict[str, set[str]]) -> list[int]:
@@ -160,7 +229,7 @@ def _cycle_sizes(imports: dict[str, set[str]]) -> list[int]:
     return sorted(len(g) for g in groups if len(g) > 1)
 
 
-def test_roles_connectors_and_the_send_rule_stay_in_one_home() -> None:
+def test_every_rule_and_store_stays_in_its_one_home() -> None:
     found, imports = _one_home()
     changed = {
         kind: {f: n for f, n in sorted(found[kind].items()) if n != ALLOWED[kind].get(f, 0)}
@@ -172,3 +241,4 @@ def test_roles_connectors_and_the_send_rule_stay_in_one_home() -> None:
         f"ALLOWED to match. {changed}"
     )
     assert _cycle_sizes(imports) == CYCLES
+    assert _module_cycles() == MODULE_CYCLES
