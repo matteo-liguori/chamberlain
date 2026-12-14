@@ -8,11 +8,11 @@ import pytest
 import yaml
 
 from chamberlain.app.context import SourceRouter
-from chamberlain.connections import build
 from chamberlain.connections.load import dump_connections, profile_path
 from chamberlain.connections.model import Connections, ThunderbirdMailSource
 from chamberlain.ports.clock import ManualClock
 from chamberlain.surface.cli import main
+from chamberlain.wiring import router as wiring_router
 from chamberlain_dev.fakes import FakeProvider
 
 ADDRESS = "you@example.invalid"
@@ -23,7 +23,7 @@ def fake_mailbox(monkeypatch: pytest.MonkeyPatch) -> None:
     provider = FakeProvider(ManualClock())
     provider.mail.add_source("mail:test")
     router = SourceRouter(mail={"mail:test": provider.mail}, calendar={}, contacts={})
-    monkeypatch.setattr(build, "build_router", lambda *args, **kwargs: router)
+    monkeypatch.setattr(wiring_router, "build_router", lambda *args, **kwargs: router)
 
 
 def write_profile(root: Path, live: dict[str, object] | None) -> None:

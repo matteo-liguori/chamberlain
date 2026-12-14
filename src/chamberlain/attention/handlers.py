@@ -1,6 +1,6 @@
 """Tool handlers of the attention track: start, next, guide.
 
-`app/wiring.py` reads the names below;
+`wiring/app.py` reads the names below;
 this track fills them and never edits the app package.
 """
 

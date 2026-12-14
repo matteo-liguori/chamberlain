@@ -91,7 +91,7 @@ TickStep = Callable[["Context"], None]
 
 @dataclass(frozen=True)
 class TickSteps:
-    """What the tick runs besides attention's own work. Built with the app (`app/wiring.py`)."""
+    """What the tick runs besides attention's own work. Built with the app (`wiring/app.py`)."""
 
     always: tuple[TickStep, ...] = ()
     """Every call, even a skipped tick, before detection: crashed-operation recovery (W-9)."""

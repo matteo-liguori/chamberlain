@@ -9,7 +9,6 @@ from memory_helpers import keep_text
 
 from chamberlain.app.context import Context
 from chamberlain.app.core import App
-from chamberlain.app.wiring import app_handlers
 from chamberlain.dataroot import VIEWER_BROWSER_DIR
 from chamberlain.memory import disk, sweeper
 from chamberlain.memory.artifacts import ArtifactService, Budgets
@@ -17,6 +16,7 @@ from chamberlain.memory.disk import tree_bytes, trim_viewer_profile, viewer_brow
 from chamberlain.memory.sweeper import sweep
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.schema.tools import DoctorResponse
+from chamberlain.wiring.app import app_handlers
 
 
 def test_the_viewer_profile_never_consumes_the_artifact_budget(ctx: Context, action: str) -> None:

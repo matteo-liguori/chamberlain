@@ -60,7 +60,7 @@ def test_no_semicolon_joined_statements() -> None:
 # --- one home: these counts may only go down --------------------------------------------
 
 MAIL_TYPE = "MailSend type test outside writes/ and connectors/ (the send rule reads REACH)"
-CONNECTOR = "connector import outside connectors/ and connections/"
+CONNECTOR = "connector import outside connectors/, connections/ and wiring/"
 ROLE = "role prefix written out outside schema/ (read ROLES and role_of)"
 LAYER = "connector importing above its layer (connectors, domain, schema, ports and helpers)"
 LAUNCH = "process started without procflags.NO_WINDOW (a console flashes under the tick)"
@@ -97,16 +97,17 @@ BELOW_CONNECTORS = frozenset(
     {"connectors", "domain", "schema", "ports", "dataroot", "limits", "procflags"}
 )
 LAUNCHERS = frozenset({"run", "Popen", "check_output", "call"})
-CYCLES = [2, 11]
-"""Sizes of the groups of top-level packages that import each other: domain and schema, and
-eleven feature packages. Untangling them is its own work; a new or larger group fails."""
+CYCLES = [2, 2, 7]
+"""Sizes of the groups of top-level packages that import each other: domain and schema; wiring
+and surface (the commands open the app it assembles); and attention, memory, review, runs,
+safety, writes and app, which lean on each other's stores. A new or larger group fails."""
 
 
 def _kind(node: ast.AST, package: str) -> str | None:
     """Which counted kind `node` is, if any."""
     if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("chamberlain."):
         target = (node.module or "").split(".")[1]
-        if target == "connectors" and package not in ("connectors", "connections"):
+        if target == "connectors" and package not in ("connectors", "connections", "wiring"):
             return CONNECTOR
         if package == "connectors" and target not in BELOW_CONNECTORS:
             return LAYER

@@ -15,7 +15,6 @@ from chamberlain.app.context import Context, SourceRouter
 from chamberlain.attention import older, repo
 from chamberlain.attention.collect import collect
 from chamberlain.connections import load_connections
-from chamberlain.connections.build import build_runtime
 from chamberlain.connections.model import Connections
 from chamberlain.connections.repo import sync_sources
 from chamberlain.domain.calendar import EventFields
@@ -26,6 +25,7 @@ from chamberlain.runs import report_repo
 from chamberlain.schema.tools import FindRequest, FindResponse
 from chamberlain.store.migrate import stamp
 from chamberlain.surface.viewer import pages
+from chamberlain.wiring.router import build_runtime
 from chamberlain_dev.fakes import FakeProvider
 from support.memory_secrets import MemorySecrets
 

@@ -7,13 +7,13 @@ from pathlib import Path
 from test_dispatch import DAY, LocalCodex, LocalDays
 
 from chamberlain.app.context import Context
-from chamberlain.app.wiring import build_app, run_tick
 from chamberlain.ports.clock import ManualClock
 from chamberlain.runs import dispatch_repo, dispatch_status, repo
 from chamberlain.runs.models import PassKind, RunRow, RunState
 from chamberlain.runs.schedule import ScheduleSpec, set_schedule
 from chamberlain.runs.tuning import MAX_LATE
 from chamberlain.surface.agent import dispatch
+from chamberlain.wiring.app import build_app, run_tick
 
 
 def test_queued_pass_opens_the_thread_once_and_a_pass_never_started_is_reported(

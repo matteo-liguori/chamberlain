@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any, TextIO
 
 from chamberlain.agents import AGENT_NAMES, agent_model
-from chamberlain.connections import build_runtime, load_connections, open_app
+from chamberlain.connections import load_connections
 from chamberlain.connections.load import set_agent
 from chamberlain.connections.setup import provider_setup
 from chamberlain.ports.clock import SystemClock
@@ -20,6 +20,8 @@ from chamberlain.surface.commands.base import (
     print_json,
     rooted,
 )
+from chamberlain.wiring.router import build_runtime
+from chamberlain.wiring.startup import open_app
 
 
 def _setup_arguments(parser: argparse.ArgumentParser) -> None:

@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from chamberlain.connections import open_app
+from chamberlain.wiring.startup import open_app
 from chamberlain_dev.scenarios import world
 from chamberlain_dev.scenarios.catalogue import SCENARIOS
 from chamberlain_dev.scenarios.run import Turns, codex_command, run

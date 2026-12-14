@@ -6,7 +6,6 @@ import pytest
 
 from chamberlain.app.context import Context
 from chamberlain.app.core import App
-from chamberlain.app.wiring import app_handlers
 from chamberlain.attention.handlers import HOOKS
 from chamberlain.domain.timefmt import parse, plus
 from chamberlain.limits import ARTIFACT_DEFAULT_DAYS, ARTIFACT_MAX_DAYS
@@ -24,6 +23,7 @@ from chamberlain.schema.tools import (
     OpenResponse,
     StartResponse,
 )
+from chamberlain.wiring.app import app_handlers
 
 
 @pytest.fixture

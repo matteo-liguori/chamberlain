@@ -14,11 +14,11 @@ from pathlib import Path
 from typing import TextIO
 
 from chamberlain.app.core import App
-from chamberlain.connections import open_app
 from chamberlain.domain.testmark import carries_marker
 from chamberlain.schema.envelope import error_reply
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.surface.viewer import presence
+from chamberlain.wiring.startup import open_app
 from chamberlain.writes.repo import get_grant, owner_addresses
 from chamberlain_dev.livetest.authority import start_standing_proposals
 from chamberlain_dev.livetest.config import LiveTestConfig, load_live_test

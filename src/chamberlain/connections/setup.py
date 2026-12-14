@@ -8,8 +8,7 @@ from typing import TextIO
 
 from chamberlain.agents import AGENT_NAMES
 from chamberlain.connections import agent_setup
-from chamberlain.connections.build import BRIDGE_DIR_NAME
-from chamberlain.connections.load import add_sources
+from chamberlain.connections.load import BRIDGE_DIR_NAME, add_sources
 from chamberlain.connections.onboarding import SetupProvider, setup_select, setup_status
 from chamberlain.connectors.caldav import setup as icloud_setup
 from chamberlain.connectors.google_calendar import setup as google_setup

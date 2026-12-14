@@ -10,7 +10,6 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from chamberlain.app.context import Context, SourceRouter
-from chamberlain.app.wiring import run_tick
 from chamberlain.attention import repo as attention_repo
 from chamberlain.attention.models import EventDraft
 from chamberlain.attention.tuning import PRIORITY
@@ -25,6 +24,7 @@ from chamberlain.store.migrate import stamp
 from chamberlain.surface.agent import dispatch
 from chamberlain.surface.agent.codex import CodexAdapter, Thread
 from chamberlain.surface.agent.days import DayChats
+from chamberlain.wiring.app import run_tick
 from chamberlain_dev.fakes import FakeProvider
 from support.wired import Wired, call_json
 

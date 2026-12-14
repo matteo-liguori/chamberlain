@@ -10,7 +10,6 @@ from typing import Any
 import pytest
 from runs_rig import Rig
 
-from chamberlain.app.wiring import COMPACTORS, run_tick
 from chamberlain.memory.artifacts import blob_path
 from chamberlain.memory.sweeper import sweep
 from chamberlain.runs import repo
@@ -20,6 +19,7 @@ from chamberlain.runs.plan import due_passes, plan_runs
 from chamberlain.runs.reports import read_reports, store_report
 from chamberlain.runs.schedule import ScheduleSpec, apply_schedules, list_schedules, set_schedule
 from chamberlain.schema.errors import ChamberlainError
+from chamberlain.wiring.app import COMPACTORS, run_tick
 
 MORNING = ScheduleSpec(
     name="morning-mail",

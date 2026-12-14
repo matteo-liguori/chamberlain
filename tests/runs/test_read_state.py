@@ -8,7 +8,6 @@ from collections.abc import Mapping
 import pytest
 from runs_rig import MAIL, Rig
 
-from chamberlain.app.wiring import run_tick
 from chamberlain.domain.handles import HandleKind
 from chamberlain.domain.operations import DispatchResult, Prepared
 from chamberlain.domain.read_state import ReadStateConfig
@@ -18,6 +17,7 @@ from chamberlain.runs.models import PassKind, RunState
 from chamberlain.runs.schedule import ScheduleSpec, set_schedule
 from chamberlain.store.migrate import stamp
 from chamberlain.store.schema import READ_STATE_KEY, set_state
+from chamberlain.wiring.app import run_tick
 
 MORNING = ScheduleSpec("morning", PassKind.MAIL, "08:00", "UTC")
 

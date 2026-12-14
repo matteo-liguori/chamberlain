@@ -2,12 +2,12 @@
 
 from runs_rig import Rig
 
-from chamberlain.app.wiring import run_tick
 from chamberlain.attention.tick import WAKE_EXIT_STATUS
 from chamberlain.runs import repo
 from chamberlain.runs.models import PassKind, RunState
 from chamberlain.runs.plan import due_passes
 from chamberlain.runs.schedule import ScheduleSpec, apply_schedules
+from chamberlain.wiring.app import run_tick
 
 WEEKDAYS = frozenset({1, 2, 3, 4, 5})
 FIRST = ScheduleSpec("first", PassKind.MAIL, "08:00", "UTC", WEEKDAYS)

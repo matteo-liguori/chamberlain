@@ -8,8 +8,6 @@ from pathlib import Path
 
 from chamberlain.app.context import SourceRouter
 from chamberlain.app.core import App
-from chamberlain.app.wiring import build_app
-from chamberlain.connections.build import build_runtime
 from chamberlain.connections.load import load_connections
 from chamberlain.connections.model import Connections
 from chamberlain.connections.repo import sync_sources
@@ -25,6 +23,8 @@ from chamberlain.runs.updates import TagLister, git_tag_lister
 from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
 from chamberlain.store.schema import MAIL_SYNC_KEY, READ_STATE_KEY, set_state
+from chamberlain.wiring.app import build_app
+from chamberlain.wiring.router import build_runtime
 
 
 def _specs(connections: Connections) -> list[ScheduleSpec]:

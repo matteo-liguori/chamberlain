@@ -4,7 +4,7 @@ import json
 
 from runs_rig import MAIL, Rig
 
-from chamberlain.app.wiring import run_tick
+from chamberlain.wiring.app import run_tick
 
 ARCHIVE = "f-archive"
 

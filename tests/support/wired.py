@@ -5,8 +5,8 @@ from typing import Any
 
 from chamberlain.app.context import Context, SourceRouter
 from chamberlain.app.core import App
-from chamberlain.app.wiring import build_app
 from chamberlain.ports.clock import ManualClock
+from chamberlain.wiring.app import build_app
 
 
 def call_json(app: App, tool: str, **request: Any) -> dict[str, Any]:
