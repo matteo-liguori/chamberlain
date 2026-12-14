@@ -149,12 +149,14 @@ class Engine:
         audit_kind: str | None = None,
         **columns: str | int | None,
     ) -> OperationRow | None:
-        """Leaving `uncertain` needs the lease: this worker's, or nobody's (d1 states.md)."""
+        """Leaving `uncertain` needs nobody to hold the lease, unless the caller passes the lease
+        it took itself as `expected_lease` (d1 states.md). The worker id is per process, so it is
+        never inferred from the row: another thread of this process may be mid-dispatch."""
         if to is OperationState.UNCERTAIN:
             columns.update(lease_owner=self.worker, lease_expires_at=self._lease_end())
         elif op.state is OperationState.UNCERTAIN:
             if expected_lease is False:
-                expected_lease = self.worker if op.lease_owner == self.worker else None
+                expected_lease = None
             columns.update(lease_owner=None, lease_expires_at=None)
         if (
             to
@@ -881,9 +883,7 @@ class Engine:
         """Map the connector's outcome to a state (W-10)."""
         if result.outcome is DispatchOutcome.APPLIED and result.receipt is not None:
             row = self.confirm_receipt(
-                journal,
-                result.receipt,
-                summary="Dispatch applied.",
+                journal, result.receipt, summary="Dispatch applied.", expected_lease=self.worker
             )
             if row is None:
                 return self._late_applied(journal, result.receipt)
@@ -916,13 +916,20 @@ class Engine:
                 receipt,
                 actor="system:tick",
                 summary="A late applied result was recorded as reconcile evidence.",
+                expected_lease=self.worker,
             )
         return self.get(journal.handle)
 
     # --- confirming ---------------------------------------------------------------
 
     def confirm_receipt(
-        self, op: OperationRow, receipt: ProviderReceipt, summary: str, *, actor: str | None = None
+        self,
+        op: OperationRow,
+        receipt: ProviderReceipt,
+        summary: str,
+        *,
+        actor: str | None = None,
+        expected_lease: str | bool | None = False,
     ) -> OperationRow | None:
         result_ref = kinds.result_ref(self.ctx, op, receipt)
         verified = receipt.verification
@@ -933,6 +940,7 @@ class Engine:
             OperationState.CONFIRMED,
             summary,
             actor=actor,
+            expected_lease=expected_lease,
             receipt_json=build_receipt(
                 op, OperationState.CONFIRMED, self.now(), provider=receipt, result_ref=result_ref
             ),
@@ -1033,6 +1041,7 @@ class Engine:
                 reading.receipt,
                 actor=who,
                 summary="Reconcile found the write.",
+                expected_lease=self.worker,
             )
             return (confirmed or self.get(op.handle)), reading
         if allow_absent and reading.proof and self._absence_proven(held, intent):
@@ -1041,6 +1050,7 @@ class Engine:
                 OperationState.FAILED_CLEAN,
                 actor=who,
                 summary="Reconcile proved the write did not happen; grant use released.",
+                expected_lease=self.worker,
             )
             return absent or self.get(op.handle), reading
         back = self.release(
@@ -1076,8 +1086,8 @@ class Engine:
         """Settle an uncertain operation by reading, never by resending (T-13, W-12)."""
         self.recover()
         before = self.get(handle)
-        if before.state is not OperationState.UNCERTAIN:
-            return before, False
+        if before.state is not OperationState.UNCERTAIN or before.lease_owner is not None:
+            return before, False  # settled, or another worker is sending or reconciling it
         if happened_evidence is not None:
             return self._settle_happened(
                 before, happened_evidence, "The agent recorded evidence that it happened."

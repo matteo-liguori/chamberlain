@@ -746,7 +746,7 @@ def uncertain_operations(db: sqlite3.Connection, before: str) -> list[OperationA
     """
     rows = db.execute(
         "SELECT o.handle, o.kind, o.state FROM operations o WHERE o.state = 'uncertain' "
-        "AND o.intent_json IS NOT NULL AND o.dispatched_at <= ? "
+        "AND o.lease_owner IS NULL AND o.intent_json IS NOT NULL AND o.dispatched_at <= ? "
         f"AND NOT {_RECHECKED} ORDER BY o.created_at, o.handle",
         (before,),
     )
