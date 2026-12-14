@@ -7,7 +7,12 @@ import sys
 from typing import Any
 
 import pytest
+from pydantic import TypeAdapter
 from tests.safety.conftest import CALENDAR, FRIEND, MAIL, OWNER, STRANGER, Safe
+
+from chamberlain.domain.grants import Requirement
+from chamberlain.domain.intents import REACH, IntentKind, WriteIntent
+from chamberlain.safety.policy import Facts, requirement
 
 TOOL_HANDLERS = (
     "chamberlain.attention.handlers",
@@ -148,3 +153,15 @@ def test_a_standing_permission_still_covers_what_it_covered(safe: Safe) -> None:
         assert proposed["ready"] is False
         assert not safe.call("do", operation=proposed["operation"])["ok"]
     assert safe.sent() == [(FRIEND,)]
+
+
+def test_a_write_kind_the_send_rule_does_not_know_needs_the_owner(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Every kind is classified, and one missing from the table fails closed, not open."""
+    assert set(REACH) == set(IntentKind)
+    send = TypeAdapter[WriteIntent](WriteIntent).validate_python(
+        {"kind": "mail.send", "source": MAIL, "to": [OWNER], "subject": "S", "body": "B"}
+    )
+    monkeypatch.delitem(REACH, IntentKind.MAIL_SEND)
+    assert requirement(Facts(send, owner=frozenset({OWNER}))) is Requirement.HUMAN_CONFIRMATION

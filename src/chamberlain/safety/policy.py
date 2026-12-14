@@ -3,7 +3,8 @@ connector.
 
 `OWNER_RULES` is read top to bottom and the first row that fits wins. A send, a calendar change
 that tells someone other than the owner, and an outside action need the owner's approval in the
-viewer, or a standing permission that covers them. Everything else the agent may do. Known
+viewer, or a standing permission that covers them. Everything else the agent may do. The rows read
+`REACH` in `domain/intents.py`, so a write kind missing there fits no row and needs the owner. Known
 recipients play no part: they only mark a held draft "New recipient" in the viewer.
 
 `docs/permissions.md` shows `markdown()` between its `permission-table` markers; paste it in when
@@ -16,8 +17,8 @@ from dataclasses import dataclass
 from chamberlain.domain.canonical import content_hash
 from chamberlain.domain.grants import Requirement, StandingScope
 from chamberlain.domain.intents import (
+    REACH,
     CalendarCreate,
-    CalendarDelete,
     CalendarRespond,
     CalendarUpdate,
     IntentKind,
@@ -27,6 +28,7 @@ from chamberlain.domain.intents import (
     MailTrash,
     OutsideAction,
     OutsideCategory,
+    Reach,
     WriteIntent,
 )
 
@@ -61,10 +63,13 @@ class Facts:
     owner: frozenset[str] = frozenset()
     """The owner's own addresses."""
 
+    @property
+    def reach(self) -> Reach | None:
+        return REACH.get(self.intent.kind)
+
     def tells_others(self) -> bool:
         """A calendar write the provider tells someone other than the owner about."""
-        calendar = CalendarCreate | CalendarUpdate | CalendarDelete | CalendarRespond
-        if not isinstance(self.intent, calendar):
+        if self.reach is not Reach.GUESTS:
             return False
         told = recipients_of(self.intent) | self.guests
         return bool({a.lower() for a in told} - self.owner)
@@ -78,7 +83,7 @@ class Rule:
 
 
 OWNER_RULES: tuple[Rule, ...] = (
-    Rule("Sending mail, to anyone", True, lambda f: isinstance(f.intent, MailSend)),
+    Rule("Sending mail, to anyone", True, lambda f: f.reach is Reach.OTHERS),
     Rule(
         "A calendar change that tells someone else: an invitation, an answer to one, or "
         "changing or cancelling an event that has guests",
@@ -89,19 +94,20 @@ OWNER_RULES: tuple[Rule, ...] = (
         "Acting outside Chamberlain's tools for you: a form, a portal, a website "
         "(never a password, a payment or accepting terms)",
         True,
-        lambda f: isinstance(f.intent, OutsideAction),
+        lambda f: f.reach is Reach.AS_OWNER,
     ),
     Rule(
         "Everything else: drafts, filing, trash, mark read, your own calendar events",
         False,
-        lambda _facts: True,
+        lambda f: f.reach is not None,
     ),
 )
 
 
 def requirement(facts: Facts) -> Requirement:
-    """`human_confirmation` when the first row that fits needs the owner, else `none`."""
-    owner = next(rule.owner for rule in OWNER_RULES if rule.applies(facts))
+    """`human_confirmation` when the first row that fits needs the owner, else `none`. A kind
+    no row fits needs the owner."""
+    owner = next((rule.owner for rule in OWNER_RULES if rule.applies(facts)), True)
     return Requirement.HUMAN_CONFIRMATION if owner else Requirement.NONE
 
 
@@ -160,19 +166,15 @@ STANDING: tuple[Cover, ...] = (
 )
 
 
-REACHES_PEOPLE = frozenset(
-    {
-        IntentKind.MAIL_SEND,
-        IntentKind.CALENDAR_CREATE,
-        IntentKind.CALENDAR_RESPOND,
-        IntentKind.OUTSIDE_ACTION,
-    }
-)
-"""The kinds a standing permission is worth asking for: the rest need no one (D1)."""
-
-
 def cover_for(kind: IntentKind) -> Cover:
     return next(c for c in STANDING if kind in c.kinds)
+
+
+REACHES_PEOPLE = frozenset(
+    kind for kind, reach in REACH.items() if reach is not Reach.NO_ONE and not cover_for(kind).never
+)
+"""The kinds a standing permission is worth asking for: the rest need no one or are never
+covered (D1)."""
 
 
 def _domain(address: str) -> str:

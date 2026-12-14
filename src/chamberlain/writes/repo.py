@@ -14,7 +14,7 @@ from typing import Any, cast
 
 from chamberlain.domain.canonical import content_hash
 from chamberlain.domain.grants import GrantKind, GrantState, Requirement, StandingScope
-from chamberlain.domain.intents import IntentKind, MailSend
+from chamberlain.domain.intents import SENDS, IntentKind, MailSend
 from chamberlain.domain.operations import (
     RELEASING_STATES,
     TERMINAL_STATES,
@@ -508,10 +508,10 @@ def sends_since(db: sqlite3.Connection, source_id: str, since: str, other_than: 
     """
     return scalar(
         db,
-        "SELECT COUNT(*) FROM operations WHERE source_id = ? AND kind = 'mail.send' "
+        f"SELECT COUNT(*) FROM operations WHERE source_id = ? AND kind IN ({placeholders(SENDS)}) "
         "AND state <> 'failed_clean' AND handle <> ? AND (dispatched_at >= ? "
         "OR (dispatched_at IS NULL AND state IN ('authorised', 'prepared')))",
-        (source_id, other_than, since),
+        (source_id, *SENDS, other_than, since),
     )
 
 

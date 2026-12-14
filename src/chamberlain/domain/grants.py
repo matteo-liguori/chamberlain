@@ -5,7 +5,7 @@ from typing import Any, Self, cast
 
 from pydantic import Field, model_validator
 
-from chamberlain.domain.intents import IntentKind, OutsideCategory
+from chamberlain.domain.intents import SENDS, IntentKind, OutsideCategory
 from chamberlain.schema.base import (
     OUTSIDE_SOURCE,
     CardHandle,
@@ -147,7 +147,7 @@ class StandingScope(Model):
 
     @model_validator(mode="after")
     def _no_wildcards(self) -> Self:
-        if IntentKind.MAIL_SEND in self.intent_kinds:
+        if self.intent_kinds & SENDS:
             if not (self.recipients or self.recipient_domains):
                 raise ValueError("a standing send scope names recipients or domains (G-1)")
             if self.max_per_day is None:
