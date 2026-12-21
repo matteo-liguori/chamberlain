@@ -6,6 +6,7 @@ from typing import Annotated, Any, Literal, get_args, get_origin
 import pytest
 from pydantic import BaseModel
 
+from chamberlain.domain.intents import HARNESS_COMPLETED_FIELDS, WriteIntent
 from chamberlain.limits import STANDING_PROMPT_MAX, TOOL_COUNT, TOOL_DESCRIPTION_MAX
 from chamberlain.schema.base import ToolName
 from chamberlain.schema.envelope import Content
@@ -123,6 +124,37 @@ def test_e13_validation_errors_name_the_field_and_never_echo_the_value() -> None
     assert info.field == "handle"
     assert info.example == example_request(spec)
     assert "IGNORE" not in info.model_dump_json()
+
+
+def test_keep_without_a_reason_names_the_field_and_shows_one() -> None:
+    """The field comes from the validator's first word, so a reworded message would lose both."""
+    with pytest.raises(ChamberlainError) as raised:
+        parse_request(
+            get_tool("keep"),
+            {"kind": "note", "owner": "act_0123456789abcdef", "text": "Bin day moved."},
+        )
+    assert raised.value.field == "reason"
+    assert 'reason: "' in raised.value.fix
+
+
+def test_every_field_the_agent_gives_in_an_intent_says_what_it_means() -> None:
+    """`guide <kind>` shows each field's title; without one it shows just the name again."""
+    pending: list[object] = [get_args(WriteIntent)[0]]
+    seen: set[type[BaseModel]] = set()
+    missing: list[str] = []
+    while pending:
+        item = pending.pop()
+        if not (isinstance(item, type) and issubclass(item, BaseModel)):
+            pending.extend(get_args(item))
+        elif item not in seen:
+            seen.add(item)
+            for name, info in item.model_fields.items():
+                if name in HARNESS_COMPLETED_FIELDS | {"kind"}:
+                    continue
+                pending.append(info.annotation)
+                if not info.title:
+                    missing.append(f"{item.__name__}.{name}")
+    assert not missing
 
 
 def _property_names(schema: dict[str, Any]) -> set[str]:

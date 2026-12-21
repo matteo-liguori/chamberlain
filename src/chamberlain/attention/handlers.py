@@ -37,6 +37,7 @@ from chamberlain.runs.stages import Plan
 from chamberlain.schema.base import ToolName, role_of
 from chamberlain.schema.envelope import Coverage, ok_reply
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
+from chamberlain.schema.registry import intent_fields, intent_kinds
 from chamberlain.schema.safelog import log_failure
 from chamberlain.schema.tools import (
     OWNER_ASKS_MAX,
@@ -377,10 +378,14 @@ def guide(ctx: Context, request: GuideRequest) -> Result:
     if request.id is not None:
         found = next((r for r in rules if r.id == request.id), None)
         if found is None:
+            if fields := intent_fields(request.id):
+                title = f"Fields of {request.id}"
+                item = GuideRule(id=request.id, version=1, title=title, text=fields)
+                return Result(GuideResponse(rules=(item,)))
             raise ChamberlainError(
                 ErrorCode.REQUEST_UNKNOWN_HANDLE,
                 "There is no such guidance rule.",
-                fix="Call guide without an id to list the rules.",
+                fix=f"Omit id to list rules, or use a kind: {', '.join(intent_kinds())}.",
             )
         if ctx.session is not None and repo.get_session(ctx.db, ctx.session) is not None:
             repo.record_delivery(

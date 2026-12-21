@@ -69,6 +69,7 @@ class EvidenceService:
             raise ChamberlainError(
                 ErrorCode.ARTIFACT_NO_OWNER,
                 "Evidence belongs to a card, action, grant or operation.",
+                fix="Give an open card or action, a grant or an operation as owner.",
                 field="owner",
             )
         live = True

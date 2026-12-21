@@ -164,9 +164,15 @@ def test_t10_keep_without_a_live_owner_is_refused_with_a_fix_golden(app: App, ct
     golden("keep_no_owner", unknown)
     assert blobs(ctx.data_root) == set()
     card = card_of(call(app, "card", op="create", fields={"title": "Evidence only"})).handle
-    refused = call(app, "keep", kind="artifact", owner=card, reason="r", text="body")
-    assert refused.error is not None
-    assert refused.error.code.value == "artifact.no_owner"
+    open_action = action_of(
+        call(app, "card", op="add_action", card=card, action_fields={"title": "Ring"})
+    ).handle
+    for kind in ("artifact", "note"):  # two checks, one for each
+        refused = call(app, "keep", kind=kind, owner=card, reason="r", text="body")
+        assert refused.error is not None
+        assert refused.error.code.value == "artifact.no_owner"
+        assert open_action in refused.error.fix
+        assert "add_action" in refused.error.fix
 
     ended_action = action_of(
         call(app, "card", op="add_action", card=card, action_fields={"title": "short"})

@@ -10,6 +10,7 @@ from chamberlain.attention.handlers import DOCTOR_CHECKS, HANDLERS, HOOKS
 from chamberlain.attention.rules import load_rules
 from chamberlain.schema.base import ToolName
 from chamberlain.schema.errors import ErrorCode
+from chamberlain.schema.registry import intent_fields, intent_kinds
 
 
 def test_t3_t7_a9_next_needs_a_session_but_start_and_guide_do_not_and_3_related_checks(
@@ -133,6 +134,21 @@ def test_a4_a17_t7_e13_a12_the_agent_cannot_close_an_uncertain_operation_and_3_r
     ]
     assert index.coverage.total == len(load_rules()) + 1
     assert index.coverage.returned == 25
+
+
+def test_guide_gives_a_write_kinds_fields_and_names_the_kinds_when_the_id_is_unknown(
+    app: App,
+) -> None:
+    # A kind whose fields pass the reply limit would be replaced by reply.too_large.
+    for kind in intent_kinds():
+        reply = app.call("guide", {"id": kind})
+        assert reply.ok, (kind, reply.error)
+        assert reply.data.rules[0].text == intent_fields(kind)
+    nested = "event.recurrence.frequency (daily|weekly|monthly|yearly, required)"
+    assert nested in str(intent_fields("calendar.create"))
+    unknown = app.call("guide", {"id": "calendar.recurrence"})
+    # The fix is cut at its length limit, so a new kind could silently drop off the end.
+    assert all(kind in unknown.error.fix for kind in intent_kinds())
 
 
 def test_start_asks_each_source_for_its_health_once(app: App, seed: Any, fake: Any) -> None:
