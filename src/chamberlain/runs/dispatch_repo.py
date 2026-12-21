@@ -108,12 +108,3 @@ def started_for_session(db: sqlite3.Connection, session: str) -> Dispatch | None
         (session,),
         _dispatch,
     )
-
-
-def started_by_token(db: sqlite3.Connection, token: str) -> Dispatch | None:
-    return fetch_one(
-        db,
-        "SELECT * FROM pass_dispatches WHERE token = ? AND state = 'started'",
-        (token,),
-        _dispatch,
-    )

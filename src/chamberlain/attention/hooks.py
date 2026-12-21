@@ -31,7 +31,6 @@ from chamberlain.runs.dispatch import guard_start, session_zone
 from chamberlain.runs.stages import OWNER_GROUP
 from chamberlain.schema.base import Model, ToolName
 from chamberlain.schema.envelope import GuidanceItem, NextStep, Notice, Reply
-from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.schema.registry import ToolSpec
 from chamberlain.schema.safelog import log_failure
 from chamberlain.schema.tools import NextRequest, StartRequest, ToolRequest
@@ -103,15 +102,16 @@ class AttentionHooks:
         ):
             raise sessions.stop_error()
         if ctx.dispatch_passes and row is not None and row.purpose == "scheduled" and row.ended_at:
-            raise ChamberlainError(
-                ErrorCode.OPERATION_ALREADY_SETTLED, "This scheduled session ended. Stop this pass."
-            )
+            raise sessions.pass_stop("This scheduled session ended. Stop this pass.")
 
     def resolve_session(self, ctx: Context, request: ToolRequest) -> str | None:
         """A later stage of a scheduled pass may name the pass's dispatch code instead of the
-        session; the session that code started is found here, before any other check."""
+        session; the session that code started is found here, before any other check. A code whose
+        `start` was refused still gets its queued later stages, which must stop."""
         if isinstance(request, NextRequest) and request.scheduled_dispatch is not None:
-            attempt = dispatch_repo.started_by_token(ctx.db, request.scheduled_dispatch)
+            attempt = dispatch_repo.find(ctx.db, request.scheduled_dispatch)
+            if attempt is not None and attempt.state != "started":
+                raise sessions.pass_stop("No pass was started with this scheduled_dispatch.")
             return None if attempt is None else attempt.session
         return None
 
