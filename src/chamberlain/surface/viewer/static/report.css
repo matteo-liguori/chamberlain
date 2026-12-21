@@ -7,9 +7,11 @@
 .report-status { margin: 0.4rem 0; font-size: 0.92rem; }
 .upkeep-line { margin: 0.4rem 0; }
 
-/* Read aloud. The buttons stay in reach while the report scrolls; the passage being read is marked. */
-.read-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.8rem; position: sticky; top: 0; z-index: 1; padding: 0.5rem 0; background: var(--panel); }
-.full-screen .read-bar { top: -1rem; }
+/* Read aloud. While it reads, the buttons stay in reach as the report scrolls, and the passage
+   being read is marked. */
+.read-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.8rem; padding: 0.5rem 0; background: var(--panel); }
+.read-bar.active { position: sticky; top: 0; z-index: 1; }
+.full-screen .read-bar.active { top: -1rem; }
 .full-screen.report-panel .read-bar { background: var(--bg); }
 .read-bar[hidden], .read-bar [hidden] { display: none; }
 .read-bar .act { margin: 0; }

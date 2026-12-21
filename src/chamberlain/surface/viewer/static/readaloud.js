@@ -103,6 +103,7 @@
       state = next;
       play.textContent = state === "playing" || state === "loading" ? "Pause" : state === "paused" ? "Resume" : "Read aloud";
       stopButton.hidden = state === "idle";
+      node.classList.toggle("active", state !== "idle");
     }
 
     function mark(next) {
