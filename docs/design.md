@@ -27,7 +27,7 @@ notice is not worth its risk.
 | --- | --- |
 | `start` | Opens or resumes a session. Says what time it is, which sources are unhealthy, what work is open, what waits for the owner. |
 | `next` | Returns the next work items and marks finished ones handled. Drives staged passes. |
-| `guide` | Returns one guidance rule by id, or the index. |
+| `guide` | Returns one guidance rule by id, a write kind's fields (`guide mail.move`), or the index. |
 | `find` | Searches mail, events, contacts, cards and notes in bounded pages. |
 | `open` | Opens one item: a message, attachment, event, contact or card. |
 | `keep` | Stores a card note, a fact, a file, a calendar label or a pair decision. |
