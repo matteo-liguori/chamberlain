@@ -206,7 +206,8 @@ class Hooks(Protocol):
 
     def resolve_session(self, ctx: Context, request: ToolRequest) -> str | None:
         """The session a request names without giving its handle (a later stage of a scheduled
-        pass, by its dispatch code), or None."""
+        pass, by its dispatch code), or None. Raises the stop error for a code that started
+        no pass."""
         ...
 
     def tick(self, ctx: Context) -> None:

@@ -110,9 +110,9 @@ class AttentionHooks:
         `start` was refused still gets its queued later stages, which must stop."""
         if isinstance(request, NextRequest) and request.scheduled_dispatch is not None:
             attempt = dispatch_repo.find(ctx.db, request.scheduled_dispatch)
-            if attempt is not None and attempt.state != "started":
+            if attempt is None or attempt.state != "started":
                 raise sessions.pass_stop("No pass was started with this scheduled_dispatch.")
-            return None if attempt is None else attempt.session
+            return attempt.session
         return None
 
     def tick(self, ctx: Context) -> None:

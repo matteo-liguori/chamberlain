@@ -412,6 +412,9 @@ def test_cross_zone_dispatch_token_expires_at_schedule_midnight(tmp_path: Path) 
         assert later.error is not None
         assert "no more Chamberlain calls" in rejected.error.fix
         assert later.error.fix == rejected.error.fix
+        dropped = app.call("next", {"scheduled_dispatch": "0" * 32})  # no record of the code
+        assert dropped.error is not None
+        assert dropped.error.fix == rejected.error.fix
         run_tick(app)
         assert dispatch.tick(ctx, days) is None
         assert len(codex.sent) == 1
