@@ -66,6 +66,7 @@ from chamberlain.writes.render import (
     grant_summary,
     grant_title,
 )
+from chamberlain.writes.send_rules import SendRules, send_rules
 from chamberlain.writes.transitions import build_receipt, move_operation
 
 log = logging.getLogger("chamberlain.writes")
@@ -558,16 +559,23 @@ class Engine:
         else:
             grant = None if decision.grant is None else repo.get_grant(self.db, decision.grant)
         text, cut = kinds.describe_write(intent, self.located(op))
+        ready = isinstance(decision, Allow)
+        against = SendRules(None, None)
+        if isinstance(intent, MailSend) and decision is not None:  # Still to be sent.
+            used = grant if ready else None
+            against = send_rules(self.ctx, intent, op.card, ready=ready, used=used)
         return Proposal(
             operation=op,
             grant=grant,
             state=op.state,
             requirement=decision.requirement if isinstance(decision, Deny) else Requirement.NONE,
-            ready=isinstance(decision, Allow),
+            ready=ready,
             content_sha256=op.intent_sha256,
             preview=text,
             truncated=cut,
             origin=op.handle,
+            card_rules=against.card_rules,
+            permission=against.permission,
         )
 
     def _existing(

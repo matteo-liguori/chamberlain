@@ -349,3 +349,19 @@ def test_the_live_test_confirms_only_its_own_marked_reply_to_the_owner(rig: Writ
     assert own_test_grant(app, grant_for(to=(OWNER,), subject=marked))
     assert not own_test_grant(app, grant_for(to=(OWNER,), subject="Real reply"))
     assert not own_test_grant(app, grant_for(to=("stranger@example.org",), subject=marked))
+
+
+def test_a_send_shows_the_card_rules_and_the_permission_that_covers_it(rig: WriteRig) -> None:
+    action = owner_action(rig)
+    card = str(action_row(rig, action)["card"])
+    cards = CardService(rig.db, rig.clock)
+    cards.update(card, cards.view(card).version, {"rules": "Keep it to the dates."})
+    grant = rig.standing_grant(("friend@example.org",))
+    set_aside = held(rig, action).proposal
+    assert set_aside.card_rules == "Keep it to the dates."
+    assert set_aside.permission is not None
+    assert grant.handle in set_aside.permission
+    assert "still needs approval" in set_aside.permission
+    uncovered = rig.engine().propose_intent(rig.send(to=("stranger@example.org",)))
+    assert uncovered.card_rules is None
+    assert uncovered.permission == "No standing permission covers this send."

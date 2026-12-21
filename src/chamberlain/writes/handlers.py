@@ -34,6 +34,8 @@ def _propose_response(proposal: Proposal) -> ProposeResponse:
         state=proposal.state,
         requirement=proposal.requirement,
         ready=proposal.ready,
+        card_rules=proposal.card_rules,
+        permission=proposal.permission,
         content_sha256=proposal.content_sha256,
         preview=Content(
             origin=proposal.origin,

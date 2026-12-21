@@ -3,10 +3,10 @@
 Raised by the owner while using the assistant day to day.
 Add new items at the top; remove one when it ships.
 
-- Send previews should show the linked card's sending rules and the applicable standing
-  permission's scope and conditions alongside the draft. The rules should contain no examples.
-  Before sending, the assistant should check every sentence and attachment against those rules
-  and what the recipient needs, and remove unnecessary content.
+Shipped 21 Dec 2026:
+- Send previews, in the viewer and in the `propose` reply, show the linked card's rules and the
+  standing permission that covers the send, or that none does. Guidance asks the assistant to
+  check every sentence and attachment against them and what the recipient needs, and cut the rest.
 
 Shipped 13 Dec 2026:
 - Test activity stays out of routine passes: daily operation skips live-test mail that lands in

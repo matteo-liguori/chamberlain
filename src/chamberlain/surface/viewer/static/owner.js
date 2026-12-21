@@ -68,6 +68,8 @@
       var body = el("textarea", { class: "draft-body", "aria-label": label, spellcheck: "true" });
       body.value = state.text;
       node.appendChild(el("pre", { class: "draft-headers", text: ask.headers }));
+      if (ask.card_rules) node.appendChild(el("pre", { class: "draft-headers muted", text: "Card rules:\n" + ask.card_rules }));
+      if (ask.permission) node.appendChild(el("pre", { class: "draft-headers muted", text: ask.permission }));
       node.appendChild(el("label", {}, label, body));
       var readText = function () { return state.text; };
       body.addEventListener("input", function () {

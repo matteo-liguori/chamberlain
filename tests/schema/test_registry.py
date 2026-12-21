@@ -44,6 +44,8 @@ HARNESS_OR_USER_TEXT = frozenset(
         "goal",
         "position",
         "rules",
+        "card_rules",  # a card's own `rules`
+        "permission",  # harness wording around a scope the owner confirms
         "recognise",
         "outcome",
         "reason",
