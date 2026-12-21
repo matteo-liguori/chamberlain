@@ -133,11 +133,15 @@ def select(
     remaining = budget
     full: list[Chosen] = []
     pointers: list[Chosen] = []
-    for chosen in urgent + ordinary:
+    ranked = urgent + ordinary
+    for at, chosen in enumerate(ranked):
         size = len(chosen.rule.text)
+        # A rule taken whole leaves room for one pointer while others wait: a rule tied to an
+        # event that does not fit is otherwise never shown, as the event does not come again.
+        reserve = GUIDANCE_POINTER_COST if at + 1 < len(ranked) and not pointers else 0
         if chosen.rule.id in OUTSIDE_BUDGET and size <= INLINE_MAX:
             full.append(chosen)  # the owner's own words, whole and free of the budget (A-28)
-        elif size <= remaining and size <= RULE_MAX_CHARS:
+        elif size <= remaining - reserve and size <= RULE_MAX_CHARS:
             full.append(chosen)
             remaining -= size
         elif len(pointers) < GUIDANCE_POINTERS_MAX and remaining >= GUIDANCE_POINTER_COST:
