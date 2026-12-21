@@ -6,6 +6,8 @@
 (function () {
   var V = window.ChamberlainViewer;
   if (!V) return;
+  // An external voice may take up to 90 seconds before the built-in one stands in (readaloud/server.py).
+  var SPEAK_TIMEOUT_MS = 120000;
   var el = V.el;
   var CHUNK_CHARS = 400; // short pieces start quickly; chamberlain.readaloud.MAX_CHARS is the limit
   var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August",
@@ -165,7 +167,8 @@
       say("Getting the voice ready…");
 
       function fetchPiece(i) {
-        return V.api("POST", "/api/read-aloud/speak", { text: list[i].text, speed: speed.value, voice: voice.value })
+        var ask = JSON.stringify({ text: list[i].text, speed: speed.value, voice: voice.value });
+        return V.api("POST", "/api/read-aloud/speak", ask, { type: "application/json", timeout: SPEAK_TIMEOUT_MS })
           .then(function (reply) {
             return context.decodeAudioData(decode(reply.audio)).then(function (sound) {
               return { sound: sound, notice: reply.notice };

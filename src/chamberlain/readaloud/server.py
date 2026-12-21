@@ -16,8 +16,9 @@ log = logging.getLogger(__name__)
 
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
 CONNECT_SECONDS = 2.0
-READ_SECONDS = 30.0
-"""With the built-in voice's turn after it, still inside the 45 seconds the page waits."""
+READ_SECONDS = 90.0
+"""A big voice on a graphics card can take a minute over a long passage; with the built-in
+voice's turn after it, still inside the `SPEAK_TIMEOUT_MS` the page waits."""
 MAX_WAV_BYTES = 50_000_000
 
 
