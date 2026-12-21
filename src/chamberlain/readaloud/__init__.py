@@ -1,7 +1,8 @@
 """Read aloud for the viewer: the shared interface between the viewer and a voice.
 
 The viewer sends a few sentences of the report at a time and gets back a WAV to play. The voice
-runs on this computer; nothing here sends text or audio anywhere else.
+runs on this computer, built in (`engine.py`) or the owner's own tool (`server.py`); nothing here
+sends text or audio anywhere else.
 """
 
 from dataclasses import dataclass
@@ -30,14 +31,18 @@ class ReadAloudStatus:
     """A plain sentence for the owner when something needs doing or went wrong."""
 
 
-class ReadAloudEngine(Protocol):
+class Speaker(Protocol):
+    def speak(self, text: str, speed: float) -> bytes:
+        """A WAV of `text`. Raises ChamberlainError for owner-facing failures (no runtime,
+        voice not ready or not answering, nothing or too much to say)."""
+        ...
+
+
+class ReadAloudEngine(Speaker, Protocol):
+    """The built-in voice, which Chamberlain also downloads."""
+
     def status(self) -> ReadAloudStatus: ...
 
     def start_download(self) -> ReadAloudStatus:
         """Start the one-time voice download in the background; idempotent."""
-        ...
-
-    def speak(self, text: str, speed: float) -> bytes:
-        """A WAV of `text`. Raises ChamberlainError for owner-facing failures (no runtime,
-        voice not ready, nothing or too much to say)."""
         ...

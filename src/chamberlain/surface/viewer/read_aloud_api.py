@@ -1,8 +1,10 @@
 """Read aloud on the report: status, the one-time voice download and speaking a passage.
 
-The voice is `chamberlain.readaloud`'s `ReadAloudEngine`; its runtime is optional and loaded
-only when first used. The page sends the text it is showing, so speaking never touches the
-store and is served off the server thread, like a transcription (see `server.py`).
+The built-in voice is `chamberlain.readaloud`'s `ReadAloudEngine`; its runtime is optional and
+loaded only when first used. The owner may name a speech server of their own on this computer
+instead (`viewer.read_aloud_server`); when it fails, the built-in voice reads the passage. The
+page sends the text it is showing, so speaking never touches the store and is served off the
+server thread, like a transcription (see `server.py`).
 """
 
 import base64
@@ -11,8 +13,10 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from chamberlain.readaloud import SPEEDS, ReadAloudEngine, ReadAloudStatus
+from chamberlain.connections.load import load_connections
+from chamberlain.readaloud import SPEEDS, ReadAloudEngine, ReadAloudStatus, Speaker
 from chamberlain.readaloud.engine import LocalReadAloud
+from chamberlain.readaloud.server import ServerReadAloud
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.surface.viewer.routes import Request
 
@@ -26,6 +30,20 @@ def local_voice(
     return LocalReadAloud(data_root, wrap=wrap)
 
 
+def external_voice(data_root: Path) -> Callable[[], Speaker | None]:
+    """The owner's own speech server as the profile names it now; None when it names none."""
+
+    def named() -> Speaker | None:
+        viewer = load_connections(data_root).viewer
+        if viewer.read_aloud_server is None:
+            return None
+        return ServerReadAloud(
+            viewer.read_aloud_server, viewer.read_aloud_model, viewer.read_aloud_voice
+        )
+
+    return named
+
+
 def _reply(status: ReadAloudStatus, available: bool = True) -> dict[str, Any]:
     return {**asdict(status), "available": available}
 
@@ -36,8 +54,13 @@ def _unavailable() -> dict[str, Any]:
 
 
 class ReadAloudAPI:
-    def __init__(self, engine: ReadAloudEngine | None) -> None:
+    def __init__(
+        self,
+        engine: ReadAloudEngine | None,
+        external: Callable[[], Speaker | None] = lambda: None,
+    ) -> None:
         self._engine = engine
+        self._external = external
 
     def status(self, request: Request) -> dict[str, Any]:
         return _unavailable() if self._engine is None else _reply(self._engine.status())
@@ -46,12 +69,32 @@ class ReadAloudAPI:
         return _unavailable() if self._engine is None else _reply(self._engine.start_download())
 
     def speak(self, request: Request) -> dict[str, Any]:
-        """`POST /api/read-aloud/speak` (`{"text": ..., "speed": "slow"}`): a WAV, base64."""
+        """`POST /api/read-aloud/speak` (`{"text": ..., "speed": "slow", "voice": "server"}`): a
+        WAV, base64, with a `notice` when the built-in voice stood in for the external one."""
         if self._engine is None:
             raise ChamberlainError(ErrorCode.SOURCE_UNAVAILABLE, UNAVAILABLE)
         text = request.json.get("text")
         speed = request.json.get("speed", "normal")
-        if not isinstance(text, str) or speed not in SPEEDS:
-            raise ChamberlainError(ErrorCode.REQUEST_INVALID, "Send text and a reading speed.")
-        wav = self._engine.speak(text, SPEEDS[speed])
-        return {"audio": base64.b64encode(wav).decode("ascii")}
+        voice = request.json.get("voice", "cori")
+        if not isinstance(text, str) or speed not in SPEEDS or voice not in ("cori", "server"):
+            raise ChamberlainError(
+                ErrorCode.REQUEST_INVALID, "Send text, a reading speed and a voice."
+            )
+        if voice == "cori":
+            return _audio(self._engine.speak(text, SPEEDS[speed]))
+        try:
+            external = self._external()
+            if external is not None:
+                return _audio(external.speak(text, SPEEDS[speed]))
+        except ChamberlainError as failure:
+            try:
+                wav = self._engine.speak(text, SPEEDS[speed])
+            except ChamberlainError:
+                raise failure from None
+            notice = f"{failure.message.rstrip('.')}; Cori is reading instead."
+            return {**_audio(wav), "notice": notice}
+        return _audio(self._engine.speak(text, SPEEDS[speed]))  # no server named any more
+
+
+def _audio(wav: bytes) -> dict[str, Any]:
+    return {"audio": base64.b64encode(wav).decode("ascii")}

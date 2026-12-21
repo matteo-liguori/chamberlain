@@ -30,7 +30,12 @@ from chamberlain.surface.agent.runtime import show_desktop
 from chamberlain.surface.viewer import presence
 from chamberlain.surface.viewer.app import ViewerApp
 from chamberlain.surface.viewer.dictation_api import TRANSCRIBE_PATH, DictationAPI, local_engine
-from chamberlain.surface.viewer.read_aloud_api import SPEAK_PATH, ReadAloudAPI, local_voice
+from chamberlain.surface.viewer.read_aloud_api import (
+    SPEAK_PATH,
+    ReadAloudAPI,
+    external_voice,
+    local_voice,
+)
 from chamberlain.surface.viewer.restart import Activity, SelfRestart
 from chamberlain.wiring.router import policy_of
 from chamberlain.wiring.startup import open_app
@@ -156,7 +161,9 @@ class Viewer:
                 origin=self.origin,
                 policy=self._policy,
                 dictation=DictationAPI(local_engine(self._data_root, activity.wrap)),
-                read_aloud=ReadAloudAPI(local_voice(self._data_root, activity.wrap)),
+                read_aloud=ReadAloudAPI(
+                    local_voice(self._data_root, activity.wrap), external_voice(self._data_root)
+                ),
                 restart=self._restart,
                 activity=activity,
             )

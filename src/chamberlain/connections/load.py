@@ -176,7 +176,7 @@ def set_agent(data_root: Path, agent: str) -> bool:
     return True
 
 
-VIEWER_PREFERENCES = ("voice", "theme", "reading_speed")
+VIEWER_PREFERENCES = ("voice", "theme", "reading_speed", "read_aloud")
 """The only `viewer:` settings the viewer page may change; the others are the owner's to edit."""
 
 
