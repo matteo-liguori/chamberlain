@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 
 from chamberlain.app.context import Context
 from chamberlain.attention.repo import get_session, scheduled_pass_in_progress
-from chamberlain.attention.sessions import configured_zone
+from chamberlain.attention.sessions import configured_zone, pass_stop
 from chamberlain.domain.handles import HandleKind, new_handle
 from chamberlain.domain.timefmt import local_date, parse, ts
 from chamberlain.limits import SESSION_IDLE_HOURS
@@ -30,9 +30,7 @@ def guard_start(ctx: Context, request: StartRequest) -> None:
     if token is not None and (
         not enabled(ctx) or request.purpose != "scheduled" or request.resume is not None
     ):
-        raise ChamberlainError(
-            ErrorCode.OPERATION_ALREADY_SETTLED, "This scheduled dispatch cannot start."
-        )
+        raise pass_stop("This scheduled dispatch cannot start.")
     if not enabled(ctx) or request.purpose != "scheduled":
         return
     if token is not None:
@@ -43,9 +41,8 @@ def guard_start(ctx: Context, request: StartRequest) -> None:
         idle_edge = ts(ctx.clock.now() - timedelta(hours=SESSION_IDLE_HOURS))
         if row is not None and row.ended_at is None and row.last_seen_at >= idle_edge:
             return
-    raise ChamberlainError(
-        ErrorCode.OPERATION_ALREADY_SETTLED,
-        "Chamberlain controls scheduled passes for this profile. Stop this automation pass.",
+    raise pass_stop(
+        "Chamberlain controls scheduled passes for this profile. Stop this automation pass."
     )
 
 
@@ -176,10 +173,7 @@ def validate_start(ctx: Context, token: str, day: str | None) -> tuple[RunRow, D
         or not valid_start(ctx, run, attempt)
         or scheduled_pass_in_progress(ctx.db)
     ):
-        raise ChamberlainError(
-            ErrorCode.OPERATION_ALREADY_SETTLED,
-            "This scheduled dispatch can no longer start. Stop this pass.",
-        )
+        raise pass_stop("This scheduled dispatch can no longer start. Stop this pass.")
     return run, attempt
 
 

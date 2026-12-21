@@ -40,6 +40,9 @@ approve button ([known recipients](#known-recipients)).
 A send waits in **Needs you** as a draft: you can edit it and send it, or discard it. **Approve
 all** sends every draft shown, with no further question.
 
+Beside each draft are the rules of the card it belongs to and the standing permission that covers
+its recipients, or a line saying none does.
+
 Each click shows exactly what will happen (the recipients, subject, body, times)
 and approves only that. For a repeating event it also says how often it repeats and whether a
 change reaches "this date only" or "every date of the series". If the assistant changes one word, the permission no longer matches.

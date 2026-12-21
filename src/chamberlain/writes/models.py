@@ -182,3 +182,5 @@ class Proposal:
     preview: str
     truncated: bool
     origin: str
+    card_rules: str | None = None
+    permission: str | None = None

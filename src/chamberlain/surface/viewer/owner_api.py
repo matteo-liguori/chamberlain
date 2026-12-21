@@ -22,6 +22,7 @@ from chamberlain.writes.control import release_holds
 from chamberlain.writes.core import Engine
 from chamberlain.writes.models import GrantRow, OperationRow
 from chamberlain.writes.render import describe_intent
+from chamberlain.writes.send_rules import send_rules
 
 MAX_DRAFT_REQUEST = MAIL_BODY_MAX * 6 + 1024  # JSON escape per character, plus envelope
 
@@ -87,6 +88,7 @@ def _draft_card(ctx: Context, grant: GrantRow, op: OperationRow) -> dict[str, An
     related = _action_card(ctx, *parent) if parent else {}
     headers, _ = describe_intent(intent.model_copy(update={"body": ""}), limit=None, refs=op.refs())
     known = repo.known_recipients(ctx.db, op.source_id)
+    against = send_rules(ctx, intent, op.card, ready=False)
     return related | {
         "handle": grant.handle,
         "kind": "draft",
@@ -97,6 +99,8 @@ def _draft_card(ctx: Context, grant: GrantRow, op: OperationRow) -> dict[str, An
         "headers": headers,
         "body": intent.body,
         "body_format": intent.body_format,
+        "card_rules": against.card_rules,
+        "permission": against.permission,
         # Addresses the owner has never written to: the approve button warns of them (Q3).
         "new_recipients": sorted({a.lower() for a in recipients_of(intent)} - known),
     }

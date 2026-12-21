@@ -68,6 +68,16 @@ def stop_error() -> ChamberlainError:
     )
 
 
+def pass_stop(message: str) -> ChamberlainError:
+    """The stop decision for a scheduled pass that cannot run or go on. Its queued later stages
+    still reach the chat, so the fix covers them."""
+    return ChamberlainError(
+        ErrorCode.OPERATION_ALREADY_SETTLED,
+        message,
+        fix="End this turn. Make no more Chamberlain calls for this pass or its later stages.",
+    )
+
+
 def end_idle(db: sqlite3.Connection, clock: Clock) -> list[str]:
     """End sessions idle for `SESSION_IDLE_HOURS` and clean up old rows (A-10)."""
     cutoff = ts(clock.now() - timedelta(hours=SESSION_IDLE_HOURS))

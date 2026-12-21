@@ -1,4 +1,7 @@
-"""Write intents: the canonical, complete description of one write."""
+"""Write intents: the canonical, complete description of one write.
+
+Each field's `title` is its one-line meaning, which `guide <kind>` shows the agent (the tool
+schema it always carries leaves titles out)."""
 
 from enum import StrEnum
 from typing import Annotated, Literal, Self
@@ -41,27 +44,46 @@ Subject = Annotated[str, Field(max_length=500, pattern=r"^[^\r\n]*$")]
 class AttachmentRef(Model):
     """An attachment comes only from the artifact store, matched by hash (W-3)."""
 
-    artifact: ArtifactHandle
-    sha256: Sha256
-    filename: str = Field(min_length=1, max_length=200, pattern=r"^[^\\/\r\n]+$")
+    artifact: ArtifactHandle = Field(title="Stored item to attach, from keep.")
+    sha256: Sha256 = Field(title="That item's sha256.")
+    filename: str = Field(
+        min_length=1,
+        max_length=200,
+        pattern=r"^[^\\/\r\n]+$",
+        title="Name the reader sees.",
+    )
+
+
+_MAILBOX = "Mailbox, as start names it."
+_CALENDAR = "Calendar, as start names it."
+_DRAFT = "The saved draft."
+_DRAFT_HASH = "raw_sha256 from opening the draft."
+_EVENT = "The event's handle."
+_ETAG = "etag from opening the event."
+_SCOPE = (
+    "Repeating events only: occurrence (with its handle) or series (with view.series, the "
+    "series' handle)."
+)
 
 
 class _Compose(Model):
-    source: SourceId
-    to: tuple[EmailAddress, ...] = ()
-    cc: tuple[EmailAddress, ...] = ()
-    bcc: tuple[EmailAddress, ...] = ()
-    subject: Subject
-    body: str = Field(max_length=MAIL_BODY_MAX)
-    body_format: Literal["plain", "html"] = "plain"
-    attachments: tuple[AttachmentRef, ...] = ()
-    reply_to: MessageHandle | None = None
-    high_importance: bool = False
+    source: SourceId = Field(title=_MAILBOX)
+    to: tuple[EmailAddress, ...] = Field(default=(), title="Recipients.")
+    cc: tuple[EmailAddress, ...] = Field(default=(), title="Copied recipients.")
+    bcc: tuple[EmailAddress, ...] = Field(default=(), title="Hidden recipients.")
+    subject: Subject = Field(title="One line.")
+    body: str = Field(max_length=MAIL_BODY_MAX, title="The whole text.")
+    body_format: Literal["plain", "html"] = Field(default="plain", title="How body is written.")
+    attachments: tuple[AttachmentRef, ...] = Field(default=(), title="Stored items to attach.")
+    reply_to: MessageHandle | None = Field(default=None, title="Message this replies to.")
+    high_importance: bool = Field(default=False, title="Mark it important.")
     message_id: str | None = None
     """The RFC Message-ID. Assigned by the harness at propose time (W-2)."""
 
 
 class MailSend(_Compose):
+    """Needs at least one address in `to`, and a subject."""
+
     kind: Literal[IntentKind.MAIL_SEND] = IntentKind.MAIL_SEND
 
     @model_validator(mode="after")
@@ -79,22 +101,24 @@ class MailDraftSave(_Compose):
 
 class MailDraftUpdate(_Compose):
     kind: Literal[IntentKind.MAIL_DRAFT_UPDATE] = IntentKind.MAIL_DRAFT_UPDATE
-    draft: MessageHandle
-    expected_sha256: Sha256
+    draft: MessageHandle = Field(title=_DRAFT)
+    expected_sha256: Sha256 = Field(title=_DRAFT_HASH)
 
 
 class MailDraftDiscard(Model):
     kind: Literal[IntentKind.MAIL_DRAFT_DISCARD] = IntentKind.MAIL_DRAFT_DISCARD
-    source: SourceId
-    draft: MessageHandle
-    expected_sha256: Sha256
+    source: SourceId = Field(title=_MAILBOX)
+    draft: MessageHandle = Field(title=_DRAFT)
+    expected_sha256: Sha256 = Field(title=_DRAFT_HASH)
 
 
 class _MailBatch(Model):
     """One batch from one folder, including a batch of one."""
 
-    source: SourceId
-    messages: tuple[MessageHandle, ...] = Field(min_length=1, max_length=MOVE_BATCH_MAX)
+    source: SourceId = Field(title=_MAILBOX)
+    messages: tuple[MessageHandle, ...] = Field(
+        min_length=1, max_length=MOVE_BATCH_MAX, title="All from one folder."
+    )
     from_folder: str | None = None
     """Completed by the harness; every message of a batch must be in this one folder."""
 
@@ -111,8 +135,12 @@ class _MailBatch(Model):
 
 class MailMove(_MailBatch):
     kind: Literal[IntentKind.MAIL_MOVE] = IntentKind.MAIL_MOVE
-    to_folder: str = Field(min_length=1, validation_alias=AliasChoices("to_folder", "folder"))
-    mark_read: bool = False
+    to_folder: str = Field(
+        min_length=1,
+        validation_alias=AliasChoices("to_folder", "folder"),
+        title="Where they go.",
+    )
+    mark_read: bool = Field(default=False, title="Also mark them read.")
 
 
 class MailTrash(_MailBatch):
@@ -121,9 +149,11 @@ class MailTrash(_MailBatch):
 
 class MailMarkRead(Model):
     kind: Literal[IntentKind.MAIL_MARK_READ] = IntentKind.MAIL_MARK_READ
-    source: SourceId
-    messages: tuple[MessageHandle, ...] = Field(min_length=1, max_length=MARK_READ_MAX)
-    read: bool = True
+    source: SourceId = Field(title=_MAILBOX)
+    messages: tuple[MessageHandle, ...] = Field(
+        min_length=1, max_length=MARK_READ_MAX, title="The messages."
+    )
+    read: bool = Field(default=True, title="False marks them unread.")
 
 
 EventScope = Literal["occurrence", "series"]
@@ -133,39 +163,37 @@ whole series. A single event takes no scope."""
 
 class CalendarCreate(Model):
     kind: Literal[IntentKind.CALENDAR_CREATE] = IntentKind.CALENDAR_CREATE
-    source: SourceId
-    event: EventFields
+    source: SourceId = Field(title=_CALENDAR)
+    event: EventFields = Field(title="The new event.")
     uid: str | None = None
     """Assigned by the harness at propose time; the reconcile token (W-2)."""
 
 
 class CalendarUpdate(Model):
     kind: Literal[IntentKind.CALENDAR_UPDATE] = IntentKind.CALENDAR_UPDATE
-    source: SourceId
-    event_ref: CalendarEventHandle
-    expected_etag: str = Field(min_length=1)
-    event: EventFields
-    scope: EventScope | None = None
-    """Needed for a repeating event: `occurrence` with an occurrence's handle, `series` with
-    the series' handle (`view.series` on an occurrence). A single event takes none."""
+    source: SourceId = Field(title=_CALENDAR)
+    event_ref: CalendarEventHandle = Field(title=_EVENT)
+    expected_etag: str = Field(min_length=1, title=_ETAG)
+    event: EventFields = Field(title="The whole event as it should be, not only the changes.")
+    scope: EventScope | None = Field(default=None, title=_SCOPE)
 
 
 class CalendarDelete(Model):
     kind: Literal[IntentKind.CALENDAR_DELETE] = IntentKind.CALENDAR_DELETE
-    source: SourceId
-    event_ref: CalendarEventHandle
-    expected_etag: str = Field(min_length=1)
-    scope: EventScope | None = None
+    source: SourceId = Field(title=_CALENDAR)
+    event_ref: CalendarEventHandle = Field(title=_EVENT)
+    expected_etag: str = Field(min_length=1, title=_ETAG)
+    scope: EventScope | None = Field(default=None, title=_SCOPE)
 
 
 class CalendarRespond(Model):
     """Answer an invitation received: change only this calendar owner's own answer."""
 
     kind: Literal[IntentKind.CALENDAR_RESPOND] = IntentKind.CALENDAR_RESPOND
-    source: SourceId
-    event_ref: CalendarEventHandle
-    expected_etag: str = Field(min_length=1)
-    response: Literal["accepted", "tentative", "declined"]
+    source: SourceId = Field(title=_CALENDAR)
+    event_ref: CalendarEventHandle = Field(title=_EVENT)
+    expected_etag: str = Field(min_length=1, title=_ETAG)
+    response: Literal["accepted", "tentative", "declined"] = Field(title="The owner's answer.")
     organiser: EmailAddress | None = None
     """Who gets the answer. Completed by the harness from the stored event (W-1)."""
 
@@ -187,19 +215,18 @@ class OutsideAction(Model):
     as the owner (04-writes W-44). The harness never does it and never checks it (W-46)."""
 
     kind: Literal[IntentKind.OUTSIDE_ACTION] = IntentKind.OUTSIDE_ACTION
-    source: Literal["outside:owner"] = OUTSIDE_SOURCE  # pyright: ignore[reportAssignmentType]
-    where: OneLine = Field(min_length=1, max_length=80)
-    """The site, portal or app."""
-    what: OneLine = Field(min_length=1, max_length=300)
-    """What it will do, in plain words."""
-    enters: OneLine = Field(default="", max_length=300)
-    """What it will enter or submit."""
-    category: OutsideCategory
-    enters_password: bool
-    """A portal sign-in using a credential. Requires a matching standing permission."""
-    pays: bool
-    accepts_terms: bool
-    """Payment and acceptance of terms are always done by the owner (W-45)."""
+    source: Literal["outside:owner"] = Field(  # pyright: ignore[reportAssignmentType]
+        OUTSIDE_SOURCE, title="Always this."
+    )
+    where: OneLine = Field(min_length=1, max_length=80, title="The site, portal or app.")
+    what: OneLine = Field(min_length=1, max_length=300, title="What it will do, in plain words.")
+    enters: OneLine = Field(default="", max_length=300, title="What it will enter or submit.")
+    category: OutsideCategory = Field(title="What sort of action.")
+    enters_password: bool = Field(
+        title="A portal sign-in with a credential; needs a matching standing permission."
+    )
+    pays: bool = Field(title="Payment is always done by the owner.")
+    accepts_terms: bool = Field(title="Accepting terms is always done by the owner.")
 
 
 MailIntent = (

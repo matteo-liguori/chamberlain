@@ -1,13 +1,14 @@
 """The tool list. The single source for CLI, MCP and syntax help."""
 
+import json
 import re
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any, get_args
 
 from pydantic import JsonValue, ValidationError
 
-from chamberlain.domain.intents import WriteIntent
+from chamberlain.domain.intents import HARNESS_COMPLETED_FIELDS, WriteIntent
 from chamberlain.schema import tools as t
 from chamberlain.schema.base import Model, ToolName
 from chamberlain.schema.envelope import NextStep
@@ -54,7 +55,7 @@ TOOLS: tuple[ToolSpec, ...] = (
     ),
     ToolSpec(
         _N.GUIDE,
-        "Return one guidance rule by ID, or the index of rules.",
+        "Return one guidance rule by ID, a write kind's fields (id mail.move), or the index.",
         t.GuideRequest,
         t.GuideResponse,
         needs_session=False,
@@ -146,6 +147,10 @@ def example_request(spec: ToolSpec, raw: Mapping[str, Any] | None = None) -> dic
 
 
 _FIELD_FIXES = {
+    (ToolName.KEEP, "reason"): (
+        "reason is one short line on why it is kept, needed by every kind but fact. For example "
+        'reason: "the plumber confirmed Tuesday by phone".'
+    ),
     (ToolName.NEXT, "handled"): (
         "handled takes the `event` handle (evt_...) of each work item you finished, for example "
         'handled: ["evt_..."]. Record mail with mail_decisions, not here.'
@@ -175,8 +180,9 @@ _PLAIN = {
 """Pydantic's error types in words, with the limit from its context; never the input."""
 
 _INTENT_HELP = frozenset({"missing", "extra_forbidden", "union_tag_invalid", "union_tag_not_found"})
-_HARNESS_FILLS = frozenset({"kind", "from_folder", "message_id"})
+_HARNESS_FILLS = HARNESS_COMPLETED_FIELDS | {"kind"}
 """Intent fields the agent never gives: the kind names itself, the harness completes the rest."""
+_HANDLE_PATTERN = re.compile(r"\^\(([a-z|]+)\)_")
 
 
 def _intents() -> dict[str, type[Model]]:
@@ -190,6 +196,67 @@ def _intents() -> dict[str, type[Model]]:
         else:
             pending.extend(get_args(item))
     return found
+
+
+def intent_kinds() -> list[str]:
+    return sorted(_intents())
+
+
+def intent_fields(kind: str) -> str | None:
+    """What `propose` takes for a write kind, one line a field, read from the intent's own
+    model; None when `kind` is not a write kind."""
+    model = _intents().get(kind)
+    if model is None:
+        return None
+    schema = model.model_json_schema()
+    about = " ".join((model.__doc__ or "").split())
+    head = f'Fields of the propose `intent` with kind "{kind}". {about}'.rstrip()
+    return "\n".join([head, *_field_lines(schema, schema.get("$defs", {}), "")])
+
+
+def _field_lines(node: dict[str, Any], defs: dict[str, Any], prefix: str) -> Iterator[str]:
+    for name, field in node["properties"].items():
+        if not prefix and name in _HARNESS_FILLS:
+            continue
+        value = _value_schema(field, defs)
+        if name in node.get("required", ()):
+            need = "required"
+        elif field.get("default") in (None, "", []):
+            need = "optional"
+        else:
+            need = f"default {json.dumps(field['default'])}"
+        yield f"{prefix}{name} ({_type_name(value, defs)}, {need}): {field['title']}"
+        if "properties" in value:
+            yield from _field_lines(value, defs, f"{prefix}{name}.")
+        elif "properties" in (item := _value_schema(value.get("items", {}), defs)):
+            yield from _field_lines(item, defs, f"{prefix}{name}[].")
+
+
+def _value_schema(node: dict[str, Any], defs: dict[str, Any]) -> dict[str, Any]:
+    """A field's JSON schema with "or null" and `$ref` followed."""
+    node = next((o for o in node.get("anyOf", ()) if o.get("type") != "null"), node)
+    ref = node.get("$ref")
+    return defs[ref.rsplit("/", 1)[1]] if ref else node
+
+
+def _type_name(node: dict[str, Any], defs: dict[str, Any]) -> str:
+    if "enum" in node:
+        return "|".join(node["enum"])
+    if "const" in node:
+        return str(node["const"])
+    kind = node.get("type")
+    if kind == "array":
+        return "list of " + _type_name(_value_schema(node["items"], defs), defs)
+    if node.get("format") == "date-time":
+        return "date-time with zone"
+    pattern = str(node.get("pattern", ""))
+    if handle := _HANDLE_PATTERN.match(pattern):
+        return f"{handle[1]}_ handle"
+    if "@" in pattern:
+        return "email"
+    if "{64}" in pattern:
+        return "sha256"
+    return {"string": "text", "boolean": "true|false", "integer": "number"}.get(str(kind), "object")
 
 
 def _intent_help(problem: str, loc: tuple[object, ...]) -> str:
@@ -257,7 +324,7 @@ def parse_request(spec: ToolSpec, raw: dict[str, Any]) -> t.ToolRequest:
             word = problem.split(maxsplit=1)[0].strip(",:")
             field = field or (word if word in spec.request.model_fields else None)
         elif problem == "string_pattern_mismatch":
-            found = re.match(r"\^\(([a-z|]+)\)_", str(first.get("ctx", {}).get("pattern", "")))
+            found = _HANDLE_PATTERN.match(str(first.get("ctx", {}).get("pattern", "")))
             prefixes = found[1].split("|") if found else []
             problem = (
                 "must be a handle starting " + " or ".join(f"{p}_" for p in prefixes)

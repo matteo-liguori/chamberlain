@@ -61,12 +61,22 @@ class Recurrence(Model):
     across a clock change. The harness fills it in when the agent leaves it out.
     """
 
-    frequency: Frequency
-    interval: int = Field(default=1, ge=1, le=RECURRENCE_INTERVAL_MAX)
-    weekdays: tuple[Weekday, ...] = ()
-    until: Timestamp | None = None
-    count: int | None = Field(default=None, ge=1, le=RECURRENCE_COUNT_MAX)
-    zone: str | None = Field(default=None, max_length=RECURRENCE_ZONE_MAX)
+    frequency: Frequency = Field(title="Unit of the repeat.")
+    interval: int = Field(
+        default=1, ge=1, le=RECURRENCE_INTERVAL_MAX, title="Every this many units."
+    )
+    weekdays: tuple[Weekday, ...] = Field(default=(), title="Weekly only.")
+    until: Timestamp | None = Field(
+        default=None, title="Last start; or give count. With neither it never ends."
+    )
+    count: int | None = Field(
+        default=None, ge=1, le=RECURRENCE_COUNT_MAX, title="Number of dates; not with until."
+    )
+    zone: str | None = Field(
+        default=None,
+        max_length=RECURRENCE_ZONE_MAX,
+        title="Clock the times repeat on; filled in if omitted.",
+    )
 
     @field_validator("weekdays")
     @classmethod
@@ -95,17 +105,20 @@ class Recurrence(Model):
 class EventFields(Model):
     """What a calendar write sets. Part of the intent, so part of the hash."""
 
-    title: str = Field(min_length=1, max_length=300)
-    start: Timestamp
-    end: Timestamp
-    all_day: bool = False
-    location: str = Field(default="", max_length=300)
-    description: str = Field(default="", max_length=4000)
-    attendees: tuple[EmailAddress, ...] = ()
-    visibility: Literal["private"] | None = None
-    """Explicit private classification. Omit to keep the current or provider-default visibility."""
-    recurrence: Recurrence | None = None
-    """Set on a series (P-23). On a read it is the series' rule when it is a plain one."""
+    title: str = Field(min_length=1, max_length=300, title="Event name.")
+    start: Timestamp = Field(title="When it starts.")
+    end: Timestamp = Field(title="When it ends, not before start.")
+    all_day: bool = Field(default=False, title="Whole days.")
+    location: str = Field(default="", max_length=300, title="Where it is.")
+    description: str = Field(default="", max_length=4000, title="Notes on the event.")
+    attendees: tuple[EmailAddress, ...] = Field(
+        default=(), title="Guests; any makes it need the owner."
+    )
+    visibility: Literal["private"] | None = Field(
+        default=None, title="private to mark it so; omit to keep the current or default visibility."
+    )
+    recurrence: Recurrence | None = Field(default=None, title="Makes it a repeating event.")
+    """On a read it is the series' rule when it is a plain one (P-23)."""
 
     @model_validator(mode="after")
     def _ordered(self) -> Self:
