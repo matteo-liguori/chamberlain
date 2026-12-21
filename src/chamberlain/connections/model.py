@@ -144,6 +144,8 @@ class ViewerConfig(Model):
     """Where dictation turns speech into text; None until the owner chooses it in the viewer."""
     theme: Literal["system", "light", "dark"] | None = None
     """The viewer's colour theme; None follows the system. Written by the viewer's Theme switch."""
+    reading_speed: Literal["slow", "normal", "fast"] | None = None
+    """How fast the report is read aloud; None is normal. Written by the viewer's Speed choice."""
 
     @model_validator(mode="before")
     @classmethod

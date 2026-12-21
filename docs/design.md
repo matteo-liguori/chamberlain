@@ -64,6 +64,7 @@ All under `src/chamberlain/`.
 | `wiring/` | Assembles the running app from every feature: `open_app` (what every surface calls), the connector router built from the profile, the tool handlers and tick steps. The top of the import graph. |
 | `surface/` | The command line, the MCP server, the viewer, and the code that hands a pass to Codex or Claude. |
 | `dictation/` | Local speech to text for the viewer's chat box. |
+| `readaloud/` | Local text to speech that reads the report aloud in the viewer. |
 | `cleanup/` | Owner-chosen clean-up rules for old mail. |
 | `export/` | Exports a thread or card for the owner. |
 | `review/` | Watches what the agent does outside the tools and runs the review round. |
@@ -153,8 +154,9 @@ validates them. Changing a rule's text changes its hash: regenerate the lock fil
 
 `surface/viewer/` is a local web page for the owner, bound to loopback only. It is one page with
 no tabs: "Needs you" (held drafts, permissions to confirm, larger-card requests, the agent's
-asks), the report with Run now and Run again, the calendar, Cards (with Timeline and the standing
-Permissions) and chat with dictation and the pass agent's switch. Each section can fill the
+asks), the report with Run now, Run again and Read aloud, the calendar, Cards (with Timeline and the
+standing Permissions) and chat with dictation and the pass agent's switch. The look is for a dyslexic
+reader: cream and dark grey, large Verdana, open spacing, short left-aligned lines, no dark blocks. Each section can fill the
 window; Escape brings the page back. A note for the agent goes through chat. Its approval routes
 sit behind the request gate described in `docs/safety.md`. No tool the agent can call reaches
 them.

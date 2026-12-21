@@ -32,6 +32,10 @@ dictation = [
   "onnxruntime-directml>=1.24; sys_platform == 'win32'",
   "onnxruntime>=1.24; sys_platform != 'win32'",
 ]
+# Version 2 dropped the eSpeak pronunciation the voice needs.
+read-aloud = [
+  "sherpa-onnx>=1.13,<2",
+]
 
 [project.scripts]
 chamberlain = "chamberlain.surface.cli:main"

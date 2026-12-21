@@ -41,6 +41,7 @@ from chamberlain.surface.viewer import (
     owner_api,
     preferences_api,
     presence,
+    read_aloud_api,
     read_api,
     report_api,
     schedule_api,
@@ -77,6 +78,7 @@ STATIC_FILES: dict[str, tuple[str, str]] = {
     "/static/chat.js": ("chat.js", "text/javascript; charset=utf-8"),
     "/static/update.js": ("update.js", "text/javascript; charset=utf-8"),
     "/static/dictation.js": ("dictation.js", "text/javascript; charset=utf-8"),
+    "/static/readaloud.js": ("readaloud.js", "text/javascript; charset=utf-8"),
     "/static/page.css": ("page.css", "text/css; charset=utf-8"),
     "/static/vendor/temml.min.js": ("vendor/temml.min.js", "text/javascript; charset=utf-8"),
     "/static/markdown.js": ("markdown.js", "text/javascript; charset=utf-8"),
@@ -120,6 +122,7 @@ class ViewerApp:
         chat: chat_api.ChatAPI | None = None,
         passes: schedule_api.ManualPasses | None = None,
         dictation: dictation_api.DictationAPI | None = None,
+        read_aloud: read_aloud_api.ReadAloudAPI | None = None,
         restart: SelfRestart | None = None,
         activity: Activity | None = None,
         sign_ins: signin_api.SignIns | None = None,
@@ -136,6 +139,7 @@ class ViewerApp:
         )
         self._passes = passes or schedule_api.ManualPasses(self._chat.days, activity=self.activity)
         self._dictation = dictation or dictation_api.DictationAPI(None)
+        self._read_aloud = read_aloud or read_aloud_api.ReadAloudAPI(None)
         self._sign_ins = sign_ins or signin_api.SignIns(activity=self.activity)
         self._home = threading.get_ident()
         self._refused: queue.SimpleQueue[tuple[str, str]] = queue.SimpleQueue()
@@ -232,6 +236,10 @@ class ViewerApp:
                 body_limit=None,
                 body_types=dictation_api.WAV_TYPES,
             ),
+            # read aloud never touches the store either: the page sends the text it shows
+            route("GET", "/api/read-aloud", self._read_aloud.status),
+            route("POST", "/api/read-aloud/download", self._read_aloud.download),
+            route("POST", read_aloud_api.SPEAK_PATH, self._read_aloud.speak),
         ]
 
     def _api(

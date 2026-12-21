@@ -61,7 +61,8 @@ viewer:
   open_on_start: false           # open the viewer whenever an agent session starts (its own app window, reused)
   voice: local                   # dictation engine: local (on this computer) or browser; unset until you choose
   theme: system                  # system (default), light or dark
-  # voice and theme are the viewer's remembered choices: picking one in the viewer writes it here
+  reading_speed: normal          # read aloud on the report: slow, normal or fast
+  # voice, theme and reading_speed are the viewer's remembered choices: picking one writes it here
   # (your comments stay), so a new viewer launch on another port still has it.
 
 mail_sync:                       # how fresh Thunderbird's folders must be when mail is read

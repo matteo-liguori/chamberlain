@@ -93,6 +93,7 @@ def fetch_file(
     directory: Path,
     opener: Opener,
     advance: Callable[[int], None],
+    url: Callable[[str], str] = file_url,
 ) -> None:
     """Download one file beside its final name, verify it, then rename it into place."""
     directory.mkdir(parents=True, exist_ok=True)
@@ -104,7 +105,7 @@ def fetch_file(
     digest = hashlib.sha256()
     received = 0
     try:
-        with opener(file_url(file.name)) as source, pending.open("wb") as out:
+        with opener(url(file.name)) as source, pending.open("wb") as out:
             while chunk := source.read(_CHUNK):
                 received += len(chunk)
                 if received > file.size:

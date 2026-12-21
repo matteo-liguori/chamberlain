@@ -23,6 +23,7 @@ def test_viewer_scripts_parse_and_their_node_tests_pass() -> None:
         "chat.js",
         "update.js",
         "dictation.js",
+        "readaloud.js",
         "owner.js",
         "complex.js",
     ]:

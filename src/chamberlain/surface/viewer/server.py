@@ -30,6 +30,7 @@ from chamberlain.surface.agent.runtime import show_desktop
 from chamberlain.surface.viewer import presence
 from chamberlain.surface.viewer.app import ViewerApp
 from chamberlain.surface.viewer.dictation_api import TRANSCRIBE_PATH, DictationAPI, local_engine
+from chamberlain.surface.viewer.read_aloud_api import SPEAK_PATH, ReadAloudAPI, local_voice
 from chamberlain.surface.viewer.restart import Activity, SelfRestart
 from chamberlain.wiring.router import policy_of
 from chamberlain.wiring.startup import open_app
@@ -64,13 +65,13 @@ class _Server(WSGIServer):
             self.on_idle()
 
     def process_request(self, request: Any, client_address: Any) -> None:
-        """Serve a recording on its own thread; everything else, in turn, on the serving one.
+        """Serve speech work on its own thread; everything else, in turn, on the serving one.
 
-        The store belongs to the serving thread, so only the transcribe request, which never
-        touches it, moves off it: a minute of transcription then cannot stall the page or the
-        chat polling. If the request line cannot be read in time, serve it in turn as before.
+        The store belongs to the serving thread, so only transcribing a recording and speaking
+        a passage, which never touch it, move off it: a slow one then cannot stall the page or
+        the chat polling. If the request line cannot be read in time, serve it in turn as before.
         """
-        if _is_transcribe(request):
+        if _is_speech(request):
 
             def serve() -> None:
                 self._serve_apart(request, client_address)
@@ -90,16 +91,16 @@ class _Server(WSGIServer):
             self.shutdown_request(request)
 
 
-def _is_transcribe(request: Any) -> bool:
+def _is_speech(request: Any) -> bool:
     try:
         request.settimeout(REQUEST_TIMEOUT_SECONDS)
-        head = request.recv(len(_TRANSCRIBE_LINE), socket.MSG_PEEK)
+        head = request.recv(max(map(len, _SPEECH_LINES)), socket.MSG_PEEK)
     except OSError:
         return False
-    return bytes(head) == _TRANSCRIBE_LINE
+    return bytes(head).startswith(_SPEECH_LINES)
 
 
-_TRANSCRIBE_LINE = f"POST {TRANSCRIBE_PATH} ".encode("ascii")
+_SPEECH_LINES = tuple(f"POST {path} ".encode("ascii") for path in (TRANSCRIBE_PATH, SPEAK_PATH))
 
 
 class _Handler(WSGIRequestHandler):
@@ -155,6 +156,7 @@ class Viewer:
                 origin=self.origin,
                 policy=self._policy,
                 dictation=DictationAPI(local_engine(self._data_root, activity.wrap)),
+                read_aloud=ReadAloudAPI(local_voice(self._data_root, activity.wrap)),
                 restart=self._restart,
                 activity=activity,
             )

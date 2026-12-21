@@ -199,6 +199,8 @@
     var reportTools = el("div", { class: "heading-tools" }, dates);
     var reportHeading = el("div", { class: "section-heading" }, el("h2", { id: "reports-title", text: "Report" }), reportTools);
     var reports = el("section", { class: "report-panel", "aria-labelledby": "reports-title" }, reportHeading, body);
+    var reading = V.readAloud ? V.readAloud.control(current) : null;
+    if (reading) reports.insertBefore(reading.node, body);
     V.fullScreen(cards, needsHeading);
     V.fullScreen(reports, reportTools);
     var day = ""; // An empty selection follows today's report.
@@ -248,7 +250,11 @@
         history.replaceChildren.apply(history, older.map(V.drawReport));
         shownHistory = historyKey;
       }
-      if (shownDay !== data.day) earlier.open = false;
+      if (shownDay !== data.day) {
+        earlier.open = false;
+        if (reading) reading.stop();
+      }
+      if (reading) reading.node.hidden = !newest.length;
       shownDay = data.day;
       earlier.hidden = !older.length;
       noReport.hidden = !!(items.length || data.passes.length);

@@ -13,3 +13,14 @@ revision and verifies its checksums. Changes from the original: converted to ONN
 to 8-bit integers. It is run with
 [`onnx-asr`](https://github.com/istupakov/onnx-asr) (MIT) and
 [ONNX Runtime](https://github.com/microsoft/onnxruntime) (MIT).
+
+## Piper voice "cori" (optional read aloud)
+
+Chamberlain's optional read aloud (`pip install "chamberlain[read-aloud]"`, then a one-time
+download from inside the viewer) uses the **Piper** voice `en_GB-cori-medium`, made by Bryce
+Beattie from public-domain LibriVox recordings; its model card gives the dataset as public domain.
+
+The voice is fetched, not bundled: Chamberlain downloads the `sherpa-onnx` packaging of it from
+that project's GitHub releases and verifies its checksum. It is run with
+[`sherpa-onnx`](https://github.com/k2-fsa/sherpa-onnx) 1.x (Apache-2.0), which includes
+[eSpeak NG](https://github.com/espeak-ng/espeak-ng) (GPL-3.0-or-later) for pronunciation.

@@ -6,7 +6,7 @@
   "use strict";
   var KEY = "chamberlain.viewer.theme";
   var CHOICES = [["system", "Match system"], ["light", "Light"], ["dark", "Dark"]];
-  var BAR = { light: "#ffffff", dark: "#222b27" };
+  var BAR = { light: "#fdf9ef", dark: "#2e2d29" };
   var root = document.documentElement;
   var query = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
 

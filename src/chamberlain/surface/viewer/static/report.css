@@ -1,11 +1,26 @@
 /* The report front page and the local event form. */
-.report-content { max-width: 60rem; line-height: 1.62; }
-.report-content .report-title { font-size: 1.5rem; margin: 0.2rem 0; }
-.report-block { margin: 1.1rem 0; }
+.report-content { max-width: var(--measure); line-height: 1.7; overflow-x: auto; }
+.report-content .report-title { font-size: 1.4rem; margin: 0.2rem 0; }
+.report-block { margin: 1.4rem 0; }
 .report-block h2 { font-size: 1.2rem; margin: 0.9rem 0 0.4rem; }
-.report-block table { min-width: 28rem; }
-.report-status { margin: 0.4rem 0; font-size: 0.9rem; }
+.report-block table { min-width: min(28rem, 100%); }
+.report-status { margin: 0.4rem 0; font-size: 0.92rem; }
 .upkeep-line { margin: 0.4rem 0; }
+
+/* Read aloud. While it reads, the buttons stay in reach as the report scrolls, and the passage
+   being read is marked. */
+.read-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.8rem; padding: 0.5rem 0; background: var(--panel); }
+.read-bar.active { position: sticky; top: 0; z-index: 1; }
+.full-screen .read-bar.active { top: -1rem; }
+.full-screen.report-panel .read-bar { background: var(--bg); }
+.read-bar[hidden], .read-bar [hidden] { display: none; }
+.read-bar .act { margin: 0; }
+.read-bar label { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--muted); }
+.read-bar select { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 0.4rem 0.6rem; }
+.read-bar p { flex-basis: 100%; }
+.read-bar p:empty { display: none; }
+.reading { background: var(--selected); color: var(--selected-ink); border-radius: 4px; scroll-margin-block: 6rem 2rem; }
+.voice-dialog .act + .act { margin-left: 0.4rem; }
 
 dialog [hidden] { display: none; }
 
