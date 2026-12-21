@@ -27,7 +27,7 @@ from chamberlain.limits import (
     OUTCOME_MAX,
 )
 from chamberlain.memory import repo
-from chamberlain.memory.artifacts import ArtifactService
+from chamberlain.memory.artifacts import ArtifactService, card_cannot_hold
 from chamberlain.memory.caps import NORMAL, Caps, caps_for, status_of
 from chamberlain.ports.clock import Clock
 from chamberlain.runs.repo import running_pass_for_session
@@ -540,8 +540,13 @@ class CardService:
         """A note belongs to one open action and dies with it (T-10)."""
         row = repo.get_action(self._db, action)
         if row is None:
+            if repo.get_card(self._db, action) is not None:
+                raise card_cannot_hold(self._db, action)
             raise ChamberlainError(
-                ErrorCode.ARTIFACT_NO_OWNER, "A note belongs to an open action.", field="owner"
+                ErrorCode.ARTIFACT_NO_OWNER,
+                "A note belongs to an open action.",
+                fix="Give the act_ handle of an open action as owner.",
+                field="owner",
             )
         if str(row["state"]) != "open":
             raise ChamberlainError(

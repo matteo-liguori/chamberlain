@@ -152,6 +152,23 @@ def _bad_import(message: str) -> ChamberlainError:
     return ChamberlainError(ErrorCode.REQUEST_INVALID, message, field="import_path")
 
 
+def card_cannot_hold(db: sqlite3.Connection, card: str) -> ChamberlainError:
+    """`artifact.no_owner` for the agent keeping an item or a note directly under a card."""
+    actions = [str(row["handle"]) for row in repo.open_actions(db, card)]
+    add = f"card {{op: add_action, card: {card}, action_fields: {{title: ...}}}}"
+    if actions:
+        more = f" (and {len(actions) - 3} more)" if len(actions) > 3 else ""
+        fix = f"Use an open action of this card as owner: {', '.join(actions[:3])}{more}. Or {add}."
+    else:
+        fix = f"This card has no open action. Add one, then use its act_ handle: {add}."
+    return ChamberlainError(
+        ErrorCode.ARTIFACT_NO_OWNER,
+        "A card cannot hold this; one of its actions can.",
+        fix=fix,
+        field="owner",
+    )
+
+
 @dataclass(frozen=True)
 class ArtifactInfo:
     handle: str
@@ -194,6 +211,8 @@ class ArtifactService:
         """
         kind = owner_kind_of(owner)
         if kind is OwnerKind.CARD and not internal:
+            if repo.owner_exists(self._db, kind.value, owner):
+                raise card_cannot_hold(self._db, owner)
             kind = None
         if kind is None or not repo.owner_exists(self._db, kind.value, owner):
             raise ChamberlainError(
