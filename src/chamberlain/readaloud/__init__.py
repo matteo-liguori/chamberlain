@@ -1,0 +1,43 @@
+"""Read aloud for the viewer: the shared interface between the viewer and a voice.
+
+The viewer sends a few sentences of the report at a time and gets back a WAV to play. The voice
+runs on this computer; nothing here sends text or audio anywhere else.
+"""
+
+from dataclasses import dataclass
+from typing import Literal, Protocol
+
+VoiceState = Literal["absent", "downloading", "ready", "failed"]
+
+MAX_CHARS = 1000
+"""Longest passage spoken in one request. The page sends less; the report is read in pieces."""
+SPEEDS = {"slow": 0.85, "normal": 1.0, "fast": 1.2}
+"""The owner's reading speeds (`viewer.reading_speed`)."""
+
+
+@dataclass(frozen=True)
+class ReadAloudStatus:
+    runtime: bool
+    """The optional voice runtime (`chamberlain[read-aloud]`) is installed."""
+    model: VoiceState
+    progress: float | None
+    """0.0 to 1.0 while downloading, otherwise None."""
+    size_bytes: int
+    """Download size, shown to the owner before they agree to it."""
+    name: str
+    source: str
+    message: str | None
+    """A plain sentence for the owner when something needs doing or went wrong."""
+
+
+class ReadAloudEngine(Protocol):
+    def status(self) -> ReadAloudStatus: ...
+
+    def start_download(self) -> ReadAloudStatus:
+        """Start the one-time voice download in the background; idempotent."""
+        ...
+
+    def speak(self, text: str, speed: float) -> bytes:
+        """A WAV of `text`. Raises ChamberlainError for owner-facing failures (no runtime,
+        voice not ready, nothing or too much to say)."""
+        ...

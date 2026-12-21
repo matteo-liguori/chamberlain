@@ -16,7 +16,8 @@ AGENTS_DIR = "agents"
 """The agents' working folders (`agents/claude`: the Claude pass agent's rules and tool config);
 kept by the storage sweeper."""
 MODELS_DIR = "models"
-"""Downloaded local models (the dictation speech model); kept by the storage sweeper."""
+"""Downloaded local models (dictation's speech model, the read-aloud voice); kept by the storage
+sweeper."""
 
 
 def is_link(info: os.stat_result) -> bool:

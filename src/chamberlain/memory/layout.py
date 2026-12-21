@@ -58,7 +58,7 @@ FILES: dict[str, tuple[str, ...]] = {
     ),
     "bridge/manifest": ("chamberlain_thunderbird_bridge.json",),
     "exports": ("*.zip",),  # export/thread.py; deleted after EXPORT_DAYS
-    MODELS_DIR: (),  # holds only dictation/, kept below
+    MODELS_DIR: (),  # holds only dictation/ and read-aloud/, kept below
     # surface/agent/claude.py: the Claude agent's working folder. It is also the agent's
     # current folder, so loose files it writes land here and are quarantined.
     AGENTS_DIR: (),
@@ -73,6 +73,7 @@ KEPT = (
     f"{RUN_DIR}/codex-fallback-*",  # surface/agent/app_server.py, a private turn's token folder
     "bridge/build",  # the add-on build's staging folder, removed after each build
     f"{MODELS_DIR}/dictation",  # dictation/model.py
+    f"{MODELS_DIR}/read-aloud",  # readaloud/engine.py
 )
 
 

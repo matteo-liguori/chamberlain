@@ -69,7 +69,7 @@ def test_startup_names_the_agent_and_needs_the_token(rig: Rig) -> None:
         "agents": {"codex": "Codex", "claude": "Claude"},
         "agent_name": "Codex",
         "model": CODEX_MODEL,
-        "preferences": {"voice": None, "theme": None},
+        "preferences": {"voice": None, "theme": None, "reading_speed": None},
     }
     assert rig.call("GET", "/api/startup", token="wrong").status == 403
 

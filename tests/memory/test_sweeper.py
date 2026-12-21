@@ -22,6 +22,7 @@ from chamberlain.memory.cards import CardService
 from chamberlain.memory.checks import storage_checks
 from chamberlain.memory.sweeper import SweepCrash, SweepHooks, daily_backup, rule_names, sweep
 from chamberlain.ports.clock import ManualClock
+from chamberlain.readaloud.engine import voices_dir
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.schema import get_state
 from chamberlain.writes.repo import audit_rows
@@ -193,6 +194,7 @@ def test_m25_the_fixed_layout_is_never_quarantined(ctx: Context) -> None:
     root = ctx.data_root
     for kept in (
         model_dir(root) / "encoder.onnx.part",
+        voices_dir(root) / "voice" / "tokens.txt",
         root / "run" / "viewer-browser" / "Default" / "cache",
         root / "agents" / "claude" / "loose.txt",
     ):

@@ -11,7 +11,7 @@
   border-radius: 8px;
   padding: 0.35rem 0.7rem;
 }
-#range { font-size: 1.1rem; font-weight: 650; margin-bottom: 0.65rem; }
+#range { font-size: 1.1rem; font-weight: 700; margin-bottom: 0.65rem; }
 #calendar { border: 1px solid var(--line); border-radius: 12px; overflow-x: auto; background: var(--panel); }
 #calendar.four { --columns: 4; }
 #calendar.week { --columns: 7; }
@@ -21,13 +21,13 @@
 .calendar-date:last-child, .calendar-day:last-child { border-right: 0; }
 .calendar-day { min-height: 7rem; }
 .calendar-date { border-bottom: 1px solid var(--line); }
-.calendar-date h3 { font-size: 0.87rem; }
-.calendar-date button { all: unset; cursor: pointer; font-weight: 600; font-size: 0.87rem; }
+.calendar-date h3 { font-size: 0.9rem; }
+.calendar-date button { all: unset; cursor: pointer; font-weight: 600; font-size: 0.9rem; }
 .calendar-date button:hover { text-decoration: underline; }
-.calendar-date[aria-current="date"] { color: var(--selected); box-shadow: inset 0 3px currentColor; }
-.has-report::after { content: " \25A4"; color: var(--muted); font-size: 0.75rem; }
+.calendar-date[aria-current="date"] { color: var(--selected-ink); background: var(--selected); box-shadow: inset 0 3px var(--selected-line); }
+.has-report::after { content: " \25A4"; color: var(--muted); font-size: 0.82rem; }
 .unchecked { background: var(--soft); }
-.day-note, .coverage { color: var(--muted); font-size: 0.82rem; }
+.day-note, .coverage { color: var(--muted); font-size: 0.85rem; }
 .coverage { margin: 0.65rem 0 1rem; }
 
 .tone-0 { --event-colour: var(--tone-0); }
@@ -38,7 +38,7 @@
 .tone-5 { --event-colour: var(--tone-5); }
 .tone-6 { --event-colour: var(--tone-6); }
 .tone-7 { --event-colour: var(--tone-7); }
-.colour-key { display: flex; flex-wrap: wrap; gap: 0.3rem 0.85rem; margin: 0 0 0.65rem; padding: 0; list-style: none; font-size: 0.8rem; color: var(--muted); }
+.colour-key { display: flex; flex-wrap: wrap; gap: 0.3rem 0.85rem; margin: 0 0 0.65rem; padding: 0; list-style: none; font-size: 0.85rem; color: var(--muted); }
 .colour-key li { display: inline-flex; align-items: center; gap: 0.3rem; }
 .colour-key li::before { content: ""; width: 0.75em; height: 0.75em; background: var(--event-colour, transparent); border-radius: 2px; }
 .colour-key .importance-key::before { border: 2px solid var(--important-outline); background: none; }
@@ -50,9 +50,10 @@
   background: color-mix(in srgb, var(--event-colour) 13%, var(--panel));
   border-radius: 4px;
   overflow-wrap: anywhere;
-  font-size: 0.82rem;
+  font-size: 0.85rem;
+  line-height: 1.45;
 }
-.event-time { color: var(--muted); font-size: 0.74rem; }
+.event-time { color: var(--muted); font-size: 0.8rem; }
 .calendar-bands { row-gap: 3px; }
 .calendar-bands:not(:empty) { padding-block: 5px; background: var(--soft); }
 .event-band {
@@ -64,11 +65,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  background: var(--event-colour);
-  color: var(--band-ink);
-  font-size: 0.79rem;
-  font-weight: 650;
-  line-height: 1.25;
+  background: color-mix(in srgb, var(--event-colour) 24%, var(--panel));
+  border-inline-start: 3px solid var(--event-colour);
+  color: var(--ink);
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.4;
 }
 .event-band.timed-band { background: transparent; color: var(--ink); border: 1px dashed var(--event-colour); }
 .milestone {
@@ -77,10 +79,11 @@
   padding: 0.35rem 0.45rem;
   text-align: left;
   border: 2px solid var(--orange);
+  color: var(--ink);
   border-radius: 6px;
   background: color-mix(in srgb, var(--orange-tint) 24%, var(--panel));
-  font-weight: 650;
-  font-size: 0.79rem;
+  font-weight: 600;
+  font-size: 0.85rem;
   overflow-wrap: anywhere;
 }
 .important-event {
@@ -111,12 +114,12 @@
 @keyframes appointment-glow { 50% { opacity: var(--pulse-peak); } }
 
 .report-panel { background: var(--panel); border: 1px solid var(--line); padding: clamp(0.85rem, 2vw, 1.6rem); border-radius: 12px; margin: 1.3rem 0; box-shadow: var(--shadow); }
-.report-content { line-height: 1.62; overflow-x: auto; }
 .report-content + .report-content { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--line); }
 .report-content :is(h1, h2, h3, p, ul, ol, table) { margin: 0.5rem 0 0.8rem; }
-.report-content h1 { font-size: 1.4rem; }
-.report-content h2 { font-size: 1.2rem; margin-top: 1rem; }
-.report-time { color: var(--muted); font-size: 0.9rem; }
+.report-content h1 { font-size: 1.35rem; }
+.report-content h2 { font-size: 1.2rem; margin-top: 1.4rem; }
+.report-content li { margin: 0.45rem 0; }
+.report-time { color: var(--muted); font-size: 0.92rem; }
 .error { background: var(--panel); border: 1px solid var(--warn); color: var(--warn); padding: 1rem; border-radius: 9px; margin-bottom: 1rem; }
 dialog { color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 15px; width: min(32rem, calc(100vw - 2rem)); padding: 1.2rem; }
 dialog::backdrop { background: #0006; }
@@ -137,7 +140,7 @@ dialog::backdrop { background: #0006; }
 .cat-home { --event-colour: var(--tone-6); }
 .local-event { border-inline-start-style: dashed; }
 .not-mine { outline: 2px dotted var(--event-colour); outline-offset: -2px; }
-.local-remove { font-size: 0.72rem; margin-top: 0.2rem; background: none; border: 1px solid var(--line); border-radius: 5px; color: var(--muted); }
-.dated-action { margin: 0.25rem 0; padding: 0.28rem 0.35rem; border-left: 2px solid var(--accent); background: var(--soft); font-size: 0.76rem; overflow-wrap: anywhere; }
+.local-remove { font-size: 0.8rem; margin-top: 0.2rem; background: none; border: 1px solid var(--line); border-radius: 5px; color: var(--muted); }
+.dated-action { margin: 0.25rem 0; padding: 0.28rem 0.35rem; border-left: 2px solid var(--accent); background: var(--soft); font-size: 0.85rem; overflow-wrap: anywhere; }
 .event-band.important-event { overflow: visible; }
 .event-band a, .calendar-event a { color: inherit; }

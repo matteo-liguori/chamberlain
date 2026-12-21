@@ -176,12 +176,12 @@ def set_agent(data_root: Path, agent: str) -> bool:
     return True
 
 
-VIEWER_PREFERENCES = ("voice", "theme")
+VIEWER_PREFERENCES = ("voice", "theme", "reading_speed")
 """The only `viewer:` settings the viewer page may change; the others are the owner's to edit."""
 
 
 def set_viewer_preferences(data_root: Path, choices: Mapping[str, str]) -> Path | None:
-    """Choose `viewer.voice` and `viewer.theme`: the one write path for what the viewer remembers
+    """Choose among `VIEWER_PREFERENCES`: the one write path for what the viewer remembers
     for the owner. All the choices are checked before any is written; a name or value the model
     refuses is `config.invalid` and the file stays as it was. Return the profile's path after a
     change."""
