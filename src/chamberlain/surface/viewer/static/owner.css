@@ -14,6 +14,8 @@
 }
 .owner-card .draft-body { min-height: 10rem; }
 .owner-card .draft-headers { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Card rules and the covering permission are sentences to read, so they keep the page’s own font. */
+.owner-card .draft-headers.muted { font: inherit; font-size: 0.95rem; }
 .owner-card .owner-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; }
 .owner-card .owner-actions progress { width: 4rem; }
 .owner-all:not([hidden]) { display: flex; align-items: center; gap: .4rem; margin: .5rem 0; }
