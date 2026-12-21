@@ -1,0 +1,11 @@
+id: send.review
+version: 1
+title: Checking a message before it goes
+when: {tool: propose, intent.kind: mail.send}
+text: >
+  Before it goes, check every sentence and attachment against card_rules,
+  permission and recipient needs; cut the rest (held send: replaces).
+  Card rules take no examples.
+max_chars: 180
+once_per: session
+priority: 59

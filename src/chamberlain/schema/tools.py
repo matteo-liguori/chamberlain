@@ -943,6 +943,10 @@ class ProposeResponse(Model):
     ready: bool
     content_sha256: Sha256
     preview: Content
+    card_rules: str | None = None
+    """mail.send: the linked card's rules. Check the draft against them."""
+    permission: str | None = None
+    """mail.send: the standing permission that covers it, or that none does."""
     opened_in_viewer: bool = False
     """The viewer was opened on this grant for the owner's click (a reply held in a chat)."""
     owner_card: GrantHandle | None = None
