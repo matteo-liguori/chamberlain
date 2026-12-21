@@ -1,11 +1,11 @@
 id: outside.act
-version: 3
+version: 4
 title: Acting outside these tools
 when: {tool: start}
 text: >
-  Before acting outside these tools to change something or act as the owner,
-  propose outside.action; it waits for the owner unless a standing permission
-  covers it. Never enter passwords or payment details, pay, or accept terms.
+  Propose outside.action before acting. Use a credential only for portal_read
+  under a matching standing permission. Describe it without including the secret.
+  Never enter payment details, pay, or accept terms.
 max_chars: 230
 once_per: session
 priority: 68

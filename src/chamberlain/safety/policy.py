@@ -92,7 +92,7 @@ OWNER_RULES: tuple[Rule, ...] = (
     ),
     Rule(
         "Acting outside Chamberlain's tools for you: a form, a portal, a website "
-        "(never a password, a payment or accepting terms)",
+        "(payments and accepting terms stay with you)",
         True,
         lambda f: f.reach is Reach.AS_OWNER,
     ),
@@ -151,8 +151,8 @@ STANDING: tuple[Cover, ...] = (
     ),
     Cover(
         (IntentKind.OUTSIDE_ACTION,),
-        "One place and the kinds of action named; never a confirmed submit (each one waits "
-        "for you), a password, payment or terms",
+        "One place and the kinds of action named, including credentials for portal sign-in. "
+        "Confirmed submits, payments and terms stay with you",
     ),
     Cover(
         (
@@ -234,7 +234,8 @@ def narrowness(scope: StandingScope) -> tuple[int, int, int]:
 
 NEVER_AND_SEVERAL = (
     "One standing permission can cover several calendars, or several mailboxes, with one click. "
-    "Entering a password, paying and accepting terms are never allowed, whatever is granted."
+    "Using a credential to sign in to read documents requires a matching standing permission. "
+    "Paying and accepting terms stay with you."
 )
 
 

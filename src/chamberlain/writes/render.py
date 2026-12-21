@@ -53,7 +53,7 @@ _VERB = {
 CATEGORY_WORDS = {
     OutsideCategory.FORM_FILL: "filling in a form (not sending it)",
     OutsideCategory.FORM_SUBMIT: "sending a form",
-    OutsideCategory.PORTAL_READ: "signing in to read something",
+    OutsideCategory.PORTAL_READ: "signing in to read documents, including entering a credential",
     OutsideCategory.DOWNLOAD: "downloading a document",
     OutsideCategory.FORM_SUBMIT_CONFIRMED: "sending, only after the owner confirms each time",
     OutsideCategory.OTHER: "something else",
@@ -167,10 +167,11 @@ def describe_intent(
         if intent.enters:
             lines.append(f"It will enter or submit: {intent.enters}")
         lines.append(f"Kind: {CATEGORY_WORDS[intent.category]}")
+        if intent.enters_password:
+            lines.append("Uses a sign-in credential under the matching standing permission.")
         lines.append(
             "Chamberlain does not do this and cannot check it: the assistant does it and says "
-            "afterwards what happened. It includes no password, no payment and no accepting "
-            "of terms."
+            "afterwards what happened. It includes no payment or acceptance of terms."
         )
     text = "\n".join(lines) + (("\n\n" + body) if body else "")
     if limit is not None and len(text) > limit:

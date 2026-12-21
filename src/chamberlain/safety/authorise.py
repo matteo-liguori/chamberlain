@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from chamberlain.domain.grants import ConfirmedVia, GrantKind, GrantState, Requirement
-from chamberlain.domain.intents import SENDS, MailMarkRead, WriteIntent
+from chamberlain.domain.intents import SENDS, MailMarkRead, OutsideAction, WriteIntent
 from chamberlain.safety.policy import (
     Facts,
     narrowness,
@@ -150,6 +150,8 @@ def _verdict(
     if grant.card is not None and grant.card != operation.card:
         return ErrorCode.GRANT_SCOPE_MISMATCH
     if grant.kind is GrantKind.ONE_OFF:
+        if isinstance(intent, OutsideAction) and intent.enters_password:
+            return ErrorCode.GRANT_SCOPE_MISMATCH
         if grant.content_sha256 != operation.intent_sha256:
             return ErrorCode.GRANT_CONTENT_MISMATCH
         if usage.live_uses.get(grant.handle, 0) >= 1:

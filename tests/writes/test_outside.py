@@ -111,7 +111,7 @@ def test_one_outside_action_by_the_owners_click_is_recorded_never_verified(rig: 
     assert "never reported" in pass_changes(rig)
 
 
-def test_a_password_a_payment_or_terms_are_refused_whatever_is_granted(rig: WriteRig) -> None:
+def test_form_password_payment_or_terms_are_refused_whatever_is_granted(rig: WriteRig) -> None:
     open_card(rig)
     standing_outside(rig)
     for flag in ("enters_password", "pays", "accepts_terms"):
@@ -133,6 +133,35 @@ def test_a_password_a_payment_or_terms_are_refused_whatever_is_granted(rig: Writ
         OutsideAction.model_validate(
             {"where": "x", "what": "y", "category": "other", "enters_password": False}
         )
+
+
+def test_portal_credential_requires_a_matching_standing_grant(rig: WriteRig) -> None:
+    open_card(rig)
+    other = "card_fedcba9876543210"
+    open_card(rig, other)
+    engine = rig.engine()
+    intent = outside(
+        category="portal_read",
+        what="Sign in to read a document",
+        enters="Saved date of birth",
+        enters_password=True,
+    )
+    standing_outside(rig)
+    with pytest.raises(ChamberlainError, match="matching standing permission"):
+        engine.propose_intent(intent, card=CARD)
+
+    grant = standing_outside(rig, categories={OutsideCategory.PORTAL_READ})
+    for request, card in (
+        (intent, other),
+        (intent.model_copy(update={"where": "Other portal"}), CARD),
+    ):
+        with pytest.raises(ChamberlainError, match="matching standing permission"):
+            engine.propose_intent(request, card=card)
+    proposal = engine.propose_intent(intent, card=CARD)
+    assert proposal.ready
+    assert proposal.operation is not None
+    assert "Uses a sign-in credential" in proposal.preview
+    assert engine.do(proposal.operation.handle).grant == grant
 
 
 def test_a_standing_outside_permission_is_one_click_one_card_and_ends_with_the_card(

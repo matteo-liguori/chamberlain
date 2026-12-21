@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Final
 
-from chamberlain.domain.intents import OutsideAction
+from chamberlain.domain.intents import OutsideAction, OutsideCategory
 from chamberlain.domain.operations import TERMINAL_STATES, OperationState
 from chamberlain.domain.timefmt import ts
 from chamberlain.safety.policy import intent_hash
@@ -22,7 +22,10 @@ def check_outside(engine: core.Engine, intent: OutsideAction, card: str | None) 
     owner_only = [
         words
         for words, flag in (
-            ("entering a password", intent.enters_password),
+            (
+                "entering a password outside a portal sign-in to read documents",
+                intent.enters_password and intent.category is not OutsideCategory.PORTAL_READ,
+            ),
             ("paying", intent.pays),
             ("accepting terms", intent.accepts_terms),
         )
@@ -38,7 +41,8 @@ def check_outside(engine: core.Engine, intent: OutsideAction, card: str | None) 
         )
         raise ChamberlainError(
             ErrorCode.REQUEST_INVALID,
-            "Passwords, payments and accepting terms are never done for the owner.",
+            "Only a portal sign-in to read documents can use a password. Payments and accepting "
+            "terms are always for the owner.",
             fix="Stop before that step and ask the owner to do it themselves.",
             field="intent",
             detail="owner-only-step",

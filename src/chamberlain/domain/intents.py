@@ -196,9 +196,10 @@ class OutsideAction(Model):
     """What it will enter or submit."""
     category: OutsideCategory
     enters_password: bool
+    """A portal sign-in using a credential. Requires a matching standing permission."""
     pays: bool
     accepts_terms: bool
-    """The three things only the owner does (W-45). Always stated; true is refused."""
+    """Payment and acceptance of terms are always done by the owner (W-45)."""
 
 
 MailIntent = (

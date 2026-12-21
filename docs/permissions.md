@@ -18,7 +18,7 @@ the code (`src/chamberlain/safety/policy.py`); paste in `policy.markdown()` when
 | Any standing permission | Your click in the viewer |
 | Sending mail, to anyone | Your approval in the viewer, or a standing permission |
 | A calendar change that tells someone else: an invitation, an answer to one, or changing or cancelling an event that has guests | Your approval in the viewer, or a standing permission |
-| Acting outside Chamberlain's tools for you: a form, a portal, a website (never a password, a payment or accepting terms) | Your approval in the viewer, or a standing permission |
+| Acting outside Chamberlain's tools for you: a form, a portal, a website (payments and accepting terms stay with you) | Your approval in the viewer, or a standing permission |
 | Everything else: drafts, filing, trash, mark read, your own calendar events | Nothing |
 
 | A standing permission for | May cover |
@@ -27,10 +27,10 @@ the code (`src/chamberlain/safety/policy.py`); paste in `policy.markdown()` when
 | `calendar.create`, `calendar.respond` | Exact addresses only, never a domain |
 | `calendar.update`, `calendar.delete` | Never covered |
 | `mail.move`, `mail.trash` | Named folders, alongside a send (alone it needs no permission) |
-| `outside.action` | One place and the kinds of action named; never a confirmed submit (each one waits for you), a password, payment or terms |
+| `outside.action` | One place and the kinds of action named, including credentials for portal sign-in. Confirmed submits, payments and terms stay with you |
 | `mail.mark_read`, `mail.draft_save`, `mail.draft_update`, `mail.draft_discard` | The account and the kind of write, alongside a send (alone it needs no permission) |
 
-One standing permission can cover several calendars, or several mailboxes, with one click. Entering a password, paying and accepting terms are never allowed, whatever is granted.
+One standing permission can cover several calendars, or several mailboxes, with one click. Using a credential to sign in to read documents requires a matching standing permission. Paying and accepting terms stay with you.
 <!-- /permission-table -->
 
 Your own addresses never count as someone else: an invitation between your own calendars needs
@@ -56,9 +56,10 @@ and what it will enter or submit.
   for one place and the kinds of action you allow (for example "fill in forms at the council
   portal"). You confirm it with one click in the viewer, which shows the pattern in plain words. If
   it names a card, it ends by itself when that card closes.
-- **Never allowed, whatever you grant:** entering a password, paying, or accepting terms. The
-  assistant must say it does none of these; if it says it would, the request is refused and
-  recorded. Those steps stay with you.
+- **Signing in to read documents:** entering a credential requires a matching standing
+  `portal_read` permission. The assistant describes the credential without including its value.
+- **Paying and accepting terms** stay with you. Chamberlain refuses and records requests for
+  those actions.
 - **Chamberlain cannot do these actions or check them.** The assistant does them and then reports
   what happened. Chamberlain records that report and marks it "reported by the assistant", never
   "verified". Every use appears in the pass report, on the viewer's timeline with its card, and on

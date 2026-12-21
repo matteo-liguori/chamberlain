@@ -36,11 +36,12 @@ kind missing there needs the owner. The boundary tests are in `tests/safety/`.
 - **New recipient.** A held draft to an address the owner has never written to says "New
   recipient" when its approve button is hovered. "Approve all" sends everything.
 
-## Never allowed
+## Credentials, payments and terms
 
-The agent never enters a password, makes a payment, or accepts terms, whatever is granted. An
-outside action must say it does none of these; if it says it would, it is refused and recorded.
-Those steps stay with the owner.
+An outside action declares whether it uses a credential, pays or accepts terms. Entering a
+credential is allowed for `portal_read` with a standing permission covering the exact portal and
+action, including any card restriction. The credential value belongs in the portal alone. Payments
+and acceptance of terms are refused and recorded. Those steps stay with the owner.
 
 ## Approval binds to the exact content
 

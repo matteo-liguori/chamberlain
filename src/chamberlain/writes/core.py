@@ -381,6 +381,17 @@ class Engine:
                 truncated=False,
                 origin=handle,
             )
+        if (
+            isinstance(intent, OutsideAction)
+            and intent.enters_password
+            and isinstance(decision, Deny)
+        ):
+            raise ChamberlainError(
+                decision.code,
+                "This portal sign-in needs a matching standing permission.",
+                fix="Ask for a standing portal_read permission for this site and card.",
+                field="intent",
+            )
         if isinstance(intent, MailSend):
             self.scan_before_storing(intent, handle, refs, decision)
         with transaction(self.db):
