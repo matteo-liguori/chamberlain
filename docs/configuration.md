@@ -62,8 +62,12 @@ viewer:
   voice: local                   # dictation engine: local (on this computer) or browser; unset until you choose
   theme: system                  # system (default), light or dark
   reading_speed: normal          # read aloud on the report: slow, normal or fast
-  # voice, theme and reading_speed are the viewer's remembered choices: picking one writes it here
-  # (your comments stay), so a new viewer launch on another port still has it.
+  read_aloud: cori               # read-aloud voice: cori (built in, default) or server
+  # read_aloud_server: http://127.0.0.1:8880   # an external voice (below); only you edit this
+  # read_aloud_model: tts-1      # the model and voice names that server expects (these are the
+  # read_aloud_voice: alloy      # names sent when unset)
+  # voice, theme, reading_speed and read_aloud are the viewer's remembered choices: picking one
+  # writes it here (your comments stay), so a new viewer launch on another port still has it.
 
 mail_sync:                       # how fresh Thunderbird's folders must be when mail is read
   fresh_minutes: 10              # a folder last synced longer ago is synced again (default 10)
@@ -124,6 +128,19 @@ pass's report is kept, the mail that pass was shown, handled and reported is mar
 mail no pass handled, is never touched. Each message is tried once; results are per message in the
 usual write record. `chamberlain import` sets both options from the old settings
 `filing_changes_read_state` and `reporting_marks_read`.
+
+### `read_aloud_server`: an external voice
+
+The viewer reads the report with Cori, a small voice on the CPU. An external voice is the owner's
+own tool; Chamberlain only sends text to it on this computer. Installing, starting and looking
+after it is up to you. Name its address and the report's Voice choice appears, with Cori and
+External.
+
+For each passage the viewer sends `POST <address>/v1/audio/speech`, the common OpenAI speech
+request (`model`, `input`, `voice`, `speed`, `response_format: wav`), and plays the WAV that comes
+back. Only an `http` address on 127.0.0.1, ::1 or localhost is accepted. If the server cannot be
+reached, answers with an error or sends nothing for 30 seconds, the page says so and Cori reads
+that passage, when Cori has been downloaded.
 
 ## `owner-instructions.yaml`: your own rules for the agent
 

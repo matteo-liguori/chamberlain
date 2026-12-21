@@ -146,6 +146,15 @@ class ViewerConfig(Model):
     """The viewer's colour theme; None follows the system. Written by the viewer's Theme switch."""
     reading_speed: Literal["slow", "normal", "fast"] | None = None
     """How fast the report is read aloud; None is normal. Written by the viewer's Speed choice."""
+    read_aloud: Literal["cori", "server"] | None = None
+    """Which voice reads the report; None is the built-in Cori. Written by the viewer's Voice
+    choice; `server` is the speech server named below."""
+    read_aloud_server: str | None = None
+    """An external voice: the owner's own tool, a speech server on this computer (loopback only).
+    Chamberlain only sends text to it on this computer. Only the owner edits it."""
+    read_aloud_model: str | None = None
+    read_aloud_voice: str | None = None
+    """The `model` and `voice` names that server expects; None sends `tts-1` and `alloy`."""
 
     @model_validator(mode="before")
     @classmethod

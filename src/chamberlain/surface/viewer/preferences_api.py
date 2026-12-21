@@ -1,4 +1,4 @@
-"""The viewer's remembered choices (voice, theme, reading speed) and the pass agent, in the profile.
+"""The viewer's remembered choices (voices, theme, speed) and the pass agent, in the profile.
 
 They live in `viewer:` of `config/connections.yaml` (docs/configuration.md), not in the browser,
 because the viewer starts on a new port, and so a new browser origin, at every launch. The page
@@ -16,12 +16,15 @@ from chamberlain.surface.viewer.routes import Request
 
 
 def current(request: Request) -> dict[str, str | None]:
-    """The choices now in the profile; None where the owner has not chosen."""
+    """The choices now in the profile; None where the owner has not chosen. The external voice's
+    address comes too, so the page offers that voice only when there is one."""
     viewer = load_connections(request.ctx.data_root).viewer
     return {
         "voice": viewer.voice,
         "theme": viewer.theme,
         "reading_speed": viewer.reading_speed,
+        "read_aloud": viewer.read_aloud,
+        "read_aloud_server": viewer.read_aloud_server,
     }
 
 

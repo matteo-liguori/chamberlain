@@ -1,7 +1,8 @@
 "use strict";
 // Read aloud on the report. The page sends the text it is showing to this viewer a passage at a
-// time; a voice on this computer turns it into sound, which plays here. report.js puts the control
-// under the report's heading with `V.readAloud.control(node)` and stops it when the day changes.
+// time; a voice on this computer (Cori, or the owner's own speech server) turns it into sound,
+// which plays here. report.js puts the control under the report's heading with
+// `V.readAloud.control(node)` and stops it when the day changes.
 (function () {
   var V = window.ChamberlainViewer;
   if (!V) return;
@@ -84,13 +85,25 @@
       el("option", { value: "slow", text: "Slower" }),
       el("option", { value: "normal", text: "Normal" }),
       el("option", { value: "fast", text: "Faster" }));
+    var voice = el("select", { "aria-label": "Voice" },
+      el("option", { value: "cori", text: "Cori" }),
+      el("option", { value: "server", text: "External" }));
+    var voiceLabel = el("label", {}, "Voice ", voice);
     var status = el("p", { class: "muted", role: "status" });
-    var node = el("div", { class: "read-bar" }, play, stopButton, el("label", {}, "Speed ", speed), status);
+    var node = el("div", { class: "read-bar" }, play, stopButton, el("label", {}, "Speed ", speed), voiceLabel, status);
     node.hidden = true;
     speed.value = V.preferences.reading_speed || "normal";
     speed.addEventListener("change", function () {
       V.savePreference("reading_speed", speed.value).catch(function (error) {
         say("Couldn’t save the reading speed. " + error.message, true);
+      });
+    });
+    // An external voice is offered only when the owner's profile names one.
+    voiceLabel.hidden = !V.preferences.read_aloud_server;
+    voice.value = !voiceLabel.hidden && V.preferences.read_aloud === "server" ? "server" : "cori";
+    voice.addEventListener("change", function () {
+      V.savePreference("read_aloud", voice.value).catch(function (error) {
+        say("Couldn’t save the voice choice. " + error.message, true);
       });
     });
 
@@ -152,18 +165,22 @@
       say("Getting the voice ready…");
 
       function fetchPiece(i) {
-        return V.api("POST", "/api/read-aloud/speak", { text: list[i].text, speed: speed.value })
-          .then(function (reply) { return context.decodeAudioData(decode(reply.audio)); });
+        return V.api("POST", "/api/read-aloud/speak", { text: list[i].text, speed: speed.value, voice: voice.value })
+          .then(function (reply) {
+            return context.decodeAudioData(decode(reply.audio)).then(function (sound) {
+              return { sound: sound, notice: reply.notice };
+            });
+          });
       }
 
       // Play piece `i` when its sound arrives, asking for the next one meanwhile.
       function step(i, coming) {
-        coming.then(function (sound) {
+        coming.then(function (piece) {
           if (mine !== turn) return;
           var next = i + 1 < list.length ? fetchPiece(i + 1) : null;
           if (next) next.catch(function () { /* reported when its turn comes */ });
           source = context.createBufferSource();
-          source.buffer = sound;
+          source.buffer = piece.sound;
           source.connect(context.destination);
           source.onended = function () {
             if (mine !== turn) return;
@@ -172,7 +189,7 @@
           };
           mark(list[i].node);
           if (state === "loading") draw("playing");
-          say("");
+          say(piece.notice || "", !!piece.notice);
           source.start(); // while paused this waits for Resume
         }).catch(function (error) {
           if (mine === turn) fail("Couldn’t read the report aloud. " + error.message);
@@ -191,10 +208,12 @@
       else if (state === "paused") {
         context.resume();
         draw(source ? "playing" : "loading");
+      } else if (voice.value === "server") {
+        read(); // needs no download here
       } else {
         wake();
-        V.api("GET", "/api/read-aloud").then(function (voice) {
-          if (voice.available && voice.runtime && voice.model === "ready") read();
+        V.api("GET", "/api/read-aloud").then(function (built) {
+          if (built.available && built.runtime && built.model === "ready") read();
           else offer(read);
         }, function (error) { say("Couldn’t reach read aloud. " + error.message, true); });
       }

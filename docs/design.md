@@ -64,7 +64,7 @@ All under `src/chamberlain/`.
 | `wiring/` | Assembles the running app from every feature: `open_app` (what every surface calls), the connector router built from the profile, the tool handlers and tick steps. The top of the import graph. |
 | `surface/` | The command line, the MCP server, the viewer, and the code that hands a pass to Codex or Claude. |
 | `dictation/` | Local speech to text for the viewer's chat box. |
-| `readaloud/` | Local text to speech that reads the report aloud in the viewer. |
+| `readaloud/` | Reads the report aloud in the viewer: a built-in local voice, or the owner's own speech server on this computer. |
 | `cleanup/` | Owner-chosen clean-up rules for old mail. |
 | `export/` | Exports a thread or card for the owner. |
 | `review/` | Watches what the agent does outside the tools and runs the review round. |
