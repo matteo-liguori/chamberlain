@@ -260,6 +260,12 @@ input[type="text"], input[type="password"] {
 .theme-switch { display: inline-flex; align-items: center; gap: 0.4rem; padding-bottom: 0.8rem; color: var(--muted); font-size: 0.9rem; }
 .theme-switch select { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 0.3rem 0.5rem; }
 
+/* devices (devices.js) */
+.devices-button { margin-bottom: 0.8rem; }
+.qr { display: block; width: 14rem; height: 14rem; max-width: 100%; margin: 0.6rem 0; }
+.pair-link { overflow-wrap: anywhere; font-size: 0.85rem; }
+.device { overflow-wrap: anywhere; }
+
 /* The front page. The chat stays beside the other sections when there is room for both. */
 .report-chat-layout { display: grid; gap: 1.5rem; }
 .front-page { min-width: 0; }

@@ -3,6 +3,8 @@
 // from a mail, a calendar or a note can become markup. The token comes from the URL fragment and
 // is removed from the address bar at once. It is kept in this variable and in the tab's
 // sessionStorage, so a reload of the tab works; a new browser session needs the token URL again.
+// On the owner's tailnet name (not 127.0.0.1) the "token" is a device key, kept in localStorage:
+// `#pair=` in the address is a one-time code that this page trades for one (`pairDevice`).
 // The viewer is one page: Needs you, the report, the calendar, Cards (with Timeline and
 // Permissions) and the chat. Each section can fill the window (`fullScreen`); Escape or its toggle
 // brings the page back. report.js, calendar.js and chat.js build their sections; complex.js adds
@@ -10,11 +12,16 @@
 (function () {
   var TOKEN_KEY = "chamberlain.viewer.token";
   var token = "";
+  var local = window.location.hostname === "127.0.0.1";
 
   // --- the token for this tab (kept in sessionStorage; every access may fail) -------------
+  function storage() {
+    return local ? window.sessionStorage : window.localStorage;
+  }
+
   function rememberedToken() {
     try {
-      return window.sessionStorage.getItem(TOKEN_KEY) || "";
+      return storage().getItem(TOKEN_KEY) || "";
     } catch (_) {
       return "";
     }
@@ -22,8 +29,8 @@
 
   function rememberToken(value) {
     try {
-      if (value) window.sessionStorage.setItem(TOKEN_KEY, value);
-      else window.sessionStorage.removeItem(TOKEN_KEY);
+      if (value) storage().setItem(TOKEN_KEY, value);
+      else storage().removeItem(TOKEN_KEY);
     } catch (_) {
       /* storage may be blocked: the page still works until it is reloaded */
     }
@@ -37,8 +44,11 @@
     token = rememberedToken();
   }
   // `grant=` names a reply held for the owner's click: open it once the page is drawn.
+  var pairCode = !local && /^[A-Za-z0-9_-]{16,64}$/.test(hash.get("pair") || "") ? hash.get("pair") : null;
   var pendingGrant = /^[a-z]+_[0-9a-f]+$/.test(hash.get("grant") || "") ? hash.get("grant") : null;
   history.replaceState(null, "", window.location.pathname);
+  // A pairing link opened in a tab that already shows this page changes only the fragment.
+  if (!local) window.addEventListener("hashchange", function () { window.location.reload(); });
 
   var main = document.getElementById("main");
 
@@ -85,7 +95,7 @@
           if (response.status === 403 && rememberedToken()) {
             // The viewer was restarted: the saved token is old. Forget it and ask again.
             rememberToken("");
-            askToken("The saved token no longer works. Paste the current one.");
+            askToken(local ? "The saved token no longer works. Paste the current one." : "This device is no longer paired.");
           }
           throw failure;
         }
@@ -563,7 +573,7 @@
       show(frontPage());
       if (pendingGrant) openGrant(pendingGrant);
     }, function (error) {
-      if (error.status === 403) askToken("Paste the current viewer token.");
+      if (error.status === 403) askToken(local ? "Paste the current viewer token." : "");
       else show(problem(error));
     });
   }
@@ -652,7 +662,31 @@
     showCards: showCards,
   };
 
+  function unpaired(message) {
+    show(el("div", {}, el("h2", { text: "This device is not paired" }),
+      el("p", { class: message ? "warn" : "muted", text: message || "" }),
+      el("p", { class: "muted", text: "On the PC viewer choose Devices, then Add a device, and open the link or scan the code on this device." })));
+  }
+
+  // The one-time code from the address, a name for this device, and the key it is traded for.
+  function pairDevice(code) {
+    var input = el("input", { type: "text", maxlength: "40", "aria-label": "Device name", placeholder: "For example: Phone" });
+    var status = el("p", { class: "muted" });
+    show(el("div", {}, el("h2", { text: "Pair this device" }),
+      el("p", { class: "muted", text: "Name it so the PC viewer can list it. The name is also written to the audit log when you approve or change something from here." }),
+      input,
+      el("button", { class: "act primary", text: "Pair", onclick: function () {
+        api("POST", "/api/pair", { code: code, name: input.value }).then(function (reply) {
+          token = reply.key;
+          rememberToken(token);
+          start();
+        }, function (error) { status.className = "warn"; status.textContent = error.message; });
+      } }),
+      status));
+  }
+
   function askToken(message) {
+    if (!local) { unpaired(message); return; }
     var input = el("input", { type: "password", "aria-label": "Viewer token" });
     show(el("div", {}, el("h2", { text: "Viewer token" }),
       el("p", { class: message ? "warn" : "muted", text: message || "Paste the contents of the viewer.token file from the run folder of your data folder." }),
@@ -665,7 +699,9 @@
   }
 
   document.addEventListener("DOMContentLoaded", function () {
-    if (token) {
+    if (pairCode) {
+      pairDevice(pairCode);
+    } else if (token) {
       start();
     } else {
       askToken("");

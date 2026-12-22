@@ -29,6 +29,8 @@ from chamberlain.safety.approvals import TOKEN_FILE, create_token, resume_token
 from chamberlain.surface.agent.runtime import show_desktop
 from chamberlain.surface.viewer import presence
 from chamberlain.surface.viewer.app import ViewerApp
+from chamberlain.surface.viewer.devices_api import FILE as DEVICES_FILE
+from chamberlain.surface.viewer.devices_api import Devices
 from chamberlain.surface.viewer.dictation_api import TRANSCRIBE_PATH, DictationAPI, local_engine
 from chamberlain.surface.viewer.read_aloud_api import (
     SPEAK_PATH,
@@ -129,8 +131,10 @@ class Viewer:
         open_app: AppFactory,
         policy: WritePolicy | None,
         restart: SelfRestart | None = None,
+        tailnet: str | None = None,
     ) -> None:
         self._server = server
+        self._tailnet = tailnet
         self._restart = restart
         self._handing_over = False
         self._data_root = data_root
@@ -166,6 +170,9 @@ class Viewer:
                 ),
                 restart=self._restart,
                 activity=activity,
+                devices=Devices(
+                    self._data_root / "run" / DEVICES_FILE, self._tailnet, presence.system_seconds
+                ),
             )
             self._server.set_app(viewer_app)
             if isinstance(self._server, _Server):
@@ -263,12 +270,19 @@ def launch(
     A viewer restarts itself on new code (A-41) when given a `restart`, or when
     `restarts_itself` is true.
 
+    With `viewer.tailnet_name` set the viewer also answers to that name (for paired devices) and
+    listens on `viewer.tailnet_port` unless given a port. It still binds 127.0.0.1 only.
+
     The app is built by `connections.open_app`, so the viewer runs on the configured write
     policy, schedules and update check. Without `policy` the profile's own is used.
     """
     refuse_inside_checkout(data_root)
     if policy is None and app_factory is None:
         policy = policy_of(load_connections(data_root))
+    settings = load_connections(data_root).viewer
+    tailnet = settings.tailnet_name
+    if tailnet and not port:
+        port = settings.tailnet_port  # a fixed target for `tailscale serve`
     server: WSGIServer | None = None
     token: str | None = (
         resume_token(data_root, restrict=private_directory) if resume and port else None
@@ -287,7 +301,9 @@ def launch(
     def configured_app() -> App:
         return open_app(data_root, clock=clock)
 
-    viewer = Viewer(server, data_root, token, app_factory or configured_app, policy, restart)
+    viewer = Viewer(
+        server, data_root, token, app_factory or configured_app, policy, restart, tailnet
+    )
     presence.record(data_root, viewer.port, same_token=resumed)
     if out is not None and not print_url:
         out.write(f"Viewer: {viewer.url}\n")

@@ -12,9 +12,15 @@ A request is one of two things:
 Every API request carries the token in `X-Chamberlain-Token`; a POST also needs the viewer's own
 Origin and a JSON body (a row may name other body types). A failure is a 403 (or 405 or 415) and,
 for the API, an audit row.
+
+With `viewer.tailnet_name` set there are two sides, told apart by the Host header: the loopback
+address, which takes the per-launch token and `http://127.0.0.1:<port>` as Origin, and the tailnet
+name (reached through `tailscale serve`), which takes a paired device's key and
+`https://<name>` as Origin. Neither side accepts the other's credential.
 """
 
 import contextlib
+import hmac
 import json
 import queue
 import re
@@ -36,6 +42,7 @@ from chamberlain.surface.viewer import (
     actions_api,
     chat_api,
     complex_api,
+    devices_api,
     dictation_api,
     grants_api,
     owner_api,
@@ -50,9 +57,11 @@ from chamberlain.surface.viewer import (
 from chamberlain.surface.viewer.gate import (
     JSON_TYPES,
     SECURITY_HEADERS,
+    TOKEN_HEADER,
     Refusal,
     check_api,
     check_basics,
+    header,
 )
 from chamberlain.surface.viewer.restart import Activity, SelfRestart
 from chamberlain.surface.viewer.routes import (
@@ -78,6 +87,7 @@ STATIC_FILES: dict[str, tuple[str, str]] = {
     "/static/chat.js": ("chat.js", "text/javascript; charset=utf-8"),
     "/static/update.js": ("update.js", "text/javascript; charset=utf-8"),
     "/static/dictation.js": ("dictation.js", "text/javascript; charset=utf-8"),
+    "/static/devices.js": ("devices.js", "text/javascript; charset=utf-8"),
     "/static/readaloud.js": ("readaloud.js", "text/javascript; charset=utf-8"),
     "/static/page.css": ("page.css", "text/css; charset=utf-8"),
     "/static/vendor/temml.min.js": ("vendor/temml.min.js", "text/javascript; charset=utf-8"),
@@ -93,6 +103,11 @@ STATIC_FILES: dict[str, tuple[str, str]] = {
     "/icon.svg": ("icon.svg", "image/svg+xml"),
     "/manifest.json": ("manifest.json", "application/manifest+json"),
 }
+_NOT_AUDITED = frozenset(
+    {"/api/presence", dictation_api.TRANSCRIBE_PATH, read_aloud_api.SPEAK_PATH}
+)
+"""POSTs that change nothing, or that run off the serving thread, so a device's use of them is
+not written to the audit log; every other POST from a paired device is."""
 _SAFE_PATH = re.compile(r"^/api/[A-Za-z0-9_/.-]{0,70}$")
 _REASONS = {
     200: "OK",
@@ -126,12 +141,16 @@ class ViewerApp:
         restart: SelfRestart | None = None,
         activity: Activity | None = None,
         sign_ins: signin_api.SignIns | None = None,
+        devices: devices_api.Devices | None = None,
     ) -> None:
         self._context = context
         self._now = now
         self._token = token
         self._origin = origin
         self._host = origin.split("://", 1)[-1]
+        self._devices = devices or devices_api.Devices.off()
+        self._tailnet = self._devices.tailnet
+        self._hosts = {self._host, *([self._tailnet] if self._tailnet else [])}
         self._zone = "UTC" if policy is None else policy.zone
         self.activity = activity or Activity()
         self._chat = chat or chat_api.ChatAPI(
@@ -167,6 +186,15 @@ class ViewerApp:
             route("POST", "/api/presence", self._presence),
             # signing a source in again
             route("POST", signin_api.SIGN_IN_PATH, self._sign_ins.start),
+            # devices on the owner's tailnet: pairing is the one route a keyless device may call
+            route("GET", "/api/devices", self._devices.listing),
+            route("POST", "/api/devices/pair", self._devices.start),
+            route(
+                "POST",
+                rf"/api/devices/(?P<device>{devices_api.DEVICE})/revoke",
+                self._devices.revoke,
+            ),
+            route("POST", devices_api.PAIR_PATH, self._devices.finish, needs_key=False),
             # read-only views
             route("GET", "/api/uncertain", read_api.uncertain),
             route("GET", "/api/calendar", read_api.calendar),
@@ -269,7 +297,16 @@ class ViewerApp:
                 zone=self._zone,
                 policy=self._policy,
                 context=self._context,
+                device=self._device(environ),
             )
+            path = str(environ.get("PATH_INFO", ""))
+            if request.device is not None and method == "POST" and path not in _NOT_AUDITED:
+                request.ctx.services.audit.append(
+                    actor="human:viewer",
+                    kind="viewer.device_request",
+                    subject=None,
+                    summary=f"From the device {request.device}: POST {path}.",
+                )
             data = row.handler(request)
         except ChamberlainError as error:
             return self._reply(
@@ -347,10 +384,9 @@ class ViewerApp:
         method = str(environ.get("REQUEST_METHOD", ""))
         start_response = _with_code(start_response)
         found = find(self._table, method, path)
-        refusal = check_basics(environ, self._host)
+        refusal = check_basics(environ, self._hosts)
         if refusal is None and path.startswith("/api/"):
-            types = JSON_TYPES if found is None else found[0].body_types
-            refusal = check_api(environ, self._token, self._origin, types)
+            refusal = self._check_api(environ, found)
         if refusal is not None:
             if path.startswith("/api/"):
                 self._audit_refusal(environ, path, refusal)
@@ -362,6 +398,40 @@ class ViewerApp:
         return self._reply(start_response, 404, _error("not_found", "No such page."))
 
     # --- pieces -----------------------------------------------------------------------
+
+    def _on_tailnet(self, environ: Mapping[str, Any]) -> bool:
+        return (
+            self._tailnet is not None and (header(environ, "Host") or "").lower() == self._tailnet
+        )
+
+    def _device(self, environ: Mapping[str, Any]) -> str | None:
+        """The paired device the request is from: only the tailnet name takes a device key."""
+        if not self._on_tailnet(environ):
+            return None
+        return self._devices.name_of(header(environ, TOKEN_HEADER) or "")
+
+    def _check_api(
+        self, environ: Mapping[str, Any], found: tuple[Route, re.Match[str]] | None
+    ) -> Refusal | None:
+        """The data routes' checks for the side the Host header names (see the module doc)."""
+        types, needs_key = (
+            (JSON_TYPES, True) if found is None else (found[0].body_types, found[0].needs_key)
+        )
+        if self._on_tailnet(environ):
+            origin = f"https://{self._tailnet}"
+
+            def accepts(key: str) -> bool:
+                return self._devices.name_of(key) is not None
+
+        elif needs_key:
+            origin = self._origin
+
+            def accepts(key: str) -> bool:
+                return hmac.compare_digest(key.encode(), self._token.encode())
+
+        else:
+            return Refusal(403, "pairing is only over the tailnet name")
+        return check_api(environ, accepts if needs_key else None, origin, types)
 
     def _audit_refusal(self, environ: Mapping[str, Any], path: str, refusal: Refusal) -> None:
         """One audit row per refused API request. The token is never recorded (G-18)."""

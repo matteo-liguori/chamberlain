@@ -40,11 +40,13 @@ def test_viewer_scripts_parse_and_their_node_tests_pass() -> None:
 
 
 def test_the_token_survives_a_reload_in_the_tab_only() -> None:
-    """The token is kept in sessionStorage (this tab), never localStorage, and the fragment is
-    still removed from the address bar."""
+    """The loopback token is kept in sessionStorage (this tab), never localStorage (only a paired
+    device's key, on the tailnet name, is), and the fragment is still removed from the address
+    bar."""
     script = (STATIC / "page.js").read_text(encoding="utf-8")
     assert "sessionStorage" in script
-    assert "localStorage" not in script
+    uses = [x.strip() for x in script.splitlines() if "localStorage" in x and "//" not in x]
+    assert uses == ["return local ? window.sessionStorage : window.localStorage;"]
     assert "history.replaceState" in script
     assert "try {" in script.split("function rememberedToken")[1].split("function rememberToken")[0]
 

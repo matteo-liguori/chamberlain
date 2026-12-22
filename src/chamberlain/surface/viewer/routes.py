@@ -52,6 +52,8 @@ class Request:
     zone: str
     policy: WritePolicy | None
     context: Callable[[], Context]
+    device: str | None = None
+    """The name of the paired device the request came from; None for the PC's own viewer."""
 
     @cached_property
     def ctx(self) -> Context:
@@ -88,6 +90,9 @@ class Route:
     """The most a POST body may declare; None when the handler reads the stream itself."""
     body_types: frozenset[str]
     """The Content-Type values the gate accepts on a POST."""
+    needs_key: bool = True
+    """False only for pairing, which a device with no key yet makes: its one-time code is the
+    credential."""
 
 
 def route(
@@ -97,9 +102,10 @@ def route(
     *,
     body_limit: int | None = MAX_BODY,
     body_types: frozenset[str] = JSON_TYPES,
+    needs_key: bool = True,
 ) -> Route:
     """One row of the table. `pattern` must match the whole path; named groups reach the handler."""
-    return Route(method, re.compile(pattern), handler, body_limit, body_types)
+    return Route(method, re.compile(pattern), handler, body_limit, body_types, needs_key)
 
 
 def find(routes: list[Route], method: str, path: str) -> tuple[Route, re.Match[str]] | None:

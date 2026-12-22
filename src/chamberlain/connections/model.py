@@ -155,6 +155,16 @@ class ViewerConfig(Model):
     read_aloud_model: str | None = None
     read_aloud_voice: str | None = None
     """The `model` and `voice` names that server expects; None sends `tts-1` and `alloy`."""
+    tailnet_name: str | None = Field(
+        default=None, pattern=r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$"
+    )
+    """The PC's name on the owner's Tailscale network (`pc.example-tailnet.ts.net`). Set, the viewer
+    also answers to that name for paired devices, on a fixed port, behind `tailscale serve`.
+    None is off. Only the owner edits it (docs/configuration.md)."""
+    tailnet_port: int = Field(default=18615, ge=1024, le=65535)
+    """The port a viewer with the tailnet on listens on (loopback only), the one `tailscale serve`
+    forwards to. Change it only if the PC refuses to bind this one (Windows reserves some
+    ranges)."""
 
     @model_validator(mode="before")
     @classmethod
