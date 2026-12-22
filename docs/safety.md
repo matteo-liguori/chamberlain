@@ -73,6 +73,28 @@ without the token. There are no third-party assets and a strict content security
 The token lives in memory and in a private file, and goes to the browser only through the URL
 fragment. No agent tool can reach an approval route.
 
+### The viewer on the owner's other devices
+
+Off unless the owner sets `viewer.tailnet_name` ([configuration](configuration.md#tailnet_name-the-viewer-on-your-phone-and-laptop)).
+The viewer still binds 127.0.0.1 only and still requires a loopback peer. `tailscale serve`
+(never Funnel) forwards the owner's tailnet name to it over https. The gate then accepts that name
+as Host and `https://<name>` as Origin on a POST, besides its own loopback address; with the
+setting off the name is refused like any other.
+
+The per-launch token cannot reach another device, so a device pairs once. On the PC viewer, Add a
+device shows a one-time link (a QR code and its text) that works once and expires after five
+minutes. The device trades the code for a long device key, kept in that browser; only a hash of
+the key is stored, in `run/viewer-devices.json`, so devices survive a restart. A device key opens
+the tailnet name only and the launch token opens the loopback address only; neither is accepted on
+the other side. Devices are added, listed and revoked on the PC viewer, never from a device;
+revoking takes effect on the next request.
+
+Owner's ruling, 22 December 2026: with this on, any paired device on the owner's tailnet can
+approve a send, as the PC viewer can. Every change a paired device makes is audited with the
+device's name (kind `viewer.device_request`), never its key, besides the audit rows the change
+itself writes. A lost phone is handled by revoking it in Devices, and by removing it in the
+tailnet's admin console.
+
 ## What this does not claim
 
 A hostile email could still talk the agent into filing, trashing or marking mail, or adding an

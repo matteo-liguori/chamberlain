@@ -43,6 +43,7 @@ FILES: dict[str, tuple[str, ...]] = {
         "viewer-launch.json",
         "viewer-restart.json",
         "viewer.token",  # safety/approvals.py
+        "viewer-devices.json",  # surface/viewer/devices_api.py: paired devices, hashed
         "*.tmp",  # atomic writes; the sweeper's `rotate` deletes them after an hour
         "thunderbird-closed",  # connectors/thunderbird/update.py
         "livetest-fault.json",  # livetest/env.py, consumed by the native host

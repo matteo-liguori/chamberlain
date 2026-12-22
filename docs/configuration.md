@@ -68,6 +68,8 @@ viewer:
   # read_aloud_voice: alloy      # names sent when unset)
   # voice, theme, reading_speed and read_aloud are the viewer's remembered choices: picking one
   # writes it here (your comments stay), so a new viewer launch on another port still has it.
+  # tailnet_name: pc.example-tailnet.ts.net   # the viewer on your phone and laptop (below); off unless set
+  # tailnet_port: 18615          # the fixed port it then listens on; change only if the PC refuses it
 
 mail_sync:                       # how fresh Thunderbird's folders must be when mail is read
   fresh_minutes: 10              # a folder last synced longer ago is synced again (default 10)
@@ -145,6 +147,31 @@ seconds to itself, and the next two passages are kept ready while one plays. Onl
 on 127.0.0.1, ::1 or localhost is accepted. If the server cannot be reached, answers with an error
 or sends nothing for 90 seconds, the page says so and Cori reads that passage, when Cori has been
 downloaded.
+
+### `tailnet_name`: the viewer on your phone and laptop
+
+Off unless set. Set it and the whole viewer (report, approvals, chat, read aloud, dictation) works
+from your other devices over your own Tailscale network. The viewer still listens on 127.0.0.1
+only; `tailscale serve` puts an https name in front of it that only your own tailnet's devices can
+reach. One-time steps:
+
+1. Turn on HTTPS certificates for your tailnet in the Tailscale admin console (DNS page; MagicDNS
+   and HTTPS Certificates). Dictation needs https for the microphone.
+2. In `connections.yaml` set `viewer.tailnet_name` to this PC's tailnet name, for example
+   `pc.example-tailnet.ts.net` (`tailscale status --json` shows it as `Self.DNSName`, without the
+   final dot). Restart the viewer: with this set it listens on the fixed port `viewer.tailnet_port`
+   (default 18615) instead of a random one.
+3. Run once, in a terminal: `tailscale serve --bg 18615` (the port above). It keeps running across
+   restarts. `tailscale serve status` shows the name it serves.
+4. In the viewer on the PC choose Devices, then Add a device: scan the QR code with the phone (or
+   open the link on the laptop), name the device and it is paired. The link works once, for five
+   minutes. Devices lists the paired devices and revokes one.
+
+**Never use `tailscale funnel`** for this. Funnel puts the viewer on the public internet. Use
+`tailscale serve` only; `tailscale funnel status` should say nothing is shared.
+
+A paired device can approve a send. What that means, and how to revoke, is in
+[safety](safety.md#the-viewer-gate).
 
 ## `owner-instructions.yaml`: your own rules for the agent
 

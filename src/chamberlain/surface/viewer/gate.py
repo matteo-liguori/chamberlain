@@ -2,11 +2,11 @@
 
 One gate applies to every route: a Host header is required and must be the viewer's own (this
 is what stops DNS rebinding), the method must be GET or POST, a browser
-must say the request is same-origin (`Sec-Fetch-Site`), and a POST must be JSON.
+must say the request is same-origin (`Sec-Fetch-Site`), and a POST must be JSON. The viewer's own
+Host is its loopback address and, when the owner turned the tailnet on, the tailnet name.
 """
 
-import hmac
-from collections.abc import Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 
 TOKEN_HEADER = "X-Chamberlain-Token"
@@ -45,14 +45,15 @@ def header(environ: Mapping[str, object], name: str) -> str | None:
     return value if isinstance(value, str) else None
 
 
-def check_basics(environ: Mapping[str, object], host: str) -> Refusal | None:
-    """Checks every route needs: method, loopback peer, Host, same-origin fetch."""
+def check_basics(environ: Mapping[str, object], hosts: Collection[str]) -> Refusal | None:
+    """Checks every route needs: method, loopback peer, Host, same-origin fetch. `hosts` are
+    the lower-case Host values the viewer answers to."""
     method = str(environ.get("REQUEST_METHOD", ""))
     if method not in ALLOWED_METHODS:
         return Refusal(405, "method not allowed")
     if environ.get("REMOTE_ADDR") not in LOOPBACK:
         return Refusal(403, "not from the loopback address")
-    if header(environ, "Host") != host:
+    if (header(environ, "Host") or "").lower() not in hosts:
         return Refusal(403, "unexpected host")
     site = header(environ, "Sec-Fetch-Site")
     if site is not None and site not in SAME_SITE_OK:
@@ -62,16 +63,19 @@ def check_basics(environ: Mapping[str, object], host: str) -> Refusal | None:
 
 def check_api(
     environ: Mapping[str, object],
-    token: str,
+    accepts: Callable[[str], bool] | None,
     origin: str,
     body_types: frozenset[str] = JSON_TYPES,
 ) -> Refusal | None:
-    """Checks the data routes add: the token, then Origin and a known body type for a POST."""
-    supplied = header(environ, TOKEN_HEADER)
-    if not supplied:
-        return Refusal(403, "token missing")
-    if not hmac.compare_digest(supplied.encode(), token.encode()):
-        return Refusal(403, "token invalid")
+    """Checks the data routes add: the token (or device key) that `accepts` names, then Origin
+    and a known body type for a POST. `accepts` is None for the one route open to a device that
+    has no key yet: pairing, whose one-time code is its credential."""
+    if accepts is not None:
+        supplied = header(environ, TOKEN_HEADER)
+        if not supplied:
+            return Refusal(403, "token missing")
+        if not accepts(supplied):
+            return Refusal(403, "token invalid")
     if environ.get("REQUEST_METHOD") == "POST":
         if header(environ, "Origin") != origin:
             return Refusal(403, "origin mismatch")
