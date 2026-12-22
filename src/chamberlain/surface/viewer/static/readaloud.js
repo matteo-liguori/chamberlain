@@ -6,10 +6,18 @@
 (function () {
   var V = window.ChamberlainViewer;
   if (!V) return;
-  // An external voice may take up to 90 seconds before the built-in one stands in (readaloud/server.py).
-  var SPEAK_TIMEOUT_MS = 120000;
+  // An external voice may take up to 90 seconds before the built-in one reads the passage
+  // instead (readaloud/server.py), which takes some seconds more, plus a margin.
+  var SPEAK_TIMEOUT_MS = 150000;
   var el = V.el;
   var CHUNK_CHARS = 400; // short pieces start quickly; chamberlain.readaloud.MAX_CHARS is the limit
+  // A big external voice is quicker per word on longer text, so it gets a minute or two of speech
+  // at a time (chamberlain.readaloud.EXTERNAL_MAX_CHARS is the limit), a shorter first passage so
+  // that it starts soon, and the next ones asked for one at a time while one plays. Each wait
+  // must stay inside the voice's 90 seconds, so its requests never overlap.
+  var PASSAGE_CHARS = 1500;
+  var FIRST_PASSAGE_CHARS = 700;
+  var AHEAD_EXTERNAL = 2;
   var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August",
     "September", "October", "November", "December"];
 
@@ -53,6 +61,24 @@
   }
   // TEXT END
 
+  // Consecutive pieces joined, a line apart, into passages of at most `limit` characters, the
+  // first at most `first` (a piece is never split; 0 keeps each alone). A passage's `nodes` are
+  // the paragraphs it covers.
+  function grouped(list, first, limit) {
+    var out = [];
+    var last = null;
+    list.forEach(function (piece) {
+      if (last && last.text.length + 1 + piece.text.length <= (out.length === 1 ? first : limit)) {
+        last.text += "\n" + piece.text;
+        if (last.nodes[last.nodes.length - 1] !== piece.node) last.nodes.push(piece.node);
+      } else {
+        last = { nodes: [piece.node], text: piece.text };
+        out.push(last);
+      }
+    });
+    return out;
+  }
+
   function passages(root) {
     var out = [];
     var nodes = root.querySelectorAll("h2, h3, h4, h5, h6, p, li, tr");
@@ -79,7 +105,7 @@
     var turn = 0; // a new one at every start and stop, so late replies are dropped
     var context = null;
     var source = null;
-    var marked = null;
+    var marked = [];
 
     var play = el("button", { type: "button", class: "act", onclick: toggle });
     var stopButton = el("button", { type: "button", class: "act", text: "Stop", onclick: stop });
@@ -121,13 +147,11 @@
       node.classList.toggle("active", state !== "idle");
     }
 
-    function mark(next) {
-      if (marked === next) return;
-      if (marked) marked.classList.remove("reading");
-      marked = next;
-      if (!marked) return;
-      marked.classList.add("reading");
-      marked.scrollIntoView({ block: "nearest" });
+    function mark(nodes) {
+      marked.forEach(function (node) { node.classList.remove("reading"); });
+      marked = nodes;
+      marked.forEach(function (node) { node.classList.add("reading"); });
+      if (marked.length) marked[0].scrollIntoView({ block: "nearest" });
     }
 
     function stop() {
@@ -137,7 +161,7 @@
         source.stop();
         source = null;
       }
-      mark(null);
+      mark([]);
       say("");
       draw("idle");
     }
@@ -157,40 +181,54 @@
     function read() {
       stop();
       wake();
-      var list = passages(report);
+      var external = voice.value === "server";
+      var list = grouped(passages(report), external ? FIRST_PASSAGE_CHARS : 0, external ? PASSAGE_CHARS : 0);
       if (!list.length) {
         say("There is no report to read.");
         return;
       }
       var mine = ++turn;
+      var asked = []; // the requests, by passage; a passage is dropped once it plays
+      var next = 0; // the next passage to ask for
+      var playing = 0;
+      var busy = false;
+      var ahead = external ? AHEAD_EXTERNAL : 1; // passages kept ready beyond the one playing
       draw("loading");
       say("Getting the voice ready…");
 
-      function fetchPiece(i) {
-        var ask = JSON.stringify({ text: list[i].text, speed: speed.value, voice: voice.value });
-        return V.api("POST", "/api/read-aloud/speak", ask, { type: "application/json", timeout: SPEAK_TIMEOUT_MS })
+      // One request at a time, so each wait covers only its own passage. A failed one is
+      // reported when its turn comes, and nothing more is asked for.
+      function pump() {
+        if (busy || mine !== turn || next >= list.length || next > playing + ahead) return;
+        var i = next++;
+        var ask = JSON.stringify({ text: list[i].text, speed: speed.value, voice: external ? "server" : "cori" });
+        busy = true;
+        asked[i] = V.api("POST", "/api/read-aloud/speak", ask, { type: "application/json", timeout: SPEAK_TIMEOUT_MS })
           .then(function (reply) {
             return context.decodeAudioData(decode(reply.audio)).then(function (sound) {
               return { sound: sound, notice: reply.notice };
             });
           });
+        asked[i].then(function () { busy = false; pump(); }, function () { /* reported when its turn comes */ });
       }
 
-      // Play piece `i` when its sound arrives, asking for the next one meanwhile.
-      function step(i, coming) {
-        coming.then(function (piece) {
+      // Play passage `i` when its sound arrives.
+      function step(i) {
+        pump();
+        asked[i].then(function (piece) {
           if (mine !== turn) return;
-          var next = i + 1 < list.length ? fetchPiece(i + 1) : null;
-          if (next) next.catch(function () { /* reported when its turn comes */ });
+          asked[i] = null;
+          playing = i;
+          pump();
           source = context.createBufferSource();
           source.buffer = piece.sound;
           source.connect(context.destination);
           source.onended = function () {
             if (mine !== turn) return;
-            if (next) step(i + 1, next);
+            if (i + 1 < list.length) step(i + 1);
             else stop();
           };
-          mark(list[i].node);
+          mark(list[i].nodes);
           if (state === "loading") draw("playing");
           say(piece.notice || "", !!piece.notice);
           source.start(); // while paused this waits for Resume
@@ -198,7 +236,7 @@
           if (mine === turn) fail("Couldn’t read the report aloud. " + error.message);
         });
       }
-      step(0, fetchPiece(0));
+      step(0);
     }
 
     function pause() {

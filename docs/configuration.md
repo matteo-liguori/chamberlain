@@ -138,9 +138,13 @@ External.
 
 For each passage the viewer sends `POST <address>/v1/audio/speech`, the common OpenAI speech
 request (`model`, `input`, `voice`, `speed`, `response_format: wav`), and plays the WAV that comes
-back. Only an `http` address on 127.0.0.1, ::1 or localhost is accepted. If the server cannot be
-reached, answers with an error or sends nothing for 90 seconds, the page says so and Cori reads
-that passage, when Cori has been downloaded.
+back. A passage is a few paragraphs of the report (about 1,500 characters, paragraphs on separate
+lines; the first about 700, so reading starts soon; at most 3,000 are accepted), because a large
+voice is quicker per word on longer text. One request is outstanding at a time, so each has its 90
+seconds to itself, and the next two passages are kept ready while one plays. Only an `http` address
+on 127.0.0.1, ::1 or localhost is accepted. If the server cannot be reached, answers with an error
+or sends nothing for 90 seconds, the page says so and Cori reads that passage, when Cori has been
+downloaded.
 
 ## `owner-instructions.yaml`: your own rules for the agent
 
