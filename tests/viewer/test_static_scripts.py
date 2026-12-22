@@ -26,6 +26,8 @@ def test_viewer_scripts_parse_and_their_node_tests_pass() -> None:
         "readaloud.js",
         "owner.js",
         "complex.js",
+        "devices.js",
+        "scan.js",
     ]:
         done = subprocess.run(
             [node, "--check", str(STATIC / name)], capture_output=True, text=True, check=False

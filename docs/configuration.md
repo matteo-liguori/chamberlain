@@ -163,9 +163,12 @@ reach. One-time steps:
    (default 18615) instead of a random one.
 3. Run once, in a terminal: `tailscale serve --bg 18615` (the port above). It keeps running across
    restarts. `tailscale serve status` shows the name it serves.
-4. In the viewer on the PC choose Devices, then Add a device: scan the QR code with the phone (or
-   open the link on the laptop), name the device and it is paired. The link works once, for five
-   minutes. Devices lists the paired devices and revokes one.
+4. In the viewer on the PC choose Devices, then Add a device. On the phone or laptop open the
+   viewer's tailnet name, give the device a name and choose Scan the code, then point its camera at
+   the QR code on the PC. This works in an iPhone home-screen app too (the camera opens inside the
+   page); the camera asks for permission once. The code changes every 10 seconds while the dialog
+   is open and each works once, for 20 seconds, so a link copied for pasting must be copied fresh.
+   Devices lists the paired devices and revokes one.
 
 **Never use `tailscale funnel`** for this. Funnel puts the viewer on the public internet. Use
 `tailscale serve` only; `tailscale funnel status` should say nothing is shared.

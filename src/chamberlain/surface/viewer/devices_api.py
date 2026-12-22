@@ -4,8 +4,10 @@ Off unless `viewer.tailnet_name` is set. The per-launch token cannot reach anoth
 device pairs once and keeps a device key (docs/safety.md, "The viewer gate"):
 
 1. On the PC viewer the owner chooses Add a device: a one-time code, shown as `https://<name>/#pair=`
-   plus the code, as a QR code and as text. It works once and for `CODE_SECONDS`.
-2. The device opens the link, the owner names it, and `POST /api/pair` trades the code for a key.
+   plus the code, as a QR code and as text. The dialog asks for a new one every `CODE_SECONDS // 2`
+   seconds while it is open. A code works once and for `CODE_SECONDS`.
+2. The device scans the code in the viewer page (or opens or pastes the link) and the owner names
+   it; `POST /api/pair` trades the code for a key.
    The key stays in that browser. Only its hash is stored, in `run/viewer-devices.json`.
 3. The key opens the tailnet name only; the loopback address keeps its own token. Every change a
    device makes is audited with the device's name, never its key.
@@ -34,9 +36,9 @@ from chamberlain.surface.viewer.routes import Request
 PAIR_PATH: Final = "/api/pair"
 DEVICE: Final = r"dev_[0-9a-f]{8}"
 FILE: Final = "viewer-devices.json"
-CODE_SECONDS: Final = 300
+CODE_SECONDS: Final = 20
 MAX_DEVICES: Final = 20
-MAX_CODES: Final = 5
+MAX_CODES: Final = 2  # the code on screen and the one a scan may just have caught
 _NAME: Final = re.compile(r"[\w .,'()-]{1,40}")
 
 
@@ -77,13 +79,14 @@ class Devices:
         return {"tailnet": self.tailnet, "devices": shown}
 
     def start(self, request: Request) -> dict[str, Any]:
-        """A one-time pairing link, as text and as a QR code."""
+        """A one-time pairing link, as text and as a QR code. The PC asks again every few seconds;
+        a new code cancels all but the previous one."""
         self._from_the_pc(request)
         now = self._now()
         code = secrets.token_urlsafe(16)
         with self._lock:
             self._codes = {c: t for c, t in self._codes.items() if t > now}
-            while len(self._codes) >= MAX_CODES:
+            while len(self._codes) >= MAX_CODES:  # the oldest goes first
                 del self._codes[min(self._codes, key=lambda c: self._codes[c])]
             self._codes[_hash(code)] = now + CODE_SECONDS
         link = f"https://{self.tailnet}/#pair={code}"
