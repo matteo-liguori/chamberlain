@@ -4,8 +4,8 @@
   "version": 2
  },
  "appointments.important": {
-  "hash": "c1e712e2031d3a0c06ff14b5638d8ec7f45521e31728c944f23dc3761b453967",
-  "version": 5
+  "hash": "d9cd0ef03e0f5789f23de385398b502542451af5b1c896dea7b139fe64dcd70c",
+  "version": 6
  },
  "calendar.conflict": {
   "hash": "265490f9ffbf3b8f6dc4bb3b8a128c13262ef982e46448706c7acbbc2ad8b9df",
@@ -99,6 +99,10 @@
   "hash": "b1ef6858bf4995a9a959bd4c20997d8e546274757f82e140c8dd66d3e096691e",
   "version": 3
  },
+ "mail.link": {
+  "hash": "31c073acb6e9671fdc756e84589f461c74ecce6e3d08585d7e1f18bcfd8f0464",
+  "version": 1
+ },
  "mail.older": {
   "hash": "719c601da2deb2ee369ef8b4cf782c259a235dd8c750b06d77df5cbbe0cf3d71",
   "version": 2
@@ -136,8 +140,8 @@
   "version": 3
  },
  "report.live": {
-  "hash": "8fd5e045d68b43880443db0a969a0a59d828b64ad59a1e4877b45fa5c6f59a0c",
-  "version": 2
+  "hash": "35cd58eaea40931c0e7b22686b6908634a3b9e4219d41b1c653b8c2fce9efbef",
+  "version": 3
  },
  "report.write": {
   "hash": "31bf41147718a37e877e6d46948f845861277be975e6d231a9a447c5a9d9ec2e",
@@ -176,8 +180,8 @@
   "version": 2
  },
  "storage.budget": {
-  "hash": "b85e6bb6a8d61646c45ff035492e05cd99727893a3db8dc9b2dba1276fec100c",
-  "version": 1
+  "hash": "d4e50f06ffdd7a12cf78fe3c0bbac236f88dd4e94d2fd69b83ebe6ffcf985d99",
+  "version": 2
  },
  "storage.orphans": {
   "hash": "79174b6ba31b74cc6a0452e6c9da6f0fb0acda4381ba14795b5e916d3aa0ddf3",

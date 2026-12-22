@@ -1,0 +1,9 @@
+id: mail.link
+version: 1
+title: Pointing the owner at an email
+when: {tool: open, part: body}
+text: >
+  To show an email, use its msg_ handle as a link target in a reply or report.
+max_chars: 100
+once_per: session
+priority: 30

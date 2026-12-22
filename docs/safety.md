@@ -73,6 +73,15 @@ without the token. There are no third-party assets and a strict content security
 The token lives in memory and in a private file, and goes to the browser only through the URL
 fragment. No agent tool can reach an approval route.
 
+### Reading mail in the viewer
+
+The viewer can show one email and its attachments, behind the same checks. It only reads: nothing
+is marked read, sent, moved or written to disk. The text is put in the page as text, never as mail
+markup, and nothing is loaded from outside. The server decides what a file is from its bytes. The
+page makes a blob only of a picture, a PDF, or `application/octet-stream` for a download, so a
+file that is really a web page or a drawing with script cannot open as one in the viewer's origin
+(`blob:` is allowed for pictures only).
+
 ### The viewer on the owner's other devices
 
 Off unless the owner sets `viewer.tailnet_name` ([configuration](configuration.md#tailnet_name-the-viewer-on-your-phone-and-laptop)).

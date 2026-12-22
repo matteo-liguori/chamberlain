@@ -157,7 +157,9 @@ no tabs: "Needs you" (held drafts, permissions to confirm, larger-card requests,
 asks), the report with Run now, Run again and Read aloud, the calendar, Cards (with Timeline and the
 standing Permissions) and chat with dictation and the pass agent's switch. The look is for a dyslexic
 reader: cream and dark grey, large Verdana, open spacing, short left-aligned lines, no dark blocks. Each section can fill the
-window; Escape brings the page back. A note for the agent goes through chat. Its approval routes
+window; Escape brings the page back. A link to a message handle, `[label](msg_...)`, in the report
+or a chat reply opens that email and its attachments in a dialog (`mail_api.py`, `message.js`;
+there is no tool for this). A note for the agent goes through chat. Its approval routes
 sit behind the request gate described in `docs/safety.md`. No tool the agent can call reaches
 them.
 Static files are plain JavaScript and CSS with no third-party assets. Tests for the front end

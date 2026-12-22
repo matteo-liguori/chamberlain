@@ -37,19 +37,32 @@ class Extracted:
 
 def readable(media_type: str, data: bytes) -> bool:
     """True when `extract` can read these bytes."""
-    return _kind(media_type, data) is not None
+    return kind(media_type, data) is not None
+
+
+def picture_type(data: bytes) -> str | None:
+    """The media type of a PNG, JPEG, GIF or WebP, told from its first bytes alone."""
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if data[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    if data[:6] in (b"GIF87a", b"GIF89a"):
+        return "image/gif"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    return None
 
 
 def extract(media_type: str, data: bytes) -> Extracted:
     """The text of a PDF, a Word .docx or a plain text file; a plain error otherwise."""
     if len(data) > ATTACHMENT_TEXT_MAX_BYTES:
         raise _unreadable("That attachment is too large to read as text.", fix=_FILE_FIX)
-    kind = _kind(media_type, data)
-    if kind == "pdf":
+    found = kind(media_type, data)
+    if found == "pdf":
         return _pdf(data)
-    if kind == "docx":
+    if found == "docx":
         return _docx(data)
-    if kind == "text":
+    if found == "text":
         return _plain(data)
     raise _unreadable(
         "Only PDF, Word .docx and plain text attachments can be read as text.", fix=_FILE_FIX
@@ -63,7 +76,8 @@ def _unreadable(message: str, *, fix: str) -> ChamberlainError:
     return ChamberlainError(ErrorCode.REQUEST_WRONG_KIND, message, fix=fix, field="attachment")
 
 
-def _kind(media_type: str, data: bytes) -> str | None:
+def kind(media_type: str, data: bytes) -> str | None:
+    """The kind, "pdf", "docx" or "text", from the bytes; the sender's type only rules text out."""
     head = data[:1024]
     if b"%PDF-" in head:
         return "pdf"

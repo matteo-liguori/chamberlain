@@ -84,6 +84,10 @@ ATTACHMENT_TEXT_MAX_PAGES: Final = 100
 """PDF pages read for text. A longer file is cut short and says so."""
 ATTACHMENT_TEXT_MAX_CHARS: Final = 400_000
 """Characters of extracted text kept per attachment; the rest is cut and the reply says so."""
+VIEWER_ATTACHMENT_MAX_BYTES: Final = 10 * 1024 * 1024
+"""The largest attachment the viewer opens; it travels as base64 inside one JSON reply."""
+VIEWER_MESSAGE_MAX_CHARS: Final = 400_000
+"""Characters of a message body the viewer shows; the rest is cut and the page says so."""
 ARTIFACT_DEFAULT_DAYS: Final = 30
 ARTIFACT_MAX_DAYS: Final = 180
 SESSION_ARTIFACT_HOURS: Final = 24

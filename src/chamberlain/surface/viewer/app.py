@@ -45,6 +45,7 @@ from chamberlain.surface.viewer import (
     devices_api,
     dictation_api,
     grants_api,
+    mail_api,
     owner_api,
     preferences_api,
     presence,
@@ -70,6 +71,7 @@ from chamberlain.surface.viewer.routes import (
     GRANT,
     LOCAL_EVENT,
     MAX_BODY,
+    MESSAGE,
     Request,
     Route,
     find,
@@ -98,6 +100,8 @@ STATIC_FILES: dict[str, tuple[str, str]] = {
     "/static/calendar.css": ("calendar.css", "text/css; charset=utf-8"),
     "/static/complex.js": ("complex.js", "text/javascript; charset=utf-8"),
     "/static/report.js": ("report.js", "text/javascript; charset=utf-8"),
+    "/static/message.js": ("message.js", "text/javascript; charset=utf-8"),
+    "/static/message.css": ("message.css", "text/css; charset=utf-8"),
     "/static/owner.js": ("owner.js", "text/javascript; charset=utf-8"),
     "/static/owner.css": ("owner.css", "text/css; charset=utf-8"),
     "/static/report.css": ("report.css", "text/css; charset=utf-8"),
@@ -203,6 +207,9 @@ class ViewerApp:
             route("GET", "/api/reports", read_api.reports_of_day),
             route("GET", "/api/cards", read_api.cards),
             route("GET", "/api/timeline", read_api.timeline),
+            # one email read in full, and its attachments, in memory only
+            route("GET", rf"/api/message/(?P<handle>{MESSAGE})", mail_api.message),
+            route("GET", rf"/api/message/(?P<handle>{MESSAGE})/attachment", mail_api.attachment),
             # Run now and Run again on the report, with the opt-in dispatcher
             route("POST", "/api/runs", self._runs_control),
             # the owner's open actions and held drafts

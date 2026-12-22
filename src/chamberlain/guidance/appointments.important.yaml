@@ -1,9 +1,9 @@
 id: appointments.important
-version: 5
+version: 6
 title: Important appointments
 when: {tool: card, op: add_action}
 text: >
-  Mark medical appointments important, and any other appointments the owner or card flags.
+  Mark medical appointments important, and any the owner or card flags.
   Use one action per reminder on the same card, with the same title and the
   appointment start as its due time. Snooze each to local midnight five, two and
   one calendar days before, and on the day itself if midnight precedes the start.

@@ -1,12 +1,11 @@
 id: report.live
-version: 2
+version: 3
 title: The latest report is still open
 when: {result: data.live_report != null}
 text: >
   When you settle something relevant to the open report, read its current text
   from the start reply if available, rewrite it whole and keep it as an
-  artifact owned by the run the start reply names. The latest text replaces
-  the previous text.
+  artifact owned by the run the start reply names.
 max_chars: 280
 once_per: session
 priority: 60
