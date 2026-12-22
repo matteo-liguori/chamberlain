@@ -28,7 +28,8 @@
     if (node.nodeType === 3) {
       var before = node.previousSibling;
       // markdown.js writes " (example.org)" after a link; it is not read.
-      return before && before.tagName === "A" && /^ \([^ ()]+\)$/.test(node.nodeValue) ? "" : node.nodeValue;
+      return before && before.tagName === "A" && before.className !== "msg-link" &&
+        /^ \([^ ()]+\)$/.test(node.nodeValue) ? "" : node.nodeValue;
     }
     var tag = node.tagName;
     if (tag === "UL" || tag === "OL") return "";

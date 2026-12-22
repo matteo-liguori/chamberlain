@@ -12,7 +12,7 @@ from chamberlain.domain.artifacts import REPORT_OUTLINE_FILENAME, ArtifactKind
 from chamberlain.domain.canonical import sha256_bytes
 from chamberlain.domain.events import EventKind
 from chamberlain.domain.handles import HandleKind, handle_kind
-from chamberlain.domain.mail import FolderRole, Message
+from chamberlain.domain.mail import AttachmentBytes, FolderRole, Message
 from chamberlain.domain.recurrence import describe
 from chamberlain.domain.text import shorten
 from chamberlain.domain.timefmt import parse, ts
@@ -340,10 +340,16 @@ def _header_text(message: Message) -> str:
     return "\n".join(lines)
 
 
-def _message(ctx: Context, request: OpenRequest) -> OpenResponse:
-    source, locator = refs.locate(ctx.db, request.handle)
+def fetch_message(ctx: Context, handle: str) -> tuple[MailPort, str, str, Message]:
+    """The port, source, locator and live message behind a `msg_` handle. Reading never marks it
+    read."""
+    source, locator = refs.locate(ctx.db, handle)
     port = ctx.sources.mail_port(source)
-    message = port.read(source, locator)
+    return port, source, locator, port.read(source, locator)
+
+
+def _message(ctx: Context, request: OpenRequest) -> OpenResponse:
+    port, source, locator, message = fetch_message(ctx, request.handle)
     role = FolderRole.OTHER
     for folder in port.folders(source):
         if folder.id == message.folder_id:
@@ -409,12 +415,20 @@ def _attachment_text(
             fix="Keep it as an artifact, then open it with part file and lease true.",
             field="attachment",
         )
-    got = port.attachment(source, locator, meta.id)
+    got = fetch_attachment(port, source, locator, meta.id)
+    return attachment_text.extract(got.meta.media_type, got.data)
+
+
+def fetch_attachment(
+    port: MailPort, source: str, locator: str, attachment_id: str
+) -> AttachmentBytes:
+    """An attachment's bytes, in memory only, checked against the hash the source gave."""
+    got = port.attachment(source, locator, attachment_id)
     if sha256_bytes(got.data) != got.sha256:
         raise ChamberlainError(
             ErrorCode.ARTIFACT_HASH_MISMATCH, "The attachment did not match its hash."
         )
-    return attachment_text.extract(got.meta.media_type, got.data)
+    return got
 
 
 def _contact(ctx: Context, request: OpenRequest) -> OpenResponse:

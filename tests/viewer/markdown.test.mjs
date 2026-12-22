@@ -54,10 +54,16 @@ function el(tag, props, ...rest) {
   return node;
 }
 
-function load(temml) {
-  const window = { ChamberlainViewer: { el }, temml };
+function load(temml, extra = {}) {
+  const window = { ChamberlainViewer: { el, ...extra }, temml };
   vm.runInNewContext(script, { window, document, URL, Math, String, console });
   return (text) => window.ChamberlainViewer.markdown(text).show();
+}
+
+function loaded(extra) {
+  const window = { ChamberlainViewer: { el, ...extra } };
+  vm.runInNewContext(script, { window, document, URL, Math, String, console });
+  return window.ChamberlainViewer;
 }
 
 const render = load(undefined);
@@ -118,4 +124,20 @@ test("money stays text and math reaches the renderer with its display flag", () 
   assert.deepEqual(calls, [["x^2", false, false], ["a+b", true, false]]);
   assert.equal(withMath(String.raw`\(bad\)`), "<p><code.math-source>" + String.raw`\(bad\)` + "</code></p>");
   assert.equal(render("$x$ without a typesetter"), "<p><code.math-source>$x$</code> without a typesetter</p>");
+});
+
+test("a link to exactly a message handle opens the email, and nothing else does", () => {
+  const V = loaded({ openMessage() {} });
+  const render = (text) => V.markdown(text).show();
+  assert.equal(render("see [the reply](msg_0123456789abcdef)"), "<p>see <a.msg-link>the reply</a></p>");
+  // Only the bare handle counts: a longer target or a web address keeps the usual behaviour.
+  assert.equal(render("[x](msg_0123456789abcdef/more) [y](https://example.org/msg_0123456789abcdef)"),
+    "<p>x <a>y</a> (example.org)</p>");
+  assert.equal(loaded({}).markdown("[the reply](msg_0123456789abcdef)").show(), "<p>the reply</p>");
+});
+
+test("an email body keeps every character as text except its web addresses", () => {
+  const V = loaded({});
+  const shown = V.linkedText("<b>Hi</b> see https://example.org/a, then javascript:alert(1)").show();
+  assert.equal(shown, "<b>Hi</b> see <a>https://example.org/a</a>, then javascript:alert(1)");
 });

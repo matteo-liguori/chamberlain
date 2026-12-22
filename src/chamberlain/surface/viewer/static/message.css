@@ -1,0 +1,17 @@
+/* An email read in full (message.js): a dialog over the page, plain text only. */
+a.msg-link { color: var(--accent); }
+.msg-dialog { width: min(52rem, calc(100% - 1.5rem)); max-height: calc(100dvh - 1.5rem); overflow: auto; overscroll-behavior: contain; }
+.msg-bar { position: sticky; top: -1.2rem; margin: -1.2rem -1.2rem 0.6rem; padding: 0.6rem 1.2rem; background: var(--panel); border-bottom: 1px solid var(--line); }
+.msg-bar .act { margin: 0; }
+.msg-subject { margin-top: 0.4rem; overflow-wrap: anywhere; }
+.msg-line { overflow-wrap: anywhere; margin: 0.2rem 0; }
+.msg-body, .msg-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; margin: 1rem 0; }
+.msg-text { max-height: 24rem; overflow: auto; padding: 0.8rem; background: var(--soft); border-radius: 8px; }
+.msg-files { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.4rem 0; }
+.msg-files .act { margin: 0; overflow-wrap: anywhere; text-align: start; }
+.msg-file { margin-top: 1rem; padding-top: 0.8rem; border-top: 1px solid var(--line); }
+.msg-file h3 { overflow-wrap: anywhere; margin-bottom: 0.6rem; }
+.msg-file a.act { display: inline-block; color: inherit; text-decoration: none; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); padding: 0.6rem 1rem; margin: 0.25rem 0.4rem 0.25rem 0; }
+.msg-file a.act:hover { background: var(--soft); }
+.msg-file a.primary { background: var(--selected); color: var(--selected-ink); border-color: var(--selected-line); }
+.msg-image { display: block; max-width: 100%; height: auto; margin: 0.6rem 0; }

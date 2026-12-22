@@ -20,6 +20,7 @@ def test_viewer_scripts_parse_and_their_node_tests_pass() -> None:
         "markdown.js",
         "calendar.js",
         "report.js",
+        "message.js",
         "chat.js",
         "update.js",
         "dictation.js",

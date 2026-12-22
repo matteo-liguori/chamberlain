@@ -40,6 +40,29 @@
     }
   }
 
+  // A link whose target is exactly a message handle opens that email in the viewer (message.js).
+  var MESSAGE_HANDLE = /^msg_[a-z0-9]{8,32}$/;
+  function messageLink(title, handle) {
+    if (!V.openMessage) return document.createTextNode(title);
+    // A link and not a button, so that a long label wraps with the sentence around it.
+    var link = el("a", { href: "#", class: "msg-link", text: title });
+    link.addEventListener("click", function (event) {
+      event.preventDefault();
+      V.openMessage(handle, link);
+    });
+    return link;
+  }
+
+  // The end of a bare URL that starts at `from` in `text` (the trailing punctuation of a sentence
+  // is not part of it), or `from` when it is not one.
+  function urlEnd(text, from) {
+    var rest = /^https?:\/\/[^\s<>]+/.exec(text.slice(from, from + 2000));
+    if (!rest) return from;
+    var url = rest[0];
+    while (/[.,;:!?'"*_~]$/.test(url) || (url.slice(-1) === ")" && url.split("(").length < url.split(")").length)) url = url.slice(0, -1);
+    return url.length > 8 ? from + url.length : from;
+  }
+
   var MATH_LIMITS = { maxSize: 20, maxExpand: 200 };
   var MAX_MATH = 4000;
 
@@ -127,7 +150,6 @@
     while (i < text.length) {
       var ch = text.charAt(i);
       var next = text.charAt(i + 1);
-      var rest;
       if (ch === "\n") { add(el("br", {})); i++; continue; }
       if (ch === "\\" && (next === "(" || next === "[")) {
         var closer = next === "(" ? "\\)" : "\\]";
@@ -176,21 +198,17 @@
         // A URL may hold one level of brackets, as in https://en.wikipedia.org/wiki/Mercury_(planet).
         var link = /^\[([^\]]+)\]\(((?:[^()\s]|\([^()\s]*\))+)\)/.exec(text.slice(i, i + 2000));
         if (link) {
-          add(safeLink(link[1], link[2]));
+          add(MESSAGE_HANDLE.test(link[2]) ? messageLink(link[1], link[2]) : safeLink(link[1], link[2]));
           i += link[0].length;
           continue;
         }
       }
       if (ch === "h" && text.startsWith("http", i) && !isWord(text.charAt(i - 1))) {
-        rest = /^https?:\/\/[^\s<>]+/.exec(text.slice(i, i + 2000));
-        if (rest) {
-          var url = rest[0];
-          while (/[.,;:!?'"*_~]$/.test(url) || (url.slice(-1) === ")" && url.split("(").length < url.split(")").length)) url = url.slice(0, -1);
-          if (url.length > 8) {
-            add(autolink(url));
-            i += url.length;
-            continue;
-          }
+        var stopAt = urlEnd(text, i);
+        if (stopAt > i) {
+          add(autolink(text.slice(i, stopAt)));
+          i = stopAt;
+          continue;
         }
       }
       if (ch === "*" || ch === "_" || ch === "~") {
@@ -433,6 +451,25 @@
     return i;
   }
 
+  // Plain text with its web addresses made links, for an email body: every other character
+  // stays text, whatever it looks like.
+  function linkedText(text) {
+    var out = document.createDocumentFragment();
+    var from = 0;
+    var at = text.indexOf("http");
+    while (at >= 0) {
+      var stopAt = isWord(text.charAt(at - 1)) ? at : urlEnd(text, at);
+      if (stopAt > at) {
+        if (at > from) out.appendChild(document.createTextNode(text.slice(from, at)));
+        out.appendChild(autolink(text.slice(at, stopAt)));
+        from = stopAt;
+      }
+      at = text.indexOf("http", Math.max(stopAt, at + 1));
+    }
+    if (from < text.length) out.appendChild(document.createTextNode(text.slice(from)));
+    return out;
+  }
+
   function markdown(body) {
     var out = document.createDocumentFragment();
     blocks(String(body).split(/\r?\n/), out);
@@ -441,4 +478,5 @@
 
   V.markdown = markdown;
   V.safeLink = safeLink;
+  V.linkedText = linkedText;
 })();

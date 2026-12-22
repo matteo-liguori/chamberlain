@@ -16,7 +16,7 @@ ALLOWED_METHODS = frozenset({"GET", "POST"})
 JSON_TYPES = frozenset({"application/json"})
 
 CSP = (
-    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; "
+    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; "
     "manifest-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
     "form-action 'none'"
 )
