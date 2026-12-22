@@ -110,6 +110,19 @@ def test_a_pairing_code_works_once_and_expires(rig: Rig) -> None:
     assert trade(fresh).status == 200
 
 
+def test_a_new_pairing_code_cancels_all_but_the_previous_one(rig: Rig) -> None:
+    net = Tailnet(rig)
+
+    def trade(code: str) -> int:
+        body = {"code": code, "name": "Phone"}
+        return rig.call("POST", "/api/pair", body, token=None, host=TAILNET, origin=HTTPS).status
+
+    codes = [
+        net.pc("POST", "/api/devices/pair", {}).body["link"].split("#pair=")[1] for _ in range(3)
+    ]
+    assert [trade(c) for c in codes] == [400, 200, 200], "only the newest two are kept"
+
+
 def test_a_device_key_is_refused_on_the_loopback_origin(rig: Rig) -> None:
     net = Tailnet(rig)
     key = net.pair()

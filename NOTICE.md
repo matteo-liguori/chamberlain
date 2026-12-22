@@ -1,5 +1,13 @@
 # Third-party notices
 
+## jsQR (pairing a device by scanning a QR code)
+
+The viewer's page for an unpaired device reads the PC's pairing QR code with the device's camera
+using **jsQR** 1.4.0 by Cosmo Wolfe and contributors (<https://github.com/cozmo/jsQR>), licensed under the
+[Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). The unmodified `dist/jsQR.js` is
+vendored in `src/chamberlain/surface/viewer/static/vendor/` with its licence (`JSQR-LICENSE`); see the
+README there.
+
 ## NVIDIA Parakeet TDT 0.6B v3 (optional voice input)
 
 Chamberlain's optional local dictation (`pip install "chamberlain[dictation]"`, then a one-time

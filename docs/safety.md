@@ -82,8 +82,13 @@ as Host and `https://<name>` as Origin on a POST, besides its own loopback addre
 setting off the name is refused like any other.
 
 The per-launch token cannot reach another device, so a device pairs once. On the PC viewer, Add a
-device shows a one-time link (a QR code and its text) that works once and expires after five
-minutes. The device trades the code for a long device key, kept in that browser; only a hash of
+device shows a one-time link (a QR code and its text). While that dialog is open the PC makes a
+new code every 10 seconds; each works once and for 20 seconds, and the server keeps only the
+newest two, so a code scanned as it changes still works and the older ones die. Closing the dialog
+stops new codes. The unpaired device reads the QR code with its own camera inside the viewer page
+(jsQR, vendored; the camera frames never leave the device) and accepts only
+`https://<this name>/#pair=<code>`; the link can also be pasted. The device trades the code for a
+long device key, kept in that browser; only a hash of
 the key is stored, in `run/viewer-devices.json`, so devices survive a restart. A device key opens
 the tailnet name only and the launch token opens the loopback address only; neither is accepted on
 the other side. Devices are added, listed and revoked on the PC viewer, never from a device;

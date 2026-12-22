@@ -662,48 +662,69 @@
     showCards: showCards,
   };
 
-  // A home-screen app keeps its own storage, apart from the browser that scanned the code, so the
-  // link can also be pasted here.
+  // A home-screen app keeps its own storage, apart from the browser that scanned the code, and its
+  // system camera cannot open the link, so this page scans the code itself (scan.js) or takes the
+  // link pasted. A code lives only about 20 seconds, so the name is asked first and a code read
+  // here is traded at once.
   function unpaired(message) {
+    var name = el("input", { type: "text", maxlength: "40", "aria-label": "Device name", placeholder: "Name this device, for example: Phone" });
     var input = el("input", { type: "text", "aria-label": "Pairing link", placeholder: "Paste the pairing link" });
     var status = el("p", { class: "warn" });
+    var camera = el("div", {});
+    var stop = null;
+    function named() {
+      if (name.value.trim()) return true;
+      status.textContent = "Name this device first.";
+      return false;
+    }
     show(el("div", {}, el("h2", { text: "This device is not paired" }),
       el("p", { class: message ? "warn" : "muted", text: message || "" }),
-      el("p", { class: "muted", text: "On the PC viewer choose Devices, then Add a device, and open the link or scan the code on this device. In an app added to the home screen, copy the link instead and paste it here." }),
+      el("p", { class: "muted", text: "On the PC viewer choose Devices, then Add a device. Name this device, then scan the code shown there. The code changes every 10 seconds." }),
+      name,
+      el("button", { class: "act primary", text: "Scan the code", onclick: function () {
+        status.textContent = "";
+        if (!named()) return;
+        if (stop) stop();
+        stop = window.ChamberlainViewer.scanPairing(camera, function (code) { pairDevice(code, name.value); }, function (note) { status.textContent = note; });
+      } }),
+      camera,
+      el("p", { class: "muted", text: "Or copy the link on the PC and paste it here." }),
       input,
-      el("button", { class: "act primary", text: "Next", onclick: function () {
+      el("button", { class: "act", text: "Next", onclick: function () {
         var found = /(?:pair=)?([A-Za-z0-9_-]{16,64})\s*$/.exec(input.value.trim());
-        if (found) pairDevice(found[1]);
-        else status.textContent = "That is not a pairing link. Copy the whole link from the PC viewer.";
+        if (!found) status.textContent = "That is not a pairing link. Copy the whole link from the PC viewer.";
+        else pairDevice(found[1], name.value);
       } }),
       status));
   }
 
-  // The one-time code from the address, a name for this device, and the key it is traded for.
-  function pairDevice(code) {
+  // The one-time code from the address, a name for this device, and the key it is traded for. With
+  // the name already given (`named`) the code is traded at once, while it is still fresh.
+  function pairDevice(code, named) {
     var input = el("input", { type: "text", maxlength: "40", "aria-label": "Device name", placeholder: "For example: Phone" });
     var status = el("p", { class: "muted" });
+    function trade(button) {
+      // The code works once: a second press while the viewer loads would only say it expired.
+      button.disabled = true;
+      status.className = "muted";
+      status.textContent = "Pairing…";
+      api("POST", "/api/pair", { code: code, name: input.value }).then(function (reply) {
+        token = reply.key;
+        rememberToken(token);
+        status.textContent = "Paired. Opening the viewer…";
+        start();
+      }, function (error) {
+        button.disabled = false;
+        status.className = "warn";
+        status.textContent = error.message;
+      });
+    }
+    var pair = el("button", { class: "act primary", text: "Pair", onclick: function (event) { trade(event.currentTarget); } });
+    input.value = named || "";
     show(el("div", {}, el("h2", { text: "Pair this device" }),
       el("p", { class: "muted", text: "Name it so the PC viewer can list it. The name is also written to the audit log when you approve or change something from here." }),
-      input,
-      el("button", { class: "act primary", text: "Pair", onclick: function (event) {
-        // The code works once: a second press while the viewer loads would only say it expired.
-        var button = event.currentTarget;
-        button.disabled = true;
-        status.className = "muted";
-        status.textContent = "Pairing…";
-        api("POST", "/api/pair", { code: code, name: input.value }).then(function (reply) {
-          token = reply.key;
-          rememberToken(token);
-          status.textContent = "Paired. Opening the viewer…";
-          start();
-        }, function (error) {
-          button.disabled = false;
-          status.className = "warn";
-          status.textContent = error.message;
-        });
-      } }),
-      status));
+      input, pair, status));
+    if (named && named.trim()) trade(pair);
   }
 
   function askToken(message) {

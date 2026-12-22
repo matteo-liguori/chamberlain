@@ -1,13 +1,16 @@
 "use strict";
 // Devices on the owner's tailnet, from the PC viewer only: the list with Revoke, and Add a device,
-// a one-time pairing link as a QR code with its text under it. The server answers `GET /api/devices`
-// only when `viewer.tailnet_name` is set and the request is from the PC, so the button shows only
-// then. The code is drawn from one SVG path: nothing is loaded and no markup is parsed.
+// a one-time pairing link as a QR code with its text under it. While the dialog is open it asks for
+// a new code every 10 seconds, each valid for about 20, so a code scanned as it changes still works.
+// The server answers `GET /api/devices` only when `viewer.tailnet_name` is set and the request is
+// from the PC, so the button shows only then. The code is drawn from one SVG path: nothing is loaded
+// and no markup is parsed.
 (function () {
   var viewer = window.ChamberlainViewer;
   var el = viewer.el;
   var SVG = "http://www.w3.org/2000/svg";
   var added = false;
+  var NEW_CODE_MS = 10000;
 
   function svg(tag, attributes) {
     var node = document.createElementNS(SVG, tag);
@@ -25,10 +28,11 @@
 
   function open() {
     var box = el("dialog", { class: "devices-dialog", "aria-label": "Devices" });
-    box.addEventListener("close", function () { box.remove(); });
+    box.addEventListener("close", function () { clearInterval(timer); box.remove(); });
     var list = el("div", {});
     var pairing = el("div", {});
     var status = el("p", { class: "warn" });
+    var timer = 0;
 
     function draw() {
       viewer.api("GET", "/api/devices").then(function (data) {
@@ -45,12 +49,19 @@
     }
 
     function pair() {
-      viewer.api("POST", "/api/devices/pair", {}).then(function (data) {
-        pairing.replaceChildren(
-          el("p", { class: "muted", text: "Scan this on the device, or open the link there. It works once and for " + Math.round(data.expires_in / 60) + " minutes." }),
-          qrCode(data.qr),
-          el("p", { class: "pair-link", text: data.link }));
-      }, function (error) { status.textContent = error.message; });
+      clearInterval(timer);
+      status.textContent = "";
+      var next = function () {
+        viewer.api("POST", "/api/devices/pair", {}).then(function (data) {
+          if (!box.open) { clearInterval(timer); return; }
+          pairing.replaceChildren(
+            el("p", { class: "muted", text: "On the device choose Scan the code and point its camera here. The code changes every 10 s. The link below changes too, so copy it fresh; each works once." }),
+            qrCode(data.qr),
+            el("p", { class: "pair-link", text: data.link }));
+        }, function (error) { clearInterval(timer); status.textContent = error.message; });
+      };
+      next();
+      timer = setInterval(next, NEW_CODE_MS);
     }
 
     box.appendChild(el("h2", { text: "Devices" }));
