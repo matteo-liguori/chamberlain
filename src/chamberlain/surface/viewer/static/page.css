@@ -34,7 +34,8 @@
   --tone-5: #815a1d;
   --tone-6: #4a6b3f;
   --tone-7: #5f625d;
-  --measure: 66ch;
+  --measure: 72ch;
+  --edge: clamp(1rem, 1.5vw, 2rem); /* the space at the window's left and right edges */
   font-family: Verdana, Tahoma, "Segoe UI", sans-serif;
   font-size: 106.25%;
   letter-spacing: 0.01em;
@@ -154,7 +155,7 @@ a { color: inherit; text-underline-offset: 0.19em; }
   align-items: center;
   justify-content: space-between;
   gap: 0.8rem 1.5rem;
-  padding: 1rem 4.5% 0;
+  padding: 0.8rem var(--edge) 0;
   background: var(--panel);
   border-bottom: 1px solid var(--line);
 }
@@ -170,7 +171,7 @@ a { color: inherit; text-underline-offset: 0.19em; }
 }
 .reply-alert-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .mark { display: block; height: 36px; width: 36px; }
-main { max-width: 1450px; margin: auto; padding: 1.4rem 4.5% 3rem; }
+main { max-width: 2200px; margin: auto; padding: 1rem var(--edge) 2rem; }
 
 /* generic pieces */
 section.card {
@@ -268,7 +269,7 @@ input[type="text"], input[type="password"] {
 .device { overflow-wrap: anywhere; }
 
 /* The front page. The chat stays beside the other sections when there is room for both. */
-.report-chat-layout { display: grid; gap: 1.5rem; }
+.report-chat-layout { display: grid; gap: 1.2rem; }
 .front-page { min-width: 0; }
 .fold { margin-top: 1.6rem; }
 .fold > summary { cursor: pointer; font-size: 1.3rem; font-weight: 700; margin-bottom: 0.9rem; }
@@ -285,7 +286,7 @@ body .full-screen {
   z-index: 10;
   height: auto;
   margin: 0;
-  padding: 1rem 4.5%;
+  padding: 1rem var(--edge);
   overflow: auto;
   border-radius: 0;
   background: var(--bg);
@@ -389,8 +390,9 @@ body .full-screen {
 .chat-send-row button:disabled { opacity: 0.55; cursor: default; }
 
 @media (min-width: 1050px) {
-  .report-chat-layout { grid-template-columns: minmax(0, 1fr) minmax(20rem, 31%); align-items: start; }
-  .chat-panel { position: sticky; top: 1rem; }
+  .report-chat-layout { grid-template-columns: minmax(0, 3fr) minmax(20rem, 2fr); align-items: start; }
+  /* As tall as the window allows below the masthead. */
+  .chat-panel { position: sticky; top: 1rem; height: calc(100dvh - 6.5rem); }
 }
 
 /* The agent's replies: markdown drawn as nodes (markdown.js), compact inside a bubble. */
