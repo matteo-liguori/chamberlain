@@ -675,12 +675,22 @@
     show(el("div", {}, el("h2", { text: "Pair this device" }),
       el("p", { class: "muted", text: "Name it so the PC viewer can list it. The name is also written to the audit log when you approve or change something from here." }),
       input,
-      el("button", { class: "act primary", text: "Pair", onclick: function () {
+      el("button", { class: "act primary", text: "Pair", onclick: function (event) {
+        // The code works once: a second press while the viewer loads would only say it expired.
+        var button = event.currentTarget;
+        button.disabled = true;
+        status.className = "muted";
+        status.textContent = "Pairing…";
         api("POST", "/api/pair", { code: code, name: input.value }).then(function (reply) {
           token = reply.key;
           rememberToken(token);
+          status.textContent = "Paired. Opening the viewer…";
           start();
-        }, function (error) { status.className = "warn"; status.textContent = error.message; });
+        }, function (error) {
+          button.disabled = false;
+          status.className = "warn";
+          status.textContent = error.message;
+        });
       } }),
       status));
   }
