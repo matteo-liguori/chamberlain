@@ -8,13 +8,21 @@ server thread, like a transcription (see `server.py`).
 """
 
 import base64
+import io
+import wave
 from collections.abc import Callable
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
 from chamberlain.connections.load import load_connections
-from chamberlain.readaloud import SPEEDS, ReadAloudEngine, ReadAloudStatus, Speaker
+from chamberlain.readaloud import (
+    EXTERNAL_MAX_CHARS,
+    SPEEDS,
+    ReadAloudEngine,
+    ReadAloudStatus,
+    Speaker,
+)
 from chamberlain.readaloud.engine import LocalReadAloud
 from chamberlain.readaloud.server import ServerReadAloud
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
@@ -82,18 +90,38 @@ class ReadAloudAPI:
             )
         if voice == "cori":
             return _audio(self._engine.speak(text, SPEEDS[speed]))
+        if len(text) > EXTERNAL_MAX_CHARS:
+            raise ChamberlainError(
+                ErrorCode.REQUEST_TOO_LARGE, "That passage is too long to read in one piece."
+            )
         try:
             external = self._external()
             if external is not None:
                 return _audio(external.speak(text, SPEEDS[speed]))
         except ChamberlainError as failure:
             try:
-                wav = self._engine.speak(text, SPEEDS[speed])
+                wav = _by_line(self._engine, text, SPEEDS[speed])
             except ChamberlainError:
                 raise failure from None
             notice = f"{failure.message.rstrip('.')}; Cori is reading instead."
             return {**_audio(wav), "notice": notice}
-        return _audio(self._engine.speak(text, SPEEDS[speed]))  # no server named any more
+        return _audio(_by_line(self._engine, text, SPEEDS[speed]))  # no server named any more
+
+
+def _by_line(engine: ReadAloudEngine, text: str, speed: float) -> bytes:
+    """The built-in voice reads a passage of lines (the page sends one per paragraph piece) one
+    at a time, each within its own limit, and the sound is joined."""
+    wavs = [engine.speak(line, speed) for line in text.splitlines() if line.strip()]
+    if len(wavs) <= 1:
+        return wavs[0] if wavs else engine.speak(text, speed)
+    out = io.BytesIO()
+    with wave.open(out, "wb") as writer:
+        for number, wav in enumerate(wavs):
+            with wave.open(io.BytesIO(wav)) as part:
+                if number == 0:
+                    writer.setparams(part.getparams())
+                writer.writeframes(part.readframes(part.getnframes()))
+    return out.getvalue()
 
 
 def _audio(wav: bytes) -> dict[str, Any]:

@@ -19,6 +19,7 @@ from viewer_rig import Rig
 
 from chamberlain.connections.load import profile_path
 from chamberlain.dictation.model import ModelFile
+from chamberlain.readaloud import EXTERNAL_MAX_CHARS, MAX_CHARS
 from chamberlain.readaloud import engine as readaloud
 from chamberlain.readaloud.server import ServerReadAloud
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
@@ -110,14 +111,15 @@ class BuiltInVoice:
         return b"cori"
 
 
-def speak_externally(rig: Rig, address: str) -> dict[str, Any]:
+def speak_externally(
+    rig: Rig, address: str, text: str = "Water the plants.", engine: Any = None
+) -> dict[str, Any]:
     """What the page gets for one passage when the profile names `address` and it asks for it."""
     path = profile_path(rig.ctx.data_root)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(f"version: 1\nviewer:\n  read_aloud_server: {address}\n", encoding="utf-8")
-    engine: Any = BuiltInVoice()
-    rig.serve(read_aloud=ReadAloudAPI(engine, external_voice(rig.ctx.data_root)))
-    body = {"text": "Water the plants.", "speed": "slow", "voice": "server"}
+    rig.serve(read_aloud=ReadAloudAPI(engine or BuiltInVoice(), external_voice(rig.ctx.data_root)))
+    body = {"text": text, "speed": "slow", "voice": "server"}
     reply = rig.call("POST", "/api/read-aloud/speak", body)
     assert reply.status == 200, reply.body
     return reply.body
@@ -150,6 +152,31 @@ def test_cori_reads_the_passage_when_the_external_voice_fails(
     reply = speak_externally(rig, speech.address)
     assert base64.b64decode(reply["audio"]) == b"cori"
     assert reply["notice"].endswith("; Cori is reading instead.")
+
+
+class LimitedVoice:
+    """Speaks only short lines, like the built-in voice, in a WAV of one sample per word."""
+
+    def speak(self, text: str, speed: float) -> bytes:
+        assert len(text) <= MAX_CHARS and "\n" not in text
+        out = io.BytesIO()
+        with wave.open(out, "wb") as writer:
+            writer.setnchannels(1)
+            writer.setsampwidth(2)
+            writer.setframerate(8000)
+            writer.writeframes(b"\0\0" * len(text.split()))
+        return out.getvalue()
+
+
+def test_cori_reads_a_long_external_passage_line_by_line(rig: Rig, speech: SpeechServer) -> None:
+    speech.answer = (500, b"")
+    lines = ["Water the plants."] * 3 + ["Then the ferns."] * 3
+    text = "\n".join(" ".join([line] * 15) for line in lines)
+    assert MAX_CHARS < len(text) <= EXTERNAL_MAX_CHARS
+    reply = speak_externally(rig, speech.address, text, LimitedVoice())
+    with wave.open(io.BytesIO(base64.b64decode(reply["audio"]))) as wav:
+        assert wav.getnframes() == 3 * 45 + 3 * 45
+    assert "Cori is reading instead" in reply["notice"]
 
 
 @pytest.mark.parametrize(
