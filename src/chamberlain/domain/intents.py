@@ -140,7 +140,9 @@ class MailMove(_MailBatch):
         validation_alias=AliasChoices("to_folder", "folder"),
         title="Where they go.",
     )
-    mark_read: bool = Field(default=False, title="Also mark them read.")
+    mark_read: bool = Field(
+        default=False, title="True also marks them read; false leaves their read state as it is."
+    )
 
 
 class MailTrash(_MailBatch):

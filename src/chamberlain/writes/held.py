@@ -52,9 +52,16 @@ def check_hold(db: sqlite3.Connection, intent: WriteIntent, card: str | None, ac
         "SELECT card, state, for_owner FROM actions WHERE handle = ?", (action,)
     ).fetchone()
     if row is None or str(row["state"]) != "open" or not int(row["for_owner"]):
+        why = (
+            "That action is finished."
+            if row is not None and str(row["state"]) != "open"
+            else "That action is not one waiting for the owner."
+            if row is not None
+            else "No such action."
+        )
         raise ChamberlainError(
             ErrorCode.REQUEST_INVALID,
-            "That is not an open action waiting for the owner.",
+            why,
             fix="Add an action with action_fields.ask set, titled with the ask, then propose.",
             field="action",
         )

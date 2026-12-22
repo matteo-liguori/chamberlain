@@ -309,14 +309,22 @@ def parse_request(spec: ToolSpec, raw: dict[str, Any]) -> t.ToolRequest:
         first = error.errors(include_input=False, include_url=False)[0]
         field = ".".join(str(part) for part in first["loc"]) or None
         problem = str(first["type"])
+        fix = None
         if problem in _PLAIN:
             kind_help = (
                 _intent_help(problem, tuple(first["loc"])) if problem in _INTENT_HELP else ""
             )
-            try:
-                problem = _PLAIN[problem].format(**first.get("ctx", {})) + kind_help
-            except (KeyError, IndexError):
-                problem = _PLAIN[problem].split("{")[0].strip() + kind_help
+            if problem == "extra_forbidden":
+                problem = f'"{str(first["loc"][-1])[:40]}" {_PLAIN[problem]}{kind_help}'
+                if first["loc"][0] == "intent" and str(first["loc"][1]) in _intents():
+                    fix = f'Use only those fields; guide with id "{first["loc"][1]}" explains each.'
+            else:
+                if problem == "string_too_long":
+                    fix = "Shorten the named field to its limit and call again."
+                try:
+                    problem = _PLAIN[problem].format(**first.get("ctx", {})) + kind_help
+                except (KeyError, IndexError):
+                    problem = _PLAIN[problem].split("{")[0].strip() + kind_help
         elif problem == "value_error":
             # Our own validators' text, never the input. A whole-request rule has no field of
             # its own, so one that begins with a field's name points at that field.
@@ -333,7 +341,7 @@ def parse_request(spec: ToolSpec, raw: dict[str, Any]) -> t.ToolRequest:
                 if prefixes
                 else "has the wrong form"
             )
-        fix = _FIELD_FIXES.get((spec.name, (field or "").split(".")[0]))
+        fix = _FIELD_FIXES.get((spec.name, (field or "").split(".")[0])) or fix
         raise ChamberlainError(
             ErrorCode.REQUEST_INVALID,
             f"{spec.name.value}: {problem}" + (f' at "{field}"' if field else ""),

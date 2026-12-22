@@ -86,6 +86,15 @@ def _group(category: ErrorCategory, fixes: dict[ErrorCode, str]) -> dict[ErrorCo
     return {code: ErrorSpec(category, code in _RETRYABLE, fix) for code, fix in fixes.items()}
 
 
+_WORDS = {
+    _E.GRANT_REQUIRED: "This write has no approval yet.",
+    _E.GRANT_NOT_ACTIVE: "The permission for this write is not active.",
+    _E.GRANT_SCOPE_MISMATCH: "No permission covers this write as it stands.",
+    _E.GRANT_CONTENT_MISMATCH: "The write differs from what was approved.",
+    _E.GRANT_LIMIT_REACHED: "A permission limit was reached.",
+}
+"""Plain messages for the errors that name nothing else; the rest say what is wrong where raised."""
+
 ERROR_TABLE: dict[ErrorCode, ErrorSpec] = {
     **_group(
         _C.INVALID_REQUEST,
@@ -131,7 +140,10 @@ ERROR_TABLE: dict[ErrorCode, ErrorSpec] = {
         {
             _E.GRANT_REQUIRED: "It waits for the owner's approval in the viewer. Tell them.",
             _E.GRANT_NOT_ACTIVE: "That permission is not active. Propose again if still wanted.",
-            _E.GRANT_SCOPE_MISMATCH: "The permission does not cover this. Propose it separately.",
+            _E.GRANT_SCOPE_MISMATCH: (
+                "No permission covers this write (its card, recipients or kind differ). "
+                "Propose it again for the owner to approve, or tell them."
+            ),
             _E.GRANT_CONTENT_MISMATCH: (
                 "The content differs from what was approved. Propose the new one."
             ),
@@ -231,7 +243,7 @@ class ChamberlainError(Exception):
         spec = ERROR_TABLE[code]
         self.code = code
         self.category = spec.category
-        self.message = message or code.value
+        self.message = message or _WORDS.get(code, code.value)
         self.fix = fix or spec.fix
         self.field = field
         self.example = example
