@@ -14,7 +14,7 @@ VoiceState = Literal["absent", "downloading", "ready", "failed"]
 MAX_CHARS = 1000
 """Longest passage the built-in voice speaks in one request. The page sends less; the report is
 read in pieces."""
-EXTERNAL_MAX_CHARS = 6000
+EXTERNAL_MAX_CHARS = 3000
 """Longest passage an external voice is sent in one request: a big voice is quicker per word on
 long text. The page sends about half; if the built-in voice stands in, it reads it line by line."""
 SPEEDS = {"slow": 0.85, "normal": 1.0, "fast": 1.2}
