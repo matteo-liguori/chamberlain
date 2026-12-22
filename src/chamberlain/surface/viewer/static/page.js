@@ -662,10 +662,21 @@
     showCards: showCards,
   };
 
+  // A home-screen app keeps its own storage, apart from the browser that scanned the code, so the
+  // link can also be pasted here.
   function unpaired(message) {
+    var input = el("input", { type: "text", "aria-label": "Pairing link", placeholder: "Paste the pairing link" });
+    var status = el("p", { class: "warn" });
     show(el("div", {}, el("h2", { text: "This device is not paired" }),
       el("p", { class: message ? "warn" : "muted", text: message || "" }),
-      el("p", { class: "muted", text: "On the PC viewer choose Devices, then Add a device, and open the link or scan the code on this device." })));
+      el("p", { class: "muted", text: "On the PC viewer choose Devices, then Add a device, and open the link or scan the code on this device. In an app added to the home screen, copy the link instead and paste it here." }),
+      input,
+      el("button", { class: "act primary", text: "Next", onclick: function () {
+        var found = /(?:pair=)?([A-Za-z0-9_-]{16,64})\s*$/.exec(input.value.trim());
+        if (found) pairDevice(found[1]);
+        else status.textContent = "That is not a pairing link. Copy the whole link from the PC viewer.";
+      } }),
+      status));
   }
 
   // The one-time code from the address, a name for this device, and the key it is traded for.
