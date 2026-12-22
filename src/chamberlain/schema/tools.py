@@ -625,7 +625,12 @@ class KeepKind(StrEnum):
 class KeepRequest(ToolRequest):
     kind: KeepKind
     owner: Handle | None = Field(default=None, description="Not for a fact.")
-    reason: str | None = Field(default=None, min_length=1, max_length=REASON_MAX)
+    reason: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=REASON_MAX,
+        description="One line on why this is kept. Every kind but fact needs it; notes too.",
+    )
     subject: str | None = None
     field: str | None = None
     text: str | None = Field(default=None, max_length=PAGE_CHARS)

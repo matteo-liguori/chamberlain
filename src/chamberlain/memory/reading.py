@@ -91,7 +91,15 @@ def open_handle(ctx: Context, request: OpenRequest) -> Result:
                 fix="Search with find, scope facts.",
                 field="handle",
             )
-        case HandleKind.NOTE | HandleKind.SESSION | HandleKind.RUN:
+        case HandleKind.RUN:
+            raise ChamberlainError(
+                ErrorCode.REQUEST_WRONG_KIND,
+                "A run has no view of its own.",
+                fix="Its report text is the artifact named live_report_text in the start reply: "
+                "open that.",
+                field="handle",
+            )
+        case HandleKind.NOTE | HandleKind.SESSION:
             raise ChamberlainError(
                 ErrorCode.REQUEST_WRONG_KIND,
                 "That handle has no view of its own.",
@@ -355,7 +363,8 @@ def _message(ctx: Context, request: OpenRequest) -> OpenResponse:
             raise ChamberlainError(
                 ErrorCode.REQUEST_INVALID,
                 "An attachment's text is read with part body.",
-                fix="Add part body to the call.",
+                fix="Add part body to read its text. For the file itself, keep it as an artifact "
+                "(keep from_handle and attachment), then open that with part file and lease true.",
                 field="part",
             )
         return _attachment_page(

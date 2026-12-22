@@ -139,6 +139,22 @@ def test_keep_without_a_reason_names_the_field_and_shows_one() -> None:
     assert 'reason: "' in raised.value.fix
 
 
+def test_a_guessed_intent_field_is_named_and_points_to_the_kinds_guide() -> None:
+    """The reply once read "propose: is not a field here", so the agent tried the same guess
+    spelled three more ways."""
+    move = {
+        "kind": "mail.move",
+        "source": "mail:work",
+        "messages": ["msg_0123456789abcdef0123"],
+        "to_folder": "Archive",
+        "markRead": False,
+    }
+    with pytest.raises(ChamberlainError) as raised:
+        parse_request(get_tool("propose"), {"intent": move})
+    assert raised.value.message.startswith('propose: "markRead" is not a field here')
+    assert 'id "mail.move"' in raised.value.fix
+
+
 def test_every_field_the_agent_gives_in_an_intent_says_what_it_means() -> None:
     """`guide <kind>` shows each field's title; without one it shows just the name again."""
     pending: list[object] = [get_args(WriteIntent)[0]]

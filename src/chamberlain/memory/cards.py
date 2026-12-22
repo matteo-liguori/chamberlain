@@ -61,6 +61,16 @@ def _over(field: str, size: int, limit: int) -> ChamberlainError:
     )
 
 
+def _finished() -> ChamberlainError:
+    return ChamberlainError(
+        ErrorCode.REQUEST_INVALID,
+        "That action is finished.",
+        fix="A finished action cannot change. Open the card for its open actions, or add one "
+        "with op add_action.",
+        field="action",
+    )
+
+
 def _complex_state(state: str | None) -> Literal["pending", "approved", "declined"] | None:
     if state == "pending" or state == "approved" or state == "declined":
         return state
@@ -406,7 +416,7 @@ class CardService:
         card = str(row["card"])
         self._open_card(card, expected_version)
         if str(row["state"]) != "open":
-            raise ChamberlainError(ErrorCode.REQUEST_INVALID, "That action is finished.")
+            raise _finished()
         if row["permission_grant"] is not None and (for_owner is False or important):
             raise ChamberlainError(
                 ErrorCode.REQUEST_INVALID, "A permission suggestion is a decision for the owner."
@@ -438,9 +448,7 @@ class CardService:
             card = str(row["card"])
             self._open_card(card, expected_version)
             if row["state"] != "open":
-                raise ChamberlainError(
-                    ErrorCode.REQUEST_INVALID, "That action is already finished."
-                )
+                raise _finished()
             artifacts.renew_for_action(action)
             return self.view(card)
 
@@ -453,7 +461,7 @@ class CardService:
         card = str(row["card"])
         self._open_card(card, expected_version)
         if str(row["state"]) != "open":
-            raise ChamberlainError(ErrorCode.REQUEST_INVALID, "That action is already finished.")
+            raise _finished()
         outcome = self._outcome(outcome)
         now = self._clock.now()
         with transaction(self._db):
@@ -473,7 +481,7 @@ class CardService:
         row = self._action(action)
         source = str(row["card"])
         if str(row["state"]) != "open":
-            raise ChamberlainError(ErrorCode.REQUEST_INVALID, "That action is finished.")
+            raise _finished()
         if source == target:
             raise ChamberlainError(
                 ErrorCode.REQUEST_INVALID, "The action is already on that card.", field="card"
