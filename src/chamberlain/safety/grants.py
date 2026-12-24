@@ -87,7 +87,7 @@ class GrantService:
             content_sha256=content_hash(scope),
             scope_json=canonical_json(scope),
             title=scope.title,
-            summary=scope.summary,
+            summary=scope.prompt or scope.summary,
             card=card if card is not None else scope.card,
             supersedes=supersedes,
             actor=actor,
@@ -258,6 +258,13 @@ class GrantService:
         return changed
 
     def sweep_one(self, grant: GrantRow, now: datetime) -> int:
+        if grant.retired:
+            waiting = grant.state is GrantState.PROPOSED
+            to = GrantState.LAPSED if waiting else GrantState.EXPIRED
+            self.end(grant, to, actor="system:tick", reason="outside actions no longer use it")
+            if waiting:
+                self._cancel_waiting(grant, "system:tick")
+            return 1
         if grant.state is GrantState.PROPOSED:
             if now >= grant.proposed_at + timedelta(days=PROPOSAL_LAPSE_DAYS):
                 self.end(grant, GrantState.LAPSED, actor="system:tick", reason="lapsed")

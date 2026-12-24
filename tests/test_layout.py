@@ -182,9 +182,9 @@ def _one_home() -> tuple[dict[str, Counter[str]], dict[str, set[str]]]:
     return found, imports
 
 
-MODULE_CYCLES = [["writes.core", "writes.held", "writes.outside", "writes.resend"]]
+MODULE_CYCLES = [["writes.core", "writes.held", "writes.resend"]]
 """Groups of modules that import each other. The one allowed is the write engine split over
-four files that take the engine as an argument."""
+three files that take the engine as an argument."""
 
 
 def _module_cycles() -> list[list[str]]:

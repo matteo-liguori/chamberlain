@@ -11,7 +11,7 @@ import sqlite3
 from collections.abc import Iterable
 
 from chamberlain.domain.grants import GrantState
-from chamberlain.domain.intents import attachments_of
+from chamberlain.domain.intents import IntentKind, attachments_of
 from chamberlain.domain.operations import (
     MAY_HAVE_HAPPENED_STATES,
     TERMINAL_STATES,
@@ -33,8 +33,8 @@ log = logging.getLogger("chamberlain.writes")
 
 def release_holds(artifacts: ArtifactService, op: OperationRow) -> None:
     """Let go of the attachments an operation held (M-11)."""
-    if op.intent_json is None:
-        return
+    if op.intent_json is None or op.kind is IntentKind.OUTSIDE_ACTION:
+        return  # an old outside action's request is no longer a write intent
     for attachment in attachments_of(op.intent()):
         try:
             artifacts.release_owner(attachment.artifact, op.handle)

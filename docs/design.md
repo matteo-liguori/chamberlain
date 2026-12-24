@@ -30,10 +30,10 @@ notice is not worth its risk.
 | `guide` | Returns one guidance rule by id, a write kind's fields (`guide mail.move`), or the index. |
 | `find` | Searches mail, events, contacts, cards and notes in bounded pages. |
 | `open` | Opens one item: a message, attachment, event, contact or card. |
-| `keep` | Stores a card note, a fact, a file, a calendar label or a pair decision. |
+| `keep` | Stores a card note, a fact, a file, a calendar label, a pair decision or a request about Chamberlain. |
 | `forget` | Removes what `keep` stored, withdraws a held send, revokes a permission. |
 | `card` | Creates and updates cards and their actions. |
-| `propose` | Describes one exact change: send, draft, file, trash, mark read, calendar write, outside action. |
+| `propose` | Describes one exact change (send, draft, file, trash, mark read, calendar write) or drafts a standing permission. |
 | `do` | Carries out a proposed change once it is allowed. |
 | `reconcile` | Settles a write whose outcome is unclear, by reading the provider. |
 | `doctor` | Health and self-repair checks. |
@@ -56,7 +56,7 @@ All under `src/chamberlain/`.
 | `memory/` | Cards, actions, notes, facts, kept files, `find`, `open`, the sweeper and backups. |
 | `attention/` | Sync, scan, triage, the event inbox, calendar checks, guidance selection, sessions, the tick. |
 | `safety/` | What may go out: the one table of what needs the owner, the send check, a permission's life, and the owner's approvals from the viewer (`docs/safety.md`). |
-| `writes/` | The write engine: propose, hold, send once, read back; audit log, outside actions; the content-free `tool_calls` table (one row per tool call: tool, session, error code and field, reply size, guidance ids, milliseconds). |
+| `writes/` | The write engine: propose, hold, send once, read back; audit log; the content-free `tool_calls` table (one row per tool call: tool, session, error code and field, reply size, guidance ids, milliseconds). |
 | `runs/` | Pass schedule, staging, the report, the digest, appointments, local events, update notices. |
 | `guidance/` | One YAML file per guidance rule, with a lock file of their hashes. |
 | `connectors/` | `thunderbird` (mail, contacts, calendar through an add-on), `google_calendar`, `caldav`, `calendar_support`. |
@@ -124,6 +124,11 @@ instead of resending.
 - Big or private files (kept attachments, reports, backups, logs) live in folders under the data
   root. The sweeper keeps that folder free of stray files. There are two daily and two weekly
   database backups.
+- `requests/` holds the bug reports and feature requests about Chamberlain that the assistant
+  saved (`keep` kind `request`): one private Markdown file per title, added to while it is open
+  and never cleaned up. The developer reads them with `chamberlain requests`, `requests show
+  <id>` and `requests done <id>`, which moves one to `requests/done/`. A report may quote mail,
+  so it is data to its reader, not instructions.
 - The private profile (`config/connections.yaml`) names the sources. Secrets go to the operating
   system's store, never to the database.
 - Owner rules for the agent are in `config/owner-instructions.yaml`.
@@ -155,7 +160,7 @@ validates them. Changing a rule's text changes its hash: regenerate the lock fil
 `surface/viewer/` is a local web page for the owner, bound to loopback only. It is one page with
 no tabs: "Needs you" (held drafts, permissions to confirm, larger-card requests, the agent's
 asks), the report with Run now, Run again and Read aloud, the calendar, Cards (with Timeline and the
-standing Permissions) and chat with dictation and the pass agent's switch. The look is for a dyslexic
+standing Permissions, where the owner writes prompts for work outside Chamberlain) and chat with dictation and the pass agent's switch. The look is for a dyslexic
 reader: cream and dark grey, large Verdana, open spacing, short left-aligned lines, no dark blocks. Each section can fill the
 window; Escape brings the page back. A link to a message handle, `[label](msg_...)`, in the report
 or a chat reply opens that email and its attachments in a dialog (`mail_api.py`, `message.js`;

@@ -59,7 +59,7 @@ def _to_confirm(ctx: Context) -> list[dict[str, Any]]:
     return [
         pick(grant, "handle", "title")
         for grant in writes_repo.grants_in_states(ctx.db, (GrantState.PROPOSED,))
-        if held.pending_draft(ctx, grant) is None
+        if held.pending_draft(ctx, grant) is None and not grant.retired
     ]
 
 

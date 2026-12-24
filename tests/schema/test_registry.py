@@ -66,6 +66,8 @@ HARNESS_OR_USER_TEXT = frozenset(
         "restart_needed",
         "open_cards",
         "index_unchanged",
+        "owner_prompt",  # the owner's own standing instruction, confirmed in the viewer
+        "prompt",  # the same, or the agent's draft of it
     }
 )
 """Free-text response fields that never carry remote text (E-7, E-8).

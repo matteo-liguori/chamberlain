@@ -24,6 +24,7 @@ from chamberlain.attention.tuning import GUIDE_PAGE
 from chamberlain.attention.work import work_item
 from chamberlain.domain.capabilities import CapabilityName, HealthState
 from chamberlain.domain.events import EventKind
+from chamberlain.domain.grants import GrantState
 from chamberlain.domain.timefmt import parse
 from chamberlain.limits import FIX_MAX, MAX_REPLY_CHARS, START_WORK_ITEMS, SUMMARY_MAX
 from chamberlain.memory import facts
@@ -34,7 +35,7 @@ from chamberlain.runs import dispatch_repo, report_repo
 from chamberlain.runs import plan as runs_plan
 from chamberlain.runs import repo as runs_repo
 from chamberlain.runs.stages import Plan
-from chamberlain.schema.base import ToolName, role_of
+from chamberlain.schema.base import OUTSIDE_SOURCE, ToolName, role_of
 from chamberlain.schema.envelope import Coverage, ok_reply
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.schema.registry import intent_fields, intent_kinds
@@ -49,6 +50,7 @@ from chamberlain.schema.tools import (
     NextRequest,
     NextResponse,
     OwnerAsk,
+    OwnerPermission,
     SourceStatus,
     StartRequest,
     StartResponse,
@@ -56,6 +58,7 @@ from chamberlain.schema.tools import (
 )
 from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
+from chamberlain.writes import repo as writes_repo
 
 log = logging.getLogger("chamberlain.attention")
 
@@ -237,6 +240,7 @@ def start(ctx: Context, request: StartRequest) -> Result:
         )
         or None,
         waiting_more=max(0, len(asks) - OWNER_ASKS_MAX),
+        owner_permissions=_owner_permissions(ctx, whole=row.purpose == "scheduled"),
         facts=facts.start_line(ctx.db),
         restart_needed=codeprint.agent_restart_note(ctx.agent),
         live_report=None if live is None else live.handle,
@@ -266,6 +270,23 @@ def _first_stage(ctx: Context, request: StartRequest) -> stage_work.StageScope |
         return None
     plan = Plan.loads(attempt.plan)
     return stage_work.begin(ctx, ctx.session, plan, plan.entries[0])
+
+
+def _owner_permissions(ctx: Context, *, whole: bool) -> tuple[OwnerPermission, ...] | None:
+    """The permissions for outside work in force: the owner's words for a pass, else a title."""
+    found = tuple(
+        OwnerPermission(
+            grant=g.handle,
+            title=g.title,
+            owner_prompt=g.scope.outside_prompt if whole else None,
+            card=g.card,
+        )
+        for g in writes_repo.grants_in_states(ctx.db, (GrantState.ACTIVE,), OUTSIDE_SOURCE)
+        if g.scope is not None
+        and g.in_force(ctx.clock.now())
+        and (g.card is None or writes_repo.card_state(ctx.db, g.card) == "open")
+    )
+    return found or None
 
 
 def _newest(handles: list[str]) -> str | None:

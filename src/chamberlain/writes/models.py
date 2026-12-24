@@ -21,7 +21,7 @@ from chamberlain.domain.grants import (
 from chamberlain.domain.intents import IntentKind, WriteIntent
 from chamberlain.domain.operations import ItemResult, OperationState, Receipt
 from chamberlain.limits import SENDS_PER_HOUR
-from chamberlain.schema.base import Handle, Model
+from chamberlain.schema.base import OUTSIDE_SOURCE, Handle, Model
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
 _INTENT: TypeAdapter[WriteIntent] = TypeAdapter(WriteIntent)
@@ -98,6 +98,12 @@ class GrantRow:
     def is_held(self) -> bool:
         return self.hold_for_owner or self.action is not None
 
+    @property
+    def retired(self) -> bool:
+        """A one-off for a single outside action, proposed before 24 December 2026: nothing can
+        use it, so it is not put before the owner and the next sweep ends it."""
+        return self.kind is GrantKind.ONE_OFF and self.source_id == OUTSIDE_SOURCE
+
     def covers(self, source: str) -> bool:
         """True when this grant is for `source`: its own, or one its scope lists (G-26)."""
         listed = None if self.scope is None else self.scope.sources
@@ -166,7 +172,7 @@ class StoredReceipt(Model):
     items: tuple[ItemResult, ...] = ()
     warnings: tuple[str, ...] = ()
     reported: str | None = Field(default=None, max_length=500)
-    """What the assistant said it did, for an outside action (W-46). Compaction drops it."""
+    """Old records of outside actions only: what the assistant said it did. Compaction drops it."""
 
 
 @dataclass(frozen=True)

@@ -84,5 +84,5 @@ confirm and approve buttons in the viewer.
 ## Checking it works
 
 Run `chamberlain --data <data-root> config validate`, then ask the agent to
-call `doctor`. Sending mail and calendar writes still need the permissions you
-have set; connecting an agent does not widen them.
+call `doctor`. Mail to other people and calendar changes that tell them still need your
+click or the permissions you have set; connecting an agent does not widen them.

@@ -69,6 +69,7 @@ KEPT = (
     ARTIFACTS_DIR,  # the sweeper's own blob rules (M-29)
     LEASES_DIR,  # the sweeper's own lease rules
     "quarantine",  # the sweeper's own quarantine
+    "requests",  # memory/feedback.py: reports about Chamberlain; never cleaned up
     "import",  # importer/: the v1 snapshot, migration state, report (owner ruling)
     f"{RUN_DIR}/viewer-browser",  # the viewer's browser profile (M-27a trims it)
     f"{RUN_DIR}/codex-fallback-*",  # surface/agent/app_server.py, a private turn's token folder

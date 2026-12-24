@@ -273,9 +273,8 @@ every token and Origin check is unchanged.
   text. If what is stored differs, nothing is granted (409) and you are asked to look again.
 - The page loads nothing from the internet and builds every element as plain text.
 
-Only a person confirms: standing permissions, every send, every calendar change that tells
-someone other than you, and every outside action, unless a standing permission covers it. Other
-writes need no one (docs/permissions.md).
+Only a person confirms a standing permission, and a send to others or a calendar change that
+tells them, unless such a permission covers it. Other writes need no one (docs/permissions.md).
 
 ## Updates
 

@@ -1,11 +1,13 @@
 """What needs the owner (D1), and what a standing permission may cover. Pure: no clock, store or
 connector.
 
-`OWNER_RULES` is read top to bottom and the first row that fits wins. A send, a calendar change
-that tells someone other than the owner, and an outside action need the owner's approval in the
-viewer, or a standing permission that covers them. Everything else the agent may do. The rows read
-`REACH` in `domain/intents.py`, so a write kind missing there fits no row and needs the owner. Known
-recipients play no part: they only mark a held draft "New recipient" in the viewer.
+`OWNER_RULES` is read top to bottom and the first row that fits wins. A send to anyone but the
+owner's own addresses, and a calendar change that tells someone other than the owner, need the
+owner's approval in the viewer, or a standing permission that covers them. Everything else the
+agent may do. The rows read `REACH` in `domain/intents.py`, so a write kind missing there fits no
+row and needs the owner. Known recipients play no part: they only mark a held draft "New
+recipient" in the viewer. What the agent does outside these tools is not a write: the owner asks
+for it in chat, or a standing prompt of theirs covers it, and nothing here sees it.
 
 `docs/permissions.md` shows `markdown()` between its `permission-table` markers; paste it in when
 the rows change.
@@ -26,8 +28,6 @@ from chamberlain.domain.intents import (
     MailMove,
     MailSend,
     MailTrash,
-    OutsideAction,
-    OutsideCategory,
     Reach,
     WriteIntent,
 )
@@ -53,6 +53,12 @@ def recipients_of(intent: WriteIntent) -> frozenset[str]:
             return frozenset() if intent.organiser is None else frozenset({intent.organiser})
         case _:
             return frozenset()
+
+
+def only_to_owner(intent: WriteIntent, owner: frozenset[str]) -> bool:
+    """The write names somebody, and every one of them is an own address of the owner."""
+    people = recipients_of(intent)
+    return bool(people) and all(p.lower() in owner for p in people)
 
 
 @dataclass(frozen=True)
@@ -83,7 +89,11 @@ class Rule:
 
 
 OWNER_RULES: tuple[Rule, ...] = (
-    Rule("Sending mail, to anyone", True, lambda f: f.reach is Reach.OTHERS),
+    Rule(
+        "Sending mail to anyone but your own addresses",
+        True,
+        lambda f: f.reach is Reach.OTHERS and not only_to_owner(f.intent, f.owner),
+    ),
     Rule(
         "A calendar change that tells someone else: an invitation, an answer to one, or "
         "changing or cancelling an event that has guests",
@@ -91,13 +101,8 @@ OWNER_RULES: tuple[Rule, ...] = (
         Facts.tells_others,
     ),
     Rule(
-        "Acting outside Chamberlain's tools for you: a form, a portal, a website "
-        "(payments and accepting terms stay with you)",
-        True,
-        lambda f: f.reach is Reach.AS_OWNER,
-    ),
-    Rule(
-        "Everything else: drafts, filing, trash, mark read, your own calendar events",
+        "Everything else: mail to your own addresses, drafts, filing, trash, mark read, "
+        "your own calendar events",
         False,
         lambda f: f.reach is not None,
     ),
@@ -151,8 +156,7 @@ STANDING: tuple[Cover, ...] = (
     ),
     Cover(
         (IntentKind.OUTSIDE_ACTION,),
-        "One place and the kinds of action named, including credentials for portal sign-in. "
-        "Confirmed submits, payments and terms stay with you",
+        "Work outside Chamberlain: your own prompt, for the assistant to follow",
     ),
     Cover(
         (
@@ -189,14 +193,6 @@ def scope_mismatch(scope: StandingScope, intent: WriteIntent, card: str | None) 
         return True
     if scope.calendar is not None and scope.calendar != intent.source:
         return True
-    if isinstance(intent, OutsideAction):
-        return (
-            intent.category is OutsideCategory.FORM_SUBMIT_CONFIRMED  # the owner's, each time
-            or scope.where is None
-            or scope.where.strip().lower() != intent.where.strip().lower()
-            or scope.categories is None
-            or intent.category not in scope.categories
-        )
     if isinstance(intent, CalendarRespond) and intent.organiser is None:
         return True
     cover = cover_for(IntentKind(intent.kind))
@@ -234,8 +230,7 @@ def narrowness(scope: StandingScope) -> tuple[int, int, int]:
 
 NEVER_AND_SEVERAL = (
     "One standing permission can cover several calendars, or several mailboxes, with one click. "
-    "Using a credential to sign in to read documents requires a matching standing permission. "
-    "Paying and accepting terms stay with you."
+    "What you ask the assistant to do outside Chamberlain needs nothing here."
 )
 
 

@@ -19,6 +19,7 @@ from chamberlain.domain.mail import FolderRole
 from chamberlain.domain.operations import OperationState
 from chamberlain.limits import (
     ACTION_TITLE_MAX,
+    CARD_TITLE_MAX,
     COMPLEX_REASON_MAX,
     DIGEST_MAX_CHARS,
     EVIDENCE_MAX,
@@ -55,8 +56,13 @@ from chamberlain.schema.base import (
     WriteSourceId,
 )
 from chamberlain.schema.envelope import Content, ContentLine, NextStep
-from chamberlain.schema.errors import ErrorCode
+from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
+OUTSIDE_NOT_HERE = "Nothing outside Chamberlain is proposed, done or reported here."
+OUTSIDE_FIX = (
+    "If the owner asked for it, just do it. On your own initiative, do it only under a "
+    "standing permission that start lists."
+)
 OWNER_ASKS_MAX = 5
 """Asks a start lists, oldest first; the report lists every one."""
 
@@ -119,6 +125,16 @@ class OwnerAsk(Model):
     since: Timestamp
 
 
+class OwnerPermission(Model):
+    """The owner's standing permission for work outside Chamberlain."""
+
+    grant: GrantHandle
+    title: str = Field(max_length=80)
+    owner_prompt: str | None = None
+    """The owner's own instruction, confirmed in the viewer. Given whole to a scheduled pass."""
+    card: CardHandle | None = None
+
+
 class FilingFolder(Model):
     """One filing folder in a triage snapshot; the reply groups these per source."""
 
@@ -171,6 +187,7 @@ class StartResponse(TriageIndex):
     """Open actions waiting for the owner, oldest first; None when there are none."""
     waiting_more: int = Field(default=0, ge=0)
     """Asks waiting beyond those listed; the latest report lists every one."""
+    owner_permissions: tuple[OwnerPermission, ...] | None = None
     live_report: RunHandle | None = None
     """Not in a scheduled pass: the run whose report the owner reads now and you may rewrite."""
     live_report_text: ArtifactHandle | None = None
@@ -407,6 +424,8 @@ class GrantView(Model):
     card: CardHandle | None = None
     granted_at: Timestamp | None = None
     expires_at: Timestamp | None = None
+    prompt: str | None = None
+    """Work outside Chamberlain: the whole instruction. It counts only while state is active."""
 
 
 class OperationView(Model):
@@ -620,16 +639,25 @@ class KeepKind(StrEnum):
     PAIR = "pair"
     """A decision about two calendar events: `owner` and `from_handle`, text `same` or
     `no_clash`, `reason` why. Undo with `forget` of one event, `owner` the other."""
+    REQUEST = "request"
+    """A bug report or feature request about Chamberlain: `subject` its title, `text` the
+    report. Saved as a private file (`memory/feedback.py`); no owner."""
 
 
 class KeepRequest(ToolRequest):
-    kind: KeepKind
-    owner: Handle | None = Field(default=None, description="Not for a fact.")
+    kind: KeepKind = Field(
+        description=(
+            "request: a bug or feature request about Chamberlain itself; subject is a short "
+            "title, text the report, and the same subject adds to it. It stays private, so give "
+            "full detail; never post it on GitHub or anywhere else."
+        )
+    )
+    owner: Handle | None = Field(default=None, description="Not for a fact or request.")
     reason: str | None = Field(
         default=None,
         min_length=1,
         max_length=REASON_MAX,
-        description="One line on why this is kept. Every kind but fact needs it; notes too.",
+        description="One line on why this is kept. Every kind but fact and request needs it.",
     )
     subject: str | None = None
     field: str | None = None
@@ -649,6 +677,17 @@ class KeepRequest(ToolRequest):
             if self.from_handle is not None or self.import_path is not None:
                 raise ValueError("a fact is given as text")
             return self
+        if self.kind is KeepKind.REQUEST:
+            title = " ".join((self.subject or "").split())
+            if not title:
+                raise ValueError("subject is needed: a short title for the request")
+            if len(title) > CARD_TITLE_MAX:
+                raise ValueError(f"subject is a short title: at most {CARD_TITLE_MAX} characters")
+            if not (self.text or "").strip():
+                raise ValueError("text is needed: the report, written out")
+            if self.from_handle is not None or self.import_path is not None:
+                raise ValueError("text is the only way to give a request: write the report there")
+            return self
         if self.owner is None:
             raise ValueError(
                 "owner is needed: the handle this is kept under (subject is only for a fact)"
@@ -656,7 +695,7 @@ class KeepRequest(ToolRequest):
         if self.reason is None:
             raise ValueError("reason is needed: one line on why it is kept")
         if self.subject is not None or self.field is not None:
-            raise ValueError("subject and field are only for kind fact")
+            raise ValueError("subject and field are only for kind fact and request")
         if self.kind is KeepKind.PAIR:
             if self.text not in ("same", "no_clash") or self.from_handle is None:
                 raise ValueError(
@@ -674,14 +713,17 @@ class KeepRequest(ToolRequest):
 
 
 class KeepResponse(Model):
-    handle: Handle
+    handle: Handle | None = None
+    """Left out for a request, which has `path`."""
     kind: KeepKind
+    path: str | None = Field(default=None, pattern=r"^requests/[a-z0-9-]+\.md$")
+    """A request only: where it was saved, relative to the data root."""
     size: int | None = Field(default=None, ge=0)
     sha256: Sha256 | None = None
-    """Both are left out for a fact."""
+    """Both are left out for a fact and a request."""
     expires_at: Timestamp | None = None
-    change: Literal["added", "replaced"] | None = None
-    """A fact only: whether the subject and field were new."""
+    change: Literal["added", "replaced", "appended"] | None = None
+    """A fact: whether the subject and field were new. A request: new file, or appended."""
 
 
 class ForgetRequest(ToolRequest):
@@ -897,9 +939,9 @@ class ProposeRequest(ToolRequest):
     standing: StandingScope | None = Field(
         default=None,
         description=(
-            "outside.action: source outside:owner, intent_kinds [outside.action] only, title, "
-            "where, categories, summary, card (optional). mail.send: "
-            "recipients or recipient_domains, max_per_day."
+            "Work outside these tools: source outside:owner, intent_kinds [outside.action], "
+            "title, prompt (your draft of the owner's instruction; theirs to edit), card "
+            "(optional). mail.send: recipients or recipient_domains, max_per_day."
         ),
     )
     redo_of: OperationHandle | None = None
@@ -922,6 +964,17 @@ class ProposeRequest(ToolRequest):
             "once confirmed and finishes the action."
         ),
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _nothing_outside(cls, data: object) -> object:
+        match data:
+            case {"intent": {"kind": IntentKind.OUTSIDE_ACTION}}:
+                raise ChamberlainError(
+                    ErrorCode.REQUEST_INVALID, OUTSIDE_NOT_HERE, fix=OUTSIDE_FIX, field="intent"
+                )
+            case _:
+                return data
 
     @model_validator(mode="after")
     def _one_mode(self) -> Self:
@@ -962,15 +1015,6 @@ class ProposeResponse(Model):
 
 class DoRequest(ToolRequest):
     operation: OperationHandle
-    report: str | None = Field(
-        default=None,
-        min_length=1,
-        max_length=500,
-        description=(
-            "Only for an outside action you have now done: what you did and any confirmation "
-            "number. Leave it out to take the permission before you act."
-        ),
-    )
 
 
 class DoResponse(Model):

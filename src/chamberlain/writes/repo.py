@@ -612,25 +612,6 @@ def resend_of(db: sqlite3.Connection, original: str) -> OperationRow | None:
     )
 
 
-def operations_for_grant(db: sqlite3.Connection, grant: str, limit: int) -> list[OperationRow]:
-    """Operations that took a use of `grant`, newest first (W-47)."""
-    rows = db.execute(
-        "SELECT * FROM operations WHERE grant = ? ORDER BY created_at DESC, handle LIMIT ?",
-        (grant, limit),
-    ).fetchall()
-    return [_operation(row) for row in rows]
-
-
-def stale_outside(db: sqlite3.Connection, before: str) -> list[OperationRow]:
-    """Outside actions allowed before `before` and still not reported (W-46)."""
-    rows = db.execute(
-        "SELECT * FROM operations WHERE kind = 'outside.action' AND state = 'authorised' "
-        "AND updated_at <= ?",
-        (before,),
-    ).fetchall()
-    return [_operation(row) for row in rows]
-
-
 def delete_finished_operations(db: sqlite3.Connection, before: str) -> int:
     cursor = db.execute(
         f"DELETE FROM operations WHERE state IN ({placeholders(_TERMINAL)}) "
@@ -737,7 +718,11 @@ def _alerts(db: sqlite3.Connection, where: str, args: tuple[str, ...] = ()) -> l
 
 
 def grants_awaiting_human(db: sqlite3.Connection) -> list[GrantAlert]:
-    return _alerts(db, "state = 'proposed' AND requirement = 'human_confirmation'")
+    return _alerts(
+        db,
+        "state = 'proposed' AND requirement = 'human_confirmation' "
+        "AND NOT (kind = 'one_off' AND source_id = 'outside:owner')",  # see `GrantRow.retired`
+    )
 
 
 def uncertain_operations(db: sqlite3.Connection, before: str) -> list[OperationAlert]:

@@ -123,8 +123,10 @@ class Reply[DataT: BaseModel](Model):
     error: ErrorInfo | None = None
 
     def size(self) -> int:
-        """Characters of the serialised reply, as the reply cap counts them."""
-        return len(self.model_dump_json(exclude_none=True))
+        """Characters of the serialised reply, as the reply cap counts them. The owner's own
+        standing prompts are not counted: they arrive whole and crowd nothing out."""
+        owners = {"data": {"owner_permissions"}}
+        return len(self.model_dump_json(exclude_none=True, exclude=owners))
 
     @model_validator(mode="after")
     def _ok_xor_error(self) -> Self:
