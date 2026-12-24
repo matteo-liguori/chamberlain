@@ -66,7 +66,8 @@ An approval stores a hash of the exact change. If the agent changes one characte
 approval, the approval no longer matches and nothing is sent. A held draft can be edited in
 place; that gives new text, a new hash and a new approval.
 
-The agent has no tool that approves, declines or revokes. Approval happens only in the viewer.
+The agent has no tool that approves or declines; approval happens only in the viewer. Its
+`forget` can only revoke a permission, which narrows what it may do.
 
 ## Double-send protection
 
