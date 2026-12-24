@@ -78,7 +78,6 @@ def build_receipt(
     *,
     provider: ProviderReceipt | None = None,
     result_ref: str | None = None,
-    reported: str | None = None,
 ) -> str:
     """The stored receipt of a terminal state (S-2: one named model)."""
     items = provider.items if provider else ()
@@ -97,6 +96,5 @@ def build_receipt(
         result_ref=result_ref,
         items=items,
         warnings=provider.warnings if provider else (),
-        reported=reported,
     )
     return stored.model_dump_json(exclude_none=True)

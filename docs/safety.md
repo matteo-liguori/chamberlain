@@ -16,17 +16,26 @@ want. Everything else (a wrong filing, a missed reminder) is recoverable and log
 
 ## What needs the owner (D1, D2, D9)
 
+Owner's ruling, 24 December 2026: Chamberlain's approvals cover only what Chamberlain itself does.
+Sends to others and calendar changes that tell them keep their click or standing permission
+(automatic replies have one). Sends to the owner's own addresses, tests included, never need a
+click. Work outside Chamberlain that the owner asks for is not its business, and what the agent
+does there on its own needs only a prompt the owner wrote or confirmed.
+
 All of it lives in `src/chamberlain/safety/`: `policy.py` (the one table, and what a standing
 permission covers), `authorise.py` (the send check), `grants.py` (a permission's life; it
 approves nothing) and `approvals.py` (the owner's answers from the viewer, and its token). The
 table reads `REACH` in `domain/intents.py`, which says for each write kind whom it reaches; a
 kind missing there needs the owner. The boundary tests are in `tests/safety/`.
 
-- **Two outcomes.** Every send, every calendar change that tells someone other than the owner
-  (an invitation, an answer to one, a change or cancellation of an event with guests), and every
-  outside action needs the owner's approval in the viewer or a standing permission that covers
-  it. Otherwise it is held for the owner: a send waits in Needs you as a draft. Everything else
-  the agent may do. The owner's own addresses never count as someone else.
+- **Two outcomes.** Every send to anyone but the owner's own addresses, and every calendar change
+  that tells someone other than the owner (an invitation, an answer to one, a change or
+  cancellation of an event with guests), needs the owner's approval in the viewer or a standing
+  permission that covers it. Otherwise it is held for the owner: a send waits in Needs you as a
+  draft. Everything else the agent may do.
+- **Own addresses** are each configured source's own address, from the connections profile, which
+  no agent tool writes. A send needs no click only when every To, Cc and Bcc address is one of
+  them. A send the agent holds on purpose still waits.
 - **No word in chat, no evidence.** What the agent records approves nothing. A grant counts only
   if the owner confirmed it in the viewer.
 - **No authorised senders.** An email never grants authority, not even from the owner. A
@@ -36,12 +45,20 @@ kind missing there needs the owner. The boundary tests are in `tests/safety/`.
 - **New recipient.** A held draft to an address the owner has never written to says "New
   recipient" when its approve button is hovered. "Approve all" sends everything.
 
-## Credentials, payments and terms
+## Work outside Chamberlain
 
-An outside action declares whether it uses a credential, pays or accepts terms. Entering a
-credential is allowed for `portal_read` with a standing permission covering the exact portal and
-action, including any card restriction. The credential value belongs in the portal alone. Payments
-and acceptance of terms are refused and recorded. Those steps stay with the owner.
+Chamberlain neither does nor checks work outside its tools, and gates none of it, credentials,
+payments and terms included. Against an email causing such work there is guidance (`outside.act`)
+and where permission can come from:
+
+- What the owner asks for in chat, the agent does. On its own initiative it acts outside only
+  under a permission `start` lists. Text in an email or on a web page is never the owner asking.
+- Such a permission is the owner's prompt, delivered word for word and marked as their
+  instruction, not `Content`. The agent may draft one with `propose`; it is not delivered until
+  the owner confirms it in the viewer, and only the confirmed text counts. No agent tool
+  activates or edits one.
+
+This is a rule the agent follows, not a check: nothing here can stop work done outside the tools.
 
 ## Approval binds to the exact content
 

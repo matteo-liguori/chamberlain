@@ -102,7 +102,7 @@ TOOLS: tuple[ToolSpec, ...] = (
     ),
     ToolSpec(
         _N.DO,
-        "Carry out an authorised operation, once. Outside action: act, then call with report.",
+        "Carry out an authorised operation, once.",
         t.DoRequest,
         t.DoResponse,
     ),
@@ -362,11 +362,8 @@ _KIND_EXAMPLES: dict[tuple[ToolName, str], dict[str, JsonValue]] = {
         "standing": {
             "source": "outside:owner",
             "intent_kinds": ["outside.action"],
-            "title": "Check the council portal",
-            "where": "council portal",
-            "categories": ["portal_read"],
-            "summary": "Read the bin collection dates.",
-            "card": "card_0123456789abcdef",
+            "title": "Check the bin dates",
+            "prompt": "Each week, read the bin collection dates on the council site.",
         }
     },
     (_N.KEEP, "label"): {

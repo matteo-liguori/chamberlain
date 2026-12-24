@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 from chamberlain.app.context import Context
 from chamberlain.attention import delivery_check
 from chamberlain.attention import repo as attention_repo
-from chamberlain.domain.operations import MAY_HAVE_HAPPENED_STATES, OUTSIDE_STATE_WORDS
+from chamberlain.domain.operations import MAY_HAVE_HAPPENED_STATES
 from chamberlain.domain.text import one_line
 from chamberlain.domain.timefmt import parse
 from chamberlain.memory import repo as memory_repo
@@ -196,9 +196,6 @@ def change_lines(ctx: Context, since: str, until: str) -> list[str]:
         lines.append(
             "This pass — filing: " + ", ".join(f"{n} {name}" for name, n in filing.items())
         )
-    for item in repo.outside_facts(ctx.db, since, until):
-        state = OUTSIDE_STATE_WORDS.get(item.state, item.state)
-        lines.append(f"This pass — {_one_line(item.what)} ({_one_line(item.where)}): {state}.")
     return lines
 
 

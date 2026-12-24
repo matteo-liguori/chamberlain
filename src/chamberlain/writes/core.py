@@ -21,7 +21,6 @@ from chamberlain.domain.intents import (
     IntentKind,
     MailMarkRead,
     MailSend,
-    OutsideAction,
     WriteIntent,
     attachments_of,
 )
@@ -50,10 +49,10 @@ from chamberlain.safety.grants import GrantService
 from chamberlain.safety.policy import REACHES_PEOPLE, intent_hash, scope_mismatch
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.schema.safelog import log_failure
-from chamberlain.schema.tools import OperationView
+from chamberlain.schema.tools import OUTSIDE_FIX, OUTSIDE_NOT_HERE, OperationView
 from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
-from chamberlain.writes import held, kinds, outside, repo, resend
+from chamberlain.writes import held, kinds, repo, resend
 from chamberlain.writes.control import release_holds
 from chamberlain.writes.models import (
     GrantRow,
@@ -183,11 +182,7 @@ class Engine:
                 audit_kind=audit_kind,
                 **columns,
             )
-            if (
-                moved
-                and moved.grant
-                and to in (OperationState.CONFIRMED, OperationState.AGENT_REPORTED)
-            ):
+            if moved and moved.grant and to is OperationState.CONFIRMED:
                 self.grants.mark_spent(moved.grant, actor=actor)
             if moved and to in (
                 OperationState.CONFIRMED,
@@ -329,12 +324,7 @@ class Engine:
             card = held.check_hold(self.db, intent, card, hold_for)
         if hold_for_owner and not isinstance(intent, MailSend):
             raise ChamberlainError(ErrorCode.REQUEST_INVALID, "Only mail.send can be held.")
-        if isinstance(intent, OutsideAction):
-            # No connector stands behind it: nothing to locate, complete or limit (W-44).
-            outside.check_outside(self, intent, card)
-            completed, located = intent, kinds.Located()
-        else:
-            completed, located = kinds.prepare_intent(self.ctx, intent)
+        completed, located = kinds.prepare_intent(self.ctx, intent)
         return self.propose_completed(
             completed, located, card, hold_for=hold_for, hold_for_owner=hold_for_owner
         )
@@ -381,17 +371,6 @@ class Engine:
                 preview="",
                 truncated=False,
                 origin=handle,
-            )
-        if (
-            isinstance(intent, OutsideAction)
-            and intent.enters_password
-            and isinstance(decision, Deny)
-        ):
-            raise ChamberlainError(
-                decision.code,
-                "This portal sign-in needs a matching standing permission.",
-                fix="Ask for a standing portal_read permission for this site and card.",
-                field="intent",
             )
         if isinstance(intent, MailSend):
             self.scan_before_storing(intent, handle, refs, decision)
@@ -494,19 +473,18 @@ class Engine:
 
     def propose_standing(self, scope: StandingScope, *, card: str | None = None) -> Proposal:
         """Ask for a standing grant. Only the viewer can activate it (G-12, G-14)."""
-        if not scope.intent_kinds & REACHES_PEOPLE:
-            raise ChamberlainError(
-                ErrorCode.REQUEST_INVALID,
-                "That needs no permission: only sends, invitations, answers and outside "
-                "actions do.",
-                fix="Propose the write itself; it is ready to do.",
-                field="standing",
-            )
-        if IntentKind.OUTSIDE_ACTION in scope.intent_kinds:
+        if scope.outside:
+            if scope.prompt is None:
+                raise ChamberlainError(
+                    ErrorCode.REQUEST_INVALID,
+                    "A permission for outside work is a title and a prompt.",
+                    fix="Give standing.prompt: the instruction the owner would confirm.",
+                    field="standing.prompt",
+                )
             if scope.card is not None and card is not None and card != scope.card:
                 raise ChamberlainError(
                     ErrorCode.REQUEST_INVALID,
-                    "A standing permission for outside actions belongs to one card.",
+                    "A permission for outside work belongs to one card.",
                     field="card",
                 )
             card = scope.card  # An unbound one outlives the card it was proposed from.
@@ -517,6 +495,14 @@ class Engine:
                     fix="Bind it to an open card.",
                     field="standing",
                 )
+        elif not scope.intent_kinds & REACHES_PEOPLE:
+            raise ChamberlainError(
+                ErrorCode.REQUEST_INVALID,
+                "That needs no permission: only sends, invitations and answers to other people, "
+                "and your own work outside these tools, do.",
+                fix="Propose the write itself; it is ready to do.",
+                field="standing",
+            )
         else:
             for source in sorted(scope.all_sources()):
                 for kind in scope.intent_kinds:
@@ -585,7 +571,6 @@ class Engine:
         if redo is not None:
             return repo.resend_of(self.db, redo.handle)
         window = self.ctx.clock.now() - timedelta(hours=REPEAT_WINDOW_HOURS)
-        # The same form may be filled again later: only a live outside action matches (W-44).
         repeat_ok = kinds.KINDS[intent.kind].terminal_repeat or self._repeat_allowed(intent, card)
         found = [
             op
@@ -682,8 +667,12 @@ class Engine:
             self.policy,
             self.ctx.clock.now(),
         )
-        if holding is not None and isinstance(decision, Deny):
-            return Deny(decision.code, Requirement.HUMAN_CONFIRMATION)
+        # Held on purpose, it waits for the click even where the send itself would need none.
+        if holding is not None:
+            if isinstance(decision, Deny):
+                return Deny(decision.code, Requirement.HUMAN_CONFIRMATION)
+            if decision.grant is None:
+                return Deny(ErrorCode.GRANT_REQUIRED, Requirement.HUMAN_CONFIRMATION)
         return decision
 
     # --- do -----------------------------------------------------------------------
@@ -701,20 +690,12 @@ class Engine:
         )
         return decision, original
 
-    def do(self, handle: str, report: str | None = None) -> OperationRow:
-        """Execute an authorised operation once (W-7, W-8, W-16, W-17).
-
-        For an outside action the harness does nothing outside: the first call reserves the use,
-        the second, with `report`, records what the assistant did (W-46)."""
+    def do(self, handle: str) -> OperationRow:
+        """Execute an authorised operation once (W-7, W-8, W-16, W-17)."""
         op = self.get(handle)
-        if op.kind is IntentKind.OUTSIDE_ACTION:
-            return outside.do_outside(self, op, report)
-        if report is not None:
+        if op.kind is IntentKind.OUTSIDE_ACTION:  # a record from before 24 December 2026
             raise ChamberlainError(
-                ErrorCode.REQUEST_INVALID,
-                "A report is only for an outside action.",
-                fix="Leave report out.",
-                field="report",
+                ErrorCode.REQUEST_INVALID, OUTSIDE_NOT_HERE, fix=OUTSIDE_FIX, field="operation"
             )
         if op.state in MAY_HAVE_HAPPENED_STATES:
             self.recover()
@@ -748,7 +729,7 @@ class Engine:
 
     def terminal_reply(self, op: OperationRow) -> OperationRow:
         """The stored outcome, with the same `ok` as the first time (W-16)."""
-        if op.state in (OperationState.CONFIRMED, OperationState.AGENT_REPORTED):
+        if op.state is OperationState.CONFIRMED:
             return op
         if op.state is OperationState.FAILED_CLEAN:
             raise ChamberlainError(

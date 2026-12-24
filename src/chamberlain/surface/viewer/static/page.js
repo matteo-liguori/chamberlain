@@ -161,7 +161,8 @@
       "section",
       { class: "card" },
       el("h3", { text: summary.title }),
-      el("div", { class: "muted", text: summary.kind + ", " + summary.state + ", " + (summary.sources || [summary.source]).join(", ") }),
+      summary.source === "outside:owner" ? null
+        : el("div", { class: "muted", text: summary.kind + ", " + summary.state + ", " + (summary.sources || [summary.source]).join(", ") }),
       el("button", { class: "act", text: "Open", onclick: function () { openGrant(summary.handle); } })
     );
   }
@@ -172,6 +173,10 @@
       var owner = window.ChamberlainViewer.owner;
       if (grant.held_for_owner && grant.state === "proposed" && owner) {
         owner.open(handle);
+        return;
+      }
+      if (grant.prompt) {
+        promptDialog(grant);
         return;
       }
       var box = el("dialog", { class: "owner-dialog", "aria-label": grant.title });
@@ -189,14 +194,6 @@
       box.appendChild(
         el("pre", { text: grant.rendered || (grant.state === "proposed" ? "(nothing to show: do not confirm)" : "(no details stored)") })
       );
-      if (grant.uses && grant.uses.length) {
-        box.appendChild(el("p", { text: "Used so far (the assistant did these outside Chamberlain; Chamberlain did not check them):" }));
-        var used = el("ul", {});
-        grant.uses.forEach(function (use) {
-          used.appendChild(el("li", { text: when(use.at) + " - " + use.what + " - " + use.state + (use.reported ? ". It said: " + use.reported : "") }));
-        });
-        box.appendChild(used);
-      }
       box.appendChild(el("p", { class: "muted" }, "Content fingerprint: ", el("code", { text: grant.content_sha256 })));
       var status = el("p", { role: "status" });
       var buttons = el("p", {});
@@ -229,6 +226,56 @@
       document.body.appendChild(box);
       box.showModal();
     }, function (error) { main.insertBefore(problem(error), main.firstChild); });
+  }
+
+  // The owner's instruction for work outside Chamberlain: written, edited or confirmed here.
+  // What the box holds when the button is pressed is exactly what the agent gets.
+  function promptDialog(grant) {
+    var state = grant ? grant.state : "new";
+    var open = state === "new" || state === "proposed" || state === "active";
+    var box = el("dialog", { class: "owner-dialog prompt-dialog", "aria-label": grant ? grant.title : "New permission" });
+    box.addEventListener("close", function () { box.remove(); });
+    box.appendChild(el("h2", { text: state === "new" ? "New permission" : state === "proposed" ? "Allow this?" : "Permission" }));
+    if (state === "proposed") box.appendChild(el("p", { text: "The agent drafted it. Change anything." }));
+    var title = el("input", { type: "text", "aria-label": "Name" });
+    var prompt = el("textarea", { "aria-label": "What the agent may do", spellcheck: "true" });
+    title.value = grant ? grant.title : "";
+    prompt.value = grant ? grant.prompt : "";
+    title.readOnly = prompt.readOnly = !open;
+    box.appendChild(el("label", {}, "Name", title));
+    box.appendChild(el("label", {}, "What the agent may do", prompt));
+    if (grant && grant.card_title) box.appendChild(el("p", { class: "muted", text: "Only for the card: " + grant.card_title }));
+    var status = el("p", { class: "warn", role: "status" });
+    var buttons = el("p", {});
+    function button(style, label, path, body) {
+      var control = el("button", { type: "button", class: style, text: label, onclick: function () {
+        control.disabled = true;
+        status.textContent = "";
+        api("POST", path, body()).then(function () { refresh(); box.close(); }, function (error) {
+          control.disabled = false;
+          status.textContent = error.message;
+        });
+      } });
+      buttons.appendChild(control);
+    }
+    function written() {
+      return { title: title.value, prompt: prompt.value, content_sha256: grant && grant.content_sha256 };
+    }
+    var base = "/api/grants" + (grant ? "/" + grant.handle : "");
+    if (state === "new") button("act primary", "Save", base, written);
+    if (state === "proposed") {
+      button("act primary", "Confirm", base + "/confirm", written);
+      button("act", "Decline", base + "/decline", Object);
+    }
+    if (state === "active") {
+      button("act primary", "Save", base + "/edit", written);
+      button("act danger", "Revoke", base + "/revoke", Object);
+    }
+    buttons.appendChild(el("button", { type: "button", class: "act", text: "Close", onclick: function () { box.close(); } }));
+    box.appendChild(status);
+    box.appendChild(buttons);
+    document.body.appendChild(box);
+    box.showModal();
   }
 
   function grantsList(states, emptyText) {
@@ -396,9 +443,11 @@
     return box;
   }
 
-  // The standing permissions in force: open one to see its use or revoke it.
+  // The standing permissions in force: write one, or open one to edit or revoke it.
   function permissionsView() {
-    return grantsList(["active"], "No standing permissions are in force.");
+    return el("div", {},
+      el("button", { type: "button", class: "act primary", text: "Write a permission", onclick: function () { promptDialog(null); } }),
+      grantsList(["active"], "No standing permissions are in force."));
   }
 
   var MODES = [["cards", "Cards", cardsView], ["timeline", "Timeline", timelineView], ["permissions", "Permissions", permissionsView]];

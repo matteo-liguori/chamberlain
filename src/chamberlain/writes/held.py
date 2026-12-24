@@ -1,9 +1,9 @@
 """Held sends: a send waits in Chamberlain, in the viewer's Needs you, until the owner approves it.
 
-Every send no standing permission covers is held (D1). The agent may also hold one on purpose,
-with `hold_for_owner` or `action` (the owner's card action that asks them to approve it); then
-no standing permission releases it. Either way a one-off grant is bound to the exact content,
-which only the owner's confirmation in the viewer can activate. When the owner confirms,
+Every send to others that no standing permission covers is held (D1). The agent may also hold one
+on purpose, with `hold_for_owner` or `action` (the owner's card action that asks them to approve
+it); then no standing permission releases it. Either way a one-off grant is bound to the exact
+content, which only the owner's confirmation in the viewer can activate. When the owner confirms,
 `send_approved` sends exactly the stored intent once, as `system:approved-send`, and finishes
 the action. A failure or an uncertain outcome leaves the action open with a note.
 """

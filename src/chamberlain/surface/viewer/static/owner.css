@@ -23,3 +23,15 @@
 .owner-card .owner-context p { white-space: pre-wrap; }
 .owner-card h3 { overflow-wrap: anywhere; }
 .owner-dialog { width: min(42rem, calc(100% - 3rem)); }
+.prompt-dialog input, .prompt-dialog textarea { display: block; width: 100%; margin: .35rem 0 1rem; }
+.prompt-dialog textarea {
+  min-height: 14rem;
+  padding: .6rem .75rem;
+  resize: vertical;
+  font: inherit;
+  line-height: 1.65;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}

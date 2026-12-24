@@ -11,7 +11,6 @@ from pydantic import AliasChoices, Field, model_validator
 from chamberlain.domain.calendar import EventFields
 from chamberlain.limits import MAIL_BODY_MAX, MARK_READ_MAX, MOVE_BATCH_MAX
 from chamberlain.schema.base import (
-    OUTSIDE_SOURCE,
     ArtifactHandle,
     CalendarEventHandle,
     EmailAddress,
@@ -35,6 +34,7 @@ class IntentKind(StrEnum):
     CALENDAR_DELETE = "calendar.delete"
     CALENDAR_RESPOND = "calendar.respond"
     OUTSIDE_ACTION = "outside.action"
+    """No write: names a standing permission for work outside Chamberlain, and old records."""
 
 
 Subject = Annotated[str, Field(max_length=500, pattern=r"^[^\r\n]*$")]
@@ -200,37 +200,6 @@ class CalendarRespond(Model):
     """Who gets the answer. Completed by the harness from the stored event (W-1)."""
 
 
-class OutsideCategory(StrEnum):
-    FORM_FILL = "form_fill"
-    FORM_SUBMIT = "form_submit"
-    FORM_SUBMIT_CONFIRMED = "form_submit_confirmed"
-    PORTAL_READ = "portal_read"
-    DOWNLOAD = "download"
-    OTHER = "other"
-
-
-OneLine = Annotated[str, Field(pattern=r"^[^\r\n]*$")]
-
-
-class OutsideAction(Model):
-    """Something the assistant does outside Chamberlain's tools that changes something or acts
-    as the owner (04-writes W-44). The harness never does it and never checks it (W-46)."""
-
-    kind: Literal[IntentKind.OUTSIDE_ACTION] = IntentKind.OUTSIDE_ACTION
-    source: Literal["outside:owner"] = Field(  # pyright: ignore[reportAssignmentType]
-        OUTSIDE_SOURCE, title="Always this."
-    )
-    where: OneLine = Field(min_length=1, max_length=80, title="The site, portal or app.")
-    what: OneLine = Field(min_length=1, max_length=300, title="What it will do, in plain words.")
-    enters: OneLine = Field(default="", max_length=300, title="What it will enter or submit.")
-    category: OutsideCategory = Field(title="What sort of action.")
-    enters_password: bool = Field(
-        title="A portal sign-in with a credential; needs a matching standing permission."
-    )
-    pays: bool = Field(title="Payment is always done by the owner.")
-    accepts_terms: bool = Field(title="Accepting terms is always done by the owner.")
-
-
 MailIntent = (
     MailSend
     | MailDraftSave
@@ -241,7 +210,7 @@ MailIntent = (
     | MailMarkRead
 )
 CalendarIntent = CalendarCreate | CalendarUpdate | CalendarDelete | CalendarRespond
-WriteIntent = Annotated[MailIntent | CalendarIntent | OutsideAction, Field(discriminator="kind")]
+WriteIntent = Annotated[MailIntent | CalendarIntent, Field(discriminator="kind")]
 
 
 class Reach(StrEnum):
@@ -251,8 +220,6 @@ class Reach(StrEnum):
     """Always goes to other people: a send."""
     GUESTS = "guests"
     """Tells other people when the event has or names guests."""
-    AS_OWNER = "as_owner"
-    """Acts as the owner outside Chamberlain."""
     NO_ONE = "no_one"
     """Stays in the owner's own mailbox or calendar."""
 
@@ -269,9 +236,8 @@ REACH: dict[IntentKind, Reach] = {
     IntentKind.CALENDAR_UPDATE: Reach.GUESTS,
     IntentKind.CALENDAR_DELETE: Reach.GUESTS,
     IntentKind.CALENDAR_RESPOND: Reach.GUESTS,
-    IntentKind.OUTSIDE_ACTION: Reach.AS_OWNER,
 }
-"""Every intent kind. A kind missing here needs the owner (the send rule fails closed)."""
+"""Every write kind. A kind missing here needs the owner (the send rule fails closed)."""
 
 SENDS = frozenset(k for k, reach in REACH.items() if reach is Reach.OTHERS)
 """The kinds the hourly cap counts and a standing permission must name recipients for."""

@@ -9,7 +9,7 @@ import json
 import sqlite3
 from dataclasses import dataclass
 
-from chamberlain.domain.operations import MAY_HAVE_HAPPENED_STATES, outside_details
+from chamberlain.domain.operations import MAY_HAVE_HAPPENED_STATES
 from chamberlain.schema.tools import AskKind
 from chamberlain.store.db import fetch_one, fetch_text, insert, insert_if_absent, scalar
 from chamberlain.writes.delivery_check import ACTOR as DELIVERY_CHECK_ACTOR
@@ -88,34 +88,6 @@ def source_facts(db: sqlite3.Connection, skip: frozenset[str] = frozenset()) -> 
         for r in rows
         if r["id"] not in skip
     ]
-
-
-@dataclass(frozen=True)
-class OutsideFact:
-    state: str
-    where: str
-    what: str
-    card_title: str | None
-    reported: str
-
-
-def outside_facts(
-    db: sqlite3.Connection, since: str, until: str | None = None
-) -> list[OutsideFact]:
-    """Outside actions of the pass: what the assistant was allowed to do outside (W-47)."""
-    rows = db.execute(
-        "SELECT o.state, o.intent_json, o.receipt_json, c.title AS card_title FROM operations o "
-        "LEFT JOIN cards c ON c.handle = o.card WHERE o.kind = 'outside.action' "
-        "AND o.state <> 'proposed' AND COALESCE(o.settled_at, o.created_at) >= ? "
-        "AND (? IS NULL OR COALESCE(o.settled_at, o.created_at) <= ?) "
-        "ORDER BY o.created_at, o.handle",
-        (since, until, until),
-    )
-    found: list[OutsideFact] = []
-    for r in rows:
-        where, what, reported = outside_details(r["intent_json"], r["receipt_json"])
-        found.append(OutsideFact(r["state"], where, what, r["card_title"], reported))
-    return found
 
 
 @dataclass(frozen=True)

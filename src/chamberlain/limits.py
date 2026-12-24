@@ -136,6 +136,7 @@ MARK_READ_MAX: Final = 200
 MOVE_BATCH_MAX: Final = 500
 """Messages one `mail.move` or `mail.trash` write moves together (one client call, one check)."""
 ONE_OFF_GRANT_DAYS: Final = 7
+OUTSIDE_PROMPT_MAX: Final = 2_000
 GRANT_TIDY_DAYS: Final = 21
 PROPOSAL_LAPSE_DAYS: Final = 7
 

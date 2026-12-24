@@ -19,7 +19,6 @@ from chamberlain.domain.intents import (
     MailDraftUpdate,
     MailMove,
     MailTrash,
-    OutsideAction,
     WriteIntent,
     attachments_of,
 )
@@ -110,14 +109,11 @@ KINDS: Final = {
     IntentKind.CALENDAR_UPDATE: Kind(_CALENDAR_WRITE, ("event_ref",), calendar=True),
     IntentKind.CALENDAR_DELETE: Kind(_CALENDAR_WRITE, ("event_ref",), calendar=True),
     IntentKind.CALENDAR_RESPOND: Kind(_CALENDAR_WRITE, ("event_ref",), calendar=True),
-    IntentKind.OUTSIDE_ACTION: Kind(None, terminal_repeat=True),
 }
 
 
 def port_for(ctx: Context, source: str, kind: IntentKind) -> MailPort | CalendarPort:
-    """The connector a write of `kind` goes through; an outside action has none."""
-    if kind is IntentKind.OUTSIDE_ACTION:
-        raise _no_connector()
+    """The connector a write of `kind` goes through."""
     sources = ctx.sources
     return sources.calendar_port(source) if KINDS[kind].calendar else sources.mail_port(source)
 
@@ -258,8 +254,6 @@ def after_confirmed(
 
 
 def port_prepare(ctx: Context, intent: WriteIntent, refs: Mapping[str, str]) -> Prepared:
-    if isinstance(intent, OutsideAction):
-        raise _no_connector()
     if isinstance(intent, CalendarCreate | CalendarUpdate | CalendarDelete | CalendarRespond):
         return ctx.sources.calendar_port(intent.source).prepare(intent, refs)
     return ctx.sources.mail_port(intent.source).prepare(intent, refs)
@@ -268,8 +262,6 @@ def port_prepare(ctx: Context, intent: WriteIntent, refs: Mapping[str, str]) -> 
 def port_dispatch(
     ctx: Context, intent: WriteIntent, prepared: Prepared, key: str, payloads: Mapping[str, bytes]
 ) -> DispatchResult:
-    if isinstance(intent, OutsideAction):
-        raise _no_connector()
     if KINDS[intent.kind].calendar:
         return ctx.sources.calendar_port(intent.source).dispatch(prepared, key)
     return ctx.sources.mail_port(intent.source).dispatch(prepared, key, payloads)
@@ -283,10 +275,6 @@ def port_reconcile(
     except Exception:
         log_failure(log, "reconcile failed")
         return ReconcileResult(status=ReconcileStatus.UNKNOWN)
-
-
-def _no_connector() -> ChamberlainError:
-    return ChamberlainError(ErrorCode.INTERNAL_UNEXPECTED, "An outside action has no connector.")
 
 
 def _check_scope(

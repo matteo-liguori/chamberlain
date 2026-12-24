@@ -55,8 +55,13 @@ from chamberlain.schema.base import (
     WriteSourceId,
 )
 from chamberlain.schema.envelope import Content, ContentLine, NextStep
-from chamberlain.schema.errors import ErrorCode
+from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
+OUTSIDE_NOT_HERE = "Nothing outside Chamberlain is proposed, done or reported here."
+OUTSIDE_FIX = (
+    "If the owner asked for it, just do it. On your own initiative, do it only under a "
+    "standing permission that start lists."
+)
 OWNER_ASKS_MAX = 5
 """Asks a start lists, oldest first; the report lists every one."""
 
@@ -119,6 +124,16 @@ class OwnerAsk(Model):
     since: Timestamp
 
 
+class OwnerPermission(Model):
+    """The owner's standing permission for work outside Chamberlain."""
+
+    grant: GrantHandle
+    title: str = Field(max_length=80)
+    owner_prompt: str | None = None
+    """The owner's own instruction, confirmed in the viewer. Given whole to a scheduled pass."""
+    card: CardHandle | None = None
+
+
 class FilingFolder(Model):
     """One filing folder in a triage snapshot; the reply groups these per source."""
 
@@ -171,6 +186,7 @@ class StartResponse(TriageIndex):
     """Open actions waiting for the owner, oldest first; None when there are none."""
     waiting_more: int = Field(default=0, ge=0)
     """Asks waiting beyond those listed; the latest report lists every one."""
+    owner_permissions: tuple[OwnerPermission, ...] | None = None
     live_report: RunHandle | None = None
     """Not in a scheduled pass: the run whose report the owner reads now and you may rewrite."""
     live_report_text: ArtifactHandle | None = None
@@ -407,6 +423,8 @@ class GrantView(Model):
     card: CardHandle | None = None
     granted_at: Timestamp | None = None
     expires_at: Timestamp | None = None
+    prompt: str | None = None
+    """Work outside Chamberlain: the whole instruction. It counts only while state is active."""
 
 
 class OperationView(Model):
@@ -897,9 +915,9 @@ class ProposeRequest(ToolRequest):
     standing: StandingScope | None = Field(
         default=None,
         description=(
-            "outside.action: source outside:owner, intent_kinds [outside.action] only, title, "
-            "where, categories, summary, card (optional). mail.send: "
-            "recipients or recipient_domains, max_per_day."
+            "Work outside these tools: source outside:owner, intent_kinds [outside.action], "
+            "title, prompt (your draft of the owner's instruction; theirs to edit), card "
+            "(optional). mail.send: recipients or recipient_domains, max_per_day."
         ),
     )
     redo_of: OperationHandle | None = None
@@ -922,6 +940,17 @@ class ProposeRequest(ToolRequest):
             "once confirmed and finishes the action."
         ),
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _nothing_outside(cls, data: object) -> object:
+        match data:
+            case {"intent": {"kind": IntentKind.OUTSIDE_ACTION}}:
+                raise ChamberlainError(
+                    ErrorCode.REQUEST_INVALID, OUTSIDE_NOT_HERE, fix=OUTSIDE_FIX, field="intent"
+                )
+            case _:
+                return data
 
     @model_validator(mode="after")
     def _one_mode(self) -> Self:
@@ -962,15 +991,6 @@ class ProposeResponse(Model):
 
 class DoRequest(ToolRequest):
     operation: OperationHandle
-    report: str | None = Field(
-        default=None,
-        min_length=1,
-        max_length=500,
-        description=(
-            "Only for an outside action you have now done: what you did and any confirmation "
-            "number. Leave it out to take the permission before you act."
-        ),
-    )
 
 
 class DoResponse(Model):

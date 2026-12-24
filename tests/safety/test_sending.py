@@ -159,7 +159,7 @@ def test_a_write_kind_the_send_rule_does_not_know_needs_the_owner(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Every kind is classified, and one missing from the table fails closed, not open."""
-    assert set(REACH) == set(IntentKind)
+    assert set(REACH) == set(IntentKind) - {IntentKind.OUTSIDE_ACTION}  # no write
     send = TypeAdapter[WriteIntent](WriteIntent).validate_python(
         {"kind": "mail.send", "source": MAIL, "to": [OWNER], "subject": "S", "body": "B"}
     )

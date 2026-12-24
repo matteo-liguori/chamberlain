@@ -20,24 +20,32 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
+from pydantic import ValidationError
+
 from chamberlain.app.context import Context
-from chamberlain.domain.grants import ConfirmedVia, GrantKind, GrantState, Requirement
+from chamberlain.domain.canonical import canonical_json, content_hash
+from chamberlain.domain.grants import (
+    ConfirmedVia,
+    GrantKind,
+    GrantState,
+    Requirement,
+    StandingScope,
+)
 from chamberlain.domain.intents import IntentKind
-from chamberlain.domain.operations import OUTSIDE_STATE_WORDS, outside_details
 from chamberlain.domain.timefmt import ts
-from chamberlain.limits import ONE_OFF_GRANT_DAYS
+from chamberlain.limits import ONE_OFF_GRANT_DAYS, OUTSIDE_PROMPT_MAX
 from chamberlain.safety.grants import GrantService
 from chamberlain.safety.policy import click_reason, recipients_of
+from chamberlain.schema.base import OUTSIDE_SOURCE
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
 from chamberlain.writes import repo
 from chamberlain.writes.held import send_approved
-from chamberlain.writes.models import GrantRow, WritePolicy
+from chamberlain.writes.models import GrantRow, OperationRow, WritePolicy
 from chamberlain.writes.render import describe_intent, describe_scope
 
 ACTOR = "human:viewer"
-USES_SHOWN = 50
 
 TOKEN_FILE = "viewer.token"
 """The viewer token's file in `run/` ."""
@@ -108,7 +116,7 @@ def _grant_json(grant: GrantRow) -> dict[str, Any]:
 def grant_action(
     ctx: Context, handle: str, action: str, data: Mapping[str, Any], policy: WritePolicy | None
 ) -> dict[str, Any]:
-    """`POST /api/grants/{handle}/confirm|decline|revoke`; the reply is the grant."""
+    """`POST /api/grants/{handle}/confirm|decline|revoke|edit`; the reply is the grant."""
     if action == "confirm":
         grant = confirm_grant(ctx, handle, data)
         sent = send_approved(ctx, grant, policy)
@@ -117,6 +125,8 @@ def grant_action(
             return _grant_json(_grant(ctx, handle)) | {"send": asdict(sent)}
     elif action == "decline":
         grant = decline_grant(ctx, handle)
+    elif action == "edit":
+        grant = edit_prompt(ctx, handle, data)
     else:
         grant = revoke_grant(ctx, handle)
     return _grant_json(grant)
@@ -138,21 +148,21 @@ def grant_detail(ctx: Context, handle: str) -> dict[str, Any]:
     """`GET /api/grants/{handle}`: exactly what would be authorised, with its hash."""
     grant = _grant(ctx, handle)
     detail = _grant_json(grant)
+    if grant.scope is not None and grant.scope.outside:
+        titled = ctx.db.execute(
+            "SELECT title FROM cards WHERE handle = ?", (grant.scope.card,)
+        ).fetchone()
+        return detail | {
+            "prompt": grant.scope.outside_prompt,
+            "card_title": None if titled is None else titled["title"],
+        }
     if grant.requirement is Requirement.HUMAN_CONFIRMATION:
         detail["why_a_click"] = click_reason()
     if grant.scope is not None:
         detail["scope"] = json.loads(grant.scope.model_dump_json(exclude_none=True))
         detail["rendered"] = describe_scope(grant.scope)
-        if IntentKind.OUTSIDE_ACTION in grant.scope.intent_kinds:
-            detail["uses"] = _outside_uses(ctx, grant)
-            titled = ctx.db.execute(
-                "SELECT title FROM cards WHERE handle = ?", (grant.scope.card,)
-            ).fetchone()
-            if titled is not None:
-                detail["rendered"] += f"\nThe card it is bound to: {titled['title']}"
         return detail
-    ops = repo.operations_by_hash(ctx.db, grant.source_id, grant.content_sha256)
-    shown = next((op for op in reversed(ops) if op.intent_json is not None), None)
+    shown = next(reversed(_stored_writes(ctx, grant)), None)
     if shown is not None:
         intent = shown.intent()
         detail["operation"] = shown.handle
@@ -167,20 +177,13 @@ def grant_detail(ctx: Context, handle: str) -> dict[str, Any]:
     return detail
 
 
-def _outside_uses(ctx: Context, grant: GrantRow) -> list[dict[str, str]]:
-    """Each time a standing outside permission was used, in the owner's words."""
-    uses: list[dict[str, str]] = []
-    for op in repo.operations_for_grant(ctx.db, grant.handle, USES_SHOWN):
-        where, what, reported = outside_details(op.intent_json, op.receipt_json)
-        uses.append(
-            {
-                "at": op.created_at.isoformat(),
-                "what": f"{where}: {what}" if where else "(details removed after 30 days)",
-                "state": OUTSIDE_STATE_WORDS.get(op.state.value, op.state.value),
-                "reported": reported,
-            }
-        )
-    return uses
+def _stored_writes(ctx: Context, grant: GrantRow) -> list[OperationRow]:
+    """The stored writes a one-off was made for; an old outside action record is not one."""
+    return [
+        op
+        for op in repo.operations_by_hash(ctx.db, grant.source_id, grant.content_sha256)
+        if op.intent_json is not None and op.kind is not IntentKind.OUTSIDE_ACTION
+    ]
 
 
 def _imported_wording(ctx: Context, grant: GrantRow) -> str:
@@ -221,10 +224,83 @@ def check_content(ctx: Context, grant: GrantRow, shown: object) -> None:
 
 
 def confirm_grant(ctx: Context, handle: str, data: Mapping[str, Any]) -> GrantRow:
-    """`POST .../confirm`: activates only if the owner saw exactly what is granted."""
+    """`POST .../confirm`: activates only if the owner saw exactly what is granted. With a
+    `prompt`, the owner's edited text is what gets confirmed."""
     grant = _grant(ctx, handle)
     check_content(ctx, grant, data.get("content_sha256"))
+    if "prompt" in data:
+        _take_owner_text(ctx, grant, data)
     return activate(ctx, handle, _named_recipients(ctx, grant))
+
+
+# --- the owner's own prompts for work outside Chamberlain ---------------------------
+
+
+def write_prompt(ctx: Context, data: Mapping[str, Any]) -> dict[str, Any]:
+    """`POST /api/grants`: the owner writes one permission; it is in force at once."""
+    scope = _prompt_scope(data, None)
+    with transaction(ctx.db):
+        return _grant_json(activate(ctx, _owner_grant(ctx, scope, None).handle))
+
+
+def edit_prompt(ctx: Context, handle: str, data: Mapping[str, Any]) -> GrantRow:
+    """`POST .../edit`: the owner's new text replaces a permission in force. A permission in
+    force never changes, so a new one supersedes it."""
+    old = _grant(ctx, handle)
+    check_content(ctx, old, data.get("content_sha256"))
+    if old.state is not GrantState.ACTIVE or old.scope is None or not old.scope.outside:
+        raise ChamberlainError(ErrorCode.GRANT_NOT_ACTIVE, "Only a prompt in force can be edited.")
+    scope = _prompt_scope(data, old.scope)
+    with transaction(ctx.db):
+        return activate(ctx, _owner_grant(ctx, scope, old.handle).handle)
+
+
+def _owner_grant(ctx: Context, scope: StandingScope, supersedes: str | None) -> GrantRow:
+    grants = GrantService(ctx.db, ctx.clock, ctx.services.audit)
+    return grants.propose_standing(scope, card=scope.card, supersedes=supersedes, actor=ACTOR)
+
+
+def _prompt_scope(data: Mapping[str, Any], old: StandingScope | None) -> StandingScope:
+    title = data.get("title")
+    try:
+        return StandingScope(
+            source=OUTSIDE_SOURCE,
+            intent_kinds=frozenset({IntentKind.OUTSIDE_ACTION}),
+            title=title.strip() if isinstance(title, str) else "",
+            prompt=data.get("prompt"),
+            card=None if old is None else old.card,
+        )
+    except ValidationError:
+        raise ChamberlainError(
+            ErrorCode.REQUEST_INVALID,
+            f"Write a title (up to 80 characters) and a prompt (up to {OUTSIDE_PROMPT_MAX:,}).",
+        ) from None
+
+
+def _take_owner_text(ctx: Context, grant: GrantRow, data: Mapping[str, Any]) -> None:
+    """Put the owner's edited text on the agent's draft, before it is confirmed."""
+    if grant.scope is None or not grant.scope.outside:
+        raise ChamberlainError(ErrorCode.REQUEST_INVALID, "Only a prompt can be edited.")
+    scope = _prompt_scope(data, grant.scope)
+    sha = content_hash(scope)
+    with transaction(ctx.db):
+        if not repo.update_grant(
+            ctx.db,
+            grant.handle,
+            GrantState.PROPOSED,
+            scope_json=canonical_json(scope),
+            content_sha256=sha,
+            title=scope.title,
+            summary=(scope.prompt or "")[:300],
+        ):
+            raise ChamberlainError(ErrorCode.GRANT_NOT_ACTIVE, "That proposal has ended.")
+        ctx.services.audit.append(
+            actor=ACTOR,
+            kind="grant.edited",
+            subject=grant.handle,
+            summary="The owner's text for a proposed permission, before confirming it.",
+            payload_sha256=sha,
+        )
 
 
 def activate(ctx: Context, handle: str, recipients: Iterable[str] = ()) -> GrantRow:
@@ -276,9 +352,8 @@ def _named_recipients(ctx: Context, grant: GrantRow) -> frozenset[str]:
     """Addresses a confirmed grant names; they become known."""
     if grant.scope is not None:
         return frozenset(grant.scope.recipients)
-    for op in repo.operations_by_hash(ctx.db, grant.source_id, grant.content_sha256):
-        if op.intent_json is not None:
-            return recipients_of(op.intent())
+    for op in _stored_writes(ctx, grant):
+        return recipients_of(op.intent())
     return frozenset()
 
 

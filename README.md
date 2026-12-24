@@ -18,17 +18,17 @@ Version 2 is built on three principles.
 
 Nothing changes your mail or calendar without authority you can check:
 
-- **Permission.** Every send, move, trash, mark-read and calendar change needs a permission you
-  confirm yourself in the local viewer. The agent can propose one but never confirm it.
+- **Permission.** Mail to other people, and calendar changes that tell them, need your click in
+  the local viewer or a standing permission you gave there. The agent can propose one but never
+  confirm it.
 - **Exactly once.** Each write is recorded before it is sent and checked afterwards. A write whose
   outcome is unclear is settled by reading the mailbox or calendar, never by sending it again. A
   near-duplicate of a recent message is refused unless you say otherwise.
 - **Unread stays unread.** Reading or filing mail leaves it unread unless you have chosen
   otherwise.
 - **Audit.** Every write and every permission is recorded in an append-only audit log.
-- **Off limits.** Passwords, payments and accepting terms are refused whatever is granted.
-  Secrets live only in the operating system's credential store, and the data folder may never sit
-  inside the code checkout.
+- **Secrets** live only in the operating system's credential store, and the data folder may never
+  sit inside the code checkout.
 
 ### 2. Integrated, streamlined and token-efficient
 

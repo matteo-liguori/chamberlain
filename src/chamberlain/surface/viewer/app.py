@@ -238,10 +238,11 @@ class ViewerApp:
             ),
             # grants: listing, exact content, confirm, decline, revoke
             route("GET", "/api/grants", grants_api.listing),
+            route("POST", "/api/grants", grants_api.write),
             route("GET", rf"/api/grants/(?P<handle>{GRANT})", grants_api.show),
             route(
                 "POST",
-                rf"/api/grants/(?P<handle>{GRANT})/(?P<action>confirm|decline|revoke)",
+                rf"/api/grants/(?P<handle>{GRANT})/(?P<action>confirm|decline|revoke|edit)",
                 grants_api.act,
             ),
             # larger card limits

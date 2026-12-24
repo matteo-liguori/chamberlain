@@ -4,8 +4,10 @@ from enum import StrEnum
 from typing import Any, Self, cast
 
 from pydantic import Field, model_validator
+from pydantic.json_schema import SkipJsonSchema
 
-from chamberlain.domain.intents import SENDS, IntentKind, OutsideCategory
+from chamberlain.domain.intents import SENDS, IntentKind
+from chamberlain.limits import OUTSIDE_PROMPT_MAX
 from chamberlain.schema.base import (
     OUTSIDE_SOURCE,
     CardHandle,
@@ -59,6 +61,17 @@ class ConfirmedVia(StrEnum):
     IMPORT = "import"
 
 
+_OLD_CATEGORY_WORDS = {
+    "form_fill": "filling in a form (not sending it)",
+    "form_submit": "sending a form",
+    "form_submit_confirmed": "sending, only after the owner confirms each time",
+    "portal_read": "signing in to read documents, including entering a credential",
+    "download": "downloading a document",
+    "other": "something else",
+}
+"""The kinds of action a permission confirmed before the prompt named, as its owner read them."""
+
+
 class StandingScope(Model):
     """What a standing grant covers. Matching is exact-field, never fuzzy (W-22)."""
 
@@ -80,10 +93,11 @@ class StandingScope(Model):
     """Let a send through the duplicate scan of `prepare` (board R3)."""
     card: CardHandle | None = None
     max_per_day: int | None = Field(default=None, ge=1, le=500)
-    where: str | None = Field(default=None, min_length=1, max_length=80)
-    """An outside action's site, portal or app (G-25)."""
-    categories: frozenset[OutsideCategory] | None = Field(default=None, min_length=1)
-    """The kinds of outside action covered (G-25)."""
+    prompt: str | None = Field(default=None, min_length=1, max_length=OUTSIDE_PROMPT_MAX)
+    """Work outside Chamberlain: the owner's instruction, given to the agent word for word."""
+    where: SkipJsonSchema[str | None] = None
+    categories: SkipJsonSchema[frozenset[str] | None] = None
+    """`where` and `categories` are only read: outside permissions confirmed before the prompt."""
 
     @model_validator(mode="before")
     @classmethod
@@ -104,6 +118,21 @@ class StandingScope(Model):
             "sources": frozenset(members) if len(members) > 1 else None,
         }
 
+    @property
+    def outside(self) -> bool:
+        return IntentKind.OUTSIDE_ACTION in self.intent_kinds
+
+    @property
+    def outside_prompt(self) -> str | None:
+        """The instruction of a permission for work outside Chamberlain; None for any other."""
+        if self.prompt is not None or self.where is None:
+            return self.prompt
+        kinds = ", ".join(sorted(_OLD_CATEGORY_WORDS.get(c, c) for c in self.categories or ()))
+        parts = [f"Where: {self.where}", f"Kinds of action: {kinds}", f"Allows: {self.summary}"]
+        if self.max_per_day is not None:
+            parts.append(f"At most {self.max_per_day} a day")
+        return "\n".join(parts)
+
     def all_sources(self) -> frozenset[str]:
         return self.sources or frozenset({self.source})
 
@@ -113,25 +142,20 @@ class StandingScope(Model):
 
     @model_validator(mode="after")
     def _outside_or_not(self) -> Self:
-        outside = IntentKind.OUTSIDE_ACTION in self.intent_kinds
         if self.sources is not None:
             if len({s.partition(":")[0] for s in self.sources}) != 1:
                 raise ValueError("one grant covers sources of one kind only (G-26)")
             if self.calendar is not None:
                 raise ValueError("a grant for several sources cannot also name one calendar")
-        if not outside:
-            if self.source == OUTSIDE_SOURCE or self.where or self.categories:
-                raise ValueError("only an outside-action scope names a place and categories")
+        if not self.outside:
+            if self.source == OUTSIDE_SOURCE or self.prompt or self.where or self.categories:
+                raise ValueError("only a permission for outside work has a prompt")
             return self
         if (
             self.intent_kinds != frozenset({IntentKind.OUTSIDE_ACTION})
             or self.source != OUTSIDE_SOURCE
         ):
-            raise ValueError("an outside-action scope holds nothing else (G-25)")
-        if self.where is None or self.categories is None:
-            raise ValueError("a standing outside action names its place and categories (G-25)")
-        if not self.summary.strip():
-            raise ValueError("a standing outside action says in plain words what it allows (G-25)")
+            raise ValueError("a permission for outside work holds nothing else")
         if (
             self.sources is not None
             or self.recipients
@@ -140,7 +164,18 @@ class StandingScope(Model):
             or self.calendar
             or self.allow_mark_read
         ):
-            raise ValueError("an outside-action scope has no sources, recipients or folders")
+            raise ValueError("a permission for outside work has no sources, recipients or folders")
+        if self.prompt is None:
+            if not (self.where and self.categories):
+                raise ValueError("a permission for outside work has a prompt")
+        elif (
+            not self.prompt.strip()
+            or self.where
+            or self.categories
+            or self.summary
+            or self.max_per_day
+        ):
+            raise ValueError("a permission for outside work is a title and a prompt")
         return self
 
     @model_validator(mode="after")

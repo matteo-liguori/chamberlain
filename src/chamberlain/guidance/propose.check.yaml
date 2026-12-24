@@ -1,12 +1,12 @@
 id: propose.check
-version: 8
+version: 9
 title: Proposing a change
 when: {tool: propose}
 text: >
   Propose exactly what was asked and check it:
-  recipients, attachments, times, wording. A send, or a calendar change that
-  tells someone else, waits for the owner unless a standing permission covers
-  it; a send waits in Needs you, where they edit and send it. Give action if
+  recipients, attachments, times, wording. A send to others, or a calendar
+  change that tells them, waits for the owner unless a standing permission
+  covers it; a send waits in Needs you, where they edit and send it. Give action if
   an owner action asks for it. To change a held send, propose again with
   replaces set to its op_ handle; to cancel it, forget it. mail.draft_save is
   only for a draft in their mail app.

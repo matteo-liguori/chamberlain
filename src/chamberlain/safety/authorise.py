@@ -11,11 +11,11 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from chamberlain.domain.grants import ConfirmedVia, GrantKind, GrantState, Requirement
-from chamberlain.domain.intents import SENDS, MailMarkRead, OutsideAction, WriteIntent
+from chamberlain.domain.intents import SENDS, MailMarkRead, WriteIntent
 from chamberlain.safety.policy import (
     Facts,
     narrowness,
-    recipients_of,
+    only_to_owner,
     requirement,
     scope_mismatch,
 )
@@ -75,13 +75,6 @@ def requirement_needed(intent: WriteIntent, usage: Usage) -> Requirement:
     return requirement(Facts(intent, usage.event_attendees, usage.owner_addresses))
 
 
-def _only_to_owner(intent: WriteIntent, owner: frozenset[str]) -> bool:
-    """Every recipient is one of the owner's own addresses: the hourly cap guards against
-    mistaken mail to other people, so it does not apply (a live test sends only like this)."""
-    people = recipients_of(intent)
-    return bool(people) and all(p.lower() in owner for p in people)
-
-
 def authorise(
     intent: WriteIntent,
     operation: OperationFacts,
@@ -95,7 +88,8 @@ def authorise(
     if (
         intent.kind in SENDS
         and usage.source_sends_last_hour >= policy.sends_per_hour
-        and not _only_to_owner(intent, usage.owner_addresses)
+        # The cap guards against mistaken mail to other people.
+        and not only_to_owner(intent, usage.owner_addresses)
     ):
         return Deny(ErrorCode.GRANT_LIMIT_REACHED, needed)
     if operation.reserved_grant is not None:
@@ -150,8 +144,6 @@ def _verdict(
     if grant.card is not None and grant.card != operation.card:
         return ErrorCode.GRANT_SCOPE_MISMATCH
     if grant.kind is GrantKind.ONE_OFF:
-        if isinstance(intent, OutsideAction) and intent.enters_password:
-            return ErrorCode.GRANT_SCOPE_MISMATCH
         if grant.content_sha256 != operation.intent_sha256:
             return ErrorCode.GRANT_CONTENT_MISMATCH
         if usage.live_uses.get(grant.handle, 0) >= 1:

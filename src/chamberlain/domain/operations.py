@@ -25,8 +25,7 @@ class OperationState(StrEnum):
     ABANDONED = "abandoned"
     SUPERSEDED = "superseded"
     AGENT_REPORTED = "agent_reported"
-    """An outside action the assistant says it did. The harness did not do it and cannot check
-    it, so this is never `confirmed` (04-writes W-46)."""
+    """Old records only: an outside action the assistant said it did, never checked."""
 
 
 _S = OperationState
@@ -62,17 +61,18 @@ MAY_HAVE_HAPPENED_STATES = frozenset({_S.UNCERTAIN})
 
 OUTSIDE_STATE_WORDS = {
     "proposed": "waiting for permission",
-    "authorised": "allowed; the assistant has not reported yet",
+    "authorised": "allowed; nothing was reported",
     "agent_reported": "done, as reported by the assistant (Chamberlain did not check it)",
     "abandoned": "allowed, but the assistant never reported",
     "cancelled": "withdrawn before it was done",
     "failed_clean": "did not happen",
 }
-"""An outside action's state in the owner's words (04-writes W-47)."""
+"""The state of an old outside action record, in the owner's words. Outside actions are no
+longer proposed or recorded (24 December 2026)."""
 
 
 def outside_details(intent_json: str | None, receipt_json: str | None) -> tuple[str, str, str]:
-    """`(where, what, reported)` of an outside action, for the report, timeline and grant page.
+    """`(where, what, reported)` of an old outside action record, for the timeline.
 
     Empty strings once the stored request has been compacted away."""
     try:

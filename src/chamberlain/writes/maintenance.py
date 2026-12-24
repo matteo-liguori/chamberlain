@@ -13,7 +13,7 @@ from chamberlain.domain.testmark import DELIVERY_MARK
 from chamberlain.domain.timefmt import ts
 from chamberlain.limits import AUDIT_DAYS, UNCERTAIN_ABANDON_DAYS
 from chamberlain.store.db import transaction
-from chamberlain.writes import outside, repo, resend, tool_calls
+from chamberlain.writes import repo, resend, tool_calls
 from chamberlain.writes.audit import AuditLog, prune
 from chamberlain.writes.core import Engine
 from chamberlain.writes.models import WritePolicy
@@ -59,7 +59,6 @@ def maintain(ctx: Context, policy: WritePolicy | None = None) -> MaintenanceRepo
     """One pass: crash recovery, grant timers, old records, then the audit window."""
     engine = Engine(ctx, policy)
     recovered = engine.recover()
-    outside.close_unreported_outside(engine)
     rechecked = resend.recheck_sends(engine)
     engine.upgrade_verification()
     changed = engine.grants.sweep()

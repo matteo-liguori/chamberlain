@@ -33,7 +33,7 @@ notice is not worth its risk.
 | `keep` | Stores a card note, a fact, a file, a calendar label or a pair decision. |
 | `forget` | Removes what `keep` stored, withdraws a held send, revokes a permission. |
 | `card` | Creates and updates cards and their actions. |
-| `propose` | Describes one exact change: send, draft, file, trash, mark read, calendar write, outside action. |
+| `propose` | Describes one exact change (send, draft, file, trash, mark read, calendar write) or drafts a standing permission. |
 | `do` | Carries out a proposed change once it is allowed. |
 | `reconcile` | Settles a write whose outcome is unclear, by reading the provider. |
 | `doctor` | Health and self-repair checks. |
@@ -56,7 +56,7 @@ All under `src/chamberlain/`.
 | `memory/` | Cards, actions, notes, facts, kept files, `find`, `open`, the sweeper and backups. |
 | `attention/` | Sync, scan, triage, the event inbox, calendar checks, guidance selection, sessions, the tick. |
 | `safety/` | What may go out: the one table of what needs the owner, the send check, a permission's life, and the owner's approvals from the viewer (`docs/safety.md`). |
-| `writes/` | The write engine: propose, hold, send once, read back; audit log, outside actions; the content-free `tool_calls` table (one row per tool call: tool, session, error code and field, reply size, guidance ids, milliseconds). |
+| `writes/` | The write engine: propose, hold, send once, read back; audit log; the content-free `tool_calls` table (one row per tool call: tool, session, error code and field, reply size, guidance ids, milliseconds). |
 | `runs/` | Pass schedule, staging, the report, the digest, appointments, local events, update notices. |
 | `guidance/` | One YAML file per guidance rule, with a lock file of their hashes. |
 | `connectors/` | `thunderbird` (mail, contacts, calendar through an add-on), `google_calendar`, `caldav`, `calendar_support`. |
@@ -155,7 +155,7 @@ validates them. Changing a rule's text changes its hash: regenerate the lock fil
 `surface/viewer/` is a local web page for the owner, bound to loopback only. It is one page with
 no tabs: "Needs you" (held drafts, permissions to confirm, larger-card requests, the agent's
 asks), the report with Run now, Run again and Read aloud, the calendar, Cards (with Timeline and the
-standing Permissions) and chat with dictation and the pass agent's switch. The look is for a dyslexic
+standing Permissions, where the owner writes prompts for work outside Chamberlain) and chat with dictation and the pass agent's switch. The look is for a dyslexic
 reader: cream and dark grey, large Verdana, open spacing, short left-aligned lines, no dark blocks. Each section can fill the
 window; Escape brings the page back. A link to a message handle, `[label](msg_...)`, in the report
 or a chat reply opens that email and its attachments in a dialog (`mail_api.py`, `message.js`;

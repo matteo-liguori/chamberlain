@@ -31,6 +31,6 @@ Shipped 7 Dec 2026:
 
 Settled without code:
 - Meeting invites from `calendar:kcl` are a known Owl limitation; send them through Outlook in
-  signed-in Chrome under an outside-action permission.
+  signed-in Chrome when the owner asks (on its own, under a standing permission).
 - A `calendar.create` standing permission with only `source`, `intent_kinds` and `title` is allowed
   on purpose: it covers any event on that calendar, and the owner approves it in the viewer.
