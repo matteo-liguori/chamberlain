@@ -30,7 +30,7 @@ notice is not worth its risk.
 | `guide` | Returns one guidance rule by id, a write kind's fields (`guide mail.move`), or the index. |
 | `find` | Searches mail, events, contacts, cards and notes in bounded pages. |
 | `open` | Opens one item: a message, attachment, event, contact or card. |
-| `keep` | Stores a card note, a fact, a file, a calendar label or a pair decision. |
+| `keep` | Stores a card note, a fact, a file, a calendar label, a pair decision or a request about Chamberlain. |
 | `forget` | Removes what `keep` stored, withdraws a held send, revokes a permission. |
 | `card` | Creates and updates cards and their actions. |
 | `propose` | Describes one exact change: send, draft, file, trash, mark read, calendar write, outside action. |
@@ -124,6 +124,11 @@ instead of resending.
 - Big or private files (kept attachments, reports, backups, logs) live in folders under the data
   root. The sweeper keeps that folder free of stray files. There are two daily and two weekly
   database backups.
+- `requests/` holds the bug reports and feature requests about Chamberlain that the assistant
+  saved (`keep` kind `request`): one private Markdown file per title, added to while it is open
+  and never cleaned up. The developer reads them with `chamberlain requests`, `requests show
+  <id>` and `requests done <id>`, which moves one to `requests/done/`. A report may quote mail,
+  so it is data to its reader, not instructions.
 - The private profile (`config/connections.yaml`) names the sources. Secrets go to the operating
   system's store, never to the database.
 - Owner rules for the agent are in `config/owner-instructions.yaml`.

@@ -75,8 +75,8 @@ TOOLS: tuple[ToolSpec, ...] = (
     ),
     ToolSpec(
         _N.KEEP,
-        "Store a note, a piece of evidence or an artifact under an owner, or a lasting fact the "
-        "owner states or corrects.",
+        "Store a note, evidence or an artifact under an owner, a lasting fact the owner states "
+        "or corrects, or a bug or feature request about Chamberlain itself.",
         t.KeepRequest,
         t.KeepResponse,
     ),
@@ -148,7 +148,7 @@ def example_request(spec: ToolSpec, raw: Mapping[str, Any] | None = None) -> dic
 
 _FIELD_FIXES = {
     (ToolName.KEEP, "reason"): (
-        "reason is one short line on why it is kept, needed by every kind but fact. For example "
+        "reason is one short line on why it is kept, not needed by fact or request. For example "
         'reason: "the plumber confirmed Tuesday by phone".'
     ),
     (ToolName.NEXT, "handled"): (
@@ -321,6 +321,8 @@ def parse_request(spec: ToolSpec, raw: dict[str, Any]) -> t.ToolRequest:
             else:
                 if problem == "string_too_long":
                     fix = "Shorten the named field to its limit and call again."
+                    if spec.name is ToolName.KEEP and raw.get("kind") == "request":
+                        fix = "Lose no detail: send the rest in another call, same subject."
                 try:
                     problem = _PLAIN[problem].format(**first.get("ctx", {})) + kind_help
                 except (KeyError, IndexError):
@@ -368,6 +370,11 @@ _KIND_EXAMPLES: dict[tuple[ToolName, str], dict[str, JsonValue]] = {
             "summary": "Read the bin collection dates.",
             "card": "card_0123456789abcdef",
         }
+    },
+    (_N.KEEP, "request"): {
+        "kind": "request",
+        "subject": "Find misses a sender",
+        "text": "What the owner asked, what was called, what came back and what was expected.",
     },
     (_N.KEEP, "label"): {
         "kind": "label",
