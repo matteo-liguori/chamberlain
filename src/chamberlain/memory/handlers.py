@@ -9,7 +9,7 @@ from chamberlain.domain.artifacts import REPORT_OUTLINE_FILENAME, ArtifactKind
 from chamberlain.domain.canonical import sha256_bytes
 from chamberlain.domain.handles import HandleKind, handle_kind
 from chamberlain.domain.timefmt import parse, ts
-from chamberlain.memory import refs, repo
+from chamberlain.memory import feedback, refs, repo
 from chamberlain.memory.artifacts import Kept, read_import, refuse_data_root
 from chamberlain.memory.cards import CardService
 from chamberlain.memory.checks import storage_checks
@@ -47,6 +47,8 @@ def keep(ctx: Context, request: KeepRequest) -> Result:
     """Store a fact, note, evidence, a label or an artifact under an owner (T-10, M-4)."""
     if request.kind is KeepKind.FACT:
         return keep_fact(ctx, request.subject, request.field, request.text)
+    if request.kind is KeepKind.REQUEST:
+        return _keep_request(ctx, request)
     owner = _need(request.owner)  # the request model asks for it from every other kind
     if request.kind is KeepKind.LABEL:
         return keep_label(ctx, request)
@@ -95,6 +97,18 @@ def keep(ctx: Context, request: KeepRequest) -> Result:
             expires_at=parse(kept.expires_at),
         )
     )
+
+
+def _keep_request(ctx: Context, request: KeepRequest) -> Result:
+    path, added = feedback.save(
+        ctx.data_root,
+        ctx.clock,
+        title=_need(request.subject),
+        text=_need(request.text),
+        session=ctx.session,
+    )
+    change = "appended" if added else "added"
+    return Result(KeepResponse(kind=KeepKind.REQUEST, path=path, change=change))
 
 
 def _text_response(handle: str, kind: KeepKind, text: str) -> Result:

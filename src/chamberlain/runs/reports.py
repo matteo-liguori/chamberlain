@@ -126,6 +126,7 @@ def report_keep(inner: Handler) -> Handler:
             result = inner(ctx, request)
             assert isinstance(result.data, KeepResponse)
             kept = result.data.handle
+            assert kept is not None  # an artifact has a handle
             pass_run = None
             if row.report_day is not None:
                 pass_run = repo.record_report_update(

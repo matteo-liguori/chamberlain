@@ -19,6 +19,7 @@ from chamberlain.domain.mail import FolderRole
 from chamberlain.domain.operations import OperationState
 from chamberlain.limits import (
     ACTION_TITLE_MAX,
+    CARD_TITLE_MAX,
     COMPLEX_REASON_MAX,
     DIGEST_MAX_CHARS,
     EVIDENCE_MAX,
@@ -638,16 +639,25 @@ class KeepKind(StrEnum):
     PAIR = "pair"
     """A decision about two calendar events: `owner` and `from_handle`, text `same` or
     `no_clash`, `reason` why. Undo with `forget` of one event, `owner` the other."""
+    REQUEST = "request"
+    """A bug report or feature request about Chamberlain: `subject` its title, `text` the
+    report. Saved as a private file (`memory/feedback.py`); no owner."""
 
 
 class KeepRequest(ToolRequest):
-    kind: KeepKind
-    owner: Handle | None = Field(default=None, description="Not for a fact.")
+    kind: KeepKind = Field(
+        description=(
+            "request: a bug or feature request about Chamberlain itself; subject is a short "
+            "title, text the report, and the same subject adds to it. It stays private, so give "
+            "full detail; never post it on GitHub or anywhere else."
+        )
+    )
+    owner: Handle | None = Field(default=None, description="Not for a fact or request.")
     reason: str | None = Field(
         default=None,
         min_length=1,
         max_length=REASON_MAX,
-        description="One line on why this is kept. Every kind but fact needs it; notes too.",
+        description="One line on why this is kept. Every kind but fact and request needs it.",
     )
     subject: str | None = None
     field: str | None = None
@@ -667,6 +677,17 @@ class KeepRequest(ToolRequest):
             if self.from_handle is not None or self.import_path is not None:
                 raise ValueError("a fact is given as text")
             return self
+        if self.kind is KeepKind.REQUEST:
+            title = " ".join((self.subject or "").split())
+            if not title:
+                raise ValueError("subject is needed: a short title for the request")
+            if len(title) > CARD_TITLE_MAX:
+                raise ValueError(f"subject is a short title: at most {CARD_TITLE_MAX} characters")
+            if not (self.text or "").strip():
+                raise ValueError("text is needed: the report, written out")
+            if self.from_handle is not None or self.import_path is not None:
+                raise ValueError("text is the only way to give a request: write the report there")
+            return self
         if self.owner is None:
             raise ValueError(
                 "owner is needed: the handle this is kept under (subject is only for a fact)"
@@ -674,7 +695,7 @@ class KeepRequest(ToolRequest):
         if self.reason is None:
             raise ValueError("reason is needed: one line on why it is kept")
         if self.subject is not None or self.field is not None:
-            raise ValueError("subject and field are only for kind fact")
+            raise ValueError("subject and field are only for kind fact and request")
         if self.kind is KeepKind.PAIR:
             if self.text not in ("same", "no_clash") or self.from_handle is None:
                 raise ValueError(
@@ -692,14 +713,17 @@ class KeepRequest(ToolRequest):
 
 
 class KeepResponse(Model):
-    handle: Handle
+    handle: Handle | None = None
+    """Left out for a request, which has `path`."""
     kind: KeepKind
+    path: str | None = Field(default=None, pattern=r"^requests/[a-z0-9-]+\.md$")
+    """A request only: where it was saved, relative to the data root."""
     size: int | None = Field(default=None, ge=0)
     sha256: Sha256 | None = None
-    """Both are left out for a fact."""
+    """Both are left out for a fact and a request."""
     expires_at: Timestamp | None = None
-    change: Literal["added", "replaced"] | None = None
-    """A fact only: whether the subject and field were new."""
+    change: Literal["added", "replaced", "appended"] | None = None
+    """A fact: whether the subject and field were new. A request: new file, or appended."""
 
 
 class ForgetRequest(ToolRequest):

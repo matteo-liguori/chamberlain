@@ -273,7 +273,8 @@ def _prompt_scope(data: Mapping[str, Any], old: StandingScope | None) -> Standin
     except ValidationError:
         raise ChamberlainError(
             ErrorCode.REQUEST_INVALID,
-            f"Write a title (up to 80 characters) and a prompt (up to {OUTSIDE_PROMPT_MAX:,}).",
+            f"Give it a name (up to 80 characters) and say what the agent may do (up to "
+            f"{OUTSIDE_PROMPT_MAX:,}).",
         ) from None
 
 
