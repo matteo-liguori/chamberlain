@@ -39,7 +39,8 @@ def test_g17_every_response_carries_the_hardening_headers(rig: Rig) -> None:
     for path in ("/", "/api/uncertain", "/api/grants", "/nope"):
         rig.call("GET", path)
         headers = rig.last_headers
-        assert headers["Cache-Control"] == "no-store"
+        # Only the page's own files may be kept by a browser, never the owner's data.
+        assert headers["Cache-Control"] == ("no-cache" if path == "/" else "no-store")
         assert headers["X-Content-Type-Options"] == "nosniff"
         assert headers["Referrer-Policy"] == "no-referrer"
         assert headers["X-Frame-Options"] == "DENY"

@@ -21,6 +21,7 @@ name (reached through `tailscale serve`), which takes a paired device's key and
 
 import contextlib
 import gzip
+import hashlib
 import hmac
 import json
 import queue
@@ -296,7 +297,9 @@ class ViewerApp:
                 if method != "POST":
                     raise ChamberlainError(ErrorCode.REQUEST_UNKNOWN_HANDLE, "No such endpoint.")
                 self._body(environ)
-                return self._reply(start_response, 404, _error("not_found", "No such endpoint."))
+                return self._reply(
+                    environ, start_response, 404, _error("not_found", "No such endpoint.")
+                )
             row, match = found
             body = b""
             if method == "POST" and row.body_limit is not None:
@@ -322,9 +325,9 @@ class ViewerApp:
             data = row.handler(request)
         except ChamberlainError as error:
             return self._reply(
-                start_response, _status(error), _error(error.code.value, error.message)
+                environ, start_response, _status(error), _error(error.code.value, error.message)
             )
-        return self._reply(start_response, 200, data)
+        return self._reply(environ, start_response, 200, data)
 
     @staticmethod
     def _body(environ: Mapping[str, Any], maximum: int = MAX_BODY) -> bytes:
@@ -402,12 +405,14 @@ class ViewerApp:
         if refusal is not None:
             if path.startswith("/api/"):
                 self._audit_refusal(environ, path, refusal)
-            return self._reply(start_response, refusal.status, _error("forbidden", "Refused."))
+            return self._reply(
+                environ, start_response, refusal.status, _error("forbidden", "Refused.")
+            )
         if path in STATIC_FILES:
             return self._static(environ, start_response, path)
         if path.startswith("/api/"):
             return self._api(environ, start_response, method, found)
-        return self._reply(start_response, 404, _error("not_found", "No such page."))
+        return self._reply(environ, start_response, 404, _error("not_found", "No such page."))
 
     # --- pieces -----------------------------------------------------------------------
 
@@ -502,28 +507,57 @@ class ViewerApp:
         self, environ: Mapping[str, Any], start_response: StartResponse, path: str
     ) -> Iterable[bytes]:
         if environ.get("REQUEST_METHOD") != "GET":
-            return self._reply(start_response, 405, _error("method", "Use GET."))
+            return self._reply(environ, start_response, 405, _error("method", "Use GET."))
         name, content_type = STATIC_FILES[path]
         body = (STATIC_DIR / name).read_bytes()
-        headers = [("Content-Type", content_type), *SECURITY_HEADERS]
-        if "gzip" in (header(environ, "Accept-Encoding") or ""):
-            body = gzip.compress(body)  # a phone on mobile data waits for all of these
-            headers.append(("Content-Encoding", "gzip"))
-        start_response("200 OK", [*headers, ("Content-Length", str(len(body)))])
-        return [body]
+        # The page's own files hold nothing of the owner's, so a browser may keep them. It asks
+        # every time whether its copy is current, so it never runs old code.
+        tag = f'W/"{hashlib.sha256(body).hexdigest()[:32]}"'
+        same = tag in (header(environ, "If-None-Match") or "")
+        sent = _send(
+            environ,
+            start_response,
+            "304 Not Modified" if same else "200 OK",
+            [
+                ("Content-Type", content_type),
+                ("ETag", tag),
+                ("Cache-Control", "no-cache"),
+                *(row for row in SECURITY_HEADERS if row[0] != "Cache-Control"),
+            ],
+            body,
+        )
+        return [] if same else sent
 
     @staticmethod
-    def _reply(start_response: StartResponse, status: int, data: dict[str, Any]) -> list[bytes]:
-        payload = json.dumps(data).encode("utf-8")
-        start_response(
+    def _reply(
+        environ: Mapping[str, Any],
+        start_response: StartResponse,
+        status: int,
+        data: dict[str, Any],
+    ) -> list[bytes]:
+        return _send(
+            environ,
+            start_response,
             f"{status} {_REASONS.get(status, 'Error')}",
-            [
-                ("Content-Type", "application/json"),
-                ("Content-Length", str(len(payload))),
-                *SECURITY_HEADERS,
-            ],
+            [("Content-Type", "application/json"), *SECURITY_HEADERS],
+            json.dumps(data).encode("utf-8"),
         )
-        return [payload]
+
+
+def _send(
+    environ: Mapping[str, Any],
+    start_response: StartResponse,
+    status: str,
+    headers: list[tuple[str, str]],
+    body: bytes,
+) -> list[bytes]:
+    """One reply, compressed when it is worth it: a phone away from home is on a slow relay."""
+    if len(body) > 1000 and "gzip" in (header(environ, "Accept-Encoding") or ""):
+        body = gzip.compress(body)
+        headers = [*headers, ("Content-Encoding", "gzip")]
+    vary = ("Vary", "Accept-Encoding")
+    start_response(status, [*headers, vary, ("Content-Length", str(len(body)))])
+    return [body]
 
 
 def _with_code(start_response: StartResponse) -> StartResponse:

@@ -1,8 +1,8 @@
 "use strict";
 // The viewer's markdown renderer for reports and the agent's chat replies. It builds DOM nodes
 // from text and never markup: no innerHTML, and a link is made only from https, http or mailto
-// text. Math is typeset by Temml (vendor/temml.min.js, native MathML) when it is loaded; if it is
-// missing or fails, the TeX shows as code. V.markdown(text) returns a document fragment.
+// text. Math is typeset by Temml (vendor/temml.min.js, native MathML), fetched the first time
+// there is any; until then, or if it fails, the TeX shows as code. V.markdown(text) returns a document fragment.
 (function () {
   var V = window.ChamberlainViewer;
   if (!V) return;
@@ -66,6 +66,21 @@
   var MATH_LIMITS = { maxSize: 20, maxExpand: 200 };
   var MAX_MATH = 4000;
 
+  var untypeset = [];
+  var fetching = false;
+
+  // Temml is as large as the rest of the page together, and few pages have math.
+  function fetchTemml() {
+    if (fetching) return;
+    fetching = true;
+    var script = el("script", { src: "/static/vendor/temml.min.js" });
+    script.addEventListener("load", function () {
+      untypeset.splice(0).forEach(function (redraw) { redraw(); });
+    });
+    script.addEventListener("error", function () { fetching = false; });
+    document.head.appendChild(script);
+  }
+
   // Typeset TeX, or show the source as code when Temml is absent or refuses it.
   function math(tex, display, source) {
     var box = el(display ? "div" : "span", { class: display ? "math-display" : "math-inline" });
@@ -78,7 +93,12 @@
       });
       return box;
     } catch (_) {
-      return el(display ? "pre" : "code", { class: "math-source", text: source });
+      var code = el(display ? "pre" : "code", { class: "math-source", text: source });
+      if (!window.temml && tex.length <= MAX_MATH) {
+        untypeset.push(function () { code.replaceWith(math(tex, display, source)); });
+        fetchTemml();
+      }
+      return code;
     }
   }
 

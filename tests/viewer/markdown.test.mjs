@@ -22,7 +22,8 @@ class Node {
     return child;
   }
   setAttribute(name, value) { this.attrs[name] = value; }
-  addEventListener() {}
+  addEventListener(name, handler) { this["on" + name] = handler; }
+  replaceWith(node) { this.replaced = node; }
   set textContent(value) { this.text = value; }
   insertRow() { return this.appendChild(new Node("tr")); }
   // A compact tree: <tag.class>children</tag>, text as itself.
@@ -38,6 +39,7 @@ class Node {
 }
 
 const document = {
+  head: new Node("head"),
   createElement: (tag) => new Node(tag),
   createTextNode: (text) => new Node("#text", text),
   createDocumentFragment: () => new Node("#fragment"),
@@ -124,6 +126,21 @@ test("money stays text and math reaches the renderer with its display flag", () 
   assert.deepEqual(calls, [["x^2", false, false], ["a+b", true, false]]);
   assert.equal(withMath(String.raw`\(bad\)`), "<p><code.math-source>" + String.raw`\(bad\)` + "</code></p>");
   assert.equal(render("$x$ without a typesetter"), "<p><code.math-source>$x$</code> without a typesetter</p>");
+});
+
+test("the typesetter is fetched once, for the first math, and then replaces the source", () => {
+  document.head = new Node("head");
+  const window = { ChamberlainViewer: { el } };
+  vm.runInNewContext(script, { window, document, URL, Math, String, console });
+  const { markdown } = window.ChamberlainViewer;
+  markdown("costs $5 and $10");
+  assert.equal(document.head.children.length, 0);
+  const codes = ["$x$", "$y$"].map((text) => markdown(text).all("code")[0]);
+  assert.equal(document.head.children.length, 1);
+  window.temml = { render: (tex, box) => box.appendChild(new Node("math", tex)) };
+  document.head.children[0].onload();
+  assert.deepEqual(codes.map((code) => code.replaced.show()),
+    ["<span.math-inline><math>x</math></span>", "<span.math-inline><math>y</math></span>"]);
 });
 
 test("a link to exactly a message handle opens the email, and nothing else does", () => {
