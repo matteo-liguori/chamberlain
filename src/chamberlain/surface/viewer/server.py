@@ -56,6 +56,9 @@ Opener = Callable[[str], object]
 class _Server(WSGIServer):
     """Binds without the reverse-DNS lookup `HTTPServer.server_bind` does (slow on Windows)."""
 
+    request_queue_size = 128
+    """Connections that may wait their turn. A page asks for all its files at once; the library's
+    5 turned some away, which Tailscale reports as a 502 and leaves the page without them."""
     on_idle: Callable[[], None] | None = None
     activity: Activity | None = None
 
