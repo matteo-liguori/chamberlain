@@ -176,7 +176,10 @@
     var empty = V.empty("Nothing is waiting for you.");
     empty.hidden = true;
     var hasAsks = true;
-    function showEmpty() { empty.hidden = hasAsks || parts.some(function (part) { return part.has; }); }
+    function showEmpty() {
+      empty.hidden = hasAsks || parts.some(function (part) { return part.has; });
+      cards.classList.toggle("waiting", empty.hidden); // the dot on a phone's Today tab
+    }
     var needs = V.owner.mount(function (counted) { hasAsks = counted; showEmpty(); });
     var needsHeading = el("div", { class: "section-heading" }, el("h2", { id: "needs-you-title", text: "Needs you" }));
     var cards = el("section", { class: "needs-you", "aria-labelledby": "needs-you-title" },
@@ -375,7 +378,7 @@
     var front = {
       cards: cards, reports: reports,
       refresh: refreshFront,
-      showDay: function (date) { selectDate(date); reports.scrollIntoView(); },
+      showDay: function (date) { selectDate(date); V.reveal(reports); reports.scrollIntoView(); },
       visibilityChanged: function () {
         if (document.hidden) clearTimeout(timer);
         else refreshNow();

@@ -162,7 +162,8 @@ no tabs: "Needs you" (held drafts, permissions to confirm, larger-card requests,
 asks), the report with Run now, Run again and Read aloud, the calendar, Cards (with Timeline and the
 standing Permissions, where the owner writes prompts for work outside Chamberlain) and chat with dictation and the pass agent's switch. The look is for a dyslexic
 reader: cream and dark grey, large Verdana, open spacing, short left-aligned lines, no dark blocks. Each section can fill the
-window; Escape brings the page back. A link to a message handle, `[label](msg_...)`, in the report
+window; Escape brings the page back. On a phone (`phone.css`) a bar at the bottom shows one
+section at a time: Today (Needs you and the report), Calendar as a list of days, Cards, or Chat. A link to a message handle, `[label](msg_...)`, in the report
 or a chat reply opens that email and its attachments in a dialog (`mail_api.py`, `message.js`;
 there is no tool for this). A note for the agent goes through chat. Its approval routes
 sit behind the request gate described in `docs/safety.md`. No tool the agent can call reaches

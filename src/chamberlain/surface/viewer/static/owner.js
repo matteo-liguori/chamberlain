@@ -86,7 +86,7 @@
         V.chat.edit(editing, readText, ask.title);
       });
       button("Discard", function () { submit("discard", { content_sha256: state.digest }); });
-      node.appendChild(el("p", { class: "muted", text: "Hold for two seconds using your pointer, Space or Enter." }));
+      node.appendChild(el("p", { class: "muted" }, "Hold for two seconds", el("span", { class: "keys", text: " using your pointer, Space or Enter" }), "."));
       V.hold(send, progress, HOLD_MS, function () {
         var request = { content_sha256: state.digest };
         if (state.text !== state.original) request.body = state.text;

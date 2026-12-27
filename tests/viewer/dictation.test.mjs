@@ -121,6 +121,8 @@ test("dictated text lands at the cursor in the draft and is never sent", async (
   document.addEventListener = () => {};
   const V = {
     el,
+    icon: () => el("svg"),
+    phone: { matches: false },
     preferences: { voice: "browser" },
     fullScreen: () => {},
     api: (method, path, body) => {
@@ -133,6 +135,7 @@ test("dictated text lands at the cursor in the draft and is never sent", async (
     window: { ChamberlainViewer: V, localStorage: storage, SpeechRecognition: Recognition }, document,
     navigator: { language: "en-GB" }, queueMicrotask, setTimeout: () => 1, clearTimeout() {},
     setInterval: () => 1, clearInterval() {}, Intl, Date, URLSearchParams,
+    ResizeObserver: class { observe() {} },
   };
   vm.runInNewContext(dictation, context);
   vm.runInNewContext(chat, context);

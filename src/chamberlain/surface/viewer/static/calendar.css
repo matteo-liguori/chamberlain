@@ -124,11 +124,6 @@
 dialog { color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 15px; width: min(32rem, calc(100vw - 2rem)); padding: 1.2rem; }
 dialog::backdrop { background: #0006; }
 
-@media (max-width: 700px) {
-  #calendar.four .calendar-week { min-width: 28rem; }
-  #calendar.week .calendar-week { min-width: 49rem; }
-}
-
 /* Event categories (the agent gives each event one); grey while an event has none. */
 .cat-none { --event-colour: var(--tone-7); }
 .cat-work { --event-colour: var(--tone-0); }

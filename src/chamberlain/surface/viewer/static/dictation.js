@@ -465,9 +465,10 @@
   function control(options) {
     sink = options.insert;
     var time = el("span", { class: "voice-time", "aria-hidden": "true" });
-    var label = el("span", { "aria-hidden": "true", text: "Dictate" });
+    var label = el("span", { class: "voice-label", "aria-hidden": "true", text: "Dictate" });
     var button = el("button", { type: "button", class: "act chat-mic", "aria-pressed": "false",
-      "aria-label": "Dictate message by voice", onclick: toggle }, el("span", { class: "voice-dot", "aria-hidden": "true" }), label, time);
+      "aria-label": "Dictate message by voice", onclick: toggle },
+      V.icon("M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM6 11a6 6 0 0 0 12 0M12 17v4"), el("span", { class: "voice-dot", "aria-hidden": "true" }), label, time);
     var change = el("button", { type: "button", class: "voice-change", text: "Voice input", onclick: choose });
     var interim = el("span", { class: "voice-interim muted", "aria-hidden": "true" });
     var status = el("p", { class: "voice-status muted", role: "status" });

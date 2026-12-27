@@ -7,6 +7,7 @@ from pathlib import Path
 from viewer_rig import Rig
 
 import chamberlain.surface.viewer as viewer_package
+from chamberlain.surface.viewer.app import STATIC_FILES
 
 STATIC = Path(viewer_package.__file__).parent / "static"
 
@@ -62,6 +63,18 @@ _HARD = re.compile(r"(?<![\w#-])(#fff|#ffffff|#000|#000000|white|black)(?![\w-])
 
 
 def test_no_css_outside_the_variable_declarations_hard_codes_white_or_black() -> None:
-    for name in ("page.css", "calendar.css", "report.css"):
+    for name in ("page.css", "calendar.css", "report.css", "phone.css"):
         text = _VARIABLE.sub("", _COMMENT.sub("", (STATIC / name).read_text(encoding="utf-8")))
         assert _HARD.findall(text) == [], name
+
+
+def test_every_file_the_page_loads_is_served_and_the_phone_layout_has_one_query() -> None:
+    """A stylesheet nobody serves, or a script and stylesheet that disagree on what a phone is,
+    breaks only the phone page, and quietly."""
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    loaded = set(re.findall(r'(?:href|src)="(/static/[^"]+)"', html))
+    assert "/static/phone.css" in loaded
+    assert loaded <= set(STATIC_FILES)
+    query = re.search(r"@media (.+) \{", (STATIC / "phone.css").read_text(encoding="utf-8"))
+    assert query is not None
+    assert f'matchMedia("{query[1]}")' in (STATIC / "page.js").read_text(encoding="utf-8")

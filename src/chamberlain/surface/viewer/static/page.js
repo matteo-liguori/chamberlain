@@ -7,8 +7,9 @@
 // `#pair=` in the address is a one-time code that this page trades for one (`pairDevice`).
 // The viewer is one page: Needs you, the report, the calendar, Cards (with Timeline and
 // Permissions) and the chat. Each section can fill the window (`fullScreen`); Escape or its toggle
-// brings the page back. report.js, calendar.js and chat.js build their sections; complex.js adds
-// to each card through `window.ChamberlainViewer.sections`.
+// brings the page back. On a phone (`phone`, phone.css) a bar at the bottom shows one section at a
+// time instead. report.js, calendar.js and chat.js build their sections; complex.js adds to each
+// card through `window.ChamberlainViewer.sections`.
 (function () {
   var TOKEN_KEY = "chamberlain.viewer.token";
   var token = "";
@@ -66,6 +67,18 @@
       node.appendChild(typeof child === "string" ? document.createTextNode(child) : child);
     });
     return node;
+  }
+
+  // One line drawing, shown only on a phone (phone.css). Its button carries the words.
+  function icon(path) {
+    var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    var line = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("class", "icon");
+    svg.setAttribute("aria-hidden", "true");
+    line.setAttribute("d", path);
+    svg.appendChild(line);
+    return svg;
   }
 
   var API_TIMEOUT_MS = 45000;
@@ -367,6 +380,7 @@
   // Bring `section` into view: another section in full screen gives the page back first.
   function reveal(section) {
     if (full && full !== section) setFull(null);
+    if (section.dataset.tab) showTab(section.dataset.tab);
     section.scrollIntoView({ block: "nearest" });
   }
 
@@ -374,6 +388,68 @@
     // A dialog closes itself on Escape; only then does Escape leave full screen.
     if (event.key === "Escape" && full && !document.querySelector("dialog[open]")) setFull(null);
   });
+
+  // --- a phone: the bar at the bottom shows one tab of sections at a time (phone.css) -----------
+
+  var phone = window.matchMedia("(max-width: 700px), (max-height: 500px) and (pointer: coarse)");
+  var TABS = [
+    ["today", "Today", "M6 3h12v18H6zM9 8h6M9 12h6M9 16h4"],
+    ["calendar", "Calendar", "M4 6h16v14H4zM4 11h16M8 3v4M16 3v4"],
+    ["cards", "Cards", "M4 4h16v7H4zM4 14h16v6H4z"],
+    ["chat", "Chat", "M4 5h16v11h-9l-4 4v-4H4z"],
+  ];
+  var TAB_KEY = "chamberlain.viewer.tab";
+  var tab = "today";
+  var scrolled = {}; // where each tab was left
+  try {
+    tab = window.sessionStorage.getItem(TAB_KEY) || tab; // the page may reload itself on new code
+  } catch (_) { /* it opens on Today */ }
+
+  function drawTabs() {
+    document.querySelectorAll(".report-chat-layout [data-tab]").forEach(function (section) {
+      var shown = section.dataset.tab === tab;
+      section.classList.toggle("tab-off", !shown);
+      if (shown && phone.matches && section.tagName === "DETAILS") section.open = true;
+    });
+    document.querySelectorAll(".tabs button").forEach(function (button) {
+      button.setAttribute("aria-pressed", String(button.dataset.show === tab));
+    });
+    document.body.dataset.shown = tab;
+  }
+
+  function showTab(next) {
+    if (next === tab) return;
+    scrolled[tab] = window.scrollY;
+    tab = next;
+    try { window.sessionStorage.setItem(TAB_KEY, tab); } catch (_) { /* only a reload forgets it */ }
+    drawTabs();
+    if (phone.matches) window.scrollTo(0, scrolled[tab] || 0);
+  }
+
+  function tabBar() {
+    var bar = el("nav", { class: "tabs", "aria-label": "Sections" });
+    TABS.forEach(function (entry) {
+      bar.appendChild(el("button", { type: "button", "data-show": entry[0], onclick: function () {
+        if (tab === entry[0]) window.scrollTo(0, 0); // pressed again: back to the top
+        else showTab(entry[0]);
+      } }, icon(entry[2]), el("span", { text: entry[1] })));
+    });
+    return bar;
+  }
+
+  // A phone's keyboard covers the page without resizing it, so the chat is told the space left.
+  function fitKeyboard() {
+    var view = window.visualViewport;
+    var typing = phone.matches && view.scale < 1.05 && window.innerHeight - view.height > 120;
+    document.body.classList.toggle("typing", typing);
+    document.body.style.setProperty("--seen-top", view.offsetTop + "px");
+    document.body.style.setProperty("--seen-height", view.height + "px");
+  }
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", fitKeyboard);
+    window.visualViewport.addEventListener("scroll", fitKeyboard);
+  }
+  phone.addEventListener("change", function () { setFull(null); drawTabs(); });
 
   // --- cards, timeline and permissions: one section, folded until it is opened ----------------
 
@@ -497,9 +573,14 @@
 
   function frontPage() {
     front = window.ChamberlainViewer.reportFront();
-    var page = el("div", { class: "front-page" }, front.cards, front.reports,
-      window.ChamberlainViewer.calendarSection(front), cardsSection());
-    return el("div", { class: "report-chat-layout" }, page, window.ChamberlainViewer.chat.panel());
+    var calendar = window.ChamberlainViewer.calendarSection(front);
+    var chat = window.ChamberlainViewer.chat.panel();
+    front.cards.dataset.tab = front.reports.dataset.tab = "today";
+    calendar.dataset.tab = "calendar";
+    chat.dataset.tab = "chat";
+    var page = el("div", { class: "front-page" }, front.cards, front.reports, calendar, cardsSection());
+    page.lastChild.dataset.tab = "cards";
+    return el("div", { class: "report-chat-layout" }, page, chat, tabBar());
   }
 
   // After the owner answers something: what the page shows is read again, nothing is rebuilt.
@@ -620,6 +701,7 @@
       window.ChamberlainViewer.agentName = data.agent_name || "The agent";
       startHeartbeat();
       show(frontPage());
+      drawTabs();
       if (pendingGrant) openGrant(pendingGrant);
     }, function (error) {
       if (error.status === 403) askToken(local ? "Paste the current viewer token." : "");
@@ -691,6 +773,8 @@
 
   window.ChamberlainViewer = {
     el: el,
+    icon: icon,
+    phone: phone,
     hold: hold,
     api: api,
     dayLabel: dayLabel,

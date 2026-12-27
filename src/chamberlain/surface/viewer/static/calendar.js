@@ -145,7 +145,8 @@
     function window_() {
       var m = mode.value;
       if (m === "month") return { start: monday(monthStart(state.selected)), end: monday(plus(monthStart(state.selected, 1), 6)) };
-      if (m === "rolling") return { start: plus(state.selected, -2), end: plus(state.selected, 5) };
+      var back = V.phone.matches ? 0 : 2;
+      if (m === "rolling") return { start: plus(state.selected, -back), end: plus(state.selected, 7 - back) };
       var start = m === "7" ? monday(state.selected) : state.selected;
       return { start: start, end: plus(start, Number(m)) };
     }
@@ -187,6 +188,15 @@
       return item;
     }
 
+    // The date, which opens that day's report when there is one.
+    function dayHeading(d) {
+      var label = dateFormat.format(d.date);
+      if (state.reportDays.indexOf(d.id) < 0) return el("h3", { text: label });
+      var pick = el("button", { class: "has-report", text: label, title: "Show this day's reports" });
+      pick.addEventListener("click", function () { front.showDay(d.id); });
+      return el("h3", {}, pick);
+    }
+
     function week(days, data, shown) {
       var wrap = el("div", { class: "calendar-week" });
       var headers = el("div", { class: "week-grid" });
@@ -198,14 +208,7 @@
       var status = !read ? "Not collected" : read < data.sources.length ? "Partial coverage" : "";
       days.forEach(function (d, column) {
         var head = el("div", { class: "calendar-date" + (read ? "" : " unchecked") });
-        var label = dateFormat.format(d.date);
-        if (state.reportDays.indexOf(d.id) >= 0) {
-          var pick = el("button", { class: "has-report", text: label, title: "Show this day's reports" });
-          pick.addEventListener("click", function () { front.showDay(d.id); });
-          head.appendChild(el("h3", {}, pick));
-        } else {
-          head.appendChild(el("h3", { text: label }));
-        }
+        head.appendChild(dayHeading(d));
         if (d.id === state.today) head.setAttribute("aria-current", "date");
         headers.appendChild(head);
         var cell = el("div", { class: "calendar-day" + (read ? "" : " unchecked") });
@@ -251,6 +254,24 @@
       return wrap;
     }
 
+    // On a phone: one day under another, not columns. A month lists only its days with events.
+    function agenda(days, data) {
+      var read = data.sources.filter(function (s) { return s.read; }).length;
+      return days.filter(function (d) {
+        return mode.value !== "month" || d.bands.length || d.timed.length;
+      }).map(function (d) {
+        var box = el("section", { class: "agenda-day" }, dayHeading(d));
+        d.bands.concat(d.timed).forEach(function (event) {
+          box.appendChild(eventCard(event, d.marks.find(function (m) { return matches(m, event); })));
+        });
+        if (!d.bands.length && !d.timed.length) {
+          box.appendChild(el("p", { class: "day-note", text: read ? "No events" : "Not collected" }));
+        }
+        if (d.id === state.today) box.setAttribute("aria-current", "date");
+        return box;
+      });
+    }
+
     function draw(data, start, end) {
       grid.className = mode.value === "4" ? "four" : "week";
       var dayList = [];
@@ -271,8 +292,9 @@
       var weeks = [];
       var shown = {};
       for (var i = 0; i < dayList.length; i += width) weeks.push(week(dayList.slice(i, i + width), data, shown));
-      grid.replaceChildren.apply(grid, weeks);
+      grid.replaceChildren.apply(grid, V.phone.matches ? agenda(dayList, data) : weeks);
       range.textContent = mode.value === "month" ? monthFormat.format(state.selected) : dateFormat.format(start) + " – " + dateFormat.format(plus(end, -1));
+      section.insertBefore(legend, V.phone.matches ? coverage : failure); // a phone shows the days first
       legend.replaceChildren();
       data.categories.forEach(function (c) { legend.appendChild(el("li", { class: "cat-" + c.id, text: c.label })); });
       legend.appendChild(el("li", { class: "cat-none", text: "Not yet categorised" }));
@@ -311,6 +333,7 @@
       go(m === "month" ? monthStart(state.selected, direction) : plus(state.selected, direction * span));
     }
     mode.addEventListener("change", load);
+    V.phone.addEventListener("change", load);
     date.addEventListener("change", function () { if (date.value) go(civil(date.value)); });
     go(civil(iso(new Date())));
     return section;
