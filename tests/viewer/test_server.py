@@ -6,6 +6,7 @@ import http.client
 import io
 import json
 import re
+import socket
 import threading
 import webbrowser
 from collections.abc import Iterator
@@ -223,3 +224,18 @@ def test_under_claude_code_the_viewer_prints_an_address_for_the_builtin_browser(
     assert cli.main(["--data", str(tmp_path / "data"), "viewer", "--browser"], out) == 0
     assert len(opened) == 1
     assert "#token=" not in out.getvalue()
+
+
+def test_a_page_asking_for_all_its_files_at_once_is_not_turned_away() -> None:
+    """Behind Tailscale a refused connection is a file the page silently goes without."""
+    bound = server._bind(0)  # pyright: ignore[reportPrivateUsage]
+    waiting: list[socket.socket] = []
+    try:
+        for _ in range(40):  # nothing is served yet, so every one of them has to wait
+            waiting.append(
+                socket.create_connection((server.BIND_ADDRESS, bound.server_port), timeout=0.4)
+            )
+    finally:
+        for one in waiting:
+            one.close()
+        bound.server_close()
