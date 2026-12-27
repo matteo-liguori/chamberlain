@@ -1,5 +1,6 @@
 """The viewer's icon, manifest, theme switch and the rule that colours live in variables."""
 
+import gzip
 import json
 import re
 from pathlib import Path
@@ -78,3 +79,15 @@ def test_every_file_the_page_loads_is_served_and_the_phone_layout_has_one_query(
     query = re.search(r"@media (.+) \{", (STATIC / "phone.css").read_text(encoding="utf-8"))
     assert query is not None
     assert f'matchMedia("{query[1]}")' in (STATIC / "page.js").read_text(encoding="utf-8")
+
+
+def test_a_page_file_is_compressed_only_for_a_browser_that_takes_it(rig: Rig) -> None:
+    plain = rig.call("GET", "/static/page.js", token=None, origin=None).raw
+    assert "Content-Encoding" not in rig.last_headers
+    small = rig.call(
+        "GET", "/static/page.js", token=None, origin=None, headers={"Accept-Encoding": "gzip, br"}
+    ).raw
+    assert rig.last_headers["Content-Encoding"] == "gzip"
+    assert rig.last_headers["Content-Length"] == str(len(small))
+    assert len(small) < len(plain) / 2
+    assert gzip.decompress(small) == plain
