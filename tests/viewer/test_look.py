@@ -91,3 +91,11 @@ def test_a_page_file_is_compressed_only_for_a_browser_that_takes_it(rig: Rig) ->
     assert rig.last_headers["Content-Length"] == str(len(small))
     assert len(small) < len(plain) / 2
     assert gzip.decompress(small) == plain
+
+
+def test_a_browser_keeps_a_page_file_only_while_it_is_current(rig: Rig) -> None:
+    rig.call("GET", "/static/page.js", token=None, origin=None)
+    tag = rig.last_headers["ETag"]
+    for sent, whole in ((tag, False), ('W/"old"', True)):
+        rig.call("GET", "/static/page.js", token=None, origin=None, headers={"If-None-Match": sent})
+        assert bool(rig.last_bytes) is whole
