@@ -105,6 +105,7 @@ STATIC_FILES: dict[str, tuple[str, str]] = {
     "/static/owner.js": ("owner.js", "text/javascript; charset=utf-8"),
     "/static/owner.css": ("owner.css", "text/css; charset=utf-8"),
     "/static/report.css": ("report.css", "text/css; charset=utf-8"),
+    "/static/phone.css": ("phone.css", "text/css; charset=utf-8"),
     "/static/theme.js": ("theme.js", "text/javascript; charset=utf-8"),
     "/icon.svg": ("icon.svg", "image/svg+xml"),
     "/manifest.json": ("manifest.json", "application/manifest+json"),

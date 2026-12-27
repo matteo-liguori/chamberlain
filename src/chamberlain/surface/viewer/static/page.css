@@ -111,7 +111,7 @@
   --tone-7: #aeb0ac;
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--ink); line-height: 1.55; text-align: left; }
+body { margin: 0; padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); background: var(--bg); color: var(--ink); line-height: 1.55; text-align: left; }
 button, input, select { font: inherit; }
 button, select { cursor: pointer; }
 button { color: inherit; }
@@ -249,13 +249,8 @@ input[type="text"], input[type="password"] {
 .event-top, .event-bottom { display: flex; justify-content: space-between; gap: 0.8rem; font-size: 0.82rem; color: var(--muted); }
 .kind { font-size: 0.8rem; border-radius: 4px; background: var(--soft); padding: 0.18rem 0.4rem; }
 
-@media (max-width: 650px) {
-  main { padding-top: 1rem; }
-  .day { grid-template-columns: 1fr; gap: 0.4rem; }
-  .day-title { position: static; padding: 0.75rem 0; }
-  .day-title strong { display: inline; margin-right: 0.5rem; }
-  .day-items { margin-left: 0.3rem; padding-left: 1rem; }
-}
+/* shown by phone.css only */
+.tabs, .icon { display: none; }
 
 /* theme switch */
 .theme-switch { display: inline-flex; align-items: center; gap: 0.4rem; padding-bottom: 0.8rem; color: var(--muted); font-size: 0.9rem; }

@@ -4,9 +4,7 @@
 .report-block { margin: 1.4rem 0; }
 .report-block h2 { font-size: 1.2rem; margin: 0.9rem 0 0.4rem; }
 .report-block table { min-width: min(28rem, 100%); }
-/* On a phone: a long link wraps, and a wide table scrolls by itself, not the whole report. */
 .report-block p, .report-block li { overflow-wrap: anywhere; }
-@media (max-width: 650px) { .report-block table { display: block; max-width: 100%; overflow-x: auto; } }
 .report-status { margin: 0.4rem 0; font-size: 0.92rem; }
 .upkeep-line { margin: 0.4rem 0; }
 

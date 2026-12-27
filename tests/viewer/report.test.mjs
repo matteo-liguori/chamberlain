@@ -16,6 +16,7 @@ class Element {
     this.attrs = attrs;
     this.children = [];
     this.listeners = new Map();
+    this.classList = { toggle() {} };
     this.text = attrs.text || "";
   }
   get firstChild() { return this.children[0]; }

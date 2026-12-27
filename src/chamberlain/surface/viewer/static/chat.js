@@ -59,14 +59,20 @@
     var log = el("div", { class: "chat-log", role: "log", "aria-label": "Conversation", tabindex: "0" });
     var messages = el("div", { class: "chat-messages" });
     log.appendChild(messages);
+    // The newest message stays in view when the log is shown or a phone's keyboard shortens it.
+    var atEnd = true;
+    function nearEnd() { return log.scrollHeight - log.scrollTop - log.clientHeight < 48; }
+    log.addEventListener("scroll", function () { atEnd = nearEnd(); });
+    new ResizeObserver(function () { if (atEnd) log.scrollTop = log.scrollHeight; }).observe(log);
     var contextLine = el("p", { class: "chat-context muted", "aria-live": "polite" });
     var contextLabel = el("span", {});
     var clearContext = el("button", { class: "act", type: "button", text: "Clear context",
       onclick: function () { V.chat.clearEditing(); } });
     contextLine.append(contextLabel, clearContext);
-    var input = el("textarea", { rows: "3", "aria-label": "Message", placeholder: "Write a message… (Ctrl+Enter to send)" });
+    var input = el("textarea", { rows: "3", "aria-label": "Message", placeholder: V.phone.matches ? "Message" : "Write a message… (Ctrl+Enter to send)" });
     input.value = draft;
-    var send = el("button", { class: "act primary", type: "submit", text: "Send message" });
+    var send = el("button", { class: "act primary chat-send", type: "submit", "aria-label": "Send message" },
+      V.icon("M12 20V5M6 11l6-6 6 6"), el("span", { text: "Send message" }));
     var notice = el("p", { class: "muted", role: "status" });
     // Dictated text goes in where the cursor is, as typing would. Nothing here sends it.
     var voice = V.dictation.control({ insert: insertDictated });
@@ -222,7 +228,7 @@
     }
 
     function receive(data) {
-      var stickToEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 48;
+      var stickToEnd = nearEnd();
       var changed = data.day !== day || data.thread !== thread || data.after < after;
       var refetch = changed && after > 0;
       if (changed) resetTranscript();
