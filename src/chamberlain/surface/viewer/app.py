@@ -20,6 +20,7 @@ name (reached through `tailscale serve`), which takes a paired device's key and
 """
 
 import contextlib
+import gzip
 import hmac
 import json
 import queue
@@ -504,10 +505,11 @@ class ViewerApp:
             return self._reply(start_response, 405, _error("method", "Use GET."))
         name, content_type = STATIC_FILES[path]
         body = (STATIC_DIR / name).read_bytes()
-        start_response(
-            "200 OK",
-            [("Content-Type", content_type), ("Content-Length", str(len(body))), *SECURITY_HEADERS],
-        )
+        headers = [("Content-Type", content_type), *SECURITY_HEADERS]
+        if "gzip" in (header(environ, "Accept-Encoding") or ""):
+            body = gzip.compress(body)  # a phone on mobile data waits for all of these
+            headers.append(("Content-Encoding", "gzip"))
+        start_response("200 OK", [*headers, ("Content-Length", str(len(body)))])
         return [body]
 
     @staticmethod
