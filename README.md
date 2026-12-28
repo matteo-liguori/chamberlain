@@ -104,7 +104,7 @@ Chamberlain refuses to start when the data root is inside the folder that holds 
 inside its Git work tree, so private mail can never be committed by accident. Commands below use the Windows path to
 Python; on macOS or Linux use `.venv/bin/python`.
 
-1. Install. Python 3.12 or later, and Node 22.13 or later for the Thunderbird add-on.
+1. Install. Python 3.12 or later, and Node 26 for the Thunderbird add-on (22.13 is the oldest that works).
 
    ```
    python -m venv .venv
@@ -244,7 +244,7 @@ chamberlain live-test sweep                  # remove marked items left by an ea
 ## Development setup
 
 The type checker (pyright) fetches its engine through Node the first time it
-runs; Node 18 or later must be on the path.
+runs, so Node must be on the path.
 
 ## The gate
 

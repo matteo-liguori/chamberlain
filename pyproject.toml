@@ -13,7 +13,7 @@ dependencies = [
   "PyYAML>=6.0.2",
   "icalendar>=6.1",
   "keyring>=25",
-  "pypdf>=5.0",
+  "pypdf>=7.2",
   "segno>=1.6.6,<2",
   "tzdata>=2025.2; sys_platform == 'win32'",
 ]
@@ -22,7 +22,7 @@ dependencies = [
 dev = [
   "hypothesis>=6.150",
   "pyright>=1.1.410",
-  "pytest>=8.4",
+  "pytest>=9.0.3",
   "radicale>=3.3",
   "ruff>=0.14",
   "types-PyYAML",
