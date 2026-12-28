@@ -1,5 +1,5 @@
-"""`requests`: the bug reports and feature requests the assistant saved, for the development agent
-and the owner."""
+"""`requests`: the bug reports and feature requests the assistant saved, for the development agent.
+Without this package the viewer puts each before the owner to submit (`requests_api.py`)."""
 
 import argparse
 from pathlib import Path

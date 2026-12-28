@@ -18,6 +18,9 @@ It holds:
   agent's own transcripts and the core's `tool_calls` table, read-only, and print shapes, codes and
   sizes only; `agent-view --full` is for the owner and shows mail. (`agent view` would clash with the
   core's `chamberlain agent codex|claude`.)
+- `requests.py`: `chamberlain requests` (`show <id>`, `done <id>`) reads the bug reports and feature
+  requests the assistant saved in the data root. With this package installed they stay private: the
+  viewer does not offer to submit them.
 - `scenarios/`: `chamberlain agent-run <scenario|all> [--agent claude|codex] [--model M] [--runs N]
   [--name NAME]` drives Claude (Sonnet at medium effort by default) or Codex (`codex exec` on the
   day chat's model, at medium effort, without the owner's `config.toml`, plugins, apps, shell or web;

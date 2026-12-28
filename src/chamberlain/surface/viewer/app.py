@@ -54,6 +54,7 @@ from chamberlain.surface.viewer import (
     read_aloud_api,
     read_api,
     report_api,
+    requests_api,
     schedule_api,
     signin_api,
 )
@@ -238,6 +239,11 @@ class ViewerApp:
                 "POST",
                 rf"/api/owner/(?P<handle>{ACTION})/(?P<response>seen|done|decline)",
                 owner_api.respond,
+            ),
+            route(
+                "POST",
+                rf"/api/owner/(?P<report>{requests_api.REPORT})/(?P<response>submitted|dismissed)",
+                requests_api.close,
             ),
             # grants: listing, exact content, confirm, decline, revoke
             route("GET", "/api/grants", grants_api.listing),

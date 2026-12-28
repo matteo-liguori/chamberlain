@@ -5,6 +5,8 @@
   var HOLD_MS = 2000;
   var focusedList = null;
   var drafts = new Map();
+  var ISSUE_FORM = "https://github.com/matteo-liguori/chamberlain/issues/new";
+  var ADDRESS_MAX = 7500; // GitHub refuses a longer address
   var activeDialog = null;
 
   function draftState(ask) {
@@ -18,6 +20,17 @@
     };
     drafts.set(ask.handle, state);
     return state;
+  }
+
+  // The project's issue form with the report filled in. One too long for an address is copied.
+  function openIssue(title, text) {
+    var address = function (body) { return ISSUE_FORM + "?" + new URLSearchParams({ title: title, body: body }); };
+    var full = address(text);
+    if (full.length > ADDRESS_MAX) {
+      navigator.clipboard.writeText(text);
+      full = address("The report is too long to fill in here. It has been copied: paste it over this line.");
+    }
+    window.open(full, "_blank", "noopener");
   }
 
   function card(ask, outcomeMax, finished, close) {
@@ -92,6 +105,16 @@
         if (state.text !== state.original) request.body = state.text;
         submit("send", request);
       });
+    } else if (ask.kind === "request") {
+      var report = el("textarea", { class: "draft-body", "aria-label": "Report", spellcheck: "true" });
+      report.value = ask.body;
+      node.appendChild(el("p", { text: "A report about Chamberlain itself. Submit opens a form on GitHub with this text filled in. Anyone can read it there, so take out anything private first." }));
+      node.appendChild(el("label", {}, "Report", report));
+      button("Submit", function () {
+        openIssue(ask.title, report.value);
+        submit("submitted", {});
+      }, true);
+      button("Don’t submit", function () { submit("dismissed", {}); });
     } else if (ask.ask === "reminder") {
       if (ask.start) node.appendChild(el("p", { text: "Starts " + (V.local ? V.local(ask.start) : ask.start) + "." }));
       button("OK, seen", function () { submit("seen", { version: ask.version }); }, true);
