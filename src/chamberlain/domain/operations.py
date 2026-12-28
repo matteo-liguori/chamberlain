@@ -43,8 +43,7 @@ TRANSITIONS: dict[OperationState, frozenset[OperationState]] = {
     _S.SUPERSEDED: frozenset(),
     _S.AGENT_REPORTED: frozenset(),
 }
-"""Exactly the arrows of the state diagram (W-6). The mapping from the older 13 states is
-docs/designmap/proposals/roadmap/docs/d1/states.md.
+"""Exactly the arrows of the state diagram (W-6). Migration 0580 maps the older 13 states.
 
 `uncertain -> failed_clean` needs the lease and the source's word or a proof of absence.
 """

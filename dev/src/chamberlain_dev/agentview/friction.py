@@ -214,7 +214,7 @@ def render(f: Friction, days: str) -> str:
 
 
 def draft(f: Friction, days: str, top: int = 5) -> str:
-    """The top findings as entries in the form of `docs/open-questions.md`."""
+    """The top findings as entries for a list of open questions."""
     entries: list[tuple[int, str]] = []
     for key, n in f.errors.items():
         generic = f" {f.generic[key]} had only the stock fix text." if f.generic[key] else ""

@@ -1,8 +1,8 @@
 # How Chamberlain works
 
 This page is for a developer, or an agent working on the code. It says what the program is for,
-what each part does today, and where to look. The owner's plan for changing it is in
-`docs/redesign.md`. The rules about email and sending are in `docs/safety.md`.
+what each part does today, and where to look. The rules about email and sending are in
+`docs/safety.md`.
 
 ## Who it is for
 
@@ -76,8 +76,7 @@ Two installable packages live in this repository. `chamberlain` (above) is all a
 `chamberlain_dev`, in `dev/`, is for the owner as developer (`pip install -e . -e ./dev`; see
 `dev/README.md`): `fakes/` (the fake mail, calendar and contacts), `livetest/`, `importer/` (the
 v1 carry-over, frozen), `agentview/` (what the agent saw and where it struggled, from its own
-transcripts and the `tool_calls` table), `designmap/` (the code as a map, with planned changes
-over it; see `docs/designmap/`) and `gate.py`. Nothing in `chamberlain` imports it. It adds commands
+transcripts and the `tool_calls` table) and `gate.py`. Nothing in `chamberlain` imports it. It adds commands
 (`live-test`, `add-test-calendar`, `migrate`, `import`, `cards`, `agent-view`, `agent-friction`) through the
 `chamberlain.commands` entry-point group, and reads its own `live_test` section of the profile,
 which the core loads and leaves untouched.
@@ -195,4 +194,4 @@ are in `tests/viewer/*.test.mjs`.
 - Real accounts are exercised only through `chamberlain_dev.livetest` and its test mailbox.
 - Docs live in `docs/`: `design.md` (this page), `safety.md`, `permissions.md` (what needs the
   owner's click), `configuration.md`, `scheduling.md`, `setup-agent.md`, `live-test.md`,
-  `cutover.md`, `agents.md`, `review.md`, `cleanup.md`, `open-questions.md` and `redesign.md`.
+  `cutover.md`, `agents.md`, `review.md` and `cleanup.md`.
