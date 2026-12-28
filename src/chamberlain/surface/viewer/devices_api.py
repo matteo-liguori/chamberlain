@@ -108,15 +108,13 @@ class Devices:
                     "That pairing link has expired or was used. Make a new one on the PC.",
                 )
             paired = datetime.fromtimestamp(self._now(), UTC).isoformat(timespec="seconds")
-            self._devices.append(
-                {
-                    "id": f"dev_{secrets.token_hex(4)}",
-                    "name": name,
-                    "key_sha256": _hash(key),
-                    "paired_at": paired,
-                }
-            )
-            self._save()
+            device = {
+                "id": f"dev_{secrets.token_hex(4)}",
+                "name": name,
+                "key_sha256": _hash(key),
+                "paired_at": paired,
+            }
+            self._save([*self._devices, device])
         _audit(request, "viewer.device_paired", f"Device paired: {name}.")
         return {"key": key, "name": name}
 
@@ -126,8 +124,7 @@ class Devices:
             gone = [d for d in self._devices if d["id"] == request.match["device"]]
             if not gone:
                 raise ChamberlainError(ErrorCode.REQUEST_UNKNOWN_HANDLE, "No such device.")
-            self._devices.remove(gone[0])
-            self._save()
+            self._save([d for d in self._devices if d is not gone[0]])
         _audit(request, "viewer.device_revoked", f"Device revoked: {gone[0]['name']}.")
         return {}
 
@@ -141,13 +138,22 @@ class Devices:
                 ErrorCode.REQUEST_INVALID, "Devices are managed on the PC viewer only."
             )
 
-    def _save(self) -> None:
+    def _save(self, devices: list[dict[str, str]]) -> None:
+        """The new list, on disk first: a device revoked only in memory would be back after a
+        restart."""
         assert self._path is not None
         partial = self._path.with_name(FILE + ".tmp")
-        partial.write_text(json.dumps(self._devices, indent=1), encoding="utf-8")
-        with contextlib.suppress(OSError):
-            partial.chmod(stat.S_IRUSR | stat.S_IWUSR)
-        partial.replace(self._path)
+        try:
+            partial.write_text(json.dumps(devices, indent=1), encoding="utf-8")
+            with contextlib.suppress(OSError):
+                partial.chmod(stat.S_IRUSR | stat.S_IWUSR)
+            partial.replace(self._path)
+        except OSError as error:
+            raise ChamberlainError(
+                ErrorCode.SOURCE_UNAVAILABLE,
+                "The list of devices could not be saved, so nothing changed. Try again.",
+            ) from error
+        self._devices = devices
 
 
 def _read(path: Path) -> list[dict[str, str]]:

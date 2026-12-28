@@ -166,7 +166,7 @@ def _reach(scope: str, stored: Mapping[str, str]) -> list[str]:
 def describe_scope(scope: StandingScope) -> str:
     """The standing scope in full, for the confirmation page and the proposal preview."""
     if scope.outside:
-        return scope.outside_prompt or ""
+        return scope.outside_prompt() or ""
     parts = [
         f"Source: {scope.source}"
         if scope.sources is None

@@ -1,11 +1,12 @@
 """Work outside Chamberlain is not proposed or recorded. A standing permission for it is the
 owner's own prompt: only the text they confirmed in the viewer reaches the agent."""
 
+from datetime import UTC, datetime
 from typing import Any
 
 from tests.safety.conftest import OWNER, STRANGER, Safe
 
-from chamberlain.domain.grants import GrantKind, Requirement
+from chamberlain.domain.grants import GrantKind, Requirement, StandingScope
 from chamberlain.domain.intents import IntentKind
 from chamberlain.domain.operations import OperationState
 from chamberlain.safety.approvals import activate
@@ -155,3 +156,11 @@ def test_records_from_before_the_prompt_still_load(safe: Safe) -> None:
     maintain(safe.ctx)
     states = safe.rows("SELECT state FROM grants WHERE handle = 'grant_oldpending000'")
     assert states[0][0] == "lapsed"
+
+
+def test_an_old_permission_never_reads_wider_than_its_owner_confirmed() -> None:
+    scope = StandingScope.model_validate_json(OLD_SCOPE.replace("form_fill", "portal_read"))
+    before = scope.outside_prompt(datetime(2026, 12, 2, tzinfo=UTC))
+    after = scope.outside_prompt(datetime(2026, 12, 22, tzinfo=UTC))
+    assert "signing in to read something" in str(before)
+    assert "entering a credential" in str(after)

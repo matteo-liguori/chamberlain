@@ -278,7 +278,7 @@ def _owner_permissions(ctx: Context, *, whole: bool) -> tuple[OwnerPermission, .
         OwnerPermission(
             grant=g.handle,
             title=g.title,
-            owner_prompt=g.scope.outside_prompt if whole else None,
+            owner_prompt=g.scope.outside_prompt(g.granted_at) if whole else None,
             card=g.card,
         )
         for g in writes_repo.grants_in_states(ctx.db, (GrantState.ACTIVE,), OUTSIDE_SOURCE)

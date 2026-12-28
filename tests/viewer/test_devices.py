@@ -1,9 +1,12 @@
 """Paired devices on the owner's tailnet: what the gate must refuse and what the log must say."""
 
+from pathlib import Path
 from typing import Any
 
+import pytest
 from viewer_rig import Rig
 
+from chamberlain.surface.viewer import presence
 from chamberlain.surface.viewer.devices_api import CODE_SECONDS, FILE, Devices
 from chamberlain.writes import repo
 from support.wsgi import Response
@@ -146,3 +149,35 @@ def test_an_approval_from_a_device_is_logged_with_its_name_and_never_its_key(rig
     assert "Kitchen phone" in from_device[0].summary
     assert handle in from_device[0].summary
     assert all(key not in f"{r.summary} {r.payload_sha256}" for r in rows)
+
+
+def test_a_revoke_that_cannot_be_saved_says_so_and_can_be_tried_again(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    net = Tailnet(rig)
+    key = net.pair()
+    path = f"/api/devices/{net.pc('GET', '/api/devices').body['devices'][0]['id']}/revoke"
+
+    def locked(self: Path, target: Path) -> None:
+        raise PermissionError("in use")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "replace", locked)
+        assert net.pc("POST", path, {}).status != 200
+    assert net.pc("POST", path, {}).status == 200
+    rig.serve(devices=net.devices())
+    assert net.device(key, "GET", "/api/uncertain").status == 403
+
+
+def test_a_phones_page_does_not_stand_for_the_pcs_window(rig: Rig) -> None:
+    """Else closing it on the phone closes and reopens the PC's window, losing typed text."""
+    net = Tailnet(rig)
+    key = net.pair()
+    root = rig.ctx.data_root
+    presence.queue_grant(root, "grant_0123456789ab")
+    assert net.device(key, "POST", "/api/presence", {}).body["grant"] is None
+    seen = root / "run" / presence.PAGE_FILE
+    assert not seen.exists()
+    assert net.pc("POST", "/api/presence", {}).body["grant"] == "grant_0123456789ab"
+    net.device(key, "POST", "/api/presence", {"closed": True})
+    assert seen.exists()

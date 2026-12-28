@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 
+from chamberlain.schema.errors import ChamberlainError
 from chamberlain.surface import cli
 from chamberlain.surface.viewer import server
 from chamberlain.surface.viewer.server import Viewer, launch
@@ -239,3 +240,24 @@ def test_a_page_asking_for_all_its_files_at_once_is_not_turned_away() -> None:
         for one in waiting:
             one.close()
         bound.server_close()
+
+
+def test_the_fixed_port_never_serves_two_viewers(
+    tmp_path: Path,
+) -> None:
+    first = server._bind(0)  # pyright: ignore[reportPrivateUsage]
+    port = int(first.server_address[1])
+    root = tmp_path / "data"
+    (root / "config").mkdir(parents=True)
+    (root / "config" / "connections.yaml").write_text(
+        f"viewer:\n  tailnet_name: pc.example-tailnet.ts.net\n  tailnet_port: {port}\n",
+        encoding="utf-8",
+    )
+    try:
+        other = launch(root, open_browser=False, bind_wait=0)  # another program holds it
+        assert other.port != port
+        with pytest.raises(ChamberlainError, match="already running"):
+            launch(root, open_browser=False, bind_wait=0)
+        other.close()
+    finally:
+        first.server_close()

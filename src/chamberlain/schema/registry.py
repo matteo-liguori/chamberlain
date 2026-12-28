@@ -316,8 +316,9 @@ def parse_request(spec: ToolSpec, raw: dict[str, Any]) -> t.ToolRequest:
             )
             if problem == "extra_forbidden":
                 problem = f'"{str(first["loc"][-1])[:40]}" {_PLAIN[problem]}{kind_help}'
-                if first["loc"][0] == "intent" and str(first["loc"][1]) in _intents():
-                    fix = f'Use only those fields; guide with id "{first["loc"][1]}" explains each.'
+                where = first["loc"]
+                if len(where) > 1 and where[0] == "intent" and str(where[1]) in _intents():
+                    fix = f'Use only those fields; guide with id "{where[1]}" explains each.'
             else:
                 if problem == "string_too_long":
                     fix = "Shorten the named field to its limit and call again."
