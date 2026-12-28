@@ -1,0 +1,33 @@
+name: known vulnerabilities
+
+# Fails, and so emails the owner, when a dependency has a published security hole.
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  push:
+    branches: [main]
+    paths: [pyproject.toml, "**/package-lock.json", .github/workflows/dependencies.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+      - name: Python packages
+        run: |
+          python -m pip install -e ".[dev,dictation,read-aloud]"
+          pipx run pip-audit --path "$(python -c 'import sysconfig; print(sysconfig.get_path("purelib"))')" --skip-editable
+      - name: Add-on packages
+        if: always()
+        working-directory: src/chamberlain/connectors/thunderbird/addon
+        run: npm audit
