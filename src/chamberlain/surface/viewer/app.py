@@ -364,7 +364,12 @@ class ViewerApp:
     def _presence(self, request: Request) -> dict[str, Any]:
         ctx = request.ctx
         closed = request.json.get("closed") is True
-        response = presence.heartbeat(ctx.data_root, now=self._now, closed=closed)
+        # The record says whether the PC's window is open, so a phone's page leaves it alone.
+        response: dict[str, Any] = (
+            presence.heartbeat(ctx.data_root, now=self._now, closed=closed)
+            if request.device is None
+            else {"grant": None}
+        )
         if not closed and (
             pending := pending_owner_passes(ctx, standalone_asks=count_standalone_for_pass)
         ):

@@ -1,5 +1,6 @@
 """Grant kinds, states and the standing scope."""
 
+from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any, Self, cast
 
@@ -65,11 +66,14 @@ _OLD_CATEGORY_WORDS = {
     "form_fill": "filling in a form (not sending it)",
     "form_submit": "sending a form",
     "form_submit_confirmed": "sending, only after the owner confirms each time",
-    "portal_read": "signing in to read documents, including entering a credential",
+    "portal_read": "signing in to read something",
     "download": "downloading a document",
     "other": "something else",
 }
 """The kinds of action a permission confirmed before the prompt named, as its owner read them."""
+_CREDENTIAL_WORDS_FROM = datetime(2026, 12, 21, 3, tzinfo=UTC)
+_CREDENTIAL_WORDS = "signing in to read documents, including entering a credential"
+"""What `portal_read` said to an owner who confirmed it from then on, and to nobody before."""
 
 
 class StandingScope(Model):
@@ -122,12 +126,15 @@ class StandingScope(Model):
     def outside(self) -> bool:
         return IntentKind.OUTSIDE_ACTION in self.intent_kinds
 
-    @property
-    def outside_prompt(self) -> str | None:
-        """The instruction of a permission for work outside Chamberlain; None for any other."""
+    def outside_prompt(self, granted_at: datetime | None = None) -> str | None:
+        """The instruction of a permission for work outside Chamberlain; None for any other. One
+        confirmed before the prompt reads as it did to its owner at `granted_at`, never wider."""
         if self.prompt is not None or self.where is None:
             return self.prompt
-        kinds = ", ".join(sorted(_OLD_CATEGORY_WORDS.get(c, c) for c in self.categories or ()))
+        words = dict(_OLD_CATEGORY_WORDS)
+        if granted_at is not None and granted_at >= _CREDENTIAL_WORDS_FROM:
+            words["portal_read"] = _CREDENTIAL_WORDS
+        kinds = ", ".join(sorted(words.get(c, c) for c in self.categories or ()))
         parts = [f"Where: {self.where}", f"Kinds of action: {kinds}", f"Allows: {self.summary}"]
         if self.max_per_day is not None:
             parts.append(f"At most {self.max_per_day} a day")

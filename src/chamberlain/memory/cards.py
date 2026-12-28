@@ -5,6 +5,7 @@ append and no history on the card (M-14).
 """
 
 import sqlite3
+from datetime import datetime
 from typing import Literal
 
 from chamberlain.domain.cards import card_over_cap, card_size
@@ -75,6 +76,15 @@ def _complex_state(state: str | None) -> Literal["pending", "approved", "decline
     if state == "pending" or state == "approved" or state == "declined":
         return state
     return None
+
+
+def _comes_back(
+    now: datetime, due_at: str | None, snooze_until: str | None, for_owner: bool
+) -> str | None:
+    """The snooze to store: without any date an action of the agent's own never comes back."""
+    if due_at is None and snooze_until is None and not for_owner:
+        return plus(now, days=ACTION_CHECK_DAYS)
+    return snooze_until
 
 
 class CardService:
@@ -375,8 +385,6 @@ class CardService:
                 field="actions",
             )
         now = self._clock.now()
-        if due_at is None and snooze_until is None and not for_owner:
-            snooze_until = plus(now, days=ACTION_CHECK_DAYS)  # without a date it never comes back
         with transaction(self._db):
             repo.insert_action(
                 self._db,
@@ -384,7 +392,7 @@ class CardService:
                 card=card,
                 title=title,
                 due_at=due_at,
-                snooze_until=snooze_until,
+                snooze_until=_comes_back(now, due_at, snooze_until, for_owner),
                 now=ts(now),
                 important=important,
                 for_owner=for_owner,
@@ -422,13 +430,16 @@ class CardService:
                 ErrorCode.REQUEST_INVALID, "A permission suggestion is a decision for the owner."
             )
         now = self._clock.now()
+        due_at = due_at if set_due else row["due_at"]
+        snooze_until = snooze_until if set_snooze else row["snooze_until"]
+        waiting = bool(row["for_owner"]) if for_owner is None else for_owner
         with transaction(self._db):
             repo.update_action(
                 self._db,
                 handle=action,
                 title=title if title is not None else str(row["title"]),
-                due_at=due_at if set_due else row["due_at"],
-                snooze_until=snooze_until if set_snooze else row["snooze_until"],
+                due_at=due_at,
+                snooze_until=_comes_back(now, due_at, snooze_until, waiting),
                 now=ts(now),
                 important=important,
                 for_owner=for_owner,

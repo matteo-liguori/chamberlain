@@ -65,9 +65,11 @@ def test_an_attachment_is_shown_by_what_its_bytes_are_never_by_its_name(rig: Rig
 
 
 def test_a_download_name_is_clean(rig: Rig) -> None:
-    handle, _ = mail_with(rig, ('..\\..\\evil/"name".txt\r\n', b"hi"))
+    handle, _ = mail_with(rig, ('..\\..\\evil/"name".txt\r\n', b"hi"), ("a\u202egpj.exe", b"MZ"))
     name = rig.call("GET", f"/api/message/{handle}/attachment?id=a1").body["name"]
     assert name == "_name_.txt_"  # no path, quote or control character
+    disguised = rig.call("GET", f"/api/message/{handle}/attachment?id=a2").body["name"]
+    assert disguised == "a_gpj.exe"  # shown reversed it would read as a .jpg
 
 
 def test_a_message_that_is_gone_says_so_plainly(rig: Rig) -> None:

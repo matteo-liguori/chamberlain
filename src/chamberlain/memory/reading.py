@@ -282,7 +282,7 @@ def _grant(ctx: Context, handle: str) -> OpenResponse:
         card=row.card,
         granted_at=row.granted_at,
         expires_at=row.expires_at,
-        prompt=None if row.scope is None else row.scope.outside_prompt,
+        prompt=None if row.scope is None else row.scope.outside_prompt(row.granted_at),
     )
     return OpenResponse(handle=handle, view=view)
 

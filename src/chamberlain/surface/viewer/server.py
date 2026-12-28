@@ -13,6 +13,7 @@ that made them.
 import contextlib
 import socket
 import socketserver
+import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -26,6 +27,7 @@ from chamberlain.connectors.thunderbird.native_host import private_directory
 from chamberlain.dataroot import refuse_inside_checkout
 from chamberlain.ports.clock import Clock
 from chamberlain.safety.approvals import TOKEN_FILE, create_token, resume_token
+from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.surface.agent.runtime import show_desktop
 from chamberlain.surface.viewer import presence
 from chamberlain.surface.viewer.app import ViewerApp
@@ -56,6 +58,9 @@ Opener = Callable[[str], object]
 class _Server(WSGIServer):
     """Binds without the reverse-DNS lookup `HTTPServer.server_bind` does (slow on Windows)."""
 
+    allow_reuse_address = sys.platform != "win32"
+    """On Windows it would let a second viewer take the fixed port while the first still serves
+    it, and each request would reach either one."""
     request_queue_size = 128
     """Connections that may wait their turn. A page asks for all its files at once; the library's
     5 turned some away, which Tailscale reports as a 502 and leaves the page without them."""
@@ -284,17 +289,22 @@ def launch(
         policy = policy_of(load_connections(data_root))
     settings = load_connections(data_root).viewer
     tailnet = settings.tailnet_name
-    if tailnet and not port:
-        port = settings.tailnet_port  # a fixed target for `tailscale serve`
     server: WSGIServer | None = None
+    if tailnet and not port:  # a fixed target for `tailscale serve`
+        server = _bind_waiting(settings.tailnet_port, bind_wait)
+        if server is None and presence.running_url(data_root) is not None:
+            raise ChamberlainError(
+                ErrorCode.REQUEST_INVALID, "The viewer is already running for this data folder."
+            )
     token: str | None = (
         resume_token(data_root, restrict=private_directory) if resume and port else None
     )
     if token is not None:
         server = _bind_waiting(port, bind_wait)
-    resumed = server is not None
-    if server is None:
+    resumed = token is not None and server is not None
+    if server is None:  # also when another program holds the fixed port: the PC still works
         server = _bind(0 if resume else port)
+    if not resumed:
         token = create_token(data_root, restrict=private_directory)
         open_browser = open_browser or resume
     assert token is not None

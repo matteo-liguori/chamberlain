@@ -355,3 +355,18 @@ def test_an_action_of_the_agents_own_with_no_date_comes_back_in_three_days(
     )
     [ask] = [a for a in asked.actions if a.title == "Did it come?"]
     assert ask.snooze_until is None
+
+
+def test_an_ask_handed_back_to_the_agent_comes_back_too(
+    cards: CardService, clock: ManualClock
+) -> None:
+    card = cards.create(title="Waiting on a letter")
+    asked = cards.add_action(
+        card.handle, None, title="Did it come?", due_at=None, snooze_until=None, for_owner=True
+    )
+    back = cards.update_action(
+        asked.actions[0].handle, None, title="Chase it", due_at=None, snooze_until=None,
+        set_due=False, set_snooze=False, for_owner=False,
+    )  # fmt: skip
+    due = clock.now().replace(microsecond=0) + timedelta(days=3)
+    assert back.actions[0].snooze_until == due

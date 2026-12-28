@@ -153,7 +153,7 @@ def grant_detail(ctx: Context, handle: str) -> dict[str, Any]:
             "SELECT title FROM cards WHERE handle = ?", (grant.scope.card,)
         ).fetchone()
         return detail | {
-            "prompt": grant.scope.outside_prompt,
+            "prompt": grant.scope.outside_prompt(grant.granted_at),
             "card_title": None if titled is None else titled["title"],
         }
     if grant.requirement is Requirement.HUMAN_CONFIRMATION:

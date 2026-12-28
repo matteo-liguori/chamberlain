@@ -244,3 +244,9 @@ def test_a_standing_propose_error_carries_a_valid_standing_example() -> None:
     assert example is not None
     assert "standing" in example
     parse_request(spec, {"session": "ses_0123456789abcdef", **example})
+
+
+def test_an_intent_on_a_tool_that_takes_none_is_named_not_a_crash() -> None:
+    with pytest.raises(ChamberlainError) as refused:
+        parse_request(get_tool("do"), {"operation": "op_0123456789abcdef", "intent": {}})
+    assert refused.value.field == "intent"
