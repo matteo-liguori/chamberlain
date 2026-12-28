@@ -42,10 +42,13 @@ function setup(cards) {
     },
     hold() {},
   };
-  vm.runInContext(script, vm.createContext({ window: { ChamberlainViewer: viewer }, document: {} }));
+  const opened = [];
+  const window = { ChamberlainViewer: viewer, open: (address) => opened.push(new URL(address)) };
+  const navigator = { clipboard: { writeText: (text) => opened.push(text) } };
+  vm.runInContext(script, vm.createContext({ window, document: {}, navigator, URLSearchParams }));
   const section = viewer.owner.mount(() => {});
   viewer.owner.refresh();
-  return { section, requests };
+  return { section, requests, opened };
 }
 
 test("a reminder shows one OK, seen button that marks it seen; a question keeps its answer box", async () => {
@@ -74,4 +77,25 @@ test("a draft to someone the owner never wrote to says New recipient when its se
   await new Promise((resolve) => setImmediate(resolve));
   const sends = section.all().filter((node) => node.tag === "button" && node.text === "Hold to send");
   assert.deepEqual(sends.map((b) => b.title), ["New recipient: new@example.org", undefined]);
+});
+
+test("Submit opens GitHub's form with the edited report; a long one is copied whole", async () => {
+  const report = { handle: "slow-report-ab12cd", kind: "request", title: "Slow report", body: "Seen & noted." };
+  const { section, requests, opened } = setup([report, { ...report, handle: "long-ab12cd" }]);
+  await new Promise((resolve) => setImmediate(resolve));
+  const [first, second] = section.all().filter((node) => node.tag === "article");
+  const press = (card) => card.all().find((node) => node.text === "Submit").listeners.get("click")();
+  const box = (card) => card.all().find((node) => node.tag === "textarea");
+
+  box(first).value = "Seen & noted, without the name.";
+  press(first);
+  assert.equal(opened[0].origin, "https://github.com");
+  assert.equal(opened[0].searchParams.get("title"), "Slow report");
+  assert.equal(opened[0].searchParams.get("body"), "Seen & noted, without the name.");
+  assert.deepEqual(requests.at(-1), ["POST", "/api/owner/slow-report-ab12cd/submitted", {}]);
+
+  box(second).value = "x".repeat(9000);
+  press(second);
+  assert.equal(opened[1], "x".repeat(9000));
+  assert.ok(opened[2].href.length < 8000);
 });

@@ -1,4 +1,4 @@
-"""The viewer's pending owner actions and exact held drafts."""
+"""The viewer's pending owner actions and exact held drafts, with the reports to submit."""
 
 from dataclasses import asdict
 from typing import Any
@@ -16,6 +16,7 @@ from chamberlain.safety.policy import recipients_of
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
+from chamberlain.surface.viewer import requests_api
 from chamberlain.surface.viewer.routes import Request
 from chamberlain.writes import held, repo
 from chamberlain.writes.control import release_holds
@@ -121,7 +122,8 @@ def _appointment_card(item: appointments.ImportantDate) -> dict[str, Any]:
 
 
 def listing(request: Request) -> dict[str, Any]:
-    """`GET /api/owner`: due important appointments, then held drafts and open owner actions."""
+    """`GET /api/owner`: due important appointments, held drafts and open owner actions, then the
+    reports about Chamberlain to submit."""
     ctx = request.ctx
     drafts = _active_drafts(ctx)
     linked = {grant.action for grant, _ in drafts}
@@ -131,7 +133,7 @@ def listing(request: Request) -> dict[str, Any]:
             cards.append(_action_card(ctx, *pair))
     cards.sort(key=lambda item: (item["since"], item["handle"]))
     dates = [_appointment_card(d) for d in appointments.dates(ctx) if d.due]
-    return {"cards": dates + cards, "outcome_max": OUTCOME_MAX}
+    return {"cards": dates + cards + requests_api.cards(ctx), "outcome_max": OUTCOME_MAX}
 
 
 def link_title(ctx: Context, handle: str) -> str | None:

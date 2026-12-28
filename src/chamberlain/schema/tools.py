@@ -648,8 +648,9 @@ class KeepRequest(ToolRequest):
     kind: KeepKind = Field(
         description=(
             "request: a bug or feature request about Chamberlain itself; subject is a short "
-            "title, text the report, and the same subject adds to it. It stays private, so give "
-            "full detail; never post it on GitHub or anywhere else."
+            "title, text the report, and the same subject adds to it. The owner may submit it "
+            "publicly: give full detail, but name mail and people by handle only. Never post it "
+            "yourself."
         )
     )
     owner: Handle | None = Field(default=None, description="Not for a fact or request.")

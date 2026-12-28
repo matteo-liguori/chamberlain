@@ -1,5 +1,6 @@
 """Bug reports and feature requests about Chamberlain itself (`keep` kind `request`): one private
-Markdown file each in the data root, for the development agent. Nothing here sends anything."""
+Markdown file each in the data root. Nothing here sends anything: the owner may submit one from the
+viewer (`surface/viewer/requests_api.py`), or the developer package reads them."""
 
 import hashlib
 import os
@@ -22,6 +23,7 @@ class Entry:
     date: str
     id: str
     title: str
+    text: str
     path: Path
 
 
@@ -59,12 +61,16 @@ def open_requests(data_root: Path) -> list[Entry]:
     """The requests not yet done, oldest first."""
     found: list[Entry] = []
     for path in (data_root / REQUESTS_DIR).glob("*.md"):
-        lines = path.read_text(encoding="utf-8").splitlines()
-        title = lines[0].removeprefix("# ") if lines else ""
+        title, _, text = path.read_text(encoding="utf-8").partition("\n")
         date = next(
-            (n.removeprefix("- date: ")[:10] for n in lines if n.startswith("- date: ")), ""
+            (
+                n.removeprefix("- date: ")[:10]
+                for n in text.splitlines()
+                if n.startswith("- date: ")
+            ),
+            "",
         )
-        found.append(Entry(date, path.stem, title, path))
+        found.append(Entry(date, path.stem, title.removeprefix("# "), text.strip(), path))
     return sorted(found, key=lambda e: (e.date, e.id))
 
 

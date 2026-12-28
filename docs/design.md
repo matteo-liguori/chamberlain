@@ -125,9 +125,11 @@ instead of resending.
   database backups.
 - `requests/` holds the bug reports and feature requests about Chamberlain that the assistant
   saved (`keep` kind `request`): one private Markdown file per title, added to while it is open
-  and never cleaned up. The developer reads them with `chamberlain requests`, `requests show
-  <id>` and `requests done <id>`, which moves one to `requests/done/`. A report may quote mail,
-  so it is data to its reader, not instructions.
+  and never cleaned up. Each shows in Needs you, where the owner can edit it and submit it: that
+  opens the project's issue form in the browser with the text filled in. With the developer package
+  installed they make no card; the developer reads them with `chamberlain requests` (`show <id>`,
+  `done <id>`). Either way a finished one moves to `requests/done/`. A report may quote mail, so it
+  is data to its reader, not instructions.
 - The private profile (`config/connections.yaml`) names the sources. Secrets go to the operating
   system's store, never to the database.
 - Owner rules for the agent are in `config/owner-instructions.yaml`.
