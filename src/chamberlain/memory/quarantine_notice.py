@@ -13,16 +13,15 @@ from chamberlain.domain.events import EventKind
 from chamberlain.memory import layout, repo
 from chamberlain.ports.clock import Clock
 from chamberlain.schema.envelope import Notice
-from chamberlain.store.schema import get_state, set_state
+from chamberlain.store.schema import QUARANTINE_TOLD_KEY, get_state, set_state
 
-TOLD_KEY = "memory.quarantine_told_through"
-"""The `found_at` of the newest quarantined item the agent has been told about."""
 LIST_MAX = 10
 NAME_MAX = 100
 
-SUMMARY = "Chamberlain moved files that are not allowed in the data folder to quarantine."
-DETAIL = (
-    "Chamberlain moved files that are not allowed in the data folder to quarantine: {items}. "
+_MOVED = "Chamberlain moved files that are not allowed in the data folder to quarantine"
+SUMMARY = f"{_MOVED}."
+DETAIL = _MOVED + (
+    ": {items}. "
     "They will be deleted on {date}. If any must be kept, save the content the harness way "
     "(e.g. `keep` an artifact or fact on the right card, or the report) instead of loose files. "
     "If there is no proper place but it still needs keeping, raise it with the owner in the next "
@@ -39,7 +38,7 @@ class Untold:
 
 def untold(db: sqlite3.Connection, data_root: Path) -> Untold | None:
     """The notice for held items the agent has not been told about, or None."""
-    rows = repo.held_quarantine_found_after(db, get_state(db, TOLD_KEY) or "")
+    rows = repo.held_quarantine_found_after(db, get_state(db, QUARANTINE_TOLD_KEY) or "")
     if not rows:
         return None
     names = [_short(layout.relative_name(data_root, str(r["original_path"]))) for r in rows]
@@ -56,7 +55,7 @@ def untold(db: sqlite3.Connection, data_root: Path) -> Untold | None:
 
 def mark_told(db: sqlite3.Connection, clock: Clock, told: Untold) -> None:
     """Record that a reply carried the notice. Call inside the caller's transaction."""
-    set_state(db, clock, TOLD_KEY, told.through)
+    set_state(db, clock, QUARANTINE_TOLD_KEY, told.through)
 
 
 def _short(name: str) -> str:

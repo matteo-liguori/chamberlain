@@ -63,6 +63,8 @@ OUTSIDE_FIX = (
     "If the owner asked for it, just do it. On your own initiative, do it only under a "
     "standing permission that start lists."
 )
+DATE_RANGE = "For a date range use since and until."
+_ATTACHMENT_ID = r"^[A-Za-z0-9._-]{1,64}$"
 OWNER_ASKS_MAX = 5
 """Asks a start lists, oldest first; the report lists every one."""
 
@@ -315,8 +317,7 @@ class FindRequest(ToolRequest):
     within: Handle | None = Field(
         default=None,
         description=(
-            "Search inside this one card, stored item or message (with query). "
-            "For a date range use since and until."
+            f"Search inside this one card, stored item or message (with query). {DATE_RANGE}"
         ),
     )
     source: SourceId | None = None
@@ -544,7 +545,7 @@ View = Annotated[
 
 
 class AttachmentInfo(Model):
-    id: str = Field(pattern=r"^[A-Za-z0-9._-]{1,64}$")
+    id: str = Field(pattern=_ATTACHMENT_ID)
     media_type: str
     size: int = Field(ge=0)
     content: ContentLine
@@ -573,7 +574,7 @@ class OpenPart(StrEnum):
 class OpenRequest(ToolRequest):
     handle: Handle
     part: OpenPart = OpenPart.SUMMARY
-    attachment: str | None = Field(default=None, pattern=r"^[A-Za-z0-9._-]{1,64}$")
+    attachment: str | None = Field(default=None, pattern=_ATTACHMENT_ID)
     """With a message handle and `part: body`: read this attachment's text instead."""
     offset: int = Field(default=0, ge=0)
     length: int = Field(default=PAGE_CHARS, ge=1, le=PAGE_CHARS)
@@ -664,7 +665,7 @@ class KeepRequest(ToolRequest):
     field: str | None = None
     text: str | None = Field(default=None, max_length=PAGE_CHARS)
     from_handle: Handle | None = None
-    attachment: str | None = Field(default=None, pattern=r"^[A-Za-z0-9._-]{1,64}$")
+    attachment: str | None = Field(default=None, pattern=_ATTACHMENT_ID)
     import_path: str | None = Field(default=None, max_length=1000)
     filename: str | None = Field(default=None, max_length=200, pattern=r"^[^\\/\r\n]+$")
     media_type: str | None = Field(default=None, max_length=100)

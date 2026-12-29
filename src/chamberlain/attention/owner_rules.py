@@ -7,7 +7,6 @@ syntax and jargon (A-11, A-14) do not apply. Mail rules are paged with triage co
 ordinary guidance path for the other groups may use pointers to fit a reply.
 """
 
-import logging
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
@@ -15,10 +14,9 @@ from typing import Any, cast
 import yaml
 
 from chamberlain.attention.rules import Rule
+from chamberlain.dataroot import OWNER_RULES_FILE
 
-log = logging.getLogger("chamberlain.attention")
-
-OWNER_FILE = Path("config") / "owner-instructions.yaml"
+OWNER_FILE = Path("config") / OWNER_RULES_FILE
 WHERE_WHEN: dict[str, dict[str, str | list[str]]] = {
     "start": {"tool": "start"},
     "mail": {"event": "mail.new_unmatched"},

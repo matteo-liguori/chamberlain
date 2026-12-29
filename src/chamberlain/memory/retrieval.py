@@ -96,9 +96,13 @@ def next_page(ctx: Context, tool: str, qhash: str, cursor: str, limit: int) -> P
     cursor_id, start, snapshot = load_cursor(ctx, tool, qhash, cursor, Snapshot)
     shown = _fit(snapshot.hits, start, limit)
     if not shown:
-        raise ChamberlainError(ErrorCode.REQUEST_BAD_CURSOR, "That cursor is past the end.")
+        raise past_the_end()
     following = f"{cursor_id}.{start + len(shown)}"
     return Page(shown, _coverage(snapshot, len(shown), start, following, len(snapshot.hits)))
+
+
+def past_the_end() -> ChamberlainError:
+    return ChamberlainError(ErrorCode.REQUEST_BAD_CURSOR, "That cursor is past the end.")
 
 
 def load_cursor[SnapshotT: Model](

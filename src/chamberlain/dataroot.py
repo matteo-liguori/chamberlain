@@ -19,6 +19,13 @@ MODELS_DIR = "models"
 """Downloaded local models (dictation's speech model, the read-aloud voice); kept by the storage
 sweeper."""
 
+OWNER_RULES_FILE = "owner-instructions.yaml"
+"""The owner's own rules, in `config/`."""
+REPORT_TEMPLATE_FILE = "report-template.yaml"
+"""The owner's report template, in `config/`."""
+VIEWER_REQUESTS_FILE = "viewer-requests.json"
+"""A reply queued for a live viewer page, in `run/`."""
+
 
 def is_link(info: os.stat_result) -> bool:
     return stat.S_ISLNK(info.st_mode) or bool(

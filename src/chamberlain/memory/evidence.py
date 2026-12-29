@@ -14,6 +14,8 @@ from chamberlain.domain.handles import HandleKind, new_handle
 from chamberlain.domain.timefmt import ts
 from chamberlain.limits import EVIDENCE_MAX
 from chamberlain.memory import repo
+from chamberlain.memory.artifacts import owner_ended
+from chamberlain.memory.caps import over_limit
 from chamberlain.ports.clock import Clock
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import transaction
@@ -41,7 +43,7 @@ def _refuse(message: str) -> ChamberlainError:
 def check_statement(text: str) -> None:
     """Refuse text that is too long, a mail body or a card dump (M-12, M-15)."""
     if len(text) > EVIDENCE_MAX:
-        raise _refuse(f"The statement is {len(text)} characters; the limit is {EVIDENCE_MAX}.")
+        raise _refuse(over_limit("The statement", len(text), EVIDENCE_MAX))
     if len(_HEADER_LINE.findall(text)) >= 3 or _QUOTED.search(text):
         raise _refuse("Evidence is a statement, not a copy of a message.")
     stripped = text.strip()
@@ -80,9 +82,7 @@ class EvidenceService:
             action = repo.get_action(self._db, owner)
             live = action is not None and str(action["state"]) == "open"
         if not live:
-            raise ChamberlainError(
-                ErrorCode.ARTIFACT_OWNER_ENDED, "That owner has finished.", field="owner"
-            )
+            raise owner_ended()
         return kind
 
     def add(self, *, text: str, owner: str, session: str | None, ref: str | None = None) -> str:

@@ -45,7 +45,6 @@ from chamberlain.connectors.calendar_support.port import (
     Current,
     Observation,
     WriteReply,
-    binding_for,
     calendar_capabilities,
     commit_http,
     conditional_headers,
@@ -81,6 +80,7 @@ from chamberlain.domain.operations import Prepared, ProviderReceipt
 from chamberlain.domain.recurrence import parse_occurrence_id
 from chamberlain.ports.clock import Clock
 from chamberlain.ports.page import Gap, Page
+from chamberlain.ports.sources import require_source
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
 _PARTSTAT = {"accepted": "ACCEPTED", "tentative": "TENTATIVE", "declined": "DECLINED"}
@@ -339,7 +339,7 @@ class CalDavCalendar(CalendarWritePort):
     # --- transport ------------------------------------------------------------
 
     def _binding(self, source: str) -> CalDavBinding:
-        return binding_for(self._bindings, source)
+        return require_source(self._bindings, source)
 
     @staticmethod
     def _collection(binding: CalDavBinding) -> str:

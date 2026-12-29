@@ -6,14 +6,13 @@ this track fills them and never edits the app package.
 
 import base64
 import binascii
-import logging
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import replace
 
 from chamberlain import codeprint
-from chamberlain.app.context import Context, DoctorCheckFn, Handler, Hooks, Result
-from chamberlain.attention import inbox, older, repo, sessions, stage_work, sync, tick, triage
+from chamberlain.app.context import Context, DoctorCheckFn, Handler, Hooks, Result, session_required
+from chamberlain.attention import inbox, log, older, repo, sessions, stage_work, sync, tick, triage
 from chamberlain.attention.collect import source_healths
 from chamberlain.attention.hooks import HOOKS as _HOOKS
 from chamberlain.attention.models import EventRow
@@ -59,8 +58,6 @@ from chamberlain.schema.tools import (
 from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
 from chamberlain.writes import repo as writes_repo
-
-log = logging.getLogger("chamberlain.attention")
 
 _SETUP_GUIDE = GuideRule(
     id="setup.agent",
@@ -307,7 +304,7 @@ def _on_start(ctx: Context, agent: str) -> tuple[str, ...]:
 def next_work(ctx: Context, request: NextRequest) -> Result:
     session = ctx.session
     if session is None:
-        raise ChamberlainError(ErrorCode.SESSION_REQUIRED, "This tool needs a session.")
+        raise session_required()
     row = repo.get_session(ctx.db, session)
     if (
         row is not None

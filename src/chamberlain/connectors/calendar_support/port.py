@@ -157,13 +157,6 @@ DEADLINE_SECONDS = 30.0
 """Every call to a calendar server gives up after this long (P-17)."""
 
 
-def binding_for[T](bindings: Mapping[str, T], source: str) -> T:
-    binding = bindings.get(source)
-    if binding is None:
-        raise ChamberlainError(ErrorCode.SOURCE_NOT_CONFIGURED, "That source is not set up.")
-    return binding
-
-
 def require_event[T](event: T | None, *, occurrence: bool = False) -> T:
     if event is None:
         item = "occurrence" if occurrence else "event"

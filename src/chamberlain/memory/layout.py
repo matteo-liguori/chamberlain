@@ -13,7 +13,13 @@ import os
 from fnmatch import fnmatchcase
 from pathlib import Path
 
-from chamberlain.dataroot import AGENTS_DIR, MODELS_DIR
+from chamberlain.dataroot import (
+    AGENTS_DIR,
+    MODELS_DIR,
+    OWNER_RULES_FILE,
+    REPORT_TEMPLATE_FILE,
+    VIEWER_REQUESTS_FILE,
+)
 from chamberlain.memory.artifacts import ARTIFACTS_DIR, LEASES_DIR, RUN_DIR
 from chamberlain.store.db import DB_NAME
 
@@ -21,12 +27,14 @@ YOUNG_FILE_MINUTES = 10
 """Inside a policed sub-folder a file or folder this fresh is left alone: a writer may be half-way
 through an atomic write (`*.tmp`, `*.partial`, `*.staged`), or the agent may still be at work."""
 
+_HOST_MANIFEST = "chamberlain_thunderbird_bridge.json"
+
 FILES: dict[str, tuple[str, ...]] = {
     "": (DB_NAME, f"{DB_NAME}-wal", f"{DB_NAME}-shm"),
     "config": (
         "connections.yaml",  # connections/load.py
-        "owner-instructions.yaml",  # attention/owner_rules.py
-        "report-template.yaml",  # runs/template.py
+        OWNER_RULES_FILE,  # attention/owner_rules.py
+        REPORT_TEMPLATE_FILE,  # runs/template.py
         "setup.json",  # connections/onboarding.py: the setup wizard's saved choices
         "*.as-imported-*",  # v1: the owner's files as the importer first brought them over
     ),
@@ -39,7 +47,7 @@ FILES: dict[str, tuple[str, ...]] = {
     RUN_DIR: (
         "viewer.json",  # surface/viewer/presence.py
         "viewer-page.json",
-        "viewer-requests.json",
+        VIEWER_REQUESTS_FILE,
         "viewer-launch.json",
         "viewer-restart.json",
         "viewer.token",  # safety/approvals.py
@@ -55,9 +63,9 @@ FILES: dict[str, tuple[str, ...]] = {
         "native-host.cmd",  # connectors/thunderbird/setup.py launcher (Windows)
         "native-host",  # the same launcher elsewhere
         "chamberlain-bridge-*.xpi",  # the built add-on
-        "chamberlain_thunderbird_bridge.json",  # the native host manifest, by default here
+        _HOST_MANIFEST,  # the native host manifest, by default here
     ),
-    "bridge/manifest": ("chamberlain_thunderbird_bridge.json",),
+    "bridge/manifest": (_HOST_MANIFEST,),
     "exports": ("*.zip",),  # export/thread.py; deleted after EXPORT_DAYS
     MODELS_DIR: (),  # holds only dictation/ and read-aloud/, kept below
     # surface/agent/claude.py: the Claude agent's working folder. It is also the agent's

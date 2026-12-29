@@ -12,11 +12,11 @@ from chamberlain.domain.timefmt import parse, ts
 from chamberlain.limits import GRANT_TIDY_DAYS
 from chamberlain.memory.repo import open_permission_actions
 from chamberlain.store.db import transaction
-from chamberlain.store.schema import get_state, set_state
+from chamberlain.store.schema import GRANT_TIDY_KEY, get_state, set_state
 from chamberlain.writes.repo import grant_uses_in_window, grants_in_states
 from chamberlain.writes.tidy_kept import kept_recently
 
-_KEY = "attention.grant_tidy_at"
+_KEY = GRANT_TIDY_KEY
 _INTERVAL = timedelta(days=GRANT_TIDY_DAYS)
 _KIND = EventKind.GRANT_TIDY_DUE
 

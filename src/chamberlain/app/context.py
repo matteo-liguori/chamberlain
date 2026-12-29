@@ -17,6 +17,7 @@ from chamberlain.ports.calendar import CalendarPort
 from chamberlain.ports.clock import Clock
 from chamberlain.ports.contacts import ContactsPort
 from chamberlain.ports.mail import MailPort
+from chamberlain.ports.sources import require_source
 from chamberlain.schema.base import Model
 from chamberlain.schema.envelope import Coverage, NextStep, Reply
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
@@ -61,28 +62,25 @@ class SourceRouter:
         return [s for s in self.source_ids() if s not in self.test_only]
 
     def mail_port(self, source: str) -> MailPort:
-        return _route(self.mail, source)
+        return require_source(self.mail, source)
 
     def calendar_port(self, source: str) -> CalendarPort:
-        return _route(self.calendar, source)
+        return require_source(self.calendar, source)
 
     def contacts_port(self, source: str) -> ContactsPort:
-        return _route(self.contacts, source)
+        return require_source(self.contacts, source)
 
     def port(self, source: str) -> MailPort | CalendarPort | ContactsPort:
         """The port that owns `source`, by its id's role."""
         roles = {"mail": self.mail, "calendar": self.calendar, "contacts": self.contacts}
-        return _route(roles.get(source.partition(":")[0], {}), source)
+        return require_source(roles.get(source.partition(":")[0], {}), source)
 
     def source_ids(self) -> list[str]:
         return sorted({*self.mail, *self.calendar, *self.contacts})
 
 
-def _route[PortT](ports: Mapping[str, PortT], source: str) -> PortT:
-    port = ports.get(source)
-    if port is None:
-        raise ChamberlainError(ErrorCode.SOURCE_NOT_CONFIGURED, "That source is not set up.")
-    return port
+def session_required() -> ChamberlainError:
+    return ChamberlainError(ErrorCode.SESSION_REQUIRED, "This tool needs a session.")
 
 
 TickStep = Callable[["Context"], None]

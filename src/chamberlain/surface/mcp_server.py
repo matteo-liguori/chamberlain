@@ -24,6 +24,7 @@ from typing import Any, BinaryIO, TextIO, cast
 import chamberlain
 from chamberlain import __version__
 from chamberlain.dataroot import refuse_inside_checkout
+from chamberlain.domain.canonical import map_values
 from chamberlain.schema.envelope import error_reply
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.schema.registry import STANDING_PROMPT, TOOLS, ToolSpec
@@ -59,7 +60,7 @@ def lean_schema(node: Any) -> Any:
     out: dict[str, Any] = {}
     for key, value in cast(dict[str, Any], node).items():
         if key == "properties" and isinstance(value, dict):
-            out[key] = {n: lean_schema(sub) for n, sub in cast(dict[str, Any], value).items()}
+            out[key] = map_values(cast(dict[str, Any], value), lean_schema)
         elif (
             key in ("title", "default")
             or (key == "additionalProperties" and value is False)

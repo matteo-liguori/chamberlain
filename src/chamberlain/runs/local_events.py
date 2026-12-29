@@ -30,6 +30,11 @@ def _invalid(message: str, field: str) -> ChamberlainError:
     return ChamberlainError(ErrorCode.REQUEST_INVALID, message, field=field)
 
 
+def _check_order[T: date](first: T, last: T) -> None:
+    if last <= first:
+        raise _invalid("The end must be after the start.", "end")
+
+
 def _text(value: object, field: str, limit: int, *, required: bool) -> str:
     if not isinstance(value, str):
         raise _invalid(f"Give the {field} as text.", field)
@@ -79,15 +84,13 @@ def build(payload: dict[str, Any], zone: ZoneInfo) -> LocalEventRow:
     event_id = "local_" + hashlib.sha256(key.encode()).hexdigest()[:24]
     if all_day:
         begin, after = _day(first, "start"), _day(last, "end")
-        if after <= begin:
-            raise _invalid("The end must be after the start.", "end")
+        _check_order(begin, after)
         start = datetime(begin.year, begin.month, begin.day, tzinfo=UTC)
         end = datetime(after.year, after.month, after.day, tzinfo=UTC)
         start_day, end_day = begin, after - timedelta(days=1)
     else:
         start, end = _instant(first, zone, "start"), _instant(last, zone, "end")
-        if end <= start:
-            raise _invalid("The end must be after the start.", "end")
+        _check_order(start, end)
         start_day = local_date(start, zone)
         end_day = local_date(end - timedelta(seconds=1), zone)
     return LocalEventRow(

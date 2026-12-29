@@ -56,7 +56,7 @@ def picture_type(data: bytes) -> str | None:
 def extract(media_type: str, data: bytes) -> Extracted:
     """The text of a PDF, a Word .docx or a plain text file; a plain error otherwise."""
     if len(data) > ATTACHMENT_TEXT_MAX_BYTES:
-        raise _unreadable("That attachment is too large to read as text.", fix=_FILE_FIX)
+        raise _unreadable(TOO_LARGE, fix=_FILE_FIX)
     found = kind(media_type, data)
     if found == "pdf":
         return _pdf(data)
@@ -69,11 +69,17 @@ def extract(media_type: str, data: bytes) -> Extracted:
     )
 
 
-_FILE_FIX = "Keep it as an artifact, then open it with part file and lease true for a file path."
+TOO_LARGE = "That attachment is too large to read as text."
+KEEP_AS_FILE = "Keep it as an artifact, then open it with part file and lease true"
+_FILE_FIX = f"{KEEP_AS_FILE} for a file path."
 
 
 def _unreadable(message: str, *, fix: str) -> ChamberlainError:
     return ChamberlainError(ErrorCode.REQUEST_WRONG_KIND, message, fix=fix, field="attachment")
+
+
+def _bad_word() -> ChamberlainError:
+    return _unreadable("That Word file is not readable.", fix=_FILE_FIX)
 
 
 def kind(media_type: str, data: bytes) -> str | None:
@@ -166,13 +172,13 @@ def _docx(data: bytes) -> Extracted:
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             if len(archive.infolist()) > _ZIP_ENTRIES_MAX:
-                raise _unreadable("That Word file is not readable.", fix=_FILE_FIX)
+                raise _bad_word()
             entry = archive.getinfo(_WORD_BODY)
             if entry.file_size > _DOCX_XML_MAX:
                 raise _unreadable("That Word file is too large to read as text.", fix=_FILE_FIX)
             xml = archive.read(entry)
         if b"<!DOCTYPE" in xml[:4096].upper() or b"<!ENTITY" in xml.upper():
-            raise _unreadable("That Word file is not readable.", fix=_FILE_FIX)
+            raise _bad_word()
         root = ElementTree.fromstring(xml)
     except ChamberlainError:
         raise

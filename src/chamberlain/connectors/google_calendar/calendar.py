@@ -31,7 +31,6 @@ from chamberlain.connectors.calendar_support.port import (
     Current,
     Observation,
     WriteReply,
-    binding_for,
     calendar_capabilities,
     commit_http,
     conditional_headers,
@@ -62,6 +61,7 @@ from chamberlain.domain.intents import (
 from chamberlain.domain.operations import Prepared, ProviderReceipt
 from chamberlain.ports.clock import Clock
 from chamberlain.ports.page import Page
+from chamberlain.ports.sources import require_source
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
 BASE: Final = "https://www.googleapis.com/calendar/v3"
@@ -287,7 +287,7 @@ class GoogleCalendar(CalendarWritePort):
     # --- transport ------------------------------------------------------------
 
     def _binding(self, source: str) -> GoogleBinding:
-        return binding_for(self._bindings, source)
+        return require_source(self._bindings, source)
 
     def _send(
         self,

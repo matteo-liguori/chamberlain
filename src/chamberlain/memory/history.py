@@ -17,9 +17,9 @@ from chamberlain.memory.disk import tree_bytes
 from chamberlain.ports.clock import Clock
 from chamberlain.schema.tools import StoredBytesHistory
 from chamberlain.store.db import scalar, table_names
-from chamberlain.store.schema import TABLE_CLASSES, get_state, set_state
+from chamberlain.store.schema import METRICS_HISTORY_KEY, TABLE_CLASSES, get_state, set_state
 
-HISTORY_KEY = "memory.metrics_history"
+HISTORY_KEY = METRICS_HISTORY_KEY
 HISTORY_SLOTS = 30
 SNAPSHOT_INTERVAL_DAYS = 7
 CHECKPOINT_WEEKS = (4, 12, 26)

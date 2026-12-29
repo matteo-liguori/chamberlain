@@ -4,7 +4,6 @@ A source that raises is logged and becomes a coverage gap, never a failed call.
 """
 
 import hashlib
-import logging
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
@@ -12,7 +11,7 @@ from datetime import timedelta
 from functools import partial
 
 from chamberlain.app.context import Context
-from chamberlain.attention import delivery_check, older, repo
+from chamberlain.attention import delivery_check, log, older, repo
 from chamberlain.attention.models import (
     BudgetRow,
     CalendarSlot,
@@ -28,7 +27,7 @@ from chamberlain.attention.tuning import (
     CONFLICT_PAGES,
     CONFLICT_WINDOW,
 )
-from chamberlain.attention.watermark import scan
+from chamberlain.attention.watermark import log_scan_failure, scan
 from chamberlain.domain.calendar import CalendarEvent, CalendarQuery, Response
 from chamberlain.domain.capabilities import HealthState, SourceHealth
 from chamberlain.domain.timefmt import parse, ts
@@ -43,10 +42,8 @@ from chamberlain.runs import repo as runs_repo
 from chamberlain.schema.safelog import log_failure
 from chamberlain.store.db import placeholders
 from chamberlain.store.migrate import stamp
-from chamberlain.store.schema import get_state
+from chamberlain.store.schema import LAST_ORPHAN_SCAN_KEY, get_state
 from chamberlain.writes import repo as writes_repo
-
-log = logging.getLogger("chamberlain.attention")
 
 HEALTH_WORKERS = 8
 """Sources asked for health at the same time: enough to overlap the round trips, few enough
@@ -127,7 +124,7 @@ def _mail(ctx: Context, snapshots: tuple[SourceSnapshot, ...]) -> set[str]:
             if not scan(ctx, source, states.get(source), suggester):
                 unreadable.add(source)
         except Exception:
-            log_failure(log, "mail scan failed for %s", source)
+            log_scan_failure(source)
             unreadable.add(source)
     return unreadable
 
@@ -283,7 +280,7 @@ def _over_budget(db: sqlite3.Connection) -> list[BudgetRow]:
 
 def _orphan_batch(db: sqlite3.Connection) -> tuple[str | None, int]:
     """Latest scan with held orphans, and how many are held (M-26)."""
-    scan = get_state(db, "memory.last_orphan_scan_at")
+    scan = get_state(db, LAST_ORPHAN_SCAN_KEY)
     if scan is None:
         return None, 0
     row = db.execute(

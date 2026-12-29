@@ -29,12 +29,20 @@ from chamberlain.limits import (
 )
 from chamberlain.memory import repo
 from chamberlain.memory.artifacts import ArtifactService, card_cannot_hold
-from chamberlain.memory.caps import NORMAL, Caps, caps_for, status_of
+from chamberlain.memory.caps import NORMAL, Caps, caps_for, over_limit, status_of
 from chamberlain.ports.clock import Clock
 from chamberlain.runs.repo import running_pass_for_session
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.schema.tools import ActionView, AskKind, CardView, NoteView
 from chamberlain.store.db import transaction
+
+ACTION_FINISHED = "That action is finished."
+
+
+def card_closed(fix: str | None = None) -> ChamberlainError:
+    return ChamberlainError(
+        ErrorCode.REQUEST_INVALID, "That card is closed.", fix=fix, field="card"
+    )
 
 
 def _field_caps(caps: Caps) -> dict[str, int]:
@@ -51,8 +59,7 @@ def _over(field: str, size: int, limit: int) -> ChamberlainError:
     whole = field == "card"
     return ChamberlainError(
         ErrorCode.CARD_OVER_CAP,
-        f"{'The card with its open actions' if whole else field} is {size} characters; "
-        f"the limit is {limit}.",
+        over_limit("The card with its open actions" if whole else field, size, limit),
         fix="Compact the card: cut stale lines from the position, finish done actions and merge "
         "overlapping ones. Only if it truly needs the room, ask the owner for a larger card "
         "(op update with complex_reason)."
@@ -65,7 +72,7 @@ def _over(field: str, size: int, limit: int) -> ChamberlainError:
 def _finished() -> ChamberlainError:
     return ChamberlainError(
         ErrorCode.REQUEST_INVALID,
-        "That action is finished.",
+        ACTION_FINISHED,
         fix="A finished action cannot change. Open the card for its open actions, or add one "
         "with op add_action.",
         field="action",
@@ -151,12 +158,7 @@ class CardService:
     def _open_card(self, handle: str, expected_version: int | None) -> repo.Row:
         row = self._card(handle)
         if str(row["state"]) != "open":
-            raise ChamberlainError(
-                ErrorCode.REQUEST_INVALID,
-                "That card is closed.",
-                fix="Reopen the card first, then change it.",
-                field="card",
-            )
+            raise card_closed("Reopen the card first, then change it.")
         if expected_version is not None and expected_version != int(row["version"]):
             raise ChamberlainError(
                 ErrorCode.CARD_VERSION_CONFLICT,
@@ -169,6 +171,15 @@ class CardService:
         if row is None:
             raise ChamberlainError(ErrorCode.REQUEST_UNKNOWN_HANDLE, "No such action.")
         return row
+
+    def _open_action(self, action: str, expected_version: int | None) -> tuple[repo.Row, str]:
+        """An open action of an open card, and that card's handle."""
+        row = self._action(action)
+        card = str(row["card"])
+        self._open_card(card, expected_version)
+        if str(row["state"]) != "open":
+            raise _finished()
+        return row, card
 
     # --- cards --------------------------------------------------------------------
 
@@ -420,11 +431,7 @@ class CardService:
         owner_ask_session: str | None = None,
     ) -> CardView:
         """Replace the named fields of an open action; None leaves one as it is."""
-        row = self._action(action)
-        card = str(row["card"])
-        self._open_card(card, expected_version)
-        if str(row["state"]) != "open":
-            raise _finished()
+        row, card = self._open_action(action, expected_version)
         if row["permission_grant"] is not None and (for_owner is False or important):
             raise ChamberlainError(
                 ErrorCode.REQUEST_INVALID, "A permission suggestion is a decision for the owner."
@@ -455,11 +462,7 @@ class CardService:
     ) -> CardView:
         """Renew artifacts after the agent has reviewed an open action."""
         with transaction(self._db):
-            row = self._action(action)
-            card = str(row["card"])
-            self._open_card(card, expected_version)
-            if row["state"] != "open":
-                raise _finished()
+            _, card = self._open_action(action, expected_version)
             artifacts.renew_for_action(action)
             return self.view(card)
 
@@ -468,11 +471,7 @@ class CardService:
 
         Every finish needs an outcome; for an action waiting for the owner it records their
         answer or decision."""
-        row = self._action(action)
-        card = str(row["card"])
-        self._open_card(card, expected_version)
-        if str(row["state"]) != "open":
-            raise _finished()
+        _, card = self._open_action(action, expected_version)
         outcome = self._outcome(outcome)
         now = self._clock.now()
         with transaction(self._db):
@@ -574,7 +573,7 @@ class CardService:
         if len(text) > NOTE_MAX:
             raise ChamberlainError(
                 ErrorCode.NOTE_OVER_CAP,
-                f"The note is {len(text)} characters; the limit is {NOTE_MAX}.",
+                over_limit("The note", len(text), NOTE_MAX),
                 fix=f"Shorten the note to {NOTE_MAX} characters.",
                 field="text",
             )

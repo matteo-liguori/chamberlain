@@ -27,7 +27,7 @@ from pathlib import Path, PureWindowsPath
 from typing import Final
 from urllib.parse import parse_qs, urlsplit
 
-from chamberlain.dataroot import VIEWER_BROWSER_DIR
+from chamberlain.dataroot import VIEWER_BROWSER_DIR, VIEWER_REQUESTS_FILE
 from chamberlain.limits import VIEWER_DISK_CACHE_BYTES
 from chamberlain.memory.disk import trim_viewer_profile
 from chamberlain.ports.clock import SystemClock
@@ -36,7 +36,6 @@ from chamberlain.safety.approvals import TOKEN_FILE
 
 STATE_FILE: Final = "viewer.json"
 PAGE_FILE: Final = "viewer-page.json"
-REQUEST_FILE: Final = "viewer-requests.json"
 LAUNCH_FILE: Final = "viewer-launch.json"
 RESTART_FILE: Final = "viewer-restart.json"
 RESTART_WAIT_SECONDS: Final = 15
@@ -70,7 +69,10 @@ def record(data_root: Path, port: int, *, same_token: bool = False) -> None:
         (run / RESTART_FILE).unlink()
     if same_token:
         return
-    for stale in (PAGE_FILE, REQUEST_FILE):  # a new viewer has a new token: old pages are dead
+    for stale in (
+        PAGE_FILE,
+        VIEWER_REQUESTS_FILE,
+    ):  # a new viewer has a new token: old pages are dead
         with contextlib.suppress(OSError):
             (run / stale).unlink()
 
@@ -78,7 +80,7 @@ def record(data_root: Path, port: int, *, same_token: bool = False) -> None:
 def forget(data_root: Path) -> None:
     with contextlib.suppress(OSError):
         (data_root / "run" / STATE_FILE).unlink()
-    for stale in (PAGE_FILE, REQUEST_FILE):
+    for stale in (PAGE_FILE, VIEWER_REQUESTS_FILE):
         with contextlib.suppress(OSError):
             (data_root / "run" / stale).unlink()
 
@@ -206,12 +208,12 @@ def page_alive(data_root: Path, *, now: Now = system_seconds) -> bool:
 def queue_grant(data_root: Path, grant: str, *, now: Now = system_seconds) -> None:
     """Ask the live page to open `grant` (delivered once, in its next heartbeat reply)."""
     if _GRANT.match(grant):
-        _write_json(data_root / "run" / REQUEST_FILE, {"grant": grant, "at": now()})
+        _write_json(data_root / "run" / VIEWER_REQUESTS_FILE, {"grant": grant, "at": now()})
 
 
 def take_grant(data_root: Path, *, now: Now = system_seconds) -> str | None:
     """The queued grant, if fresh. The request is cleared, so it is delivered once."""
-    path = data_root / "run" / REQUEST_FILE
+    path = data_root / "run" / VIEWER_REQUESTS_FILE
     try:
         data = json.loads(path.read_text("utf-8"))
         grant, at = data["grant"], float(data["at"])

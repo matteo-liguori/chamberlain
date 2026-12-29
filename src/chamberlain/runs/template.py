@@ -8,9 +8,9 @@ from typing import Literal
 import yaml
 from pydantic import Field, ValidationError
 
+from chamberlain.dataroot import REPORT_TEMPLATE_FILE
 from chamberlain.schema.base import Model
 
-PRIVATE_NAME = "report-template.yaml"
 TEMPLATE_MAX_BYTES = 40_000
 
 
@@ -21,7 +21,7 @@ class ReportGuide(Model):
 
 
 def private_path(data_root: Path) -> Path:
-    return data_root / "config" / PRIVATE_NAME
+    return data_root / "config" / REPORT_TEMPLATE_FILE
 
 
 def parse_template(text: str) -> ReportGuide:

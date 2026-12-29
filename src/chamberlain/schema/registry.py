@@ -156,8 +156,7 @@ _FIELD_FIXES = {
         'handled: ["evt_..."]. Record mail with mail_decisions, not here.'
     ),
     (ToolName.FIND, "within"): (
-        "within is one card, stored item or message to search inside, with query. "
-        "For a date range use since and until."
+        f"within is one card, stored item or message to search inside, with query. {t.DATE_RANGE}"
     ),
     (ToolName.PROPOSE, "operation"): (
         "propose takes no operation: only the owner approves, in the viewer. To revise a held "
@@ -165,13 +164,14 @@ _FIELD_FIXES = {
     ),
 }
 
+_NEEDS_TIME = "needs a date, time and timezone, like 2026-12-07T09:00:00Z"
 _PLAIN = {
     "less_than_equal": "must be at most {le}",
     "greater_than_equal": "must be at least {ge}",
     "string_too_long": "must be at most {max_length} characters",
     "too_long": "must have at most {max_length} items",
-    "timezone_aware": "needs a date, time and timezone, like 2026-12-07T09:00:00Z",
-    "datetime_from_date_parsing": "needs a date, time and timezone, like 2026-12-07T09:00:00Z",
+    "timezone_aware": _NEEDS_TIME,
+    "datetime_from_date_parsing": _NEEDS_TIME,
     "union_tag_not_found": "needs its kind, for example kind mail.send",
     "union_tag_invalid": "has an unknown kind",
     "extra_forbidden": "is not a field here",

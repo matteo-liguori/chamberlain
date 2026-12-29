@@ -9,7 +9,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import replace
 from typing import Any
 
-from chamberlain.app.context import Context, Handler, Hooks, SyncBudget
+from chamberlain.app.context import Context, Handler, Hooks, SyncBudget, session_required
 from chamberlain.limits import MAX_REPLY_CHARS
 from chamberlain.schema.base import Model, ToolName
 from chamberlain.schema.envelope import Reply, error_reply
@@ -87,7 +87,7 @@ class App:
             if named is not None:
                 request = request.model_copy(update={"session": named})
         if spec.needs_session and request.session is None:
-            raise ChamberlainError(ErrorCode.SESSION_REQUIRED, "This tool needs a session.")
+            raise session_required()
         ctx = replace(
             self._context, session=request.session, sync_budget=SyncBudget(), health_memo={}
         )

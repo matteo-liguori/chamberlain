@@ -23,7 +23,7 @@ from chamberlain.domain.intents import IntentKind, MailSend, WriteIntent, attach
 from chamberlain.domain.operations import MAY_HAVE_HAPPENED_STATES, OperationState
 from chamberlain.domain.timefmt import parse
 from chamberlain.limits import PROPOSAL_LAPSE_DAYS
-from chamberlain.memory.cards import CardService
+from chamberlain.memory.cards import ACTION_FINISHED, CardService
 from chamberlain.safety.authorise import Deny
 from chamberlain.safety.policy import intent_hash
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
@@ -53,7 +53,7 @@ def check_hold(db: sqlite3.Connection, intent: WriteIntent, card: str | None, ac
     ).fetchone()
     if row is None or str(row["state"]) != "open" or not int(row["for_owner"]):
         why = (
-            "That action is finished."
+            ACTION_FINISHED
             if row is not None and str(row["state"]) != "open"
             else "That action is not one waiting for the owner."
             if row is not None

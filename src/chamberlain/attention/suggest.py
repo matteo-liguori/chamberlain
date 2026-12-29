@@ -6,20 +6,18 @@ exactly one open card, then an address or reference that identifies one open car
 """
 
 import json
-import logging
 import re
 import sqlite3
 from collections.abc import Iterator
 
 from chamberlain.app.context import Context
+from chamberlain.attention import log
 from chamberlain.attention.tuning import MAIL_CORRESPONDENT_LOOKUPS, MAIL_HEADER_READS
 from chamberlain.domain.mail import MessageSummary, folded_message_id
 from chamberlain.memory import repo as memory_repo
 from chamberlain.ports.mail import MailPort
 from chamberlain.schema.safelog import log_failure
 from chamberlain.writes import repo as writes_repo
-
-log = logging.getLogger("chamberlain.attention")
 
 _EMAIL = re.compile(r"[\w.!#$%&'*+/=?^`{|}~+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z0-9-]+")
 _REFERENCE = re.compile(r"(?<![\w-])[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*(?![\w-])")
