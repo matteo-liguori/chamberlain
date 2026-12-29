@@ -80,12 +80,7 @@ def post_wav(
 
 def test_g23_an_oversize_recording_is_refused_before_it_is_read(rig: Rig) -> None:
     engine = FakeEngine()
-    rig.viewer = type(rig.viewer)(
-        lambda: rig.app.context,
-        token=rig.token,
-        origin=ORIGIN,
-        dictation=DictationAPI(engine),
-    )
+    rig.serve(dictation=DictationAPI(engine))
     status, data = post_wav(rig, Unread(), length=MAX_WAV_BYTES + 1)
     assert status == 413
     assert engine.heard == []
@@ -94,12 +89,7 @@ def test_g23_an_oversize_recording_is_refused_before_it_is_read(rig: Rig) -> Non
 
 def test_g23_a_json_body_is_not_a_recording_and_a_wav_is_transcribed(rig: Rig) -> None:
     engine = FakeEngine()
-    rig.viewer = type(rig.viewer)(
-        lambda: rig.app.context,
-        token=rig.token,
-        origin=ORIGIN,
-        dictation=DictationAPI(engine),
-    )
+    rig.serve(dictation=DictationAPI(engine))
     assert post_wav(rig, WAV, length=len(WAV), content_type="application/json")[0] == 415
     assert engine.heard == []
     status, data = post_wav(rig, WAV, length=len(WAV))

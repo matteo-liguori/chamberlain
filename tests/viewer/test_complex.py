@@ -123,11 +123,17 @@ def test_m37_there_is_no_quota_the_owner_decides_each_card(rig: Rig, agent: Agen
     assert sorted(approved) == sorted(cards)
 
 
-def test_m37_an_approval_and_a_decline_are_told_to_the_agent(rig: Rig, agent: Agent) -> None:
-    # m37_an_approval_is_told_to_the_agent_too
+def _approved(rig: Rig, agent: Agent) -> str:
+    """A new card whose request for a larger limit the owner has approved."""
     card = agent.card()
     agent.ask(card)
     rig.call("POST", f"/api/complex/{card}/approve", {})
+    return card
+
+
+def test_m37_an_approval_and_a_decline_are_told_to_the_agent(rig: Rig, agent: Agent) -> None:
+    # m37_an_approval_is_told_to_the_agent_too
+    card = _approved(rig, agent)
     events = [
         e for e in card_review_due(collect(rig.ctx).data) if e.attrs.reason == "complex_approved"
     ]
@@ -157,9 +163,7 @@ def test_m38_revoking_returns_the_card_to_normal_caps_over_cap_flow_and_flags_no
     rig: Rig, agent: Agent
 ) -> None:
     # m38_revoking_returns_the_card_to_normal_caps_and_the_over_cap_flow_applies
-    card = agent.card()
-    agent.ask(card)
-    rig.call("POST", f"/api/complex/{card}/approve", {})
+    card = _approved(rig, agent)
     assert agent.set_position(card, "p" * 3000).ok
     revoked = rig.call("POST", f"/api/complex/{card}/revoke", {})
     assert revoked.status == 200
@@ -176,18 +180,14 @@ def test_m38_revoking_returns_the_card_to_normal_caps_over_cap_flow_and_flags_no
     assert "card.complex_revoked" in audit_kinds(rig)
 
     # m38_revoking_a_card_within_the_normal_caps_flags_nothing
-    card = agent.card()
-    agent.ask(card)
-    rig.call("POST", f"/api/complex/{card}/approve", {})
+    card = _approved(rig, agent)
     revoked = rig.call("POST", f"/api/complex/{card}/revoke", {})
     assert revoked.body["over_normal_limit"] is False
     assert rig.rows("SELECT over_cap FROM cards WHERE handle = ?", card)[0]["over_cap"] == 0
 
 
 def test_m36_every_step_is_in_the_audit_chain_with_the_right_actor(rig: Rig, agent: Agent) -> None:
-    card = agent.card()
-    agent.ask(card)
-    rig.call("POST", f"/api/complex/{card}/approve", {})
+    card = _approved(rig, agent)
     rig.call("POST", f"/api/complex/{card}/revoke", {})
     other = agent.card("Other")
     agent.ask(other)

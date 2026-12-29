@@ -6,7 +6,8 @@ from pathlib import Path
 from typing import Any
 
 from chamberlain.app.context import Context, SourceRouter
-from chamberlain.domain.intents import MailSend
+from chamberlain.domain.grants import StandingScope
+from chamberlain.domain.intents import IntentKind, MailSend
 from chamberlain.ports.clock import ManualClock
 from chamberlain.safety.approvals import create_token
 from chamberlain.surface.viewer.app import ViewerApp
@@ -57,6 +58,18 @@ class Rig:
         assert made.grant is not None
         return made
 
+    def propose_friend(self) -> Proposal:
+        """Ask for a standing permission to send to one friend."""
+        return self.engine().propose_standing(
+            StandingScope(
+                source=MAIL,
+                intent_kinds=frozenset({IntentKind.MAIL_SEND}),
+                title="Send to a friend",
+                recipients=frozenset({"b@example.org"}),
+                max_per_day=3,
+            )
+        )
+
     def call(
         self, method: str, path: str, body: dict[str, Any] | None = None, **options: Any
     ) -> Response:
@@ -64,3 +77,10 @@ class Rig:
         reply = call(self.viewer, self.token, method, path, body, **options)
         self.last_headers, self.last_bytes = reply.headers, reply.raw
         return reply
+
+
+def get(rig: Rig, path: str) -> dict[str, Any]:
+    """The body of a GET that must succeed."""
+    reply = rig.call("GET", path)
+    assert reply.status == 200, reply.body
+    return reply.body

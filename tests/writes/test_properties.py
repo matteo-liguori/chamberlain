@@ -50,6 +50,7 @@ from support.write_rig import (
     make_rig,
 )
 
+_MISSING = "op_missing00000"
 ADDRESSES = ("amy@example.org", "bob@example.org", "new@example.org")
 KNOWN = ADDRESSES[:2]
 SUBJECTS = ("One", "Two", "Three")
@@ -84,14 +85,18 @@ class WriteMachine(RuleBasedStateMachine):
 
     # --- agent and human actions ------------------------------------------------------
 
-    @rule(target=ops, who=st.sampled_from(ADDRESSES), subject=st.sampled_from(SUBJECTS))
-    def propose_send(self, who: str, subject: str) -> str:
+    def _proposed(self, who: str, subject: str) -> str:
+        """The handle of a proposed send, or `_MISSING` when it was refused."""
         try:
             proposal = self.engine().propose_intent(self.r.send(to=(who,), subject=subject))
         except ChamberlainError:
-            return "op_missing00000"
+            return _MISSING
         assert proposal.operation is not None
         return proposal.operation.handle
+
+    @rule(target=ops, who=st.sampled_from(ADDRESSES), subject=st.sampled_from(SUBJECTS))
+    def propose_send(self, who: str, subject: str) -> str:
+        return self._proposed(who, subject)
 
     @rule(
         target=ops,
@@ -102,12 +107,9 @@ class WriteMachine(RuleBasedStateMachine):
     )
     def pipeline(self, who: str, subject: str, run: bool, fault: Fault | None) -> str:
         """Propose, get every approval a person could give, and optionally do it."""
-        try:
-            proposal = self.engine().propose_intent(self.r.send(to=(who,), subject=subject))
-        except ChamberlainError:
-            return "op_missing00000"
-        assert proposal.operation is not None
-        handle = proposal.operation.handle
+        handle = self._proposed(who, subject)
+        if handle == _MISSING:
+            return handle
         self.human_confirms(handle, honest=True)
         if fault is not None:
             self.r.fake.arm(fault)

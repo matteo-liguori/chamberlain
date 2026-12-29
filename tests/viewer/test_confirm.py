@@ -10,8 +10,7 @@ from typing import Any
 import pytest
 from viewer_rig import Rig
 
-from chamberlain.domain.grants import GrantState, StandingScope
-from chamberlain.domain.intents import IntentKind
+from chamberlain.domain.grants import GrantState
 from chamberlain.domain.operations import OperationState
 from chamberlain.writes import repo
 from support.stored import audit_rows
@@ -64,15 +63,7 @@ def test_g19_the_viewer_shows_the_exact_content_a_wrong_hash_is_409_and_the_righ
 def test_g19_decline_and_revoke_are_audited_as_the_human(rig: Rig) -> None:
     first = rig.proposal(to="a@example.org").grant.handle  # type: ignore[union-attr]
     assert rig.call("POST", f"/api/grants/{first}/decline", {}).body["state"] == "declined"
-    second = rig.engine().propose_standing(
-        StandingScope(
-            source="mail:test",
-            intent_kinds=frozenset({IntentKind.MAIL_SEND}),
-            title="Send to a friend",
-            recipients=frozenset({"b@example.org"}),
-            max_per_day=3,
-        )
-    )
+    second = rig.propose_friend()
     handle = second.grant.handle  # type: ignore[union-attr]
     rig.call("POST", f"/api/grants/{handle}/confirm", {"content_sha256": second.content_sha256})
     assert rig.call("POST", f"/api/grants/{handle}/revoke", {}).body["state"] == "revoked"

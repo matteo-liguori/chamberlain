@@ -17,7 +17,6 @@ from chamberlain.domain.intents import (
 from chamberlain.domain.operations import DispatchResult, OperationState
 from chamberlain.memory.cards import CardService
 from chamberlain.memory.reading import open_handle
-from chamberlain.safety.approvals import confirm_grant
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.schema.tools import OpenRequest, OpenResponse
 from chamberlain.writes.render import EVENT_ATTENDEES_REF, describe_intent
@@ -242,14 +241,19 @@ def test_w33_only_an_invitation_can_be_answered(owned: WriteRig) -> None:
     assert raised.value.code is ErrorCode.REQUEST_INVALID
 
 
-def test_w33_the_invitee_cannot_change_or_cancel_someone_elses_invitation(
-    owned: WriteRig,
-) -> None:
+def _invitees_copy(owned: WriteRig) -> tuple[str, str]:
+    """An invitation to the owner's other calendar: its copy there, and that copy's version."""
     uid = send_invitation(owned, OWNER_B)
     theirs = owned.fake.calendar.copy_for(CALENDAR_B, uid)
     assert theirs is not None
-    ref = handle_on(owned, CALENDAR_B, uid)
     etag = owned.fake.calendar.read(CALENDAR_B, theirs.id).etag
+    return handle_on(owned, CALENDAR_B, uid), etag
+
+
+def test_w33_the_invitee_cannot_change_or_cancel_someone_elses_invitation(
+    owned: WriteRig,
+) -> None:
+    ref, etag = _invitees_copy(owned)
     for intent in (
         CalendarDelete(source=CALENDAR_B, event_ref=ref, expected_etag=etag),
         CalendarUpdate(source=CALENDAR_B, event_ref=ref, expected_etag=etag, event=fields()),
@@ -304,12 +308,7 @@ def _standing(owned: WriteRig, kinds: set[IntentKind], recipients: tuple[str, ..
         recipients=frozenset(recipients),
     )
     proposal = owned.engine().propose_standing(scope)
-    assert proposal.grant is not None
-    confirm_grant(
-        owned.engine().ctx,
-        proposal.grant.handle,
-        {"content_sha256": proposal.content_sha256},
-    )
+    owned.human_approves(proposal)
 
 
 def test_w22_a_standing_grant_covers_invitations_inside_its_exact_recipients_only(
@@ -331,12 +330,7 @@ def test_w22_a_domain_in_a_standing_grant_never_covers_invitations(owned: WriteR
         recipient_domains=frozenset({"example.org"}),
     )
     proposal = owned.engine().propose_standing(scope)
-    assert proposal.grant is not None
-    confirm_grant(
-        owned.engine().ctx,
-        proposal.grant.handle,
-        {"content_sha256": proposal.content_sha256},
-    )
+    owned.human_approves(proposal)
     assert not owned.engine().propose_intent(invite("someone@example.org")).ready
 
 
@@ -378,11 +372,7 @@ def test_w22_a_standing_grant_never_covers_update_or_delete(owned: WriteRig) -> 
 
 
 def test_w2_an_agent_supplied_organiser_is_replaced_before_hashing(owned: WriteRig) -> None:
-    uid = send_invitation(owned, OWNER_B)
-    theirs = owned.fake.calendar.copy_for(CALENDAR_B, uid)
-    assert theirs is not None
-    ref = handle_on(owned, CALENDAR_B, uid)
-    etag = owned.fake.calendar.read(CALENDAR_B, theirs.id).etag
+    ref, etag = _invitees_copy(owned)
     honest = CalendarRespond(
         source=CALENDAR_B, event_ref=ref, expected_etag=etag, response="declined"
     )

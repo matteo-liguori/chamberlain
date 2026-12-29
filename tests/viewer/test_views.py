@@ -1,30 +1,11 @@
 """What the viewer shows besides the report: what waits on the owner, and unsettled writes."""
 
-from typing import Any
-
-from viewer_rig import Rig
-
-from chamberlain.domain.grants import StandingScope
-from chamberlain.domain.intents import IntentKind
-
-
-def get(rig: Rig, path: str) -> dict[str, Any]:
-    reply = rig.call("GET", path)
-    assert reply.status == 200, reply.body
-    return reply.body
+from viewer_rig import Rig, get
 
 
 def test_a_proposed_permission_waits_on_the_front_page_until_answered(rig: Rig) -> None:
     """Needs you is only on the front page: a permission that is not a held draft must be there."""
-    proposed = rig.engine().propose_standing(
-        StandingScope(
-            source="mail:test",
-            intent_kinds=frozenset({IntentKind.MAIL_SEND}),
-            title="Send to a friend",
-            recipients=frozenset({"b@example.org"}),
-            max_per_day=3,
-        )
-    )
+    proposed = rig.propose_friend()
     handle = proposed.grant.handle  # type: ignore[union-attr]
     waiting = get(rig, "/api/report")["to_confirm"]
     assert waiting == [{"handle": handle, "title": "Send to a friend"}]
