@@ -65,13 +65,14 @@ SourceConfig = Annotated[
     Field(discriminator="kind"),
 ]
 
-ROLE_OF_KIND: dict[str, Role] = {
-    "thunderbird": "mail",
-    "thunderbird_contacts": "contacts",
-    "owl": "calendar",
-    "google": "calendar",
-    "caldav": "calendar",
+KINDS: dict[str, tuple[Role, str]] = {
+    "thunderbird": ("mail", "thunderbird"),
+    "thunderbird_contacts": ("contacts", "thunderbird"),
+    "owl": ("calendar", "thunderbird"),
+    "google": ("calendar", "google_calendar"),
+    "caldav": ("calendar", "caldav"),
 }
+"""Each source kind's role and the connector that serves it."""
 
 
 class WritePolicyConfig(Model):
@@ -230,7 +231,7 @@ class Connections(Model):
     def _role_matches_kind(self) -> Self:
         for source_id, source in self.sources.items():
             role = source_id.partition(":")[0]
-            if ROLE_OF_KIND[source.kind] != role:
+            if KINDS[source.kind][0] != role:
                 raise ValueError(f"{source_id}: a {source.kind} source cannot be a {role} source")
         return self
 

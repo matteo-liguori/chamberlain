@@ -8,7 +8,7 @@ from typing import Any
 
 import yaml
 
-from chamberlain.connections.load import parse_connections, profile_path
+from chamberlain.connections.load import UNREADABLE, parse_connections, profile_path
 from chamberlain.dataroot import refuse_inside_checkout
 from chamberlain.ports.clock import Clock, SystemClock
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
@@ -76,9 +76,7 @@ def _profile_bytes(profile: Path) -> bytes | None:
     except FileNotFoundError:
         return None
     except OSError as error:
-        raise ChamberlainError(
-            ErrorCode.CONFIG_INVALID, "The connection profile cannot be read.", field="profile"
-        ) from error
+        raise ChamberlainError(ErrorCode.CONFIG_INVALID, UNREADABLE, field="profile") from error
 
 
 def _validate_profile(raw: bytes | None) -> None:
@@ -87,9 +85,7 @@ def _validate_profile(raw: bytes | None) -> None:
     try:
         document: Any = yaml.safe_load(raw.decode("utf-8-sig"))
     except (UnicodeError, yaml.YAMLError) as error:
-        raise ChamberlainError(
-            ErrorCode.CONFIG_INVALID, "The connection profile cannot be read.", field="profile"
-        ) from error
+        raise ChamberlainError(ErrorCode.CONFIG_INVALID, UNREADABLE, field="profile") from error
     parse_connections(document)
 
 

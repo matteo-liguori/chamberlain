@@ -62,7 +62,7 @@ Role = Literal["mail", "calendar", "contacts"]
 ROLES: tuple[Role, ...] = get_args(Role)
 """The kinds of source; a source id starts with its role (`mail:home`). The id patterns, the
 port a source routes to and the status the agent sees read this. A new role also needs a
-migration for the `sources.kind` CHECK, its connectors in `ROLE_OF_KIND`, a port in
+migration for the `sources.kind` CHECK, its connectors in `KINDS`, a port in
 `SourceRouter`, a `find` scope, and its own items in `CardService.link` if cards link to them."""
 
 _SOURCE = rf"({'|'.join(ROLES)}):[a-z0-9-]{{1,32}}"

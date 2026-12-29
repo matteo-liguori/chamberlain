@@ -249,15 +249,18 @@ def _write_bytes(path: Path, text: str) -> None:
         staged.unlink(missing_ok=True)
 
 
+def _refuse_changed(path: Path, before: str) -> None:
+    if _text(path) != before:
+        raise ValueError(f"The config changed during setup: {path}")
+
+
 def _save_codex_edits(edits: list[tuple[Path, str, str]]) -> None:
     for path, before, _ in edits:
-        if _text(path) != before:
-            raise ValueError(f"The config changed during setup: {path}")
+        _refuse_changed(path, before)
     written: list[tuple[Path, str, str, bool]] = []
     try:
         for path, before, after in edits:
-            if _text(path) != before:
-                raise ValueError(f"The config changed during setup: {path}")
+            _refuse_changed(path, before)
             existed = path.exists()
             _write_bytes(path, after)
             written.append((path, before, after, existed))
