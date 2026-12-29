@@ -43,6 +43,7 @@ export function createWorld() {
   folder(ACCOUNT + "://Trash", ACCOUNT, "Trash", ["trash"]);
   folder(ACCOUNT + "://Archive", ACCOUNT, "Archive", ["archive"]);
   folder(ACCOUNT + "://Filed", ACCOUNT, "Filed");
+  folder(ACCOUNT + "://AllMail", ACCOUNT, "[Gmail]/All Mail", ["archives"]);
   folder("local://Outbox", "local", "Outbox", ["outbox"]);
 
   const clone = (value) => structuredClone(value);
@@ -138,6 +139,10 @@ export function createWorld() {
     }
     for (const id of ids) {
       const m = byId(id);
+      if (m.folderId === ACCOUNT + "://AllMail" && destination !== ACCOUNT + "://Trash") {
+        world.add({ ...m, folderId: destination }); // Gmail only adds the label
+        continue;
+      }
       const dup = world.faults.duplicate > 0;
       if (dup) {
         world.faults.duplicate -= 1;

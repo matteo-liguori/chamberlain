@@ -300,6 +300,7 @@ class ChangePlan(Model):
     before: dict[str, MoveBaseline] = Field(default_factory=dict)
     move_to: str | None = None
     trash: bool = False
+    source_keeps: bool = False
     set_read: bool | None = None
     date_window: tuple[int, int] | None = None
 
@@ -315,6 +316,7 @@ class ChangePlan(Model):
             items=self.items,
             move_to=self.move_to,
             trash=self.trash,
+            source_keeps=self.source_keeps,
             set_read=self.set_read,
         )
         result = mail.client.request(Command.CHANGE, args, protocol.ChangeResult)
@@ -389,7 +391,7 @@ class ChangePlan(Model):
                     )
                     done = (
                         eligible
-                        and not here
+                        and (not here or self.source_keeps)
                         and (len(there) == before.destination + 1 or did_merge)
                     )
                     if not done and not unchanged:

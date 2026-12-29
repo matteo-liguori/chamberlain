@@ -39,6 +39,7 @@ from chamberlain.domain.intents import (
     MailSend,
     MailTrash,
 )
+from chamberlain.domain.mail import Folder, FolderRole
 from chamberlain.domain.operations import (
     DispatchOutcome,
     DispatchResult,
@@ -97,6 +98,15 @@ def _ref_of(binding: ThunderbirdBinding, refs: Mapping[str, str], handle: str) -
     return decode_locator(locator, account_id=binding.account_id)
 
 
+def _keeps_all(folder: Folder | None) -> bool:
+    """Gmail's All Mail, whatever its name in the account's language."""
+    return (
+        folder is not None
+        and folder.role is FolderRole.ARCHIVE
+        and folder.path.startswith(("/[Gmail]/", "/[Google Mail]/"))
+    )
+
+
 class ThunderbirdMail(MailReads):
     def prepare(self, intent: MailIntent, refs: Mapping[str, str]) -> Prepared:
         """Read-only (P-9): resolve, check preconditions, hold everything dispatch needs."""
@@ -130,7 +140,8 @@ class ThunderbirdMail(MailReads):
             raise ChamberlainError(
                 ErrorCode.REMOTE_CHANGED, "The messages are already in that folder."
             )
-        if not any(folder.id == dest for folder in self.folders(intent.source)):
+        folders = {folder.id: folder for folder in self.folders(intent.source)}
+        if dest not in folders:
             raise ChamberlainError(
                 ErrorCode.REQUEST_INVALID, "The destination folder does not exist."
             )
@@ -138,6 +149,7 @@ class ThunderbirdMail(MailReads):
             items=groups,
             move_to=dest,
             trash=trash,
+            source_keeps=not trash and _keeps_all(folders.get(group.folder_id)),
             set_read=True if isinstance(intent, MailMove) and intent.mark_read else None,
         )
         source, destination = change.facts(self, binding, refresh=False).scopes

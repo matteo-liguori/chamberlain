@@ -10,7 +10,7 @@ from datetime import timedelta
 import pytest
 
 from chamberlain.domain.intents import MailMove
-from chamberlain.domain.operations import OperationState
+from chamberlain.domain.operations import OperationState, ReconcileResult, ReconcileStatus
 from chamberlain.domain.timefmt import ts
 from chamberlain.limits import UNCERTAIN_ABANDON_DAYS, UNCERTAIN_SEND_RECHECK_HOURS
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
@@ -85,8 +85,7 @@ def test_a_send_the_harness_could_not_read_still_reaches_the_agent_and_is_never_
     assert rig.state(op.handle) == "uncertain"
 
 
-def _unclear_move(rig: WriteRig) -> str:
-    """A filing move whose answer was lost and whose message can no longer be read."""
+def test_an_unclear_move_is_never_raised_and_closes_quietly_after_a_day(rig: WriteRig) -> None:
     message = rig.seed_message("<gone@x>")
     move = MailMove(source=MAIL, messages=(message,), to_folder="f-archive")
     op = rig.engine().propose_intent(move).operation
@@ -94,42 +93,30 @@ def _unclear_move(rig: WriteRig) -> str:
     rig.fake.arm(Fault.LOSE_BEFORE_APPLY)
     with pytest.raises(ChamberlainError):
         rig.engine().do(op.handle)
-    rig.fake.world.mail[MAIL].clear()
-    return op.handle
+    rig.fake.world.mail[MAIL].clear()  # so no look can tell
+    rig.clock.advance(hours=UNCERTAIN_SEND_RECHECK_HOURS - 1)
+    maintain(rig.ctx, rig.policy)
+    assert rig.state(op.handle) == "uncertain"
+    rig.clock.advance(hours=2)
+    assert asked_about(rig) == []
+    maintain(rig.ctx, rig.policy)
+    assert rig.state(op.handle) == "abandoned"
 
 
-def test_an_unclear_move_closes_after_its_days_however_often_it_is_looked_at(
-    rig: WriteRig,
+def test_other_unclear_changes_close_after_their_days_however_often_they_are_looked_at(
+    rig: WriteRig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    handle = _unclear_move(rig)
+    op = rig.approve(rig.engine().propose_intent(rig.event("Lunch"))).operation
+    assert op is not None
+    rig.fake.arm(Fault.LOSE_BEFORE_APPLY)
+    with pytest.raises(ChamberlainError):
+        rig.engine().do(op.handle)
+    unknown = ReconcileResult(status=ReconcileStatus.UNKNOWN)
+    monkeypatch.setattr(rig.fake.world, "reconcile_gate", lambda _store: unknown)
     for _ in range(UNCERTAIN_ABANDON_DAYS - 1):
         rig.clock.advance(hours=24)
         maintain(rig.ctx, rig.policy)
-    assert rig.state(handle) == "uncertain"
-    assert asked_about(rig) == [handle]
-    looked = repo.get_operation(rig.db, handle)
-    assert looked is not None
-    assert looked.recheck_result is None  # every look was inconclusive, so it kept looking
+    assert asked_about(rig) == [op.handle]
     rig.clock.advance(hours=25)
     maintain(rig.ctx, rig.policy)
-    assert rig.state(handle) == "abandoned"
-    assert asked_about(rig) == []
-
-
-def test_the_agent_can_let_an_unclear_move_go_but_not_a_calendar_write(rig: WriteRig) -> None:
-    handle = _unclear_move(rig)
-    rig.clock.advance(hours=UNCERTAIN_SEND_RECHECK_HOURS + 1)
-    assert asked_about(rig) == [handle]
-    rig.ctx.services.writes.cancel_operation(handle, actor="agent:x")
-    assert rig.state(handle) == "abandoned"
-    assert asked_about(rig) == []
-
-    event = rig.approve(rig.engine().propose_intent(rig.event("Lunch"))).operation
-    assert event is not None
-    rig.fake.arm(Fault.LOSE_BEFORE_APPLY)
-    with pytest.raises(ChamberlainError):
-        rig.engine().do(event.handle)
-    with pytest.raises(ChamberlainError) as kept:
-        rig.ctx.services.writes.cancel_operation(event.handle, actor="agent:x")
-    assert kept.value.code is ErrorCode.OPERATION_NEEDS_RECONCILE
-    assert rig.state(event.handle) == "uncertain"
+    assert rig.state(op.handle) == "abandoned"

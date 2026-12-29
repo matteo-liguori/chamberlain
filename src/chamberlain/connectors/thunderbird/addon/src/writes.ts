@@ -76,7 +76,7 @@ async function moveBatch(a: ChangeArgs, group: ChangeGroup, destination: string,
     let merged = false;
     let preserved = true;
     const arrived = left.complete && there.complete && [...moving].every(([id, original]) => {
-      if (left.map.has(id)) return false;
+      if (left.map.has(id) && !a.source_keeps) return false;
       const previous = new Set((before.map.get(id) ?? []).map((h) => h.id));
       const copies = there.map.get(id) ?? [];
       const existing = copies.filter((h) => previous.has(h.id));

@@ -2,8 +2,7 @@
 
 `forget` reaches grants and operations through the ordinary write control.
 A grant is revoked (a status change, G-2); an operation is cancelled only
-before it is prepared. A dispatched one stays, except mailbox upkeep whose outcome
-is unclear: that can be let go, claiming nothing.
+before it is prepared, and a dispatched one can never be touched here.
 """
 
 import contextlib
@@ -30,9 +29,6 @@ from chamberlain.writes.models import GrantRow, OperationRow
 from chamberlain.writes.transitions import build_receipt, move_operation
 
 log = logging.getLogger("chamberlain.writes")
-
-UPKEEP = frozenset({IntentKind.MAIL_MOVE, IntentKind.MAIL_TRASH, IntentKind.MAIL_MARK_READ})
-"""Changes inside the owner's own mailbox: reversible, and nobody else hears of them."""
 
 
 def release_holds(artifacts: ArtifactService, op: OperationRow) -> None:
@@ -78,8 +74,7 @@ def cancel_operation(
     actor: str,
     artifacts: ArtifactService,
 ) -> OperationRow:
-    """`proposed | authorised -> cancelled`; a waiting proposal is withdrawn with it.
-    Unclear upkeep nobody is working on ends `abandoned`."""
+    """`proposed | authorised -> cancelled`; a waiting proposal is withdrawn with it."""
     op = require_operation(db, handle)
     if op.state in TERMINAL_STATES:
         if op.state is OperationState.CANCELLED:
@@ -88,21 +83,16 @@ def cancel_operation(
             ErrorCode.OPERATION_ALREADY_SETTLED, f"Operation {handle} is already finished."
         )
     if op.state in MAY_HAVE_HAPPENED_STATES:
-        if op.kind not in UPKEEP:
-            raise needs_reconcile(handle)
-        to, summary = OperationState.ABANDONED, "Let go; it may have happened."
-    else:
-        to, summary = OperationState.CANCELLED, "Withdrawn before dispatch."
+        raise needs_reconcile(handle)
     moved = move_operation(
         db,
         clock,
         audit,
         op,
-        to,
+        OperationState.CANCELLED,
         actor=actor,
-        summary=summary,
-        expected_lease=None,
-        receipt_json=build_receipt(op, to, stamp(clock)),
+        summary="Withdrawn before dispatch.",
+        receipt_json=build_receipt(op, OperationState.CANCELLED, stamp(clock)),
     )
     if moved is None:
         refreshed = repo.get_operation(db, handle)
