@@ -11,7 +11,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from chamberlain.dictation import Device, DictationStatus, ModelState, Transcript
+from chamberlain.dictation import Device, DictationStatus, Transcript
 from chamberlain.dictation._runtime import (
     CPU_PROVIDER,
     DEFAULT_GPU_PROVIDER,
@@ -26,10 +26,9 @@ from chamberlain.dictation.model import (
     FILES,
     MODEL_NAME,
     SOURCE,
-    ChecksumMismatch,
+    BackgroundDownload,
     ModelFile,
     Opener,
-    Progress,
     clear_partials,
     fetch_file,
     is_complete,
@@ -46,6 +45,7 @@ INSTALL_HINT = 'Install it with: pip install "chamberlain[dictation]"'
 _WARM_UP = bytes(16_000)
 """Half a second of silence, run once after loading, so a broken GPU shows up first."""
 _GPU_FAILED = "gpu-failed.json"
+_MISSING = f"The speech component is not installed on this computer. {INSTALL_HINT}"
 
 
 class LocalDictation:
@@ -73,11 +73,20 @@ class LocalDictation:
         self._providers = providers
         self._runtime_tag = runtime_tag
         self._lock = threading.Lock()
-        self._state_lock = threading.Lock()
-        self._progress = Progress()
-        self._wrap = wrap
-        self._thread: threading.Thread | None = None
-        self._failure: str | None = None
+        self._download = BackgroundDownload(
+            self._fetch,
+            ready=lambda: is_complete(self._directory, self._files),
+            size=total_size(files),
+            name="dictation-download",
+            what="dictation model",
+            log=log,
+            mismatch=lambda error: (
+                "The downloaded speech model did not match its checksum and was discarded. "
+                f"Try again later. ({error})"
+            ),
+            failed="The speech model could not be downloaded. Check the connection and retry.",
+            wrap=wrap,
+        )
         self._runner: Runner | None = None
         self._runner_device: Device | None = None
         self._cpu_runner: Runner | None = None
@@ -88,82 +97,37 @@ class LocalDictation:
 
     def status(self) -> DictationStatus:
         runtime = self._runtime_ready()
-        with self._state_lock:
-            downloading = self._thread is not None and self._thread.is_alive()
-            failure = self._failure
-            last_device = self._last_device
-        state: ModelState
-        message: str | None = None
-        progress: float | None = None
-        total = total_size(self._files)
-        if downloading:
-            state = "downloading"
-            progress = min(1.0, self._progress.received / total) if total else 1.0
-        elif is_complete(self._directory, self._files):
-            state = "ready"
-        elif failure:
-            state = "failed"
-            message = failure
-        else:
-            state = "absent"
-        if not runtime:
-            message = f"The speech component is not installed on this computer. {INSTALL_HINT}"
+        state, progress, message = self._download.state()
         return DictationStatus(
             runtime=runtime,
             model=state,
             progress=progress,
-            size_bytes=total,
+            size_bytes=total_size(self._files),
             name=MODEL_NAME,
             source=SOURCE,
-            device=last_device,
-            message=message,
+            device=self._last_device,
+            message=message if runtime else _MISSING,
         )
 
     def start_download(self) -> DictationStatus:
-        with self._state_lock:
-            running = self._thread is not None and self._thread.is_alive()
-            if not running and not is_complete(self._directory, self._files):
-                self._failure = None
-                self._progress.reset()
-                self._thread = threading.Thread(
-                    target=self._wrap(self._download), name="dictation-download", daemon=True
-                )
-                self._thread.start()
+        self._download.start()
         return self.status()
 
     def wait_for_download(self, timeout: float | None = None) -> None:
         """Block until a running download ends (for the command line and tests)."""
-        thread = self._thread
-        if thread is not None:
-            thread.join(timeout)
+        self._download.wait(timeout)
 
-    def _download(self) -> None:
-        try:
-            clear_partials(self._directory)
-            for file in self._files:
-                fetch_file(file, self._directory, self._opener, self._progress.add)
-        except ChecksumMismatch as error:
-            self._fail(
-                "The downloaded speech model did not match its checksum and was discarded. "
-                f"Try again later. ({error})"
-            )
-        except Exception as error:
-            log.warning("dictation model download failed: %s", error)
-            self._fail("The speech model could not be downloaded. Check the connection and retry.")
-
-    def _fail(self, message: str) -> None:
-        with self._state_lock:
-            self._failure = message
+    def _fetch(self, advance: Callable[[int], None]) -> None:
+        clear_partials(self._directory)
+        for file in self._files:
+            fetch_file(file, self._directory, self._opener, advance)
 
     # -- transcription --------------------------------------------------------------------
 
     def transcribe(self, wav: bytes) -> Transcript:
         pcm = pcm_from_wav(wav)
         if not self._runtime_ready():
-            raise ChamberlainError(
-                ErrorCode.SOURCE_NOT_CONFIGURED,
-                f"The speech component is not installed on this computer. {INSTALL_HINT}",
-            )
+            raise ChamberlainError(ErrorCode.SOURCE_NOT_CONFIGURED, _MISSING)
         if not is_complete(self._directory, self._files):
             if self.status().model == "downloading":
                 raise ChamberlainError(
@@ -178,8 +142,7 @@ class LocalDictation:
             started = time.monotonic()
             text, device = self._run(pcm)
             elapsed = time.monotonic() - started
-        with self._state_lock:
-            self._last_device = device
+        self._last_device = device
         return Transcript(text=text, device=device, seconds=round(elapsed, 3))
 
     def _run(self, pcm: bytes) -> tuple[str, Device]:
