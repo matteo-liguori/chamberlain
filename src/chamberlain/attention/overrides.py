@@ -5,7 +5,6 @@ Patch files live in
 rule still applies; `doctor` reports it for re-checking.
 """
 
-import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal, Self
@@ -18,8 +17,6 @@ from chamberlain.attention.owner_rules import owner_rules
 from chamberlain.attention.rules import Rule, content_problems, load_rules
 from chamberlain.limits import RULE_MAX_CHARS
 from chamberlain.schema.base import Model
-
-log = logging.getLogger("chamberlain.attention")
 
 
 class Patch(Model):

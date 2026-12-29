@@ -43,6 +43,7 @@ from chamberlain.limits import (
     REPEAT_WINDOW_HOURS,
     SETTLE_AFTER_MINUTES,
 )
+from chamberlain.memory.cards import ACTION_FINISHED
 from chamberlain.ports.clock import ManualClock
 from chamberlain.safety.authorise import Allow, Decision, Deny, OperationFacts, Usage, authorise
 from chamberlain.safety.grants import GrantService
@@ -52,14 +53,15 @@ from chamberlain.schema.safelog import log_failure
 from chamberlain.schema.tools import OUTSIDE_FIX, OUTSIDE_NOT_HERE, OperationView
 from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
-from chamberlain.writes import held, kinds, repo, resend
-from chamberlain.writes.control import release_holds
+from chamberlain.writes import kinds, repo
+from chamberlain.writes.control import needs_reconcile, release_holds, require_operation
 from chamberlain.writes.models import (
     GrantRow,
     OperationRow,
     Proposal,
     WritePolicy,
 )
+from chamberlain.writes.recheck import look_in_recipient_mailboxes, sender_places
 from chamberlain.writes.render import (
     describe_scope,
     grant_summary,
@@ -81,6 +83,7 @@ MAIL_SETTLE_ATTEMPTS: Final = 3
 MAIL_SETTLE_WINDOW_SECONDS: Final = 30
 CALENDAR_SETTLE_ATTEMPTS: Final = 7
 CALENDAR_SETTLE_WINDOW_SECONDS: Final = 60
+_CHANGED: Final = "That operation changed."
 ALLOW_DUPLICATE_REF = kinds.ALLOW_DUPLICATE_REF
 """Reserved key in the `refs` mapping given to `prepare` (board R3)."""
 
@@ -237,7 +240,7 @@ class Engine:
         to: OperationState,
         summary: str,
         *,
-        changed: str = "That operation changed.",
+        changed: str = _CHANGED,
         actor: str | None = None,
         expected_lease: str | bool | None = False,
         audit_kind: str | None = None,
@@ -297,10 +300,7 @@ class Engine:
         return stamp(self.ctx.clock)
 
     def get(self, handle: str) -> OperationRow:
-        op = repo.get_operation(self.db, handle)
-        if op is None:
-            raise ChamberlainError(ErrorCode.REQUEST_UNKNOWN_HANDLE, "There is no such operation.")
-        return op
+        return require_operation(self.db, handle)
 
     def located(self, op: OperationRow) -> kinds.Located:
         return kinds.Located.from_refs(op.refs())
@@ -321,7 +321,7 @@ class Engine:
         held for the owner's confirmation in the viewer even when a standing grant covers it.
         """
         if hold_for is not None:
-            card = held.check_hold(self.db, intent, card, hold_for)
+            card = check_hold(self.db, intent, card, hold_for)
         if hold_for_owner and not isinstance(intent, MailSend):
             raise ChamberlainError(ErrorCode.REQUEST_INVALID, "Only mail.send can be held.")
         completed, located = kinds.prepare_intent(self.ctx, intent)
@@ -346,7 +346,7 @@ class Engine:
         existing = self._existing(intent, sha, card, redo)
         if existing is not None:
             if holding:
-                held.hold_existing(self, existing, intent, hold_for)
+                hold_existing(self, existing, intent, hold_for)
             return self.proposal_for(existing, intent)
         handle = new_handle(HandleKind.OPERATION)
         decision = self.decide(intent, handle, sha, card, reserved=None, located=located, redo=redo)
@@ -378,7 +378,7 @@ class Engine:
             existing = self._existing(intent, sha, card, redo)
             if existing is not None:
                 if holding:
-                    held.hold_existing(self, existing, intent, hold_for)
+                    hold_existing(self, existing, intent, hold_for)
                 return self.proposal_for(existing, intent)
             if redo is not None and self.get(redo.handle).state is not OperationState.UNCERTAIN:
                 raise ChamberlainError(
@@ -393,7 +393,7 @@ class Engine:
                 intent, handle, sha, card, refs, redo_of=redo.handle if redo else None
             )
             if holding:
-                held.propose_held(self, intent, sha, card, hold_for)
+                propose_held(self, intent, sha, card, hold_for)
             elif (
                 isinstance(decision, Deny)
                 and repo.proposed_one_off(self.db, intent.source, sha) is None
@@ -512,9 +512,7 @@ class Engine:
                         kind is IntentKind.CALENDAR_RESPOND
                         and caps.get(CapabilityName.CALENDAR_INVITE) is None
                     ):
-                        raise ChamberlainError(
-                            ErrorCode.CAPABILITY_UNSUPPORTED, "This source cannot do that write."
-                        )
+                        raise kinds.unsupported_write()
         grant = self.grants.propose_standing(scope, card=card, supersedes=None, actor=self.actor())
         return Proposal(
             operation=None,
@@ -682,7 +680,7 @@ class Engine:
     ) -> tuple[Decision, OperationRow | None]:
         original = None
         if op.redo_of is not None and op.state is OperationState.PROPOSED:
-            original = resend.original_of(self, op)
+            original = original_of(self, op)
             if original is None:
                 return Deny(ErrorCode.OPERATION_ALREADY_SETTLED, Requirement.NONE), None
         decision = self.decide(
@@ -701,24 +699,17 @@ class Engine:
             self.recover()
             op = self.get(handle)
             if op.state in MAY_HAVE_HAPPENED_STATES:
-                raise self.needs_reconcile(handle)
+                raise needs_reconcile(handle)
         if op.state in TERMINAL_STATES:
             return self.terminal_reply(op)
         intent = op.intent()
         if op.redo_of is not None and op.state is OperationState.PROPOSED:
-            resend.guard_resend(self, op.redo_of)
+            guard_resend(self, op.redo_of)
         op = self.reserve(op, intent)
         final = self._dispatch(op, self._prepare(op))
         if final.state in TERMINAL_STATES:
             return self.terminal_reply(final)
         raise self.uncertain(final.handle)
-
-    @staticmethod
-    def needs_reconcile(handle: str) -> ChamberlainError:
-        return ChamberlainError(
-            ErrorCode.OPERATION_NEEDS_RECONCILE,
-            f"Operation {handle} may have happened. Call reconcile; never send again.",
-        )
 
     @staticmethod
     def uncertain(handle: str) -> ChamberlainError:
@@ -749,10 +740,8 @@ class Engine:
             if current.state not in _RESERVABLE_STATES:
                 # A racing `do` may have moved it on: never touch it from here (W-17).
                 if current.state in MAY_HAVE_HAPPENED_STATES:
-                    raise self.needs_reconcile(current.handle)
-                raise ChamberlainError(
-                    ErrorCode.OPERATION_ALREADY_SETTLED, "That operation changed."
-                )
+                    raise needs_reconcile(current.handle)
+                raise ChamberlainError(ErrorCode.OPERATION_ALREADY_SETTLED, _CHANGED)
             decision, original = self._reservation_decision(current, intent)
             if isinstance(decision, Deny):
                 denied = ChamberlainError(decision.code)
@@ -769,7 +758,7 @@ class Engine:
                     key = sha256_text(seed if attempt == 0 else f"{seed}:{attempt}")
                 completed, token = kinds.with_token(intent, key)
                 if original is not None:
-                    resend.supersede(self, original, current.handle)
+                    supersede(self, original, current.handle)
                 reserved = self.transition(
                     current,
                     OperationState.AUTHORISED,
@@ -784,7 +773,7 @@ class Engine:
         if denied is not None:
             raise denied
         if reserved is None:
-            raise ChamberlainError(ErrorCode.OPERATION_ALREADY_SETTLED, "That operation changed.")
+            raise ChamberlainError(ErrorCode.OPERATION_ALREADY_SETTLED, _CHANGED)
         if reserved.redo_of is not None:
             replaced = repo.get_operation(self.db, reserved.redo_of)
             if replaced is not None:
@@ -848,9 +837,7 @@ class Engine:
         for attachment in attachments_of(intent):
             data = self.ctx.services.artifacts.read_bytes(attachment.artifact)
             if sha256_bytes(data) != attachment.sha256:
-                raise ChamberlainError(
-                    ErrorCode.ARTIFACT_HASH_MISMATCH, "An attachment does not match its hash."
-                )
+                raise kinds.hash_mismatch()
             payloads[attachment.sha256] = data
         return payloads
 
@@ -1098,7 +1085,7 @@ class Engine:
                 before, happened_evidence, "The agent recorded evidence that it happened."
             )
         if before.rechecked_at is not None:
-            after, _ = resend.look_for_send(
+            after, _ = look_for_send(
                 self, before, actor=self.actor(), record=True, allow_absent=True
             )
             return after, after.state is not before.state
@@ -1183,3 +1170,210 @@ class Engine:
             redo_of=op.redo_of,
             redone_by=None if resent is None else resent.handle,
         )
+
+
+# --- what a proposal, a `do` and a reconcile share with held sends and resends ------------
+
+
+def check_hold(db: sqlite3.Connection, intent: WriteIntent, card: str | None, action: str) -> str:
+    """The card the held send belongs to: the action's own. Refuses anything else."""
+    if not isinstance(intent, MailSend):
+        raise ChamberlainError(
+            ErrorCode.REQUEST_INVALID,
+            "Only a mail.send can wait for the owner's approval.",
+            fix="Leave action out, or propose the reply as mail.send.",
+            field="action",
+        )
+    row = repo.action_for_hold(db, action)
+    if row is None or str(row["state"]) != "open" or not int(row["for_owner"]):
+        why = (
+            ACTION_FINISHED
+            if row is not None and str(row["state"]) != "open"
+            else "That action is not one waiting for the owner."
+            if row is not None
+            else "No such action."
+        )
+        raise ChamberlainError(
+            ErrorCode.REQUEST_INVALID,
+            why,
+            fix="Add an action with action_fields.ask set, titled with the ask, then propose.",
+            field="action",
+        )
+    owner_card = str(row["card"])
+    if card is not None and card != owner_card:
+        raise ChamberlainError(
+            ErrorCode.REQUEST_INVALID,
+            "The action belongs to another card.",
+            fix="Leave card out, or give the action's own card.",
+            field="card",
+        )
+    return owner_card
+
+
+def propose_held(
+    engine: Engine,
+    intent: WriteIntent,
+    sha: str,
+    card: str | None,
+    action: str | None,
+) -> GrantRow:
+    """Inside the proposal's transaction: the one-off that holds it, unless one exists."""
+    prior = repo.held_one_off(engine.db, intent.source, sha)
+    if prior is not None:
+        if action is not None and action != prior.action:
+            raise ChamberlainError(
+                ErrorCode.OPERATION_ALREADY_SETTLED,
+                "This exact draft already has a different owner approval.",
+            )
+        return prior
+    return engine.grants.propose_one_off(
+        source_id=intent.source,
+        intent_sha256=sha,
+        title=grant_title(intent),
+        summary=grant_summary(intent),
+        card=card,
+        actor=engine.actor(),
+        action=action,
+        hold_for_owner=True,
+    )
+
+
+def hold_existing(
+    engine: Engine, op: OperationRow, intent: WriteIntent, action: str | None
+) -> None:
+    """The same send proposed again with an action: hold it, if it has not gone yet."""
+    with transaction(engine.db):
+        if engine.get(op.handle).state is not OperationState.PROPOSED:
+            return
+        if action is not None:
+            check_hold(engine.db, intent, op.card, action)
+        propose_held(engine, intent, op.intent_sha256, op.card, action)
+
+
+def original_of(engine: Engine, op: OperationRow) -> OperationRow | None:
+    """The still-uncertain send that a resend replaces; None once it has settled."""
+    if op.redo_of is None:
+        return None
+    original = repo.get_operation(engine.db, op.redo_of)
+    if original is None or original.state is not OperationState.UNCERTAIN:
+        return None
+    return original
+
+
+def supersede(engine: Engine, original: OperationRow, resend: str) -> None:
+    """The send ends `superseded`; its grant use passes to the resend (W-38)."""
+    engine.transition_required(
+        original,
+        OperationState.SUPERSEDED,
+        f"Done again as {resend}; the grant use passed to it.",
+        changed="The send this one replaces just changed.",
+        actor=engine.actor(),
+    )
+
+
+def guard_resend(engine: Engine, original: str) -> None:
+    """One last read-only look just before a resend. Anything but `missing` stops it."""
+    old = engine.get(original)
+    require_uncertain(old)
+    row, outcome = look_for_send(engine, old, actor=engine.actor(), record=True)
+    if row.state is OperationState.CONFIRMED:
+        raise ChamberlainError(
+            ErrorCode.OPERATION_ALREADY_SETTLED,
+            "It turned up, so it was sent. Nothing needs sending again.",
+        )
+    if outcome == "queued":
+        raise ChamberlainError(
+            ErrorCode.REQUEST_INVALID,
+            "It is waiting in the mail client's Outbox. Sending again would make two.",
+            fix="Tell the owner it is stuck in the Outbox; do not send it again.",
+            field="redo_of",
+        )
+    if outcome != "missing":
+        raise ChamberlainError(
+            ErrorCode.SOURCE_UNAVAILABLE,
+            "The mailbox could not be read just now, so it is not known to be missing.",
+        )
+
+
+def require_uncertain(old: OperationRow) -> None:
+    if old.state is not OperationState.UNCERTAIN:
+        raise ChamberlainError(
+            ErrorCode.OPERATION_ALREADY_SETTLED,
+            f"That write is {old.state.value}; there is nothing to do again.",
+        )
+
+
+def look_for_send(
+    engine: Engine,
+    op: OperationRow,
+    *,
+    actor: str,
+    record: bool,
+    allow_absent: bool = False,
+) -> tuple[OperationRow, str | None]:
+    """Read the target (a send: Sent, Outbox and Drafts, then any recipient Inbox).
+
+    Returns the operation and `found` (settled confirmed), `queued`, `missing`, or None when
+    nothing could be concluded (the read failed, or the operation is no longer uncertain).
+    With `record`, a `queued` or `missing` answer is stored on the operation and audited.
+    """
+    before = engine.get(op.handle)
+    if before.state is not OperationState.UNCERTAIN or before.intent_json is None:
+        return before, None
+    intent = before.intent()
+    row, reading = engine.reconcile_reading(
+        before, window=(1, 0), allow_absent=allow_absent, actor=actor
+    )
+    if row.state is OperationState.CONFIRMED:
+        return row, "found"
+    if row.state is not OperationState.UNCERTAIN or reading is None:
+        return row, None
+    if not isinstance(intent, MailSend):
+        if reading.status is ReconcileStatus.ABSENT:
+            if record:
+                _record_recheck(engine, row, "missing", [f"the {row.kind.value} target"], actor)
+            return row, "missing"
+        return row, None
+    looked = [sender_places(row.source_id)]
+    if reading.status is ReconcileStatus.QUEUED:
+        outcome = "queued"
+    elif reading.status is ReconcileStatus.ABSENT:
+        nearby = look_in_recipient_mailboxes(engine.ctx, row, intent)
+        if nearby.receipt is not None:
+            done = engine.confirm_receipt(
+                row,
+                nearby.receipt,
+                actor=actor,
+                summary="The re-check found it in a recipient's own mailbox.",
+            )
+            return (done or engine.get(row.handle)), "found"
+        looked.extend(nearby.looked)
+        outcome = "missing"
+    else:
+        return row, None
+    if record:
+        _record_recheck(engine, row, outcome, looked, actor)
+    return row, outcome
+
+
+def _record_recheck(
+    engine: Engine, op: OperationRow, outcome: str, looked: list[str], actor: str
+) -> None:
+    age = engine.ctx.clock.now() - (op.dispatched_at or op.created_at)
+    with transaction(engine.db):
+        stored = repo.record_recheck(
+            engine.db,
+            op.handle,
+            result=outcome,
+            looked_json=json.dumps({"looked": looked}),
+            at=engine.now(),
+        )
+        if stored:
+            engine.audit.append(
+                actor=actor,
+                kind="operation.rechecked",
+                subject=op.handle,
+                summary=f"Looked again after {int(age.total_seconds() // 3600)} hours: "
+                f"{outcome}. Looked in {'; '.join(looked)}.",
+                payload_sha256=op.intent_sha256,
+            )

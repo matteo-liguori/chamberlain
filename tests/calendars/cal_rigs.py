@@ -3,7 +3,7 @@
 from collections.abc import Mapping
 from datetime import UTC, datetime
 
-from cal_fake_google import FakeGoogleApi
+from cal_fake_google import FakeGoogleApi, timed
 
 from chamberlain.connectors.caldav import dav
 from chamberlain.connectors.calendar_support import ics
@@ -50,26 +50,20 @@ class GoogleRig:
         return new_uid("google")
 
     def seed(self, fields: EventFields) -> str:
-        return self.api.seed(
-            {
-                "summary": fields.title,
-                "start": {"dateTime": iso(fields.start)},
-                "end": {"dateTime": iso(fields.end)},
-            }
-        )
+        return self.api.seed(timed(fields.title, iso(fields.start), iso(fields.end)))
 
     def seed_invitation(self, organiser: str, fields: EventFields) -> str | None:
         return self.api.seed(
-            {
-                "summary": fields.title,
-                "start": {"dateTime": iso(fields.start)},
-                "end": {"dateTime": iso(fields.end)},
-                "organizer": {"email": organiser},
-                "attendees": [
+            timed(
+                fields.title,
+                iso(fields.start),
+                iso(fields.end),
+                organizer={"email": organiser},
+                attendees=[
                     {"email": organiser, "organizer": True, "responseStatus": "accepted"},
                     {"email": self.api.owner, "self": True, "responseStatus": "needsAction"},
                 ],
-            }
+            )
         )
 
     def count(self, uid: str) -> int:
@@ -154,17 +148,9 @@ class CalDavRig:
     def seed(self, fields: EventFields) -> str:
         self._seeded += 1
         uid = new_uid("seed")
-        name = f"seed-{self._seeded}.ics"
-        text = ics.build_new(uid, fields, self.clock.now())
-        reply = self.transport.inner.send(
-            "PUT",
-            self.collection + name,
-            headers={**self._auth, "Content-Type": "text/calendar", "If-None-Match": "*"},
-            body=text.encode(),
-            timeout=10,
+        return self._create(
+            f"seed-{self._seeded}.ics", ics.build_new(uid, fields, self.clock.now())
         )
-        assert reply.status in (201, 204)
-        return name
 
     def seed_invitation(self, organiser: str, fields: EventFields) -> str | None:
         self._seeded += 1
@@ -178,15 +164,29 @@ class CalDavRig:
             f"ATTENDEE;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:{CALDAV_ADDRESS}\r\n"
             "END:VEVENT",
         )
+        return self._create(name, text)
+
+    def _create(self, name: str, text: str) -> str:
+        self.put(name, text, {"If-None-Match": "*"})
+        return name
+
+    def put(self, name: str, text: str, extra: Mapping[str, str] | None = None) -> None:
+        """Store a resource as another client would, past the connector."""
         reply = self.transport.inner.send(
             "PUT",
             self.collection + name,
-            headers={**self._auth, "Content-Type": "text/calendar", "If-None-Match": "*"},
+            headers={**self._auth, "Content-Type": "text/calendar", **(extra or {})},
             body=text.encode(),
             timeout=10,
         )
-        assert reply.status in (201, 204)
-        return name
+        assert reply.status in (201, 204), reply.body
+
+    def get(self, name: str) -> str:
+        """The stored resource as text, folded lines joined."""
+        reply = self.transport.inner.send(
+            "GET", self.collection + name, headers=self._auth, body=None, timeout=10
+        )
+        return reply.body.decode().replace("\r\n ", "")
 
     def count(self, uid: str) -> int:
         reply = self.transport.inner.send(

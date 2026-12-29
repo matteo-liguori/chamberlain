@@ -12,7 +12,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
-from viewer_rig import CALENDAR, MAIL, Rig
+from viewer_rig import CALENDAR, MAIL, Rig, get
 
 from chamberlain import codeprint
 from chamberlain.attention.repo import end_session
@@ -27,12 +27,6 @@ from chamberlain.surface.viewer.presence import queue_grant
 from chamberlain.wiring.app import run_tick
 
 MORNING = ScheduleSpec("morning", PassKind.MAIL, "08:00", "UTC")
-
-
-def get(rig: Rig, path: str) -> dict[str, Any]:
-    reply = rig.call("GET", path)
-    assert reply.status == 200, reply.body
-    return reply.body
 
 
 def post(

@@ -164,7 +164,7 @@ class ChatAPI:
         self._start(
             lambda: self._deliver(thread, key, today, timezone, text, run_dir, allow_fallback)
         )
-        return {"queued": False, "pending": True, "thread": thread.id if thread else None}
+        return _sending(thread.id if thread else None)
 
     def _post_claude(self, ctx: Context, today: date, text: str) -> dict[str, object]:
         """A message to Claude is a turn in the day's session, run in a background worker; with
@@ -195,7 +195,7 @@ class ChatAPI:
                 self._set(key, "seen", "Claude has answered.")
 
         self._start(work)
-        return {"queued": False, "pending": True, "thread": key}
+        return _sending(key)
 
     def send_owner_answer(self, ctx: Context, action: str) -> str:
         """Tell today's chat about an answer already recorded in Chamberlain.
@@ -457,3 +457,8 @@ def _with_quote(
         f"{json.dumps(quoted, ensure_ascii=False)}{amend}"
         f"\n\nOwner message:\n{text}"
     )
+
+
+def _sending(thread: str | None) -> dict[str, object]:
+    """The reply to a message a background worker is now delivering."""
+    return {"queued": False, "pending": True, "thread": thread}

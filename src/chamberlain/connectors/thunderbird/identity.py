@@ -45,13 +45,18 @@ def _unknown(detail: str) -> ChamberlainError:
     )
 
 
+def _unpack(token: str) -> object:
+    """The JSON inside an unpadded URL-safe base64 token; `ValueError` when it is neither."""
+    return json.loads(base64.urlsafe_b64decode(token + "=" * (-len(token) % 4)))
+
+
 def decode_locator(locator: str, *, account_id: str) -> MessageLocator:
     """Decode a locator; anything malformed or foreign is an unknown handle, never a guess."""
     if not locator.startswith(LOCATOR_PREFIX) or len(locator) > 12_000:
         raise _unknown("not a Thunderbird locator")
     token = locator[len(LOCATOR_PREFIX) :]
     try:
-        parts: object = json.loads(base64.urlsafe_b64decode(token + "=" * (-len(token) % 4)))
+        parts = _unpack(token)
     except (ValueError, UnicodeError):
         raise _unknown("undecodable") from None
     items = cast(list[object], parts) if isinstance(parts, list) else []
@@ -76,7 +81,7 @@ def decode_contact_locator(locator: str) -> tuple[str, str]:
         raise _unknown_contact("not a Thunderbird contact locator")
     token = locator[len(CONTACT_PREFIX) :]
     try:
-        parts: object = json.loads(base64.urlsafe_b64decode(token + "=" * (-len(token) % 4)))
+        parts = _unpack(token)
     except (ValueError, UnicodeError):
         raise _unknown_contact("undecodable") from None
     if not isinstance(parts, list):

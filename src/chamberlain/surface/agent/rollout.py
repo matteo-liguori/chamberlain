@@ -6,6 +6,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Literal, cast
 
+from chamberlain.domain.handles import HandleKind, handle_pattern
 from chamberlain.schema.errors import ChamberlainError
 from chamberlain.surface.agent import jsonl
 from chamberlain.surface.agent.jsonl import (
@@ -24,8 +25,9 @@ from chamberlain.surface.agent.jsonl import (
 _MAX_TURN_BYTES = 4 * MAX_PAGE_BYTES
 _QUIET_TURNS = 3
 _AUTOMATION_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
-_OWNER_GRANT = re.compile(r"grant_[a-z0-9]{8,32}")
-_OWNER_ACTION = re.compile(r"act_[a-z0-9]{8,32}")
+_OWNER_GRANT = re.compile(handle_pattern(HandleKind.GRANT))
+_OWNER_ACTION = re.compile(handle_pattern(HandleKind.ACTION))
+_CALL_OUTPUT = "function_call_output"
 _INSTRUCTION_PREFIXES = (
     "# AGENTS.md instructions",
     "<environment_context>",
@@ -52,41 +54,6 @@ def session_meta(path: Path) -> dict[str, object]:
         return {}
     row = decode(line)
     return json_object(row.get("payload")) if row.get("type") == "session_meta" else {}
-
-
-def latest_turn_model(path: Path) -> dict[str, str | None] | None:
-    """Read the last recorded model selection without loading the whole conversation."""
-    latest = None
-    try:
-        with path.open("rb") as stream:
-            end = stream.seek(0, 2)
-            offset = max(0, end - _MAX_TURN_BYTES)
-            for row, _ in records(stream, offset, budget=_MAX_TURN_BYTES):
-                if row.get("type") != "turn_context":
-                    continue
-                context = json_object(row.get("payload"))
-                model = json_string(context.get("model"))
-                effort = json_string(context.get("effort") or context.get("reasoning_effort"))
-                if model and TOOL_NAME.fullmatch(model):
-                    latest = {
-                        "model": model,
-                        "effort": effort
-                        if effort
-                        in (
-                            "none",
-                            "minimal",
-                            "low",
-                            "medium",
-                            "high",
-                            "xhigh",
-                            "max",
-                            "ultra",
-                        )
-                        else None,
-                    }
-    except OSError:
-        return None
-    return latest
 
 
 def _message(payload: dict[str, object], role: Literal["user", "assistant"]) -> str:
@@ -130,6 +97,10 @@ def _owner_cards(tool: str, raw: object) -> tuple[str, ...]:
     )
 
 
+def _needs_response(offset: int, when: str | None, cards: tuple[str, ...]) -> ChatItem:
+    return ChatItem("tool", "Chamberlain needs your response", offset, when, owner_cards=cards)
+
+
 def _item(row: dict[str, object], offset: int) -> ChatItem | None:
     payload = json_object(row.get("payload"))
     kind = payload.get("type")
@@ -154,14 +125,12 @@ def _item(row: dict[str, object], offset: int) -> ChatItem | None:
             return ChatItem("tool", "Searched the web", offset, when)
         name = json_string(payload.get("name"))
         if (
-            kind == "function_call_output"
+            kind == _CALL_OUTPUT
             and payload.get("namespace") == "mcp__chamberlain"
             and name in ("card", "propose")
             and (cards := _owner_cards(name, payload.get("output")))
         ):
-            return ChatItem(
-                "tool", "Chamberlain needs your response", offset, when, owner_cards=cards
-            )
+            return _needs_response(offset, when, cards)
     if row.get("type") == "event_msg":
         completed = json_object(payload.get("item"))
         tool = json_string(completed.get("tool"))
@@ -172,9 +141,7 @@ def _item(row: dict[str, object], offset: int) -> ChatItem | None:
             and tool in ("card", "propose")
             and (cards := _owner_cards(tool, completed.get("result")))
         ):
-            return ChatItem(
-                "tool", "Chamberlain needs your response", offset, when, owner_cards=cards
-            )
+            return _needs_response(offset, when, cards)
         if kind in ("task_complete", "turn_complete"):
             return ChatItem("completion", "Turn completed", offset, when, status="completed")
         if kind == "turn_aborted":
@@ -250,7 +217,7 @@ def _scheduled_cron_turn(payload: dict[str, object]) -> str | None:
 
 def _prompt_result(payload: dict[str, object], turn: str) -> bool:
     return (
-        payload.get("type") == "function_call_output"
+        payload.get("type") == _CALL_OUTPUT
         and payload.get("name") == "automation_update"
         and payload.get("namespace") == "codex_app"
         and "call_id" not in payload

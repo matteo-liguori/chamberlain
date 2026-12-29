@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from chamberlain.domain.artifacts import ArtifactKind, OwnerKind, owner_kind_of
+from chamberlain.domain.artifacts import OCTET_STREAM, ArtifactKind, OwnerKind, owner_kind_of
 from chamberlain.domain.canonical import sha256_bytes
 from chamberlain.domain.handles import HandleKind, new_handle
 from chamberlain.domain.timefmt import minus, plus, ts
@@ -179,6 +179,16 @@ class ArtifactInfo:
     live: bool
 
 
+def owner_ended() -> ChamberlainError:
+    return ChamberlainError(
+        ErrorCode.ARTIFACT_OWNER_ENDED, "That owner has finished.", field="owner"
+    )
+
+
+def _expired() -> ChamberlainError:
+    return ChamberlainError(ErrorCode.ARTIFACT_EXPIRED, "That stored item has expired.")
+
+
 class ArtifactService:
     """Artifacts bound to a store, clock and configured storage budget."""
 
@@ -221,9 +231,7 @@ class ArtifactService:
                 field="owner",
             )
         if not repo.owner_is_live(self._db, kind.value, owner, self.edges()):
-            raise ChamberlainError(
-                ErrorCode.ARTIFACT_OWNER_ENDED, "That owner has finished.", field="owner"
-            )
+            raise owner_ended()
         return kind
 
     # --- storing ------------------------------------------------------------------
@@ -254,7 +262,7 @@ class ArtifactService:
                 self._db,
                 handle=handle,
                 kind=kind.value,
-                media_type=media_type or guessed or "application/octet-stream",
+                media_type=media_type or guessed or OCTET_STREAM,
                 size=len(data),
                 sha256=sha,
                 filename=filename,
@@ -351,7 +359,7 @@ class ArtifactService:
         """The verified bytes. A mismatch deletes the row and returns nothing (M-7)."""
         row = self._row(handle)
         if not self.is_readable(row):
-            raise ChamberlainError(ErrorCode.ARTIFACT_EXPIRED, "That stored item has expired.")
+            raise _expired()
         data = read_blob(self._root, str(row["sha256"]))
         if data is not None:
             return data
@@ -371,7 +379,7 @@ class ArtifactService:
         """Add a hold, for example an operation holding its attachments (M-11)."""
         row = self._row(handle)
         if str(row["state"]) != "live":
-            raise ChamberlainError(ErrorCode.ARTIFACT_EXPIRED, "That stored item has expired.")
+            raise _expired()
         kind = self.require_owner(owner)
         with transaction(self._db):
             repo.add_artifact_owner(self._db, handle, kind.value, owner, ts(self._clock.now()))

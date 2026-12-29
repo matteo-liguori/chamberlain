@@ -20,23 +20,22 @@ from chamberlain.connectors.calendar_support.http import (
     UrllibTransport,
     calendar_unavailable,
     check_read_status,
-    http_health,
     read_http,
 )
 from chamberlain.connectors.calendar_support.paging import decode_token, encode_token
 from chamberlain.connectors.calendar_support.port import (
     DEADLINE_SECONDS,
     SERVER_VERIFIED,
-    CalendarWritePort,
     Current,
+    HttpCalendarPort,
     Observation,
     WriteReply,
-    binding_for,
     calendar_capabilities,
     commit_http,
     conditional_headers,
     expected_etag,
     fields,
+    not_an_invitation,
     payload,
     prepared_text,
     require_event,
@@ -50,7 +49,6 @@ from chamberlain.domain.calendar import CalendarEvent, CalendarQuery
 from chamberlain.domain.canonical import sha256_text
 from chamberlain.domain.capabilities import (
     CapabilitySet,
-    SourceHealth,
 )
 from chamberlain.domain.intents import (
     CalendarCreate,
@@ -80,7 +78,7 @@ def _quote(value: str) -> str:
     return quote(value, safe="")
 
 
-class GoogleCalendar(CalendarWritePort):
+class GoogleCalendar(HttpCalendarPort[GoogleBinding]):
     """Calendar port backed by the Google Calendar API."""
 
     def __init__(
@@ -101,15 +99,9 @@ class GoogleCalendar(CalendarWritePort):
         self._binding(source)
         return calendar_capabilities(source, server=True, invitations=True)
 
-    def health(self, source: str) -> SourceHealth:
-        binding = self._binding(source)
-        return http_health(
-            source,
-            self._clock.now(),
-            lambda: self._send(binding, "GET", f"/calendars/{_quote(binding.calendar_id)}"),
-            200,
-            relink_fix(binding.account),
-        )
+    def _probe(self, binding: GoogleBinding) -> tuple[Callable[[], HttpReply], int, str]:
+        path = f"/calendars/{_quote(binding.calendar_id)}"
+        return lambda: self._send(binding, "GET", path), 200, relink_fix(binding.account)
 
     def events(
         self, source: str, query: CalendarQuery, cursor: str | None = None
@@ -178,9 +170,7 @@ class GoogleCalendar(CalendarWritePort):
         before = cast(Resource, current.raw)
         if isinstance(intent, CalendarRespond):
             if not mapping.is_invitee_copy(before) or mapping.own_entry(before) is None:
-                raise ChamberlainError(
-                    ErrorCode.REQUEST_INVALID, "That event is not an invitation to this calendar."
-                )
+                raise not_an_invitation()
             return {
                 "body": {
                     "attendees": cast(
@@ -285,9 +275,6 @@ class GoogleCalendar(CalendarWritePort):
         return f"/calendars/{_quote(binding.calendar_id)}/events"
 
     # --- transport ------------------------------------------------------------
-
-    def _binding(self, source: str) -> GoogleBinding:
-        return binding_for(self._bindings, source)
 
     def _send(
         self,

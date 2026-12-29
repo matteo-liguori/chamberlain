@@ -1,10 +1,10 @@
 """The whole suite, end to end, against the fake world (the gate's self-test).
 
-The test plays the owner: it confirms the grants the way the viewer would. The runner
-under test never can (`test_authority.py`).
+The test plays the owner for the held reply. The runner under test never can
+(`test_authority.py`).
 """
 
-from tests.livetest.conftest import confirm_all, seed_owner_state
+from tests.livetest.conftest import seed_owner_state
 
 from chamberlain.app.core import App
 from chamberlain.domain.mail import FolderRole
@@ -26,15 +26,18 @@ OWNED = {ADDRESS_A, ADDRESS_B}
 
 
 def run_all(lab: FakeLab, **options: object) -> RunReport:
-    confirm_all(lab)
     return execute(lab.app, lab.env, lab.config, RunOptions(**options))  # type: ignore[arg-type]
+
+
+def assert_all_green(report: RunReport) -> None:
+    assert [(r.id, r.reason) for r in report.results if r.status is Status.FAIL] == []
+    assert report.leftovers == ()
+    assert report.score.percent == 100
 
 
 def test_the_whole_suite_runs_green_and_leaves_only_the_trash(lab: FakeLab) -> None:
     report = run_all(lab)
-    assert [(r.id, r.reason) for r in report.results if r.status is Status.FAIL] == []
-    assert report.leftovers == ()
-    assert report.score.percent == 100
+    assert_all_green(report)
     assert {r.cleanup for r in report.results} == {"clean"}
     ran = {r.id for r in report.results if r.status is Status.PASS}
     assert len(ran) >= 30
@@ -96,7 +99,6 @@ def test_a_competing_card_fails_the_suggestion_by_name_and_nothing_else(lab: Fak
 
 
 def test_dry_run_only_and_skip_choose_scenarios_without_touching_anything(lab: FakeLab) -> None:
-    confirm_all(lab)
     before = lab.app.context.db.execute("SELECT count(*) FROM operations").fetchone()[0]
     dry = execute(lab.app, lab.env, lab.config, RunOptions(dry_run=True))
     assert all(r.status is Status.SKIPPED for r in dry.results)
@@ -128,7 +130,6 @@ def test_a_second_run_in_the_same_hour_is_not_held_back_by_the_send_cap(lab: Fak
 
 
 def test_a_missing_arrival_fails_with_a_reason_and_cleanup_still_runs(lab: FakeLab) -> None:
-    confirm_all(lab)
     lab.delivery.cut_off(ADDRESS_A)
     config = lab.config.model_copy(update={"arrival_wait_seconds": 6})
     report = execute(lab.app, lab.env, config, RunOptions(only=("self_send[mail:laba]",)))
@@ -203,9 +204,7 @@ def test_scenarios_side_by_side_run_green_and_writes_take_turns(lab: FakeLab) ->
         return build_app(lab.root, clock=lab.clock, sources=sources)
 
     report = run_all(lab, workers=4, open_app=another_app)
-    assert [(r.id, r.reason) for r in report.results if r.status is Status.FAIL] == []
-    assert report.leftovers == ()
-    assert report.score.percent == 100
+    assert_all_green(report)
 
 
 def test_the_approved_send_goes_once_when_the_owner_confirms(lab: FakeLab) -> None:

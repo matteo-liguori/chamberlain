@@ -19,9 +19,11 @@ from typing import Final, Protocol
 from xml.sax.saxutils import escape
 from zoneinfo import ZoneInfo
 
-from chamberlain.connections import load_connections
+from chamberlain.connections.load import load_connections
 from chamberlain.dataroot import checkout_root
+from chamberlain.domain.text import needs_apply
 from chamberlain.ports.clock import SystemClock
+from chamberlain.procflags import cli_arguments
 from chamberlain.runs.schedule import pass_prompt
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
@@ -112,7 +114,11 @@ def tick_python(python: Path | None = None, *, system: str | None = None) -> Pat
 
 
 def tick_arguments(root: Path) -> list[str]:
-    return ["-m", "chamberlain.surface.cli", "--data", str(root), "tick", "--quiet"]
+    return [*cli_arguments(root), "tick", "--quiet"]
+
+
+def _clocks(passes: Sequence[PrePass]) -> str:
+    return ", ".join(f"{p.clock} ({p.name})" for p in passes)
 
 
 def _quote(argument: str) -> str:
@@ -292,12 +298,12 @@ def install(
     pre_sync = [p for p in pre_pass if not p.at_pass]
     starts = [p for p in pre_pass if p.at_pass]
     before = (
-        "  plus once before each pass: " + ", ".join(f"{p.clock} ({p.name})" for p in pre_sync)
+        "  plus once before each pass: " + _clocks(pre_sync)
         if pre_sync
         else "  (no scheduled passes in the profile, so no pre-pass runs)"
     )
     if starts:
-        before += "\n  plus at each pass: " + ", ".join(f"{p.clock} ({p.name})" for p in starts)
+        before += "\n  plus at each pass: " + _clocks(starts)
     command = f"{target.python} {' '.join(_quote(a) for a in tick_arguments(target.root))}"
     if target.system == "win32":
         existing = runner(["schtasks", "/Query", "/TN", TASK_NAME, "/XML"])
@@ -310,7 +316,7 @@ def install(
         if existing.returncode == 0:
             lines.append("  it replaces the task of that name that exists now.")
         if not apply:
-            return [*lines, "Add --apply to do it."]
+            return needs_apply(*lines)
         target.work_dir.mkdir(parents=True, exist_ok=True)
         definition = target.work_dir / "tick-task.xml"
         definition.write_text(
@@ -343,7 +349,7 @@ def install(
             f"  runs: {command}",
         ]
         if not apply:
-            return [*lines, "Add --apply to do it."]
+            return needs_apply(*lines)
         (target.root / "logs").mkdir(parents=True, exist_ok=True)
         target.plist_path.parent.mkdir(parents=True, exist_ok=True)
         target.plist_path.write_text(
@@ -376,7 +382,7 @@ def uninstall(target: Target, *, apply: bool, runner: Runner = system_runner) ->
         if runner(["schtasks", "/Query", "/TN", TASK_NAME]).returncode != 0:
             return [f'No task "{TASK_NAME}" is registered.']
         if not apply:
-            return [f'Would delete the task "{TASK_NAME}".', "Add --apply to do it."]
+            return needs_apply(f'Would delete the task "{TASK_NAME}".')
         runner(["schtasks", "/Delete", "/TN", TASK_NAME, "/F"])
         if runner(["schtasks", "/Query", "/TN", TASK_NAME]).returncode == 0:
             raise ChamberlainError(
@@ -387,7 +393,7 @@ def uninstall(target: Target, *, apply: bool, runner: Runner = system_runner) ->
         if not target.plist_path.is_file():
             return [f"No LaunchAgent at {target.plist_path}."]
         if not apply:
-            return [f"Would unload and delete {target.plist_path}.", "Add --apply to do it."]
+            return needs_apply(f"Would unload and delete {target.plist_path}.")
         runner(["launchctl", "bootout", f"gui/{target.uid}", str(target.plist_path)])
         target.plist_path.unlink()
         return [f"Unloaded and deleted {target.plist_path}."]

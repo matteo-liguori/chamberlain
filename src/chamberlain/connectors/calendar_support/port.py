@@ -14,6 +14,7 @@ from pydantic import JsonValue
 from chamberlain.connectors.calendar_support.http import (
     HttpReply,
     TransportFailure,
+    http_health,
     write_may_have_landed,
 )
 from chamberlain.domain.calendar import EventFields
@@ -21,6 +22,7 @@ from chamberlain.domain.capabilities import (
     Capability,
     CapabilityName,
     CapabilitySet,
+    SourceHealth,
     VerificationLevel,
 )
 from chamberlain.domain.intents import (
@@ -39,6 +41,8 @@ from chamberlain.domain.operations import (
     ReconcileStatus,
     Verification,
 )
+from chamberlain.ports.clock import Clock
+from chamberlain.ports.sources import require_source
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
 SERVER_VERIFIED = Verification(client_verified=True, server_verified=True)
@@ -125,6 +129,20 @@ class WriteFailure(Exception):
         self.status = status
 
 
+def not_an_invitation() -> ChamberlainError:
+    return ChamberlainError(
+        ErrorCode.REQUEST_INVALID, "That event is not an invitation to this calendar."
+    )
+
+
+def organiser_only() -> ChamberlainError:
+    return ChamberlainError(
+        ErrorCode.CAPABILITY_UNSUPPORTED,
+        "Only the organiser can change that event.",
+        detail="invitee-copy",
+    )
+
+
 def payload(prepared: Prepared) -> dict[str, JsonValue]:
     value = prepared.data.get("payload")
     if not isinstance(value, dict):
@@ -155,13 +173,6 @@ def fields(prepared: Prepared) -> EventFields:
 
 DEADLINE_SECONDS = 30.0
 """Every call to a calendar server gives up after this long (P-17)."""
-
-
-def binding_for[T](bindings: Mapping[str, T], source: str) -> T:
-    binding = bindings.get(source)
-    if binding is None:
-        raise ChamberlainError(ErrorCode.SOURCE_NOT_CONFIGURED, "That source is not set up.")
-    return binding
 
 
 def require_event[T](event: T | None, *, occurrence: bool = False) -> T:
@@ -322,3 +333,23 @@ class CalendarWritePort(ABC):
         if (receipt := observed.verified(kind, recovery=True)) is not None:
             return ReconcileResult(status=ReconcileStatus.PRESENT, receipt=receipt)
         return ReconcileResult(status=ReconcileStatus.UNKNOWN, detail="changed otherwise")
+
+
+class HttpCalendarPort[BindingT](CalendarWritePort):
+    """A calendar reached over HTTP: one binding per source and one read that proves it."""
+
+    _bindings: Mapping[str, BindingT]
+    _clock: Clock
+
+    def _binding(self, source: str) -> BindingT:
+        return require_source(self._bindings, source)
+
+    @abstractmethod
+    def _probe(self, binding: BindingT) -> tuple[Callable[[], HttpReply], int, str]:
+        """A read that proves the calendar answers, the status it should give, and how to sign
+        in again when it is refused."""
+
+    def health(self, source: str) -> SourceHealth:
+        binding = self._binding(source)
+        send, accepted, sign_in_fix = self._probe(binding)
+        return http_health(source, self._clock.now(), send, accepted, sign_in_fix)

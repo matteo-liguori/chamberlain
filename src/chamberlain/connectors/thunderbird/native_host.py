@@ -42,6 +42,7 @@ from chamberlain.connectors.thunderbird.protocol import (
     Welcome,
 )
 from chamberlain.dataroot import refuse_inside_checkout
+from chamberlain.domain.testmark import MARKER
 from chamberlain.procflags import NO_WINDOW
 from chamberlain.schema.base import Model
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
@@ -52,7 +53,6 @@ FAULT_FILE: Final = "livetest-fault.json"
 """Test hook: `<data root>/run/livetest-fault.json` (see `LiveFault`)."""
 FAULT_MAX_AGE_SECONDS: Final = 600
 FAULT_DROP_RESPONSE: Final = "drop_response_after_dispatch"
-LIVE_TEST_MARKER: Final = "CHAMBERLAIN LIVE TEST"
 
 
 @dataclass(frozen=True)
@@ -113,7 +113,7 @@ class LiveFault:
             or not run_id
             or spec.get("fault") != FAULT_DROP_RESPONSE
             or not isinstance(subject, str)
-            or f"{LIVE_TEST_MARKER} {run_id}" not in subject
+            or f"{MARKER} {run_id}" not in subject
         ):
             return False
         taken = self._path.with_name(f"{self._path.name}.claimed-{os.getpid()}")
@@ -271,11 +271,6 @@ class NativeHost:
                 thread.join(timeout=3)
         self._fail_pending()
 
-    @property
-    def addon_connected(self) -> bool:
-        with self._state_lock:
-            return self._addon is not None and not self._stopped.is_set()
-
     # --- add-on side --------------------------------------------------------------
 
     def _pump_native(self) -> None:
@@ -371,7 +366,7 @@ class NativeHost:
             self._refuse(stream, hello.id, RefusalCode.UNAUTHENTICATED, "Bad session token.")
             return
         if hello.v != PROTOCOL_VERSION:
-            self._refuse(stream, hello.id, RefusalCode.VERSION_MISMATCH, "Unsupported version.")
+            self._refuse_version(stream, hello.id)
             return
         with self._state_lock:
             addon = self._addon
@@ -397,12 +392,15 @@ class NativeHost:
             return
         self._relay(stream, raw_request)
 
+    def _refuse_version(self, stream: SocketConnection, request_id: str) -> None:
+        self._refuse(stream, request_id, RefusalCode.VERSION_MISMATCH, "Unsupported version.")
+
     def _relay(self, stream: SocketConnection, raw_request: bytes) -> None:
         request = protocol.parse_frame(raw_request)
         if not isinstance(request, RequestFrame):
             return
         if request.v != PROTOCOL_VERSION:
-            self._refuse(stream, request.id, RefusalCode.VERSION_MISMATCH, "Unsupported version.")
+            self._refuse_version(stream, request.id)
             return
         is_write = request.cmd in {c.value for c in protocol.WRITE_COMMANDS}
         if request.cmd not in {c.value for c in Command}:
@@ -459,25 +457,21 @@ class NativeHost:
         limit = self._deadlines.host_write if is_write else self._deadlines.host_read
         deadline = self._monotonic() + limit
         mutation = "possible" if is_write else "none"
+
+        def uncertain(code: BridgeErrorCode) -> None:
+            self._answer_error(stream, request, code, "Bridge response uncertain.", mutation)
+
         while True:
             remaining = deadline - self._monotonic()
             if remaining <= 0:
-                self._answer_error(
-                    stream, request, BridgeErrorCode.TIMEOUT, "Bridge response uncertain.", mutation
-                )
+                uncertain(BridgeErrorCode.TIMEOUT)
                 return
             try:
                 item = pending.get(timeout=min(remaining, 0.2))
             except queue.Empty:
                 continue
             if item is None:
-                self._answer_error(
-                    stream,
-                    request,
-                    BridgeErrorCode.INTERNAL,
-                    "Bridge response uncertain.",
-                    mutation,
-                )
+                uncertain(BridgeErrorCode.INTERNAL)
                 return
             if isinstance(item, ResponseFrame) and drop:
                 return  # the write ran; the answer is lost and the connection closes

@@ -17,14 +17,15 @@ from functools import cached_property
 from typing import Any
 
 from chamberlain.app.context import Context
+from chamberlain.domain.handles import HandleKind, handle_pattern
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.surface.viewer.gate import JSON_TYPES
 from chamberlain.writes.models import WritePolicy
 
-CARD = r"card_[a-z0-9]{8,32}"
-ACTION = r"act_[a-z0-9]{8,32}"
-GRANT = r"grant_[a-z0-9]{8,32}"
-MESSAGE = r"msg_[a-z0-9]{8,32}"
+CARD = handle_pattern(HandleKind.CARD)
+ACTION = handle_pattern(HandleKind.ACTION)
+GRANT = handle_pattern(HandleKind.GRANT)
+MESSAGE = handle_pattern(HandleKind.MESSAGE)
 LOCAL_EVENT = r"local_[a-z0-9]{8,32}"
 MAX_BODY = 64 * 1024
 

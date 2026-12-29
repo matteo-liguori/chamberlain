@@ -1,22 +1,21 @@
 """The open cards and filing destinations shown with new mail (T-7a)."""
 
 import json
-import logging
 from collections.abc import Collection
 from itertools import groupby
 
 from pydantic import ValidationError
 
 from chamberlain.app.context import Context, Result
-from chamberlain.attention import repo
-from chamberlain.attention.owner_rules import INLINE_MAX, OUTSIDE_BUDGET, WHERE_WHEN
+from chamberlain.attention import log, repo
+from chamberlain.attention.owner_rules import INLINE_MAX, OUTSIDE_BUDGET, PLACES
 from chamberlain.attention.rules import Rule
 from chamberlain.domain.canonical import sha256_text
 from chamberlain.domain.mail import FolderRole
 from chamberlain.domain.timefmt import local_date, parse, ts
 from chamberlain.limits import GUIDANCE_REPLY_CHARS, MAX_REPLY_CHARS
 from chamberlain.memory.index import open_cards_index
-from chamberlain.memory.retrieval import load_cursor, store_cursor
+from chamberlain.memory.retrieval import load_cursor, past_the_end, store_cursor
 from chamberlain.runs.dispatch import session_zone
 from chamberlain.schema.base import Model, ToolName
 from chamberlain.schema.envelope import (
@@ -37,8 +36,6 @@ from chamberlain.schema.tools import (
     TriageRule,
 )
 from chamberlain.store.db import transaction
-
-log = logging.getLogger("chamberlain.attention")
 
 _QUESTION = sha256_text("mail-triage")
 _CURSOR_PLACEHOLDER = "cur0000000000000000"
@@ -96,10 +93,10 @@ def _rules(effective_rules: tuple[Rule, ...]) -> tuple[TriageRule, ...]:
 def reserve(effective: tuple[Rule, ...], tool: str, kinds: Collection[str]) -> int:
     """Characters to leave free for the owner's groups that ride in the guidance of this reply.
 
-    A group rides only where `WHERE_WHEN` says: on its tool, or with its event among the work."""
+    A group rides only where `PLACES` says: on its tool, or with its event among the work."""
 
     def rides(rule_id: str) -> bool:
-        when = WHERE_WHEN[rule_id.removeprefix("owner.")]
+        when = PLACES[rule_id.removeprefix("owner.")].when
         return when.get("event") in kinds or when.get("tool") == tool
 
     return sum(
@@ -203,7 +200,7 @@ def first_page(
 def continue_page(ctx: Context, cursor: str, remaining: int) -> Result:
     cursor_id, offset, snapshot = load_cursor(ctx, ToolName.NEXT, _QUESTION, cursor, TriageSnapshot)
     if offset >= snapshot.total:
-        raise ChamberlainError(ErrorCode.REQUEST_BAD_CURSOR, "That cursor is past the end.")
+        raise past_the_end()
     data = NextResponse(remaining=remaining)
     count = _fit(data, (), snapshot, offset)
     if not count:

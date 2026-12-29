@@ -22,7 +22,7 @@ from chamberlain.schema.tools import (
     ToolRequest,
 )
 from chamberlain.wiring.app import build_app
-from chamberlain.writes.repo import audit_rows
+from support.stored import audit_rows
 
 SESSION = "ses_0123456789abcdef"
 OPERATION = "op_0123456789abcdef"

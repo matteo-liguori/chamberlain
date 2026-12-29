@@ -23,15 +23,14 @@ from uuid import uuid4
 
 from chamberlain.dataroot import MODELS_DIR
 from chamberlain.dictation.model import (
-    ChecksumMismatch,
+    BackgroundDownload,
     ModelFile,
     Opener,
-    Progress,
     clear_partials,
     fetch_file,
     open_url,
 )
-from chamberlain.readaloud import MAX_CHARS, ReadAloudStatus, VoiceState
+from chamberlain.readaloud import MAX_CHARS, ReadAloudStatus, too_long
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
 log = logging.getLogger(__name__)
@@ -110,32 +109,27 @@ class LocalReadAloud:
         self._opener = opener
         self._factory = voice_factory
         self._runtime_ready = runtime_ready
-        self._wrap = wrap
         self._lock = threading.Lock()
-        self._state_lock = threading.Lock()
-        self._progress = Progress()
-        self._thread: threading.Thread | None = None
-        self._failure: str | None = None
+        self._download = BackgroundDownload(
+            self._fetch,
+            ready=self._voice_dir.is_dir,
+            size=archive.size,
+            name="voice-download",
+            what="voice",
+            log=log,
+            mismatch=lambda _: (
+                "The downloaded voice failed its checksum and was discarded. Try again later."
+            ),
+            failed="The voice could not be downloaded. Check the connection and retry.",
+            wrap=wrap,
+        )
         self._voice: Voice | None = None
 
     # -- status and download --------------------------------------------------------------
 
     def status(self) -> ReadAloudStatus:
         runtime = self._runtime_ready()
-        with self._state_lock:
-            downloading = self._thread is not None and self._thread.is_alive()
-            failure = self._failure
-        state: VoiceState = "absent"
-        message: str | None = None
-        progress: float | None = None
-        if downloading:
-            state = "downloading"
-            progress = min(1.0, self._progress.received / self._archive.size)
-        elif self._voice_dir.is_dir():
-            state = "ready"
-        elif failure:
-            state = "failed"
-            message = failure
+        state, progress, message = self._download.state()
         return ReadAloudStatus(
             runtime=runtime,
             model=state,
@@ -147,39 +141,19 @@ class LocalReadAloud:
         )
 
     def start_download(self) -> ReadAloudStatus:
-        with self._state_lock:
-            running = self._thread is not None and self._thread.is_alive()
-            if not running and not self._voice_dir.is_dir():
-                self._failure = None
-                self._progress.reset()
-                self._thread = threading.Thread(
-                    target=self._wrap(self._download), name="voice-download", daemon=True
-                )
-                self._thread.start()
+        self._download.start()
         return self.status()
 
     def wait_for_download(self, timeout: float | None = None) -> None:
         """Block until a running download ends (for tests)."""
-        thread = self._thread
-        if thread is not None:
-            thread.join(timeout)
+        self._download.wait(timeout)
 
-    def _download(self) -> None:
-        try:
-            clear_partials(self._folder)
-            for stale in self._folder.glob("unpack-*"):
-                shutil.rmtree(stale, ignore_errors=True)
-            fetch_file(
-                self._archive, self._folder, self._opener, self._progress.add, url=archive_url
-            )
-            self._unpack()
-        except ChecksumMismatch:
-            self._fail(
-                "The downloaded voice failed its checksum and was discarded. Try again later."
-            )
-        except Exception as error:
-            log.warning("voice download failed: %s", error)
-            self._fail("The voice could not be downloaded. Check the connection and retry.")
+    def _fetch(self, advance: Callable[[int], None]) -> None:
+        clear_partials(self._folder)
+        for stale in self._folder.glob("unpack-*"):
+            shutil.rmtree(stale, ignore_errors=True)
+        fetch_file(self._archive, self._folder, self._opener, advance, url=archive_url)
+        self._unpack()
 
     def _unpack(self) -> None:
         """Unpack the verified archive aside, then move the whole voice into place, so a voice
@@ -194,10 +168,6 @@ class LocalReadAloud:
             shutil.rmtree(staging, ignore_errors=True)
             packed.unlink(missing_ok=True)
 
-    def _fail(self, message: str) -> None:
-        with self._state_lock:
-            self._failure = message
-
     # -- speaking -------------------------------------------------------------------------
 
     def speak(self, text: str, speed: float) -> bytes:
@@ -205,9 +175,7 @@ class LocalReadAloud:
         if not text:
             raise ChamberlainError(ErrorCode.REQUEST_INVALID, "There is nothing to read.")
         if len(text) > MAX_CHARS:
-            raise ChamberlainError(
-                ErrorCode.REQUEST_TOO_LARGE, "That passage is too long to read in one piece."
-            )
+            raise too_long()
         if not self._runtime_ready():
             raise ChamberlainError(ErrorCode.SOURCE_NOT_CONFIGURED, _MISSING)
         if not self._voice_dir.is_dir():

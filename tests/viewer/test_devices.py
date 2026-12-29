@@ -8,7 +8,7 @@ from viewer_rig import Rig
 
 from chamberlain.surface.viewer import presence
 from chamberlain.surface.viewer.devices_api import CODE_SECONDS, FILE, Devices
-from chamberlain.writes import repo
+from support.stored import audit_rows
 from support.wsgi import Response
 
 TAILNET = "pc.example-tailnet.ts.net"
@@ -143,7 +143,7 @@ def test_an_approval_from_a_device_is_logged_with_its_name_and_never_its_key(rig
         key, "POST", f"/api/grants/{handle}/decline", {"content_sha256": proposal.content_sha256}
     )
     assert reply.status == 200
-    rows = repo.audit_rows(rig.ctx.db)
+    rows = audit_rows(rig.ctx.db)
     from_device = [r for r in rows if r.kind == "viewer.device_request"]
     assert len(from_device) == 1
     assert "Kitchen phone" in from_device[0].summary

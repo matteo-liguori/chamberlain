@@ -9,14 +9,13 @@ lists the commands and what each is for.
 import argparse
 import io
 import logging
-import os
 import sys
 from collections.abc import Sequence
 from importlib.metadata import entry_points
 from typing import Any, TextIO
 
 from chamberlain import __version__
-from chamberlain.dataroot import refuse_inside_checkout
+from chamberlain.dataroot import add_data_option, given_root, refuse_inside_checkout
 from chamberlain.schema.errors import ChamberlainError
 from chamberlain.surface.commands import (
     cleanup,
@@ -37,7 +36,7 @@ from chamberlain.surface.commands.base import EXIT_INVALID as EXIT_INVALID
 from chamberlain.surface.commands.base import EXIT_OK as EXIT_OK
 from chamberlain.surface.commands.base import Command, fail
 from chamberlain.surface.commands.viewer import CLAUDE_CODE_ENV as CLAUDE_CODE_ENV
-from chamberlain.surface.runner import DATA_ENV
+from chamberlain.surface.runner import COMMANDS_GROUP
 
 log = logging.getLogger("chamberlain.cli")
 
@@ -48,7 +47,7 @@ def _extra_commands() -> tuple[Command, ...]:
     Each entry point names a tuple of `Command`. One that fails to load is skipped, so a broken
     optional package never stops the tick."""
     found: list[Command] = []
-    for entry in entry_points(group="chamberlain.commands"):
+    for entry in entry_points(group=COMMANDS_GROUP):
         try:
             found.extend(entry.load())
         except Exception:
@@ -84,7 +83,7 @@ _BY_NAME = {command.name: command for command in COMMANDS}
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="chamberlain", description="Chamberlain command line.")
     parser.add_argument("--version", action="version", version=f"chamberlain {__version__}")
-    parser.add_argument("--data", help=f"data root (default: ${DATA_ENV})")
+    add_data_option(parser)
     subparsers = parser.add_subparsers(dest="command", required=True)
     for command in COMMANDS:
         command.add_arguments(subparsers.add_parser(command.name, help=command.help))
@@ -93,7 +92,7 @@ def _parser() -> argparse.ArgumentParser:
 
 def _check_data_root(args: argparse.Namespace) -> None:
     """Refuse a data root inside the checkout."""
-    data = args.data or os.environ.get(DATA_ENV)
+    data = given_root(args.data)
     if data:
         refuse_inside_checkout(data)
 

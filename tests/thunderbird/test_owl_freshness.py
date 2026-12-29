@@ -5,35 +5,34 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Event
 from types import SimpleNamespace
-from typing import cast
+from typing import Any, cast
 
 from pydantic import JsonValue
 
 from chamberlain.app.context import SourceRouter
 from chamberlain.app.core import App
 from chamberlain.connections.owl_freshness import OwlFreshnessStore
-from chamberlain.connectors.thunderbird import protocol as wire
 from chamberlain.connectors.thunderbird.calendar import (
     OwlBinding,
     ThunderbirdCalendar,
 )
-from chamberlain.connectors.thunderbird.client import BridgeClient, Reply
 from chamberlain.domain.capabilities import HealthState
 from chamberlain.ports.clock import ManualClock
 from chamberlain.ports.health import passive_health_checks
-from chamberlain.schema.base import Model
 from chamberlain.store.db import DB_NAME, connect
 from chamberlain.store.migrate import open_store
 from chamberlain_dev.livetest.catalogue import build_plan
 from chamberlain_dev.livetest.config import LiveCalendar, LiveTestConfig
 from chamberlain_dev.livetest.env import Environment
 from chamberlain_dev.livetest.runner import RunOptions, execute
+from support.cal_bridge import FakeCalendarBridge
 
 SOURCE = "calendar:owl"
 
 
-class Bridge(BridgeClient):
+class Bridge(FakeCalendarBridge):
     def __init__(self) -> None:
+        super().__init__(ManualClock())
         self.entry: dict[str, JsonValue] = {
             "id": "cal",
             "type": "owl",
@@ -42,26 +41,11 @@ class Bridge(BridgeClient):
             "read_only": False,
         }
 
-    def hello(self) -> wire.Welcome:
-        return wire.Welcome(
-            v=3,
-            id="calendar_test",
-            host_version="test",
-            addon_version="test",
-            calendar_available=True,
-        )
-
-    def call(
-        self,
-        cmd: wire.Command,
-        args: Model,
-        *,
-        payloads: Mapping[str, bytes] | None = None,
-        calendar: bool = False,
-    ) -> Reply:
-        assert calendar
-        assert cmd is wire.Command.CALENDAR_LIST
-        return Reply(wire.CalendarListResult.model_validate({"calendars": [self.entry]}))
+    def answer(
+        self, cmd: str, args: Mapping[str, JsonValue], *, write: bool = False
+    ) -> dict[str, Any]:
+        assert cmd == "calendar_list"
+        return {"calendars": [self.entry]}
 
 
 class Port(ThunderbirdCalendar):

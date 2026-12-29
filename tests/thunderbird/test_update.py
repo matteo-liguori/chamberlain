@@ -5,7 +5,12 @@ from pathlib import Path
 import pytest
 
 from chamberlain.connectors.thunderbird.setup import EXTENSION_ID
-from chamberlain.connectors.thunderbird.update import close_and_wait, profiles, update_addon
+from chamberlain.connectors.thunderbird.update import (
+    UpdateReport,
+    close_and_wait,
+    profiles,
+    update_addon,
+)
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
 
@@ -52,6 +57,17 @@ def built(tmp_path: Path) -> Path:
     return package
 
 
+def update(tmp_path: Path, home: Path, desktop: FakeDesktop, *, restart: bool) -> UpdateReport:
+    return update_addon(
+        tmp_path / "bridge",
+        home=home,
+        desktop=desktop,
+        restart=restart,
+        build=lambda _: built(tmp_path),
+        sleep=lambda _: None,
+    )
+
+
 def test_profiles_reads_relative_and_absolute_paths(tmp_path: Path) -> None:
     home, _ = home_with(tmp_path, installed=False)
     assert profiles(home) == [home / "Profiles/abc.default-release", tmp_path / "elsewhere"]
@@ -62,14 +78,7 @@ def test_a_running_thunderbird_is_closed_the_file_replaced_and_started_again(
 ) -> None:
     home, target = home_with(tmp_path, installed=True)
     desktop = FakeDesktop(running=True)
-    report = update_addon(
-        tmp_path / "bridge",
-        home=home,
-        desktop=desktop,
-        restart=True,
-        build=lambda _: built(tmp_path),
-        sleep=lambda _: None,
-    )
+    report = update(tmp_path, home, desktop, restart=True)
     assert target.read_bytes() == b"new add-on"
     assert desktop.calls == ["close", "start"]
     assert report.updated == [target]
@@ -83,13 +92,7 @@ def test_without_restart_a_running_thunderbird_is_left_alone(tmp_path: Path) -> 
     home, target = home_with(tmp_path, installed=True)
     desktop = FakeDesktop(running=True)
     with pytest.raises(ChamberlainError) as raised:
-        update_addon(
-            tmp_path / "bridge",
-            home=home,
-            desktop=desktop,
-            restart=False,
-            build=lambda _: built(tmp_path),
-        )
+        update(tmp_path, home, desktop, restart=False)
     assert raised.value.code is ErrorCode.SOURCE_BUSY
     assert target.read_bytes() == b"old add-on"
     assert desktop.calls == []
@@ -99,14 +102,7 @@ def test_a_thunderbird_that_will_not_close_is_never_overwritten(tmp_path: Path) 
     home, target = home_with(tmp_path, installed=True)
     desktop = FakeDesktop(running=True, closes=False)
     with pytest.raises(ChamberlainError):
-        update_addon(
-            tmp_path / "bridge",
-            home=home,
-            desktop=desktop,
-            restart=True,
-            build=lambda _: built(tmp_path),
-            sleep=lambda _: None,
-        )
+        update(tmp_path, home, desktop, restart=True)
     assert target.read_bytes() == b"old add-on"
     assert desktop.calls == ["close"] * 7, "asked again every ten seconds of the minute"
 

@@ -11,7 +11,6 @@ crash only cleans up and never sends again. It never raises into the tick or `st
 """
 
 import json
-import logging
 import sqlite3
 import time
 from collections.abc import Callable
@@ -20,7 +19,7 @@ from datetime import datetime, timedelta
 from typing import cast
 
 from chamberlain.app.context import Context
-from chamberlain.attention import repo, sync
+from chamberlain.attention import log, repo, sync
 from chamberlain.domain.capabilities import HealthState, SourceHealth
 from chamberlain.domain.handles import HandleKind
 from chamberlain.domain.intents import MailSend, MailTrash
@@ -36,8 +35,6 @@ from chamberlain.store.schema import DELIVERY_CHECK_KEY, get_state, set_state
 from chamberlain.writes import delivery_check as grants
 from chamberlain.writes.core import Engine
 from chamberlain.writes.repo import own_addresses
-
-log = logging.getLogger("chamberlain.attention")
 
 PROBE_EVERY = timedelta(hours=3)
 """At most one probe per mailbox in this time, whatever its outcome."""

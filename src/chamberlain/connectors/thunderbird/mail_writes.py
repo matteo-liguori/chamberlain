@@ -204,7 +204,7 @@ class ComposePlan(Model):
                 binding, found[0].header, found[0].raw_sha256, result.refresh_verified
             )
         if not all(scope.complete for scope in result.scopes):
-            return _unknown("a folder scan was incomplete")
+            return _scan_unknown()
         if self.draft is not None:
             old = result.scopes[-1].copies
             if len(old) != 1 or old[0].raw_sha256 != self.expected_raw_sha256:
@@ -360,7 +360,7 @@ class ChangePlan(Model):
     ) -> ReconcileResult:
         result = self.facts(mail, binding, refresh=True)
         if not all(scope.complete for scope in result.scopes):
-            return _unknown("a folder scan was incomplete")
+            return _scan_unknown()
         destination = by_id(result.scopes[-1]) if self.move_to else {}
         proof = result.refresh_verified and mail.absence_provable(
             prepared.source, prepared.intent_kind
@@ -492,6 +492,10 @@ class DiscardPlan(Model):
 
 def _unknown(detail: str) -> ReconcileResult:
     return ReconcileResult(status=ReconcileStatus.UNKNOWN, detail=detail)
+
+
+def _scan_unknown() -> ReconcileResult:
+    return _unknown("a folder scan was incomplete")
 
 
 def _change_warnings(merged: bool, preserved: bool | None) -> tuple[str, ...]:

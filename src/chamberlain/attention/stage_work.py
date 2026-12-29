@@ -9,11 +9,10 @@ through `handled`). A stage that is asked to finish with offered items undecided
 after that they roll into the report stage. Nothing here queues a turn.
 """
 
-import logging
 from collections.abc import Callable
 
 from chamberlain.app.context import Context, Result
-from chamberlain.attention import repo, tick
+from chamberlain.attention import log, repo, tick
 from chamberlain.attention.models import EventRow
 from chamberlain.attention.work import work_item
 from chamberlain.domain.events import NOT_AGENT_HANDLEABLE
@@ -27,8 +26,6 @@ from chamberlain.schema.safelog import log_failure
 from chamberlain.schema.tools import NextResponse
 from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
-
-log = logging.getLogger("chamberlain.attention")
 
 NOTE_MAX = 400
 _NOT_TRACKED = st.BOOKKEEPING | {kind.value for kind in NOT_AGENT_HANDLEABLE}
@@ -155,9 +152,7 @@ def next_staged(
                 session=shown,
                 stage=entry.stage,
                 stage_complete=False,
-                stage_note=f"{left} message(s) shown to you still have no decision."
-                if left
-                else None,
+                stage_note=digest.undecided(left) if left else None,
                 digest=lead,
             ),
             limit,

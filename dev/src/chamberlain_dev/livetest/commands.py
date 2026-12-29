@@ -1,4 +1,4 @@
-"""The `chamberlain live-test` command: run, grant, sweep, report.
+"""The `chamberlain live-test` command: run, sweep, report.
 
 Contract: docs/live-test.md. This is the only place that builds the real environment. The
 surface (`surface/cli.py`) calls `main` and prints what it returns.
@@ -20,7 +20,6 @@ from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.surface.viewer import presence
 from chamberlain.wiring.startup import open_app
 from chamberlain.writes.repo import get_grant, owner_addresses
-from chamberlain_dev.livetest.authority import start_standing_proposals
 from chamberlain_dev.livetest.config import LiveTestConfig, load_live_test
 from chamberlain_dev.livetest.env import (
     Environment,
@@ -33,8 +32,6 @@ from chamberlain_dev.livetest.runner import (
     NOT_RUN_YET,
     RunOptions,
     execute,
-    make_run_id,
-    open_lab,
     retry_ids,
 )
 from chamberlain_dev.livetest.sweep import sweep
@@ -128,7 +125,7 @@ def _disabled() -> ChamberlainError:
         ErrorCode.CONFIG_INVALID,
         "Live test is switched off.",
         fix="Set live_test.enabled: true and list the sources in config/connections.yaml "
-        "(see docs/configuration.md), then run `chamberlain live-test grant`.",
+        "(see docs/configuration.md).",
     )
 
 
@@ -175,13 +172,9 @@ def _dispatch(
     out: TextIO,
     as_json: bool,
 ) -> int:
-    if action == "grant":
-        return _grant(app, env, config, options, out)
     if action == "sweep":
         result = sweep(app, env, config, options)
         out.write("\n".join(result.lines()) + "\n")
-        if result.stopped:
-            return EXIT_STOPPED
         return EXIT_FAILED if result.problems else EXIT_OK
     if options.retry_from is not None:
         earlier = _find_report(data_root, options.retry_from)
@@ -219,26 +212,6 @@ def _dispatch(
     if report.stopped:
         return EXIT_STOPPED
     return EXIT_FAILED if report.score.failed else EXIT_OK
-
-
-def _grant(
-    app: App, env: Environment, config: LiveTestConfig, options: RunOptions, out: TextIO
-) -> int:
-    lab = open_lab(app, env, config, make_run_id(env, options), options)
-    states = start_standing_proposals(lab, list(config.mail))
-    waiting = 0
-    for state in states:
-        if state.state == "active":
-            out.write(f"{state.source}: already confirmed.\n")
-        else:
-            waiting += 1
-            out.write(f"{state.source}: waiting for you ({state.handle}).\n")
-    if waiting:
-        out.write(
-            "\nOpen the viewer (`chamberlain viewer`), read each live-test grant and confirm it "
-            "once. This command never confirms anything itself.\n"
-        )
-    return EXIT_OK
 
 
 def _find_report(data_root: Path, run_id: str) -> RunReport | None:

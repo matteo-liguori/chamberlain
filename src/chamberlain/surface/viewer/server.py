@@ -12,7 +12,6 @@ that made them.
 
 import contextlib
 import socket
-import socketserver
 import sys
 import time
 from collections.abc import Callable
@@ -22,9 +21,10 @@ from typing import Any, TextIO
 from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 
 from chamberlain.app.core import App
-from chamberlain.connections import load_connections
+from chamberlain.connections.load import load_connections
 from chamberlain.connectors.thunderbird.native_host import private_directory
 from chamberlain.dataroot import refuse_inside_checkout
+from chamberlain.loopback import QuickServer
 from chamberlain.ports.clock import Clock
 from chamberlain.safety.approvals import TOKEN_FILE, create_token, resume_token
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
@@ -55,9 +55,7 @@ AppFactory = Callable[[], App]
 Opener = Callable[[str], object]
 
 
-class _Server(WSGIServer):
-    """Binds without the reverse-DNS lookup `HTTPServer.server_bind` does (slow on Windows)."""
-
+class _Server(QuickServer, WSGIServer):
     allow_reuse_address = sys.platform != "win32"
     """On Windows it would let a second viewer take the fixed port while the first still serves
     it, and each request would reach either one."""
@@ -68,10 +66,7 @@ class _Server(WSGIServer):
     activity: Activity | None = None
 
     def server_bind(self) -> None:
-        socketserver.TCPServer.server_bind(self)
-        host, port = self.server_address[:2]
-        self.server_name = str(host)
-        self.server_port = int(port)
+        super().server_bind()
         self.setup_environ()
 
     def service_actions(self) -> None:
@@ -281,7 +276,7 @@ def launch(
     With `viewer.tailnet_name` set the viewer also answers to that name (for paired devices) and
     listens on `viewer.tailnet_port` unless given a port. It still binds 127.0.0.1 only.
 
-    The app is built by `connections.open_app`, so the viewer runs on the configured write
+    The app is built by `wiring.startup.open_app`, so the viewer runs on the configured write
     policy, schedules and update check. Without `policy` the profile's own is used.
     """
     refuse_inside_checkout(data_root)

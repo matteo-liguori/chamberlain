@@ -17,7 +17,7 @@ from chamberlain.memory.complex_cards import ComplexCards
 from chamberlain.memory.facts import forget_fact, keep_fact
 from chamberlain.memory.find import find
 from chamberlain.memory.labels import forget_pair, keep_label, keep_pair
-from chamberlain.memory.reading import open_handle
+from chamberlain.memory.reading import fetch_attachment, open_handle
 from chamberlain.review.findings import keep_finding
 from chamberlain.schema.base import ToolName
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
@@ -138,11 +138,7 @@ def _artifact_source(
     if request.attachment is None:
         message = port.read(source, locator)
         return message.body_text.encode(), ArtifactKind.MAIL_BODY, None, "text/plain"
-    attachment = port.attachment(source, locator, request.attachment)
-    if sha256_bytes(attachment.data) != attachment.sha256:
-        raise ChamberlainError(
-            ErrorCode.ARTIFACT_HASH_MISMATCH, "The attachment did not match its hash."
-        )
+    attachment = fetch_attachment(port, source, locator, request.attachment)
     return (
         attachment.data,
         ArtifactKind.ATTACHMENT,
@@ -193,6 +189,15 @@ def forget(ctx: Context, request: ForgetRequest) -> Result:
 
 
 # --- card ------------------------------------------------------------------------------------
+
+
+def _empty_update(field: str) -> ChamberlainError:
+    return ChamberlainError(
+        ErrorCode.REQUEST_INVALID,
+        "An update names at least one field.",
+        fix=f"Give the fields to replace in {field}.",
+        field=field,
+    )
 
 
 def _need[T](value: T | None) -> T:
@@ -316,12 +321,7 @@ def card(ctx: Context, request: CardRequest) -> Result:
             )
         case CardOp.UPDATE:
             if not fields and not set_review:
-                raise ChamberlainError(
-                    ErrorCode.REQUEST_INVALID,
-                    "An update names at least one field.",
-                    fix="Give the fields to replace in fields.",
-                    field="fields",
-                )
+                raise _empty_update("fields")
             view = service.update(
                 _need(request.card),
                 request.expected_version,
@@ -359,12 +359,7 @@ def card(ctx: Context, request: CardRequest) -> Result:
             )
         case CardOp.UPDATE_ACTION:
             if action_fields is None or not action_fields.model_fields_set:
-                raise ChamberlainError(
-                    ErrorCode.REQUEST_INVALID,
-                    "An update names at least one field.",
-                    fix="Give the fields to replace in action_fields.",
-                    field="action_fields",
-                )
+                raise _empty_update("action_fields")
             asked = action_fields.ask
             view = service.update_action(
                 _need(request.action),

@@ -2,14 +2,16 @@
 """Fixtures for the attention tests: a seeded store and an app with the attention hooks."""
 
 import sqlite3
+from dataclasses import replace
 from datetime import timedelta
 
 import pytest
 
-from chamberlain.app.context import Context
+from chamberlain.app.context import Context, SourceRouter
 from chamberlain.app.core import App
 from chamberlain.attention.handlers import HANDLERS, HOOKS
 from chamberlain.ports.clock import ManualClock
+from chamberlain_dev.fakes import FakeProvider
 
 SHA = "a" * 64
 
@@ -120,6 +122,19 @@ def seed(ctx: Context, clock: ManualClock) -> Seed:
     for source in ("mail:test", "calendar:test", "contacts:test"):
         s.source(source)
     return s
+
+
+@pytest.fixture
+def two_calendars(ctx: Context, seed: Seed, fake: FakeProvider) -> Context:
+    """`ctx` with a second calendar beside `calendar:test`."""
+    fake.calendar.add_source("calendar:second")
+    seed.source("calendar:second")
+    sources = SourceRouter(
+        mail=ctx.sources.mail,
+        calendar={"calendar:test": fake.calendar, "calendar:second": fake.calendar},
+        contacts=ctx.sources.contacts,
+    )
+    return replace(ctx, sources=sources)
 
 
 @pytest.fixture

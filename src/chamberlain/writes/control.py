@@ -50,6 +50,20 @@ def close_ask(db: sqlite3.Connection, clock: Clock, grant: GrantRow) -> None:
             CardService(db, clock).finish_action(grant.action, None, "Draft withdrawn.")
 
 
+def require_operation(db: sqlite3.Connection, handle: str) -> OperationRow:
+    op = repo.get_operation(db, handle)
+    if op is None:
+        raise ChamberlainError(ErrorCode.REQUEST_UNKNOWN_HANDLE, "There is no such operation.")
+    return op
+
+
+def needs_reconcile(handle: str) -> ChamberlainError:
+    return ChamberlainError(
+        ErrorCode.OPERATION_NEEDS_RECONCILE,
+        f"Operation {handle} may have happened. Call reconcile; never send again.",
+    )
+
+
 def cancel_operation(
     db: sqlite3.Connection,
     clock: Clock,
@@ -61,9 +75,7 @@ def cancel_operation(
     artifacts: ArtifactService,
 ) -> OperationRow:
     """`proposed | authorised -> cancelled`; a waiting proposal is withdrawn with it."""
-    op = repo.get_operation(db, handle)
-    if op is None:
-        raise ChamberlainError(ErrorCode.REQUEST_UNKNOWN_HANDLE, "There is no such operation.")
+    op = require_operation(db, handle)
     if op.state in TERMINAL_STATES:
         if op.state is OperationState.CANCELLED:
             return op
@@ -71,10 +83,7 @@ def cancel_operation(
             ErrorCode.OPERATION_ALREADY_SETTLED, f"Operation {handle} is already finished."
         )
     if op.state in MAY_HAVE_HAPPENED_STATES:
-        raise ChamberlainError(
-            ErrorCode.OPERATION_NEEDS_RECONCILE,
-            f"Operation {handle} may have happened. Call reconcile; never send again.",
-        )
+        raise needs_reconcile(handle)
     moved = move_operation(
         db,
         clock,

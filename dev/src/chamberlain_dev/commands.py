@@ -17,9 +17,7 @@ from chamberlain_dev.scenarios.commands import COMMANDS as SCENARIOS
 
 
 def _live_test_arguments(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument(
-        "action", nargs="?", choices=["run", "grant", "sweep", "report"], default="run"
-    )
+    parser.add_argument("action", nargs="?", choices=["run", "sweep", "report"], default="run")
     parser.add_argument("--only", action="append", default=[], help="only scenarios matching this")
     parser.add_argument("--skip", action="append", default=[], help="leave out scenarios matching")
     parser.add_argument("--keep", action="store_true", help="leave the test items in place")

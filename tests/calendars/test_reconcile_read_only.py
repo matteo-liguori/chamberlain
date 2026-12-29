@@ -8,7 +8,6 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from cal_bridge import FakeCalendarBridge
 from cal_owl_rig import OwlRig
 from cal_radicale import RadicaleServer
 from cal_rigs import CalDavRig, GoogleRig
@@ -22,6 +21,7 @@ from chamberlain.domain.intents import CalendarCreate
 from chamberlain.domain.operations import DispatchOutcome, ReconcileStatus
 from chamberlain.ports.clock import ManualClock
 from chamberlain_dev.fakes.world import Fault
+from support.cal_bridge import FakeCalendarBridge
 from support.rigs import CalendarRig
 
 START = datetime(2027, 3, 1, 10, 0, tzinfo=UTC)

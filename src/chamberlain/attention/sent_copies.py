@@ -5,12 +5,12 @@ one too. Two copies with one Message-ID in the recent Sent listing suggest `sent
 The check reads one page of recent Sent mail per mailbox and changes nothing.
 """
 
-import logging
 from collections import Counter
 from datetime import timedelta
 from typing import Final
 
 from chamberlain.app.context import Context
+from chamberlain.attention import log
 from chamberlain.domain.mail import FolderRole, MailQuery
 from chamberlain.domain.testmark import carries_marker, is_delivery_check
 from chamberlain.schema.safelog import log_failure
@@ -19,7 +19,6 @@ from chamberlain.writes.repo import own_addresses
 
 LOOKBACK: Final = timedelta(days=14)
 PAGE: Final = 100
-log = logging.getLogger("chamberlain.attention")
 
 
 def doubled_sent(ctx: Context, source: str) -> int | None:

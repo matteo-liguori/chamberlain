@@ -11,8 +11,7 @@ from uuid import uuid4
 
 import pytest
 
-from chamberlain.connections import load_connections
-from chamberlain.connections.load import set_agent
+from chamberlain.connections.load import load_connections, set_agent
 from chamberlain.dataroot import AGENTS_DIR
 from chamberlain.memory import layout
 from chamberlain.ports.clock import ManualClock

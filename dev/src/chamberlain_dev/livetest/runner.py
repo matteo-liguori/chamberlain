@@ -1,8 +1,7 @@
-"""The runner: open a session, check authority, run each scenario, clean up, score.
+"""The runner: open a session, run each scenario, clean up, score.
 
-Contract: docs/live-test.md (How a run goes). The runner never confirms a grant. If the
-standing grants are missing or unconfirmed the run stops before any scenario, with the exact
-next step.
+Contract: docs/live-test.md. The runner sends only to the owner's own addresses, which needs no
+approval, and stops before any scenario when a listed address is not one of them.
 """
 
 import queue
@@ -17,7 +16,7 @@ from chamberlain.app.core import App
 from chamberlain.domain.timefmt import ts
 from chamberlain.ports.health import passive_health_checks
 from chamberlain.schema.errors import ChamberlainError
-from chamberlain_dev.livetest.authority import ensure_card, require_grants
+from chamberlain.writes.repo import owner_addresses
 from chamberlain_dev.livetest.catalogue import build_plan
 from chamberlain_dev.livetest.config import LiveTestConfig
 from chamberlain_dev.livetest.env import Environment
@@ -27,8 +26,9 @@ from chamberlain_dev.livetest.lab import (
     RunStopped,
     ScenarioFailure,
     ScenarioSkip,
+    text_of,
 )
-from chamberlain_dev.livetest.markers import MARKER, new_run_id
+from chamberlain_dev.livetest.markers import CARD_TITLE, MARKER, new_run_id
 from chamberlain_dev.livetest.model import (
     DEFAULT_WORKERS,
     RunReport,
@@ -70,6 +70,35 @@ class RunOptions:
 
 def make_run_id(env: Environment, options: RunOptions) -> str:
     return options.run_id or new_run_id(env.clock.now(), secrets.token_hex(2))
+
+
+def ensure_card(lab: Lab) -> str:
+    """The persistent test card (found by its exact title, created once)."""
+    found = lab.ok("find", scope="cards", query=CARD_TITLE, limit=10)
+    for hit in found.get("hits", []):
+        if text_of(hit) == CARD_TITLE and str(hit.get("summary", "")).startswith("open"):
+            return str(hit["handle"])
+    created = lab.ok(
+        "card",
+        op="create",
+        fields={
+            "title": CARD_TITLE,
+            "goal": "Holds the marked mail and events of live-test runs. Do not use.",
+            "rules": "Only the live-test command works here.",
+        },
+    )
+    return str(created["card"]["handle"])
+
+
+def require_own_addresses(lab: Lab) -> None:
+    """Stop the run before it sends anything unless every listed address is the owner's own: mail
+    to those needs no approval, mail to any other would wait for a click a run never gives."""
+    own = owner_addresses(lab.app.context.db)
+    if others := sorted(a for a in lab.config.owned_addresses() if a.lower() not in own):
+        raise RunStopped(
+            f"Not one of your own addresses in connections.yaml: {', '.join(others)}. "
+            "The live test only sends to those."
+        )
 
 
 def open_lab(
@@ -172,20 +201,6 @@ def _invitee_mail(item: Planned, config: LiveTestConfig) -> str | None:
     if item.skip or item.spec.id not in _INVITING:
         return None
     return config.calendars[item.target.source].invitee_mail
-
-
-def _used_mail_sources(plan: Sequence[Planned], config: LiveTestConfig) -> list[str]:
-    used: dict[str, None] = {}
-    for item in plan:
-        if item.skip:
-            continue
-        if item.spec.scope in (Scope.MAILBOX, Scope.PAIR):
-            used[item.target.source] = None
-            if item.target.other:
-                used[item.target.other] = None
-        if invitee := _invitee_mail(item, config):
-            used[invitee] = None
-    return list(used)
 
 
 def _start_action(lab: Lab) -> str:
@@ -297,7 +312,7 @@ def _second_chance(lab: Lab, plan: Sequence[Planned]) -> None:
 
 
 def execute(app: App, env: Environment, config: LiveTestConfig, options: RunOptions) -> RunReport:
-    """Plan, check authority, run, clean up and score one run."""
+    """Plan, check the addresses, run, clean up and score one run."""
     sources = app.context.sources
     with passive_health_checks() if options.dry_run else nullcontext():
         plan = build_plan(config, sources, only=options.only, skip=options.skip)
@@ -335,7 +350,7 @@ def execute(app: App, env: Environment, config: LiveTestConfig, options: RunOpti
     lab = open_lab(app, env, config, run_id, options)
     runnable = [p for p in plan if not p.skip]
     try:
-        require_grants(lab, _used_mail_sources(plan, config))
+        require_own_addresses(lab)
     except RunStopped as stop:
         stopped = report(tuple(_skipped(p) for p in plan))
         return stopped.model_copy(update={"stopped": str(stop)})

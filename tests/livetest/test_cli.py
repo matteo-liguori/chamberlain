@@ -71,22 +71,3 @@ def test_it_is_off_until_switched_on_and_a_dry_run_changes_nothing(tmp_path: Pat
     assert not (tmp_path / "logs").exists()
     code, text = run(tmp_path, "report")
     assert (code, text.startswith("No live-test report")) == (2, True)
-
-
-def test_grant_proposes_once_and_run_stops_until_the_owner_confirms(tmp_path: Path) -> None:
-    write_profile(tmp_path, ENABLED)
-    code, text = run(tmp_path, "run")
-    assert code == 2
-    assert "chamberlain live-test grant" in text
-
-    code, granted = run(tmp_path, "grant")
-    assert code == 0
-    assert "mail:test: waiting for you" in granted
-    assert "never confirms" in granted
-    _, again = run(tmp_path, "grant")
-    assert again.split("(")[1] == granted.split("(")[1]  # the same proposal, not a second one
-
-    code, text = run(tmp_path, "run")
-    assert code == 2
-    assert "waiting for you" in text
-    assert not (tmp_path / "logs" / "live-test").exists()

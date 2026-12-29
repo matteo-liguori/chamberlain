@@ -12,14 +12,15 @@ from typing import cast
 
 from chamberlain.domain.cards import card_size
 from chamberlain.domain.timefmt import parse, ts
+from chamberlain.memory import repo
 from chamberlain.memory.cards import CardService
 from chamberlain.memory.disk import tree_bytes
 from chamberlain.ports.clock import Clock
 from chamberlain.schema.tools import StoredBytesHistory
 from chamberlain.store.db import scalar, table_names
-from chamberlain.store.schema import TABLE_CLASSES, get_state, set_state
+from chamberlain.store.schema import METRICS_HISTORY_KEY, TABLE_CLASSES, get_state, set_state
 
-HISTORY_KEY = "memory.metrics_history"
+HISTORY_KEY = METRICS_HISTORY_KEY
 HISTORY_SLOTS = 30
 SNAPSHOT_INTERVAL_DAYS = 7
 CHECKPOINT_WEEKS = (4, 12, 26)
@@ -56,10 +57,7 @@ def record_snapshot(db: sqlite3.Connection, clock: Clock, data_root: Path, now: 
         if (now - last).days < SNAPSHOT_INTERVAL_DAYS:
             return False
     cards = CardService(db, clock)
-    sizes = [
-        card_size(cards.view(str(row["handle"])))
-        for row in db.execute("SELECT handle FROM cards WHERE state = 'open'")
-    ]
+    sizes = [card_size(cards.view(handle)) for handle in repo.open_card_handles(db)]
     history.append(
         {
             "at": ts(now),

@@ -7,7 +7,7 @@ and a deleted event stays readable as `cancelled`.
 
 import copy
 import json
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from datetime import datetime, timedelta
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -18,6 +18,7 @@ from chamberlain.connectors.google_calendar import mapping
 from chamberlain.domain.recurrence import expand, occurrence_id, parse_occurrence_id
 from chamberlain.ports.clock import ManualClock
 from chamberlain_dev.fakes.world import Fault
+from support.rigs import LateFaults
 
 Json = dict[str, Any]
 PREFIX = "/calendar/v3"
@@ -27,14 +28,19 @@ def _reply(status: int, body: Json | None = None) -> HttpReply:
     return HttpReply(status, {}, json.dumps(body).encode() if body is not None else b"")
 
 
-class FakeGoogleApi:
+def timed(title: str, start: str, end: str, **extra: Any) -> Json:
+    """A timed event as the API takes it."""
+    return {"summary": title, "start": {"dateTime": start}, "end": {"dateTime": end}} | extra
+
+
+class FakeGoogleApi(LateFaults):
     def __init__(
         self,
         clock: ManualClock,
         calendar_id: str = "cal@group.calendar.google.com",
         owner: str = "me@example.test",
     ) -> None:
-        self.clock = clock
+        super().__init__(clock)
         self.calendar_id = calendar_id
         self.owner = owner
         self.params: list[tuple[str, str, dict[str, str]]] = []
@@ -44,23 +50,10 @@ class FakeGoogleApi:
         self.bodies: list[Json] = []
         self.deadline = 30.0
         self._serial = 0
-        self._armed: list[Fault] = []
-        self._late: list[tuple[Any, Callable[[], HttpReply]]] = []
         self.fail_next: dict[str, int] = {}
         """`{method: status}`: answer the next such request with this status, applying nothing."""
 
     # --- test controls --------------------------------------------------------
-
-    def arm(self, fault: Fault) -> None:
-        self._armed.append(fault)
-
-    def advance(self, seconds: float) -> None:
-        self.clock.advance(seconds=seconds)
-        now = self.clock.now()
-        due = [item for item in self._late if item[0] <= now]
-        self._late = [item for item in self._late if item[0] > now]
-        for _, apply in due:
-            apply()
 
     def seed(self, item: Json) -> str:
         self._serial += 1

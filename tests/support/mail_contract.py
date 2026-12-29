@@ -27,7 +27,7 @@ from chamberlain.domain.intents import (
     MailTrash,
 )
 from chamberlain.domain.mail import FolderRole, MailQuery
-from chamberlain.domain.operations import DispatchOutcome, Prepared, ReconcileStatus
+from chamberlain.domain.operations import DispatchOutcome, DispatchResult, Prepared, ReconcileStatus
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from support.rigs import Fault, MailRig
 
@@ -42,6 +42,16 @@ def _handle(rig: MailRig, locator: str) -> str:
 def _need(rig: MailRig, fault: Fault) -> None:
     if not rig.inject(fault):
         pytest.skip(f"this rig cannot inject {fault.value}")
+
+
+def _moved(result: DispatchResult, locator: str) -> str:
+    """Where an applied move or trash put the message: somewhere else."""
+    assert result.outcome is DispatchOutcome.APPLIED
+    assert result.receipt is not None
+    moved_to = result.receipt.items[0].moved_to
+    assert moved_to is not None
+    assert moved_to != locator
+    return moved_to
 
 
 class MailPortContract:
@@ -60,6 +70,14 @@ class MailPortContract:
             }
         )
         return rig.port.prepare(intent, {handle: locator})
+
+    def _move_about_to_meet(self, rig: MailRig, fault: Fault) -> tuple[str, Prepared]:
+        """A seeded message, its prepared move and the fault the dispatch will meet."""
+        message_id = rig.new_message_id()
+        locator = rig.seed(internet_message_id=message_id)
+        prepared = self._prepare_move(rig, locator)
+        _need(rig, fault)
+        return message_id, prepared
 
     def _prepare_send(
         self, rig: MailRig, message_id: str, attachments: tuple[AttachmentRef, ...] = ()
@@ -163,11 +181,7 @@ class MailPortContract:
         message_id = rig.new_message_id()
         locator = rig.seed(internet_message_id=message_id)
         result = rig.port.dispatch(self._prepare_move(rig, locator), "k-move", {})
-        assert result.outcome is DispatchOutcome.APPLIED
-        assert result.receipt is not None
-        moved_to = result.receipt.items[0].moved_to
-        assert moved_to is not None
-        assert moved_to != locator
+        moved_to = _moved(result, locator)
         assert rig.copies(message_id, rig.folder_id(FolderRole.INBOX)) == 0
         assert rig.copies(message_id, rig.filing_folder_id()) == 1
         assert rig.port.resolve(rig.source, moved_to).folder_id == rig.filing_folder_id()
@@ -187,11 +201,7 @@ class MailPortContract:
         handle = _handle(rig, locator)
         intent = MailTrash.model_validate({"source": rig.source, "messages": [handle]})
         result = rig.port.dispatch(rig.port.prepare(intent, {handle: locator}), "k-trash", {})
-        assert result.outcome is DispatchOutcome.APPLIED
-        assert result.receipt is not None
-        moved_to = result.receipt.items[0].moved_to
-        assert moved_to is not None
-        assert moved_to != locator
+        moved_to = _moved(result, locator)
         assert rig.port.resolve(rig.source, moved_to).folder_id == rig.folder_id(FolderRole.TRASH)
         assert rig.copies(message_id, rig.folder_id(FolderRole.TRASH)) == 1
         assert rig.copies(message_id, rig.folder_id(FolderRole.INBOX)) == 0
@@ -287,10 +297,7 @@ class MailPortContract:
     # --- dispatch outcomes and reconcile --------------------------------------
 
     def test_p10_busy_before_the_command_is_not_applied(self, rig: MailRig) -> None:
-        message_id = rig.new_message_id()
-        locator = rig.seed(internet_message_id=message_id)
-        prepared = self._prepare_move(rig, locator)
-        _need(rig, Fault.BUSY_BEFORE_APPLY)
+        message_id, prepared = self._move_about_to_meet(rig, Fault.BUSY_BEFORE_APPLY)
         result = rig.port.dispatch(prepared, "k-busy", {})
         assert result.outcome is DispatchOutcome.NOT_APPLIED
         assert rig.copies(message_id, rig.folder_id(FolderRole.INBOX)) == 1
@@ -298,10 +305,7 @@ class MailPortContract:
     def test_p10_a_lost_response_is_unknown_and_reconcile_finds_the_write(
         self, rig: MailRig
     ) -> None:
-        message_id = rig.new_message_id()
-        locator = rig.seed(internet_message_id=message_id)
-        prepared = self._prepare_move(rig, locator)
-        _need(rig, Fault.LOSE_RESPONSE_AFTER_APPLY)
+        message_id, prepared = self._move_about_to_meet(rig, Fault.LOSE_RESPONSE_AFTER_APPLY)
         result = rig.port.dispatch(prepared, "k-lost", {})
         assert result.outcome is DispatchOutcome.UNKNOWN
         assert result.receipt is None
@@ -310,10 +314,7 @@ class MailPortContract:
         assert rig.copies(message_id, rig.filing_folder_id()) == 1
 
     def test_p12_a_write_that_never_landed_reconciles_as_proven_absent(self, rig: MailRig) -> None:
-        message_id = rig.new_message_id()
-        locator = rig.seed(internet_message_id=message_id)
-        prepared = self._prepare_move(rig, locator)
-        _need(rig, Fault.LOSE_BEFORE_APPLY)
+        message_id, prepared = self._move_about_to_meet(rig, Fault.LOSE_BEFORE_APPLY)
         assert rig.port.dispatch(prepared, "k-never", {}).outcome is DispatchOutcome.UNKNOWN
         settled = rig.port.reconcile(prepared, "k-never")
         assert settled.status is ReconcileStatus.ABSENT
@@ -331,19 +332,13 @@ class MailPortContract:
         assert rig.copies(message_id) == 1
 
     def test_p14_a_move_that_leaves_two_copies_is_not_reported_applied(self, rig: MailRig) -> None:
-        message_id = rig.new_message_id()
-        locator = rig.seed(internet_message_id=message_id)
-        prepared = self._prepare_move(rig, locator)
-        _need(rig, Fault.DUPLICATE_COPY)
+        _, prepared = self._move_about_to_meet(rig, Fault.DUPLICATE_COPY)
         result = rig.port.dispatch(prepared, "k-dup", {})
         assert result.outcome is DispatchOutcome.UNKNOWN
         assert rig.port.reconcile(prepared, "k-dup").status is ReconcileStatus.UNKNOWN
 
     def test_p17_a_slow_dispatch_is_unknown_and_may_land_later(self, rig: MailRig) -> None:
-        message_id = rig.new_message_id()
-        locator = rig.seed(internet_message_id=message_id)
-        prepared = self._prepare_move(rig, locator)
-        _need(rig, Fault.SLOW)
+        message_id, prepared = self._move_about_to_meet(rig, Fault.SLOW)
         assert rig.port.dispatch(prepared, "k-slow", {}).outcome is DispatchOutcome.UNKNOWN
         rig.advance(LATE)
         assert rig.port.reconcile(prepared, "k-slow").status is ReconcileStatus.PRESENT

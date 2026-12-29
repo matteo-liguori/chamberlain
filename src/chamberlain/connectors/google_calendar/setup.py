@@ -30,7 +30,7 @@ from chamberlain.connectors.calendar_support.http import (
 from chamberlain.connectors.calendar_support.secrets import SecretStore, default_store
 from chamberlain.connectors.google_calendar import auth
 from chamberlain.connectors.google_calendar.pages import write_pages
-from chamberlain.dataroot import data_root_arg
+from chamberlain.dataroot import add_data_option, data_root_arg
 from chamberlain.ports.clock import Clock, SystemClock
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
@@ -70,7 +70,7 @@ def list_calendars(
             body=None,
             timeout=30,
         ),
-        partial(calendar_unavailable, message="Google did not answer."),
+        auth.unanswered,
     )
     message = "The calendar list could not be read."
     check_read_status(reply, 200, partial(calendar_unavailable, message=message), message)
@@ -143,7 +143,7 @@ def main(argv: list[str] | None = None, *, say: Say = print) -> int:
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("--data", help="the data root (default: CHAMBERLAIN_DATA)")
+    add_data_option(parser)
     sub = parser.add_subparsers(dest="step", required=True)
     client = sub.add_parser("client", help="save the Desktop client id and secret")
     client.add_argument("--from-json", help="the JSON file downloaded from the console")

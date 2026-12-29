@@ -12,7 +12,7 @@ from chamberlain.domain.timefmt import plus, ts
 from chamberlain.limits import COMPLEX_DECLINE_DAYS
 from chamberlain.memory import repo
 from chamberlain.memory.caps import NORMAL
-from chamberlain.memory.cards import CardService
+from chamberlain.memory.cards import CardService, card_closed
 from chamberlain.ports.clock import Clock
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import transaction
@@ -40,7 +40,7 @@ class ComplexCards:
         if row is None:
             raise ChamberlainError(ErrorCode.REQUEST_UNKNOWN_HANDLE, "No such card.")
         if str(row["state"]) != "open":
-            raise ChamberlainError(ErrorCode.REQUEST_INVALID, "That card is closed.", field="card")
+            raise card_closed()
         now = self._clock.now()
         existing = repo.get(self._db, "complex_cards", card)
         if existing is not None:

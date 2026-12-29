@@ -11,6 +11,7 @@ import base64
 import re
 from typing import Any
 
+from chamberlain.domain.artifacts import OCTET_STREAM
 from chamberlain.domain.mail import Address, AttachmentMeta, Message
 from chamberlain.domain.timefmt import ts
 from chamberlain.limits import VIEWER_ATTACHMENT_MAX_BYTES, VIEWER_MESSAGE_MAX_CHARS
@@ -58,7 +59,7 @@ def attachment(request: Request) -> dict[str, Any]:
         "name": clean_filename(meta.filename),
         "size": len(data),
         "view": "file",
-        "type": "application/octet-stream",
+        "type": OCTET_STREAM,
         "text": None,
         "data": base64.b64encode(data).decode("ascii"),
     }

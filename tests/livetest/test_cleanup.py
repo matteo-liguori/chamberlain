@@ -3,7 +3,6 @@
 from datetime import UTC, datetime
 
 import pytest
-from tests.livetest.conftest import confirm_all
 
 from chamberlain.domain.calendar import EventFields
 from chamberlain.domain.mail import FolderRole
@@ -36,10 +35,6 @@ def live_messages(lab: FakeLab, source: str) -> list[str]:
 
 
 def test_keep_leaves_items_and_sweep_removes_only_marked_mail(lab: FakeLab) -> None:
-    without_grant = sweep(lab.app, lab.env, lab.config, RunOptions())
-    assert "No confirmed live-test grant" in without_grant.stopped
-
-    confirm_all(lab)
     for number, subject in enumerate(LOOKALIKES, start=1):
         lab.provider.mail.add_message(
             FAKE_MAIL_A, internet_message_id=f"<look{number}@example.test>", subject=subject
@@ -66,7 +61,6 @@ def test_keep_leaves_items_and_sweep_removes_only_marked_mail(lab: FakeLab) -> N
 def test_cleanup_confirms_a_late_trash_by_reading_the_same_operation(
     lab: FakeLab, monkeypatch: pytest.MonkeyPatch, already_uncertain: bool
 ) -> None:
-    confirm_all(lab)
     runner = open_lab(lab.app, lab.env, lab.config, OLD_RUN, RunOptions())
     lab.provider.mail.add_message(
         FAKE_MAIL_A,
@@ -108,7 +102,6 @@ def test_cleanup_confirms_a_late_trash_by_reading_the_same_operation(
 
 
 def test_events_are_swept_only_with_approval_and_foreign_ones_never(lab: FakeLab) -> None:
-    confirm_all(lab)
     start = datetime(2026, 1, 7, 10, 0, tzinfo=UTC)
     for title in (f"CHAMBERLAIN LIVE TEST {OLD_RUN} crud x", "Dentist (CHAMBERLAIN LIVE TEST)"):
         lab.provider.calendar.add_event(
@@ -140,7 +133,6 @@ def test_events_are_swept_only_with_approval_and_foreign_ones_never(lab: FakeLab
 
 
 def test_calendar_scenarios_run_only_with_the_owners_setting_or_option(lab: FakeLab) -> None:
-    confirm_all(lab)
     off = lab.config.model_copy(update={"approve_calendar_edits": False})
     skipped = execute(lab.app, lab.env, off, RunOptions(only=("calendar.",)))
     assert all(r.status.value == "skipped" for r in skipped.results)
@@ -156,7 +148,6 @@ def test_calendar_scenarios_run_only_with_the_owners_setting_or_option(lab: Fake
 def test_final_doctor_settles_delayed_trash_only_when_the_provider_can_prove_it(
     lab: FakeLab, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    confirm_all(lab)
     runner = open_lab(lab.app, lab.env, lab.config, OLD_RUN, RunOptions())
     runner.baseline = doctor_states(runner)
     lab.provider.mail.add_message(
@@ -183,20 +174,18 @@ def test_final_doctor_settles_delayed_trash_only_when_the_provider_can_prove_it(
     assert [d.intent_kind.value for d in lab.provider.dispatch_log] == ["mail.trash"]
 
 
-def test_the_invitee_mailbox_of_a_repeating_invite_is_granted_and_audited(lab: FakeLab) -> None:
-    """Both inviting scenarios send mail to the invitee: it needs its grant checked up front,
-    and the leftover and second-chance passes must look in it."""
+def test_the_invitee_mailbox_of_a_repeating_invite_is_audited(lab: FakeLab) -> None:
+    """Both inviting scenarios send mail to the invitee: the leftover and second-chance passes
+    must look in it."""
     from chamberlain_dev.livetest.catalogue import build_plan
     from chamberlain_dev.livetest.fakeworld import FAKE_MAIL_B
-    from chamberlain_dev.livetest.runner import _second_chance, _used_mail_sources, leftover_items  # pyright: ignore[reportPrivateUsage]
+    from chamberlain_dev.livetest.runner import _second_chance, leftover_items  # pyright: ignore[reportPrivateUsage]
 
     plan = build_plan(
         lab.config, lab.app.context.sources, only=("calendar.recurring_invite[calendar:laba]",)
     )
     assert [p.id for p in plan]
-    assert _used_mail_sources(plan, lab.config) == [FAKE_MAIL_B]
 
-    confirm_all(lab)
     runner = open_lab(
         lab.app, lab.env, lab.config, OLD_RUN, RunOptions(approve_calendar_edits=True)
     )

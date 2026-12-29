@@ -33,7 +33,13 @@ from chamberlain.domain.recurrence import describe
 from chamberlain.ports.calendar import CalendarPort
 from chamberlain.ports.mail import MailPort
 from chamberlain.safety.policy import recipients_of
-from chamberlain.schema.errors import ChamberlainError, ErrorCode
+from chamberlain.schema.errors import (
+    RECURRENCE_UNSUPPORTED,
+    ChamberlainError,
+    ErrorCode,
+    no_invitations,
+    too_many_recipients,
+)
 from chamberlain.schema.safelog import log_failure
 from chamberlain.writes import read_state
 from chamberlain.writes.models import OperationRow
@@ -47,8 +53,6 @@ from chamberlain.writes.render import (
 
 log = logging.getLogger("chamberlain.writes")
 ALLOW_DUPLICATE_REF: Final = "_allow_duplicate"
-INVITATIONS_UNSUPPORTED: Final = "invitations-not-supported"
-RECURRENCE_UNSUPPORTED: Final = "recurrence-not-supported"
 
 
 @dataclass(frozen=True)
@@ -122,13 +126,25 @@ def capabilities(ctx: Context, source: str, kind: IntentKind) -> CapabilitySet:
     return port_for(ctx, source, kind).capabilities(source)
 
 
+def unsupported_write() -> ChamberlainError:
+    return ChamberlainError(ErrorCode.CAPABILITY_UNSUPPORTED, "This source cannot do that write.")
+
+
+def attachment_expired() -> ChamberlainError:
+    return ChamberlainError(ErrorCode.ARTIFACT_EXPIRED, "An attachment has expired.")
+
+
+def hash_mismatch() -> ChamberlainError:
+    return ChamberlainError(
+        ErrorCode.ARTIFACT_HASH_MISMATCH, "An attachment does not match its hash."
+    )
+
+
 def require_write(caps: CapabilitySet, kind: IntentKind) -> Capability:
     name = KINDS[kind].capability
     found = caps.get(name) if name is not None else None
     if found is None:
-        raise ChamberlainError(
-            ErrorCode.CAPABILITY_UNSUPPORTED, "This source cannot do that write."
-        )
+        raise unsupported_write()
     return found
 
 
@@ -342,11 +358,8 @@ def _check_calendar_features(caps: CapabilitySet, intent: WriteIntent, located: 
         or (event and event.attendees)
     )
     if invites and caps.get(CapabilityName.CALENDAR_INVITE) is None:
-        raise ChamberlainError(
-            ErrorCode.CAPABILITY_UNSUPPORTED,
-            "This calendar cannot send or answer invitations.",
-            fix="Use a calendar that can, or write the event without other people.",
-            detail=INVITATIONS_UNSUPPORTED,
+        raise no_invitations(
+            fix="Use a calendar that can, or write the event without other people."
         )
     scope = intent.scope if isinstance(intent, CalendarUpdate | CalendarDelete) else None
     if isinstance(intent, CalendarCreate) and intent.event.recurrence is not None:
@@ -372,15 +385,13 @@ def _check_limits(ctx: Context, intent: WriteIntent, capability: Capability) -> 
     limits = capability.limits
     most = limits.get("max_recipients")
     if most is not None and len(recipients_of(intent)) > most:
-        raise ChamberlainError(ErrorCode.REQUEST_TOO_LARGE, "Too many recipients.")
+        raise too_many_recipients()
     biggest = limits.get("max_attachment_bytes")
     for attachment in attachments_of(intent):
         info = ctx.services.artifacts.info(attachment.artifact)
         if not info.live:
-            raise ChamberlainError(ErrorCode.ARTIFACT_EXPIRED, "An attachment has expired.")
+            raise attachment_expired()
         if info.sha256 != attachment.sha256:
-            raise ChamberlainError(
-                ErrorCode.ARTIFACT_HASH_MISMATCH, "An attachment does not match its hash."
-            )
+            raise hash_mismatch()
         if biggest is not None and info.size > biggest:
             raise ChamberlainError(ErrorCode.REQUEST_TOO_LARGE, "An attachment is too big.")

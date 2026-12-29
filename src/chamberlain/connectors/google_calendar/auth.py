@@ -9,13 +9,12 @@ import base64
 import hashlib
 import json
 import secrets
-import socketserver
 import threading
 import urllib.parse
 from collections.abc import Callable, Mapping
 from datetime import datetime, timedelta
 from functools import partial
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler
 from typing import Final, cast
 
 from chamberlain.connectors.calendar_support.http import (
@@ -25,6 +24,7 @@ from chamberlain.connectors.calendar_support.http import (
     read_http,
 )
 from chamberlain.connectors.calendar_support.secrets import SecretReader, SecretStore
+from chamberlain.loopback import QuickServer
 from chamberlain.ports.clock import Clock
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
@@ -33,22 +33,13 @@ AUTH_URI: Final = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URI: Final = "https://oauth2.googleapis.com/token"
 SERVICE: Final = "chamberlain.google"
 CLIENT_NAME: Final = "client"
+CLIENT_ID_SUFFIX: Final = ".apps.googleusercontent.com"
 ACCOUNTS_NAME: Final = "accounts"
 _REFRESH_MARGIN = timedelta(seconds=60)
+unanswered = partial(calendar_unavailable, message="Google did not answer.")
 
 TokenPost = Callable[[str, Mapping[str, str]], dict[str, object]]
 """Posts form fields to a token endpoint and returns the JSON answer."""
-
-
-class _LoopbackServer(HTTPServer):
-    """Binds without the host-name lookup `HTTPServer.server_bind` does, which can take half a
-    minute on a Mac whose DNS is slow, before the sign-in link is shown."""
-
-    def server_bind(self) -> None:
-        socketserver.TCPServer.server_bind(self)
-        host, port = self.server_address[:2]
-        self.server_name = str(host)
-        self.server_port = int(port)
 
 
 class AuthorisationFailed(Exception):
@@ -69,10 +60,10 @@ def load_client(store: SecretReader) -> tuple[str, str]:
 
 def save_client(store: SecretStore, client_id: str, client_secret: str) -> None:
     client_id, client_secret = client_id.strip(), client_secret.strip()
-    if not client_id.endswith(".apps.googleusercontent.com"):
+    if not client_id.endswith(CLIENT_ID_SUFFIX):
         raise ChamberlainError(
             ErrorCode.REQUEST_INVALID,
-            "The client id should end with .apps.googleusercontent.com.",
+            f"The client id should end with {CLIENT_ID_SUFFIX}.",
             field="client_id",
         )
     if not client_secret:
@@ -142,7 +133,7 @@ def post_form(
             body=body,
             timeout=30,
         ),
-        partial(calendar_unavailable, message="Google did not answer."),
+        unanswered,
     )
     if 400 <= reply.status < 500:
         answer = reply.body[:200].decode("utf-8", "replace")
@@ -222,7 +213,7 @@ def authorize(
         def log_message(self, format: str, *args: object) -> None:
             return None
 
-    server = _LoopbackServer(("127.0.0.1", 0), Handler)
+    server = QuickServer(("127.0.0.1", 0), Handler)
     port = int(server.server_address[1])
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()

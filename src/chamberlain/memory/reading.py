@@ -412,8 +412,8 @@ def _attachment_text(
     if meta.size > ATTACHMENT_TEXT_MAX_BYTES:
         raise ChamberlainError(
             ErrorCode.REQUEST_TOO_LARGE,
-            "That attachment is too large to read as text.",
-            fix="Keep it as an artifact, then open it with part file and lease true.",
+            attachment_text.TOO_LARGE,
+            fix=f"{attachment_text.KEEP_AS_FILE}.",
             field="attachment",
         )
     got = fetch_attachment(port, source, locator, meta.id)

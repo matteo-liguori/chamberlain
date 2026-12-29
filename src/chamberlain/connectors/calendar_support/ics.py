@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 import icalendar
 
 from chamberlain.connectors.calendar_support.fields import clean_one, clip_fields, event_status
+from chamberlain.connectors.calendar_support.port import not_an_invitation
 from chamberlain.connectors.calendar_support.rrule import format_rrule, parse_rrule
 from chamberlain.domain.calendar import (
     CalendarEvent,
@@ -27,7 +28,7 @@ from chamberlain.domain.canonical import sha256_text
 from chamberlain.domain.recurrence import instance_locator as instance_locator
 from chamberlain.domain.recurrence import occurrence_id, parse_occurrence_id
 from chamberlain.domain.recurrence import split_locator as split_locator
-from chamberlain.schema.errors import ChamberlainError, ErrorCode
+from chamberlain.schema.errors import INVITATIONS_UNSUPPORTED, ChamberlainError, ErrorCode
 
 Calendar: Any = icalendar.Calendar
 Event: Any = icalendar.Event
@@ -239,6 +240,11 @@ def parse_events(text: str) -> list[ParsedEvent]:
     return [_parse_component(c) for c in _components(text)]
 
 
+def _master_of(calendar: Any) -> Any:
+    """The one event of a resource that is not an override of a single occurrence."""
+    return _one_master([c for c in calendar.walk("VEVENT") if c.get("RECURRENCE-ID") is None])
+
+
 def _one_master[T](masters: list[T]) -> T:
     if len(masters) != 1:
         raise ChamberlainError(
@@ -252,15 +258,6 @@ def master_of(text: str) -> ParsedEvent:
     return _one_master([e for e in parse_events(text) if e.recurrence_id is None])
 
 
-def no_invitations() -> ChamberlainError:
-    """The clean refusal of a write that would reach other people, for a connector that cannot."""
-    return ChamberlainError(
-        ErrorCode.CAPABILITY_UNSUPPORTED,
-        "This calendar cannot send or answer invitations.",
-        detail="invitations-not-supported",
-    )
-
-
 def refuse_invitations(parsed: ParsedEvent | None, wanted: EventFields | None = None) -> None:
     """Nothing here sends invitations, so events with other people are never written."""
     if (parsed is not None and (parsed.fields.attendees or parsed.organiser)) or (
@@ -269,7 +266,7 @@ def refuse_invitations(parsed: ParsedEvent | None, wanted: EventFields | None = 
         raise ChamberlainError(
             ErrorCode.CAPABILITY_UNSUPPORTED,
             "Events with attendees cannot be written by this connector.",
-            detail="invitations-not-supported",
+            detail=INVITATIONS_UNSUPPORTED,
         )
 
 
@@ -372,7 +369,7 @@ def apply_fields(
     keep their answers, unless the time changed (RFC 5546: a new time asks everyone again).
     """
     calendar = Calendar.from_ical(text)
-    event: Any = _one_master([c for c in calendar.walk("VEVENT") if c.get("RECURRENCE-ID") is None])
+    event = _master_of(calendar)
     current = _parse_component(event)
     moved = (current.fields.start, current.fields.end, current.fields.all_day) != (
         fields.start,
@@ -484,16 +481,14 @@ def apply_answer(text: str, address: str, partstat: str, now: datetime) -> str:
     """The resource with only `address`'s PARTSTAT changed. SEQUENCE stays: it is the
     organiser's counter, and an invitee must never move it."""
     calendar = Calendar.from_ical(text)
-    event: Any = _one_master([c for c in calendar.walk("VEVENT") if c.get("RECURRENCE-ID") is None])
+    event = _master_of(calendar)
     changed = False
     for entry in _list(event, "ATTENDEE"):
         if cal_address(entry) == address:
             entry.params["PARTSTAT"] = partstat
             changed = True
     if not changed:
-        raise ChamberlainError(
-            ErrorCode.REQUEST_INVALID, "That event is not an invitation to this calendar."
-        )
+        raise not_an_invitation()
     event.pop("DTSTAMP", None)
     event.add("dtstamp", now.astimezone(UTC))
     return calendar.to_ical().decode("utf-8")

@@ -1,10 +1,9 @@
 """Google invitations: insert with sendUpdates, change, cancel and answer (W-33 to W-36)."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 import pytest
-from cal_fake_google import FakeGoogleApi
-from cal_helpers import prepare_answer
+from cal_fake_google import FakeGoogleApi, timed
 from test_google_contract import build
 
 from chamberlain.connectors.google_calendar.calendar import GoogleCalendar, event_id_for
@@ -15,13 +14,12 @@ from chamberlain.domain.intents import (
     CalendarDelete,
     CalendarUpdate,
 )
-from chamberlain.domain.operations import DispatchOutcome, Prepared, ReconcileStatus
+from chamberlain.domain.operations import DispatchOutcome, DispatchResult, Prepared, ReconcileStatus
 from chamberlain.ports.clock import ManualClock
 from chamberlain.schema.errors import ChamberlainError
 from chamberlain_dev.fakes.world import Fault
+from support.calendar_events import SOURCE, START, create_invitation, prepare_answer
 
-SOURCE = "calendar:test"
-START = datetime(2027, 3, 1, 10, 0, tzinfo=UTC)
 GUEST = "guest@example.test"
 World = tuple[GoogleCalendar, FakeGoogleApi, ManualClock]
 
@@ -40,12 +38,16 @@ def world() -> World:
 
 
 def invite(port: GoogleCalendar, uid: str, *guests: str) -> tuple[Prepared, str]:
-    prepared = port.prepare(CalendarCreate(source=SOURCE, event=fields(*guests), uid=uid), {})
-    result = port.dispatch(prepared, "k-" + uid)
-    assert result.outcome is DispatchOutcome.APPLIED, result.detail
-    assert result.receipt is not None
-    assert result.receipt.locator is not None
-    return prepared, result.receipt.locator
+    return create_invitation(port, uid, fields(*guests))
+
+
+def delete(port: GoogleCalendar, locator: str, key: str) -> DispatchResult:
+    handle = ref_handle(HandleKind.CALENDAR_EVENT, SOURCE, locator)
+    etag = port.read(SOURCE, locator).etag
+    prepared = port.prepare(
+        CalendarDelete(source=SOURCE, event_ref=handle, expected_etag=etag), {handle: locator}
+    )
+    return port.dispatch(prepared, key)
 
 
 def mutations(api: FakeGoogleApi) -> list[tuple[str, str, dict[str, str]]]:
@@ -149,12 +151,7 @@ def test_w33_removing_every_guest_drops_the_attendee_list(world: World) -> None:
 def test_w33_cancelling_an_invitation_sends_the_cancellation(world: World) -> None:
     port, api, _ = world
     _, locator = invite(port, "uid-five@t", GUEST)
-    handle = ref_handle(HandleKind.CALENDAR_EVENT, SOURCE, locator)
-    etag = port.read(SOURCE, locator).etag
-    prepared = port.prepare(
-        CalendarDelete(source=SOURCE, event_ref=handle, expected_etag=etag), {handle: locator}
-    )
-    assert port.dispatch(prepared, "k-del").outcome is DispatchOutcome.APPLIED
+    assert delete(port, locator, "k-del").outcome is DispatchOutcome.APPLIED
     assert mutations(api)[-1] == (
         "DELETE",
         f"/calendar/v3/calendars/{api.calendar_id}/events/{locator}",
@@ -164,35 +161,24 @@ def test_w33_cancelling_an_invitation_sends_the_cancellation(world: World) -> No
 
 def test_w33_an_event_without_guests_is_deleted_without_notifying(world: World) -> None:
     port, api, _ = world
-    locator = api.seed(
-        {
-            "summary": "Solo",
-            "start": {"dateTime": "2027-03-01T10:00:00Z"},
-            "end": {"dateTime": "2027-03-01T11:00:00Z"},
-        }
-    )
-    handle = ref_handle(HandleKind.CALENDAR_EVENT, SOURCE, locator)
-    etag = port.read(SOURCE, locator).etag
-    prepared = port.prepare(
-        CalendarDelete(source=SOURCE, event_ref=handle, expected_etag=etag), {handle: locator}
-    )
-    port.dispatch(prepared, "k")
+    locator = api.seed(timed("Solo", "2027-03-01T10:00:00Z", "2027-03-01T11:00:00Z"))
+    delete(port, locator, "k")
     assert mutations(api)[-1][2] == {}
 
 
 def seed_received(api: FakeGoogleApi, status: str = "needsAction") -> str:
     return api.seed(
-        {
-            "summary": "Planning",
-            "start": {"dateTime": "2027-03-01T10:00:00Z"},
-            "end": {"dateTime": "2027-03-01T11:00:00Z"},
-            "organizer": {"email": "Boss@Example.test"},
-            "attendees": [
+        timed(
+            "Planning",
+            "2027-03-01T10:00:00Z",
+            "2027-03-01T11:00:00Z",
+            organizer={"email": "Boss@Example.test"},
+            attendees=[
                 {"email": "boss@example.test", "organizer": True, "responseStatus": "accepted"},
                 {"email": "peer@example.test", "responseStatus": "needsAction", "comment": "hi"},
                 {"email": api.owner, "self": True, "responseStatus": status},
             ],
-        }
+        )
     )
 
 

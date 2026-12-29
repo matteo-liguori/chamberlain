@@ -21,6 +21,8 @@ from chamberlain.attention.models import (
 from chamberlain.domain.capabilities import HealthState
 from chamberlain.domain.events import EventKind, EventState
 from chamberlain.domain.mail import message_key
+from chamberlain.memory.repo import OPEN_SESSIONS_SEEN, SEEN_WITH_CARD
+from chamberlain.runs.repo import SESSIONS_WITH_RUNS
 from chamberlain.store.db import (
     chunked,
     exists,
@@ -32,6 +34,15 @@ from chamberlain.store.db import (
     upsert,
 )
 
+_FOLDER_COLUMNS = "folder_id, name, role, synced_at, attempted_at, failure, catchup_from"
+_ROTATION_OF = "kind = 'card.rotation_due' AND subject = ?"
+_ROTATION_WAITING = f"{_ROTATION_OF} AND state IN ('new', 'delivered')"
+_UNSEEN = (
+    "FROM events WHERE state IN ('new', 'delivered') "
+    "AND (delivered_to IS NULL OR delivered_to <> ?)"
+)
+"""Live events a session has not been shown."""
+_PENDING_OF_SOURCE = "source_id = ? AND sent = ? AND triaged = 0 AND deferred = 0"
 _EVENT_COLUMNS = (
     "handle, kind, subject, dedupe_key, priority, summary, attrs_json, state, detected_at, "
     "delivered_at, delivered_to, closed_at, quiet_until"
@@ -101,9 +112,7 @@ def active_sessions(db: sqlite3.Connection, agent: str, purpose: str) -> list[Se
 
 
 def idle_sessions(db: sqlite3.Connection, before: str) -> list[str]:
-    rows = db.execute(
-        "SELECT handle FROM sessions WHERE ended_at IS NULL AND last_seen_at < ?", (before,)
-    )
+    rows = db.execute(f"{OPEN_SESSIONS_SEEN} < ?", (before,))
     return [r["handle"] for r in rows]
 
 
@@ -131,7 +140,7 @@ def scheduled_pass_in_progress(db: sqlite3.Connection) -> bool:
     return exists(
         db,
         "SELECT 1 FROM sessions WHERE purpose = 'scheduled' AND ended_at IS NULL "
-        "AND handle NOT IN (SELECT session FROM runs WHERE session IS NOT NULL "
+        f"AND handle NOT IN ({SESSIONS_WITH_RUNS} "
         "AND state IN ('finished', 'incomplete', 'missed')) LIMIT 1",
     )
 
@@ -146,19 +155,25 @@ def delivered_versions(db: sqlite3.Connection, session: str) -> dict[tuple[str, 
     return {(r["rule_id"], r["scope_key"]): r["version"] for r in rows}
 
 
+def _delivery(
+    session: str, rule_id: str, version: int, scope_key: str, now: str
+) -> dict[str, object]:
+    return {
+        "session": session,
+        "rule_id": rule_id,
+        "version": version,
+        "scope_key": scope_key,
+        "delivered_at": now,
+    }
+
+
 def record_delivery(
     db: sqlite3.Connection, session: str, rule_id: str, version: int, scope_key: str, now: str
 ) -> None:
     upsert(
         db,
         "guidance_deliveries",
-        {
-            "session": session,
-            "rule_id": rule_id,
-            "version": version,
-            "scope_key": scope_key,
-            "delivered_at": now,
-        },
+        _delivery(session, rule_id, version, scope_key, now),
         key=("session", "rule_id", "scope_key"),
     )
 
@@ -192,13 +207,7 @@ def mark_stage(
     cursor = insert(
         db,
         "guidance_deliveries",
-        {
-            "session": session,
-            "rule_id": rule_id,
-            "version": version,
-            "scope_key": scope,
-            "delivered_at": now,
-        },
+        _delivery(session, rule_id, version, scope, now),
         or_ignore=True,
     )
     return cursor.rowcount == 1
@@ -347,14 +356,12 @@ def expire_rotation_events(db: sqlite3.Connection, cards: Iterable[str], now: st
     """A card that was checked or written no longer waits for its rotation decision."""
     for card in cards:
         db.execute(
-            "UPDATE events SET state = 'expired', closed_at = ? WHERE kind = 'card.rotation_due' "
-            "AND subject = ? AND state IN ('new', 'delivered')",
+            f"UPDATE events SET state = 'expired', closed_at = ? WHERE {_ROTATION_WAITING}",
             (now, card),
         )
         # one the agent had marked handled is gone too, or a resumed pass would offer it again
         db.execute(
-            "DELETE FROM events WHERE kind = 'card.rotation_due' AND subject = ? "
-            "AND state = 'handled'",
+            f"DELETE FROM events WHERE {_ROTATION_OF} AND state = 'handled'",
             (card,),
         )
 
@@ -372,8 +379,7 @@ def rotation_pending(db: sqlite3.Connection, card: str) -> bool:
     """The card has a rotation decision waiting (an event the agent has been offered)."""
     return exists(
         db,
-        "SELECT 1 FROM events WHERE kind = 'card.rotation_due' AND subject = ? "
-        "AND state IN ('new', 'delivered')",
+        f"SELECT 1 FROM events WHERE {_ROTATION_WAITING}",
         (card,),
     )
 
@@ -412,8 +418,7 @@ def candidates(
 ) -> list[EventRow]:
     """Live events this session has not been shown, best first (A-9, A-15)."""
     rows = db.execute(
-        f"SELECT {_EVENT_COLUMNS} FROM events WHERE state IN ('new', 'delivered') "
-        "AND (delivered_to IS NULL OR delivered_to <> ?) AND priority >= ? "
+        f"SELECT {_EVENT_COLUMNS} {_UNSEEN} AND priority >= ? "
         "ORDER BY priority DESC, detected_at, dedupe_key LIMIT ?",
         (session, min_priority, limit),
     )
@@ -423,8 +428,7 @@ def candidates(
 def count_candidates(db: sqlite3.Connection, session: str) -> int:
     return scalar(
         db,
-        "SELECT COUNT(*) FROM events WHERE state IN ('new', 'delivered') "
-        "AND (delivered_to IS NULL OR delivered_to <> ?)",
+        f"SELECT COUNT(*) {_UNSEEN}",
         (session,),
     )
 
@@ -656,7 +660,7 @@ def mail_batches(db: sqlite3.Connection) -> list[MailBatch]:
     rows = db.execute(
         "SELECT s.source_id, COUNT(*), MIN(s.received_at), "
         "COALESCE(SUM(c.handle IS NOT NULL), 0), s.sent "
-        "FROM mail_seen s LEFT JOIN cards c ON c.handle = s.suggested_card AND c.state = 'open' "
+        f"FROM {SEEN_WITH_CARD} "
         "WHERE s.triaged = 0 AND s.deferred = 0 "
         "GROUP BY s.source_id, s.sent ORDER BY s.source_id, s.sent"
     )
@@ -672,7 +676,7 @@ def stamp_delivered(
     """Remember which pending rows a delivered batch actually covered."""
     db.execute(
         "UPDATE mail_seen SET delivered_event = ?, delivered_session = ? "
-        "WHERE source_id = ? AND sent = ? AND triaged = 0 AND deferred = 0 "
+        f"WHERE {_PENDING_OF_SOURCE} "
         "AND (delivered_event IS NULL OR delivered_event = ? OR delivered_event NOT IN "
         "(SELECT handle FROM events WHERE state IN ('new', 'delivered')))",
         (event, session, source, int(sent), event),
@@ -742,7 +746,7 @@ def pending_mail_keys(
     """Still-actionable identities and dates, oldest first to avoid starving old work."""
     rows = db.execute(
         "SELECT message_key, received_at FROM mail_seen "
-        "WHERE source_id = ? AND sent = ? AND triaged = 0 AND deferred = 0 "
+        f"WHERE {_PENDING_OF_SOURCE} "
         "AND (? IS NULL OR received_at >= ?) AND (? IS NULL OR received_at <= ?) "
         "ORDER BY received_at, seq LIMIT ?",
         (source, int(sent), since, since, until, until, limit),
@@ -853,8 +857,7 @@ class SyncFolder:
 
 def sync_folder_rows(db: sqlite3.Connection, source: str) -> list[SyncFolder]:
     rows = db.execute(
-        "SELECT folder_id, name, role, synced_at, attempted_at, failure, catchup_from "
-        "FROM mail_sync_folders WHERE source_id = ? ORDER BY folder_id",
+        f"SELECT {_FOLDER_COLUMNS} FROM mail_sync_folders WHERE source_id = ? ORDER BY folder_id",
         (source,),
     )
     return [SyncFolder(*r) for r in rows]
@@ -915,7 +918,7 @@ def save_sync_state(
 def sync_failures(db: sqlite3.Connection) -> list[tuple[str, SyncFolder]]:
     """Every folder whose last sync did not finish, by source."""
     rows = db.execute(
-        "SELECT source_id, folder_id, name, role, synced_at, attempted_at, failure, "
-        "catchup_from FROM mail_sync_folders WHERE failure <> '' ORDER BY source_id, folder_id"
+        f"SELECT source_id, {_FOLDER_COLUMNS} FROM mail_sync_folders "
+        "WHERE failure <> '' ORDER BY source_id, folder_id"
     )
     return [(r[0], SyncFolder(*r[1:])) for r in rows]

@@ -147,6 +147,14 @@ def _down(
     )
 
 
+def _unreadable_state() -> BridgeFailure:
+    return _down("The bridge state is unreadable.")
+
+
+def _unexpected_answer(fix: str | None = None) -> BridgeFailure:
+    return _down("The bridge answered unexpectedly.", fix=fix)
+
+
 def _refused(answer: Refusal, detail: str = "") -> BridgeFailure:
     message = f"The Thunderbird bridge refused: {answer.code.value}."
     return _down(message, fix=UPDATE_FIX, detail=detail)
@@ -173,7 +181,7 @@ class RuntimeConnector:
                 fix="Start Thunderbird with the Chamberlain add-on installed.",
             ) from None
         if not isinstance(state, dict):
-            raise _down("The bridge state is unreadable.")
+            raise _unreadable_state()
         return cast(dict[str, JsonValue], state)
 
     def token(self) -> str:
@@ -183,7 +191,7 @@ class RuntimeConnector:
         state = self._state()
         port = state.get("port")
         if not isinstance(port, int):
-            raise _down("The bridge state is unreadable.")
+            raise _unreadable_state()
         try:
             connection = socket.create_connection(("127.0.0.1", port), timeout=timeout)
         except OSError as error:
@@ -204,24 +212,24 @@ class Reply:
         """The bytes of one chunked transfer, every chunk hash verified (P-8)."""
         parts = self.chunks.get(name, [])
         if len(parts) != expected:
-            raise _corrupt("chunk count")
+            raise hash_mismatch("chunk count")
         out = bytearray()
         for index, chunk in enumerate(parts):
             try:
                 raw = base64.b64decode(chunk.data, validate=True)
             except ValueError:
-                raise _corrupt("chunk encoding") from None
+                raise hash_mismatch("chunk encoding") from None
             if (
                 chunk.index != index
                 or sha256_bytes(raw) != chunk.sha256
                 or len(raw) > frames.CHUNK_BYTES
             ):
-                raise _corrupt("chunk hash")
+                raise hash_mismatch("chunk hash")
             out.extend(raw)
         return bytes(out)
 
 
-def _corrupt(what: str) -> ChamberlainError:
+def hash_mismatch(what: str = "") -> ChamberlainError:
     return ChamberlainError(
         ErrorCode.ARTIFACT_HASH_MISMATCH,
         "The attachment bytes did not match their hash.",
@@ -279,11 +287,11 @@ class BridgeClient:
         try:
             answer = protocol.parse_frame(raw)
         except ChamberlainError:
-            raise _down("The bridge answered unexpectedly.", fix=UPDATE_FIX) from None
+            raise _unexpected_answer(fix=UPDATE_FIX) from None
         if isinstance(answer, Refusal):
             raise _refused(answer, answer.message)
         if not isinstance(answer, Welcome):
-            raise _down("The bridge answered unexpectedly.")
+            raise _unexpected_answer()
         if answer.v != PROTOCOL_VERSION:
             raise _down(
                 "The Thunderbird add-on is out of date.",
@@ -391,7 +399,7 @@ class BridgeClient:
                 connection.settimeout(remaining)
                 raw = frames.read_frame(connection, frames.LOCAL_LIMIT)
             except ChamberlainError as error:
-                raise lost("The Thunderbird bridge connection failed.", error.detail) from None
+                raise lost(frames.CONNECTION_FAILED, error.detail) from None
             if raw is None:
                 raise lost("The Thunderbird bridge closed the connection.")
             try:

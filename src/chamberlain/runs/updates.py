@@ -10,7 +10,7 @@ the first.
 import logging
 import re
 import subprocess
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
 
@@ -22,7 +22,7 @@ from chamberlain.runs.tuning import TAG_PREFIX, UPDATE_CHECK_EVERY, UPDATE_RETRY
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
-from chamberlain.store.schema import get_state, set_state
+from chamberlain.store.schema import UPDATE_CHECKED_KEY, get_state, set_state
 
 log = logging.getLogger("chamberlain.runs")
 
@@ -38,24 +38,26 @@ FINAL = 3
 _V1_TAG_PREFIX = "harness-update/v"
 
 
+def _version(match: re.Match[str], ranks: Mapping[str, int]) -> Version:
+    major, minor, patch, stage, number = match.groups()
+    rank = FINAL if stage is None else ranks[stage]
+    return (int(major), int(minor), int(patch), rank, int(number or 0))
+
+
 def parse_tag(tag: str, prefix: str = TAG_PREFIX) -> Version | None:
     if not tag.startswith(prefix):
         return None
     match = _TAG.fullmatch(tag[len(prefix) :])
     if match is None:
         return None
-    major, minor, patch, stage, number = match.groups()
-    rank = FINAL if stage is None else _STAGES[stage]
-    return (int(major), int(minor), int(patch), rank, int(number or 0))
+    return _version(match, _STAGES)
 
 
 def parse_installed(version: str) -> Version | None:
     match = _INSTALLED.match(version)
     if match is None:
         return None
-    major, minor, patch, stage, number = match.groups()
-    rank = FINAL if stage is None else _SHORT[stage]
-    return (int(major), int(minor), int(patch), rank, int(number or 0))
+    return _version(match, _SHORT)
 
 
 def newest_after(tags: Sequence[str], installed: str, prefix: str = TAG_PREFIX) -> str | None:
@@ -125,7 +127,7 @@ def release_notes(tag: str, *, cwd: Path | None = None, timeout: float = 8.0) ->
 
 
 def _due(ctx: Context, now: datetime, force: bool) -> bool:
-    last = get_state(ctx.db, "runs.update_checked_at")
+    last = get_state(ctx.db, UPDATE_CHECKED_KEY)
     if force or last is None:
         return True
     return now - parse(last) >= UPDATE_CHECK_EVERY
@@ -147,11 +149,11 @@ def check_for_update(
         log.warning("update check failed")
         with transaction(ctx.db):
             retry = ts(now - UPDATE_CHECK_EVERY + UPDATE_RETRY_AFTER)
-            set_state(ctx.db, ctx.clock, "runs.update_checked_at", retry)
+            set_state(ctx.db, ctx.clock, UPDATE_CHECKED_KEY, retry)
         return recorded_update(ctx)
     with transaction(ctx.db):
         set_state(ctx.db, ctx.clock, "runs.update_tag", tag or "")
-        set_state(ctx.db, ctx.clock, "runs.update_checked_at", stamp(ctx.clock))
+        set_state(ctx.db, ctx.clock, UPDATE_CHECKED_KEY, stamp(ctx.clock))
     return tag
 
 

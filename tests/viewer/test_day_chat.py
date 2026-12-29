@@ -15,23 +15,21 @@ from viewer_rig import Rig
 from chamberlain.memory.cards import CardService
 from chamberlain.ports.clock import Clock
 from chamberlain.surface.agent import app_server
-from chamberlain.surface.agent.codex import CodexAdapter, Thread
+from chamberlain.surface.agent.codex import Thread
 from chamberlain.surface.agent.days import DayChats, manual_marker, morning_marker, registry
 from chamberlain.surface.viewer import chat_api, owner_api
 from chamberlain.surface.viewer.chat_api import ChatAPI
 from chamberlain.surface.viewer.restart import Activity
+from support.codex import RunningCodex
 from support.rollout import message as _message
 from support.rollout import write_rollout
 
 
-class Desktop(CodexAdapter):
+class Desktop(RunningCodex):
     def __init__(self, home: Path) -> None:
         super().__init__(home=home)
         self.sent: list[tuple[str, str]] = []
         self.archived: list[str] = []
-
-    def ensure_app(self) -> bool:
-        return True
 
     def queue(self, thread_id: str, text: str) -> None:
         self.sent.append((thread_id, text))

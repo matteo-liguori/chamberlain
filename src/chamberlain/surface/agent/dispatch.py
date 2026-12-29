@@ -44,12 +44,22 @@ def _day_chat(ctx: Context) -> str:
     return f"{agent_name(ctx.agent)} day chat"
 
 
+def may_be_queued(ctx: Context) -> str:
+    """The start of what the owner or agent reads while a pass's delivery is uncertain."""
+    return f"A pass may already be queued. Check the {_day_chat(ctx)}"
+
+
+def require_enabled(ctx: Context) -> None:
+    if not policy.enabled(ctx):
+        raise _blocked("Codex automations manage passes in this profile.")
+
+
 def _check_available(ctx: Context) -> None:
     if pending := policy.active_dispatch(ctx):
         if pending.state == "uncertain":
             raise ChamberlainError(
                 ErrorCode.OPERATION_UNCERTAIN,
-                f"A pass may already be queued. Check the {_day_chat(ctx)} before continuing.",
+                f"{may_be_queued(ctx)} before continuing.",
             )
         raise _blocked(f"A pass is already queued in the {_day_chat(ctx)}.")
     if scheduled_pass_in_progress(ctx.db):
@@ -365,10 +375,9 @@ def dispatch(
     *,
     allow_private: bool = False,
 ) -> dict[str, str] | None:
-    if not policy.enabled(ctx):
-        if action == "automatic":
-            return None
-        raise _blocked("Codex automations manage passes in this profile.")
+    if action == "automatic" and not policy.enabled(ctx):
+        return None
+    require_enabled(ctx)
 
     def probe() -> bool:
         # A failed probe raises. Only a definite negative before any native queue can switch routes.
@@ -390,8 +399,7 @@ def claim_manual(
 ) -> tuple[Claimed, list[str]]:
     """A manual pass, claimed without touching Codex: a Codex pass takes the Desktop route.
     Hand the prompts to `deliver` (with `check_desktop`) in a worker."""
-    if not policy.enabled(ctx):
-        raise _blocked("Codex automations manage passes in this profile.")
+    require_enabled(ctx)
     claimed = _claim(ctx, days, action, target, lambda: False)
     assert isinstance(claimed, Claimed)
     return claimed, _prompts(claimed)

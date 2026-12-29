@@ -2,7 +2,7 @@
 
 No business logic here.
 
-`main` serves the configured app (`chamberlain.connections.open_app`).
+`main` serves the configured app (`chamberlain.wiring.startup.open_app`).
 
 This is a deliberately small, dependency-free loop (newline-delimited
 JSON-RPC 2.0: `initialize`, `ping`, `tools/list`, `tools/call`). The official
@@ -23,11 +23,16 @@ from typing import Any, BinaryIO, TextIO, cast
 
 import chamberlain
 from chamberlain import __version__
-from chamberlain.dataroot import refuse_inside_checkout
+from chamberlain.connections.agent_setup import MODULE
+from chamberlain.dataroot import DATA_ENV, add_data_option, given_root, refuse_inside_checkout
+from chamberlain.domain.canonical import map_values
 from chamberlain.schema.envelope import error_reply
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.schema.registry import STANDING_PROMPT, TOOLS, ToolSpec
-from chamberlain.surface.runner import DATA_ENV, ToolCaller, configured_caller
+from chamberlain.surface.runner import (
+    ToolCaller,
+    configured_caller,
+)
 
 PROTOCOL_VERSION = "2025-06-18"
 
@@ -59,7 +64,7 @@ def lean_schema(node: Any) -> Any:
     out: dict[str, Any] = {}
     for key, value in cast(dict[str, Any], node).items():
         if key == "properties" and isinstance(value, dict):
-            out[key] = {n: lean_schema(sub) for n, sub in cast(dict[str, Any], value).items()}
+            out[key] = map_values(cast(dict[str, Any], value), lean_schema)
         elif (
             key in ("title", "default")
             or (key == "additionalProperties" and value is False)
@@ -177,9 +182,16 @@ def handle(message: Mapping[str, Any], call_tool: ToolCaller | None) -> dict[str
         envelope = lean_envelope(reply.model_dump(mode="json", exclude_none=True))
         result = _tool_result(envelope, is_error=not reply.ok)
     else:
-        error = {"code": _METHOD_NOT_FOUND, "message": "Method not found"}
-        return {"jsonrpc": "2.0", "id": message["id"], "error": error}
-    return {"jsonrpc": "2.0", "id": message["id"], "result": result}
+        return _error(message["id"], _METHOD_NOT_FOUND, "Method not found")
+    return _result(message["id"], result)
+
+
+def _result(ident: Any, result: Any) -> dict[str, Any]:
+    return {"jsonrpc": "2.0", "id": ident, "result": result}
+
+
+def _error(ident: Any, code: int, message: str) -> dict[str, Any]:
+    return {"jsonrpc": "2.0", "id": ident, "error": {"code": code, "message": message}}
 
 
 _WATCHED = ("*.py", "*.yaml", "*.json", "*.sql")
@@ -244,11 +256,7 @@ Handover = Callable[[bytes, Mapping[str, Any], str | None], int | None]
 def _stale_answer(message: Mapping[str, Any]) -> dict[str, Any]:
     error = ChamberlainError(ErrorCode.INTERNAL_UNEXPECTED, _STALE_MESSAGE, fix=_STALE_FIX)
     envelope = lean_envelope(error_reply(error).model_dump(mode="json", exclude_none=True))
-    return {
-        "jsonrpc": "2.0",
-        "id": message["id"],
-        "result": _tool_result(envelope, is_error=True),
-    }
+    return _result(message["id"], _tool_result(envelope, is_error=True))
 
 
 def serve(
@@ -286,8 +294,7 @@ def serve(
         try:
             message: dict[str, Any] = json.loads(line)
         except ValueError:
-            error = {"code": _PARSE_ERROR, "message": "Parse error"}
-            answer: dict[str, Any] | None = {"jsonrpc": "2.0", "id": None, "error": error}
+            answer: dict[str, Any] | None = _error(None, _PARSE_ERROR, "Parse error")
         else:
             method = message.get("method")
             if method == "initialize":
@@ -325,7 +332,7 @@ def os_handover(data: str) -> Handover:
     ) -> int | None:
         try:
             probe = subprocess.run(
-                [sys.executable, "-c", "import chamberlain.surface.mcp_server"],
+                [sys.executable, "-c", f"import {MODULE}"],
                 capture_output=True,
                 timeout=60,
                 check=False,
@@ -339,7 +346,7 @@ def os_handover(data: str) -> Handover:
                 "session": session,
             }
             child = subprocess.Popen(
-                [sys.executable, "-m", "chamberlain.surface.mcp_server", "--data", data],
+                [sys.executable, "-m", MODULE, "--data", data],
                 stdin=sys.stdin.fileno(),
                 stdout=sys.stdout.fileno(),
                 env={**os.environ, HANDOVER_ENV: json.dumps(state)},
@@ -353,9 +360,9 @@ def os_handover(data: str) -> Handover:
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="chamberlain-mcp", description="Chamberlain MCP server.")
-    parser.add_argument("--data", help=f"data root (default: ${DATA_ENV})")
+    add_data_option(parser)
     args = parser.parse_args(argv)
-    data = args.data or os.environ.get(DATA_ENV)
+    data = given_root(args.data)
     if not data:
         sys.stderr.write(f"No data root: set {DATA_ENV} or pass --data.\n")
         return 2

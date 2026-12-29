@@ -44,7 +44,14 @@ from chamberlain.memory.disk import trim_viewer_profile
 from chamberlain.memory.history import record_snapshot
 from chamberlain.schema.base import Model
 from chamberlain.store.db import scalar, transaction
-from chamberlain.store.schema import get_state, set_state
+from chamberlain.store.schema import (
+    LAST_BACKUP_KEY,
+    LAST_ORPHAN_SCAN_KEY,
+    LAST_SWEEP_KEY,
+    PENDING_DELETIONS_KEY,
+    get_state,
+    set_state,
+)
 
 TOMBSTONE_DAYS = 7
 """How long the row of a deleted artifact stays, so `open` can say it expired."""
@@ -53,10 +60,6 @@ YOUNG_BLOB_MINUTES = 10
 """A blob this fresh may belong to a writer that has not yet inserted its row (M-7)."""
 BACKUP_MIN_GAP = timedelta(hours=20)
 """The rolling backup is taken once a day: not again on the same local day, nor within this."""
-
-
-class SweepCrash(Exception):
-    """Raised by a test hook to simulate the process dying mid-sweep."""
 
 
 def _unlink(path: Path) -> None:
@@ -155,8 +158,8 @@ def sweep(
         if run.hooks.after_rule is not None:
             run.hooks.after_rule(name)
     with transaction(ctx.db):
-        set_state(ctx.db, ctx.clock, "memory.pending_deletions", str(run.failed))
-        set_state(ctx.db, ctx.clock, "memory.last_sweep_at", ts(now))
+        set_state(ctx.db, ctx.clock, PENDING_DELETIONS_KEY, str(run.failed))
+        set_state(ctx.db, ctx.clock, LAST_SWEEP_KEY, ts(now))
         record_snapshot(ctx.db, ctx.clock, ctx.data_root, now)
         report = SweepReport(
             at=ts(now),
@@ -323,7 +326,7 @@ def _scan_orphans(run: _Run) -> None:
             found += 1
     run.orphans = found
     with transaction(run.db):
-        set_state(run.db, run.ctx.clock, "memory.last_orphan_scan_at", ts(run.now))
+        set_state(run.db, run.ctx.clock, LAST_ORPHAN_SCAN_KEY, ts(run.now))
     run.add("orphans_quarantined", found)
     deleted = 0
     freed = 0
@@ -521,10 +524,6 @@ _RULES: tuple[tuple[str, Callable[[_Run], None]], ...] = (
 """The rule table of M-22: one named function per step, in order."""
 
 
-def rule_names() -> tuple[str, ...]:
-    return tuple(name for name, _ in _RULES)
-
-
 def scan_orphans(ctx: Context, now: datetime) -> int:
     """Only the orphan rule (M-25, M-26), for the end of an agent's pass. Returns how many."""
     run = _Run(ctx, now, ctx.services.artifacts.budgets, SweepHooks())
@@ -538,7 +537,7 @@ def daily_backup(ctx: Context) -> list[Path]:
     Run after the sweep. Skipped on the same local day as the last one, or within 20 hours.
     """
     now = ctx.clock.now()
-    last = get_state(ctx.db, "memory.last_backup_at")
+    last = get_state(ctx.db, LAST_BACKUP_KEY)
     if last is not None:
         then = parse(last)
         zone = configured_zone(ctx.data_root) or UTC

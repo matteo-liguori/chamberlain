@@ -10,13 +10,12 @@ behind is read for the last day only; the older part waits for the owner's word.
 changes remote state (P-3) or stores a sender or subject.
 """
 
-import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from chamberlain.app.context import Context
-from chamberlain.attention import repo, sync
+from chamberlain.attention import log, repo, sync
 from chamberlain.attention.suggest import Suggester
 from chamberlain.attention.tuning import (
     MAIL_BOOTSTRAP,
@@ -39,8 +38,6 @@ from chamberlain.ports.mail import MailPort
 from chamberlain.schema.safelog import log_failure
 from chamberlain.store.db import transaction
 from chamberlain.writes.repo import own_addresses
-
-log = logging.getLogger("chamberlain.attention")
 
 _MIN_SLICE = timedelta(seconds=1)
 
@@ -139,6 +136,11 @@ def _estimate(
         return None
     covered = max((hi - oldest).total_seconds(), 1.0)
     return round(len(keys) * (hi - lo).total_seconds() / covered)
+
+
+def log_scan_failure(source: str) -> None:
+    """Inside an `except` block."""
+    log_failure(log, "mail scan failed for %s", source)
 
 
 def scan(ctx: Context, source: str, health: HealthState | None, suggester: Suggester) -> bool:
@@ -292,7 +294,7 @@ def _read(
                 started - MAIL_STANDARD,
             )
     except Exception:
-        log_failure(log, "mail scan failed for %s", source)
+        log_scan_failure(source)
         walked.clean = False
 
     held_now = stuck_hold or _held_after(held, hold_from, through, estimate, catch_up)

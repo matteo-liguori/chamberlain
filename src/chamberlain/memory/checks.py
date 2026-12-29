@@ -10,7 +10,7 @@ from chamberlain.memory.artifacts import blob_path
 from chamberlain.memory.disk import viewer_browser_bytes
 from chamberlain.schema.tools import CheckResult
 from chamberlain.store.db import scalar
-from chamberlain.store.schema import get_state
+from chamberlain.store.schema import LAST_SWEEP_KEY, PENDING_DELETIONS_KEY, get_state
 
 _SWEEP_STALE_HOURS = 24
 
@@ -21,7 +21,7 @@ def _status(ok: bool) -> Literal["ok", "warn"]:
 
 def storage_checks(ctx: Context) -> list[CheckResult]:
     results: list[CheckResult] = []
-    last = get_state(ctx.db, "memory.last_sweep_at")
+    last = get_state(ctx.db, LAST_SWEEP_KEY)
     stale = last is None or last < minus(ctx.clock.now(), hours=_SWEEP_STALE_HOURS)
     results.append(
         CheckResult(
@@ -33,7 +33,7 @@ def storage_checks(ctx: Context) -> list[CheckResult]:
             fix=None if not stale else "Use any tool to trigger a tick; run doctor again.",
         )
     )
-    pending = int(get_state(ctx.db, "memory.pending_deletions") or "0")
+    pending = int(get_state(ctx.db, PENDING_DELETIONS_KEY) or "0")
     results.append(
         CheckResult(
             id="storage.deletions",

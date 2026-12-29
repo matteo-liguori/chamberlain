@@ -4,28 +4,21 @@ The shared `CalendarPortContract` runs in `test_contract.py`; these tests cover 
 add-on can show: occurrences, the refusal of events with attendees, and what health says.
 """
 
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 import pytest
 from thunderbird_rig import CALENDAR_ID, Stack
 
 from chamberlain.connectors.calendar_support import ics
-from chamberlain.domain.calendar import CalendarQuery, EventFields
+from chamberlain.domain.calendar import CalendarQuery
 from chamberlain.domain.capabilities import CapabilityName
 from chamberlain.domain.handles import HandleKind, ref_handle
 from chamberlain.domain.intents import CalendarCreate, CalendarDelete, CalendarUpdate
 from chamberlain.domain.operations import DispatchOutcome
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
+from support.calendar_events import SOURCE, START, fields
 
-SOURCE = "calendar:test"
-START = datetime(2027, 3, 1, 10, 0, tzinfo=UTC)
 WINDOW = CalendarQuery(start=START - timedelta(days=1), end=START + timedelta(days=2))
-
-
-def fields(title: str = "Event", **extra: object) -> EventFields:
-    return EventFields.model_validate(
-        {"title": title, "start": START, "end": START + timedelta(minutes=30)} | extra
-    )
 
 
 def test_the_connector_sees_the_add_ons_calendar_capability(stack: Stack) -> None:

@@ -156,8 +156,7 @@ _FIELD_FIXES = {
         'handled: ["evt_..."]. Record mail with mail_decisions, not here.'
     ),
     (ToolName.FIND, "within"): (
-        "within is one card, stored item or message to search inside, with query. "
-        "For a date range use since and until."
+        f"within is one card, stored item or message to search inside, with query. {t.DATE_RANGE}"
     ),
     (ToolName.PROPOSE, "operation"): (
         "propose takes no operation: only the owner approves, in the viewer. To revise a held "
@@ -165,13 +164,14 @@ _FIELD_FIXES = {
     ),
 }
 
+_NEEDS_TIME = "needs a date, time and timezone, like 2026-12-07T09:00:00Z"
 _PLAIN = {
     "less_than_equal": "must be at most {le}",
     "greater_than_equal": "must be at least {ge}",
     "string_too_long": "must be at most {max_length} characters",
     "too_long": "must have at most {max_length} items",
-    "timezone_aware": "needs a date, time and timezone, like 2026-12-07T09:00:00Z",
-    "datetime_from_date_parsing": "needs a date, time and timezone, like 2026-12-07T09:00:00Z",
+    "timezone_aware": _NEEDS_TIME,
+    "datetime_from_date_parsing": _NEEDS_TIME,
     "union_tag_not_found": "needs its kind, for example kind mail.send",
     "union_tag_invalid": "has an unknown kind",
     "extra_forbidden": "is not a field here",
@@ -360,6 +360,10 @@ def check_next_step(step: NextStep) -> None:
     parse_request(get_tool(step.tool.value), dict(step.args))
 
 
+def _keep_example(kind: str, owner: str, reason: str, text: str) -> dict[str, JsonValue]:
+    return {"kind": kind, "owner": owner, "reason": reason, "text": text}
+
+
 _KIND_EXAMPLES: dict[tuple[ToolName, str], dict[str, JsonValue]] = {
     (_N.PROPOSE, "standing"): {
         "standing": {
@@ -374,12 +378,12 @@ _KIND_EXAMPLES: dict[tuple[ToolName, str], dict[str, JsonValue]] = {
         "subject": "Find misses a sender",
         "text": "What the owner asked, what was called, what came back and what was expected.",
     },
-    (_N.KEEP, "label"): {
-        "kind": "label",
-        "owner": "cev_0123456789abcdef0123",
-        "reason": "the category the owner's calendar rules give it",
-        "text": "work|Supervision meeting",
-    },
+    (_N.KEEP, "label"): _keep_example(
+        "label",
+        "cev_0123456789abcdef0123",
+        "the category the owner's calendar rules give it",
+        "work|Supervision meeting",
+    ),
 }
 
 _EXAMPLES: dict[ToolName, dict[str, JsonValue]] = {
@@ -388,12 +392,12 @@ _EXAMPLES: dict[ToolName, dict[str, JsonValue]] = {
     _N.GUIDE: {"id": "send.uncertain"},
     _N.FIND: {"scope": "mail", "query": "invoice", "limit": 10},
     _N.OPEN: {"handle": "card_0123456789abcdef", "part": "summary"},
-    _N.KEEP: {
-        "kind": "note",
-        "owner": "act_0123456789abcdef",
-        "reason": "what the supplier said by phone",
-        "text": "Delivery moved to Friday.",
-    },
+    _N.KEEP: _keep_example(
+        "note",
+        "act_0123456789abcdef",
+        "what the supplier said by phone",
+        "Delivery moved to Friday.",
+    ),
     _N.FORGET: {"handle": "art_0123456789abcdef"},
     _N.CARD: {"op": "create", "fields": {"title": "Renew the lease"}},
     _N.PROPOSE: {

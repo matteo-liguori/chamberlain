@@ -4,6 +4,7 @@ mailbox and calendar."""
 
 import json
 from collections.abc import Iterator
+from contextlib import closing
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -123,8 +124,5 @@ class Safe(Wired):
 
 @pytest.fixture
 def safe(tmp_path: Path) -> Iterator[Safe]:
-    made = Safe(tmp_path / "data")
-    try:
+    with closing(Safe(tmp_path / "data")) as made:
         yield made
-    finally:
-        made.close()

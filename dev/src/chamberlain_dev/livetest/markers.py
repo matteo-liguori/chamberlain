@@ -13,7 +13,6 @@ __all__ = ["MARKER", "carries_marker", "run_of"]
 
 RUN_ID_PATTERN = re.compile(r"^\d{8}T\d{6}-[0-9a-f]{4}$")
 CARD_TITLE = f"{MARKER} card"
-GRANT_TITLE_PREFIX = f"{MARKER} grant"
 
 
 def new_run_id(now: datetime, entropy: str) -> str:
@@ -23,7 +22,3 @@ def new_run_id(now: datetime, entropy: str) -> str:
 
 def run_marker(run_id: str) -> str:
     return f"{MARKER} {run_id}"
-
-
-def grant_title(source: str) -> str:
-    return f"{GRANT_TITLE_PREFIX} {source}"[:80]

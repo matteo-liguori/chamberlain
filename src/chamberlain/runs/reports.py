@@ -2,8 +2,7 @@
 
 No report is a loose file:
 the bytes live in the content-addressed store, are hash-checked on every read, and the
-sweeper deletes them. The scheduled agent keeps its own report with `keep(owner=run_...)`;
-the harness stores one only when a run ended without any.
+sweeper deletes them. The scheduled agent keeps its own report with `keep(owner=run_...)`.
 
 The newest text wins (`report_keep`): a report kept under a run releases the run's earlier ones.
 The daily report lives under its first started pass until a later day starts.
@@ -12,19 +11,16 @@ The daily report lives under its first started pass until a later day starts.
 from dataclasses import dataclass
 
 from chamberlain.app.context import Context, Handler, Result
-from chamberlain.domain.artifacts import REPORT_OUTLINE_FILENAME, ArtifactKind
+from chamberlain.domain.artifacts import REPORT_OUTLINE_FILENAME
 from chamberlain.domain.handles import HandleKind, handle_kind
 from chamberlain.review import findings as review_findings
 from chamberlain.runs import repo
 from chamberlain.runs.models import RunRow, RunState
 from chamberlain.runs.read_state import stage_report_reads
-from chamberlain.runs.tuning import REPORT_HOURS
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.schema.tools import KeepKind, KeepRequest, KeepResponse
 from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
-
-REPORT_MAX_BYTES = 20_000
 
 
 @dataclass(frozen=True)
@@ -33,27 +29,6 @@ class Report:
     text: str
     media_type: str
     filename: str | None
-
-
-def store_report(ctx: Context, run: str, text: str) -> str | None:
-    """Keep `text` as the run's report unless it already has one. Returns the artifact handle."""
-    existing = repo.report_handles(ctx.db, run)
-    if existing:
-        return existing[0]
-    row = repo.get_run(ctx.db, run)
-    if row is None:
-        return None
-    data = text.encode("utf-8")[:REPORT_MAX_BYTES]
-    kept = ctx.services.artifacts.keep_bytes(
-        data=data,
-        kind=ArtifactKind.TEXT,
-        owner=run,
-        reason=f"Report of the {row.schedule} pass for {row.day}",
-        filename=f"report-{row.schedule}-{row.day}.txt",
-        media_type="text/plain",
-        expires_in_hours=REPORT_HOURS,
-    )
-    return kept.handle
 
 
 def read_reports(ctx: Context, run: str) -> list[Report]:

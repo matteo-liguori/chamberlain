@@ -34,7 +34,7 @@ from chamberlain.connectors.calendar_support.http import (
     require_secure,
 )
 from chamberlain.connectors.calendar_support.secrets import SecretStore, default_store
-from chamberlain.dataroot import data_root_arg
+from chamberlain.dataroot import add_data_option, data_root_arg
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
 ICLOUD_URL = "https://caldav.icloud.com/"
@@ -240,7 +240,7 @@ def main(argv: list[str] | None = None, *, add: AddSources, say: Say = print) ->
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("--data", help="the data root (default: CHAMBERLAIN_DATA)")
+    add_data_option(parser)
     sub = parser.add_subparsers(dest="step", required=True)
     for name, text in (
         ("credential", "check an app-specific password against iCloud and save it"),

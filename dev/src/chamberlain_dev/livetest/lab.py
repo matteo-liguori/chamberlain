@@ -3,7 +3,7 @@
 Contract: docs/live-test.md (How a scenario runs). Every action goes through `App.call`, the
 same entry the agent uses. The probe (read-only, over the ports) answers only the checks the
 tools cannot make, and every such check is named in the report. Nothing here confirms a
-grant: a write the standing grants do not cover stops the scenario.
+grant: a write that waits for the owner stops the scenario.
 """
 
 import json
@@ -19,7 +19,7 @@ from chamberlain.app.core import App
 from chamberlain.attention.owner_rules import OUTSIDE_BUDGET
 from chamberlain.domain.handles import HandleKind
 from chamberlain.domain.mail import FolderRole
-from chamberlain.domain.operations import MAY_HAVE_HAPPENED_STATES, TERMINAL_STATES, OperationState
+from chamberlain.domain.operations import MAY_HAVE_HAPPENED_STATES, OperationState
 from chamberlain.schema.errors import ChamberlainError
 from chamberlain.wiring.app import run_tick
 from chamberlain_dev.livetest.config import LiveTestConfig
@@ -47,7 +47,7 @@ class ScenarioSkip(Exception):
 
 
 class RunStopped(Exception):
-    """The whole run cannot go on (for example a missing grant)."""
+    """The whole run cannot go on (for example an address that is not the owner's)."""
 
 
 @dataclass(frozen=True)
@@ -232,11 +232,10 @@ class Lab:
     # --- writes ---------------------------------------------------------------------
 
     def prepare(self, intent: JSON) -> str:
-        """propose, and check the permission that already exists. Returns the operation.
+        """propose, and check that it is ready. Returns the operation.
 
-        A standing grant covers mail. A calendar write that tells no one but the owner's own
-        accounts needs nothing. Anything else waits for the owner's click, which a run never
-        gives: the scenario fails and says why.
+        A write that reaches no one but the owner's own accounts needs no approval. Anything else
+        waits for the owner's click, which a run never gives: the scenario fails and says why.
         """
         kind = str(intent["kind"])
         first = self.call("propose", intent=intent, card=self.card)
@@ -250,34 +249,12 @@ class Lab:
         if state in MAY_HAVE_HAPPENED_STATES:
             # A matching operation may still be settling. `do` on its handle cannot redispatch.
             return operation
-        if proposed["requirement"] == "none":
-            if state in TERMINAL_STATES:
-                raise ScenarioFailure(f"{kind} matched a settled operation ({state.value})")
-            code = self._refused(operation, kind)
-            raise ScenarioFailure(f"{kind} is not ready ({code})")
-        self._refused(operation, kind)
         raise ScenarioFailure(
-            f"{kind} is not covered by a confirmed grant "
-            f"(needs {proposed['requirement']}); run `chamberlain live-test grant`"
+            f"{kind} is not ready (it is {state.value} and needs {proposed['requirement']})"
         )
 
-    def _refused(self, operation: str, kind: str) -> str:
-        """A not-ready write: ask `do` why (it re-checks authority and refuses to send).
-
-        The only reason that is not a defect is the hourly or daily limit, which is a skip.
-        """
-        refused = self.call("do", operation=operation)
-        if refused.ok:
-            raise ScenarioFailure(f"{kind} ran although the proposal was not ready")
-        if refused.code == "grant.limit_reached":
-            raise ScenarioSkip("the hourly or daily send limit of the grant was reached")
-        return refused.code
-
     def do(self, operation: str) -> Call:
-        done = self.call("do", operation=operation)
-        if done.code == "grant.limit_reached":
-            raise ScenarioSkip("the hourly or daily send limit of the grant was reached")
-        return done
+        return self.call("do", operation=operation)
 
     def write(self, intent: JSON) -> Call:
         """propose, authorise, then `do` once."""

@@ -55,7 +55,7 @@ _ANSWERS = {
 
 
 class FakeCalendar:
-    """Implements `chamberlain.ports.CalendarPort` over a `FakeWorld`."""
+    """Implements `chamberlain.ports.calendar.CalendarPort` over a `FakeWorld`."""
 
     def __init__(self, world: FakeWorld) -> None:
         self._world = world

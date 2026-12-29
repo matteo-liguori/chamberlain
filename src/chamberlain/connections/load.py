@@ -29,6 +29,7 @@ CONFIG_FILE = "connections.yaml"
 
 
 BRIDGE_DIR_NAME = "bridge"
+UNREADABLE = "The connection profile cannot be read."
 
 
 def bridge_directory(connections: Connections, data_root: Path) -> Path:
@@ -47,6 +48,18 @@ def _invalid(message: str, field: str | None = None, detail: str = "") -> Chambe
         fix=f"Correct {CONFIG_DIR}/{CONFIG_FILE} and run `chamberlain config validate`.",
         detail=detail,
     )
+
+
+def _unreadable(error: Exception) -> ChamberlainError:
+    return _invalid(UNREADABLE, detail=str(error)[:300])
+
+
+def _not_a_mapping() -> ChamberlainError:
+    return _invalid("The connection profile must be a mapping.")
+
+
+def _no_room_for_the_source() -> ChamberlainError:
+    return _invalid("The source could not be added to this YAML layout.")
 
 
 def parse_connections(raw: object) -> Connections:
@@ -76,7 +89,7 @@ def load_connections(data_root: Path) -> Connections:
     try:
         text = path.read_text(encoding="utf-8-sig")
     except (OSError, UnicodeDecodeError) as error:
-        raise _invalid("The connection profile cannot be read.", detail=str(error)[:300]) from None
+        raise _unreadable(error) from None
     return _parse_profile(text)
 
 
@@ -84,9 +97,9 @@ def _parse_profile(text: str) -> Connections:
     try:
         raw: Any = yaml.safe_load(text)
     except yaml.YAMLError as error:
-        raise _invalid("The connection profile cannot be read.", detail=str(error)[:300]) from None
+        raise _unreadable(error) from None
     if raw is not None and not isinstance(raw, dict):
-        raise _invalid("The connection profile must be a mapping.")
+        raise _not_a_mapping()
     return parse_connections(raw)  # pyright: ignore[reportUnknownArgumentType]
 
 
@@ -106,7 +119,7 @@ def _with_setting(text: str, section: str, name: str, value: str) -> str:
     if top is None:
         return f"version: 1{newline}{section}:{newline}  {name}: {value}{newline}"
     if not isinstance(top, MappingNode):
-        raise _invalid("The connection profile must be a mapping.")
+        raise _not_a_mapping()
     found = yaml_member(top, section)
     if found is None:
         gap = "" if text.endswith(("\n", "\r")) or not text else newline
@@ -156,7 +169,7 @@ def read_profile_bytes(path: Path, *, missing_ok: bool) -> tuple[bytes, str]:
         before = path.read_bytes() if path.is_file() or not missing_ok else b""
         return before, before.decode("utf-8-sig")
     except (OSError, UnicodeDecodeError) as error:
-        raise _invalid("The connection profile cannot be read.", detail=str(error)[:300]) from None
+        raise _unreadable(error) from None
 
 
 def set_agent(data_root: Path, agent: str) -> bool:
@@ -225,7 +238,7 @@ def _with_sources(text: str, entries: dict[str, dict[str, Any]]) -> str:
         body = "".join(f"  {line}{newline}" for line in lines.values())
         return f"version: 1{newline}sources:{newline}{body}"
     if not isinstance(top, MappingNode):
-        raise _invalid("The connection profile must be a mapping.")
+        raise _not_a_mapping()
     sources = yaml_member(top, "sources")
     if sources is None:
         gap = "" if text.endswith(("\n", "\r")) or not text else newline
@@ -244,11 +257,11 @@ def _with_sources(text: str, entries: dict[str, dict[str, Any]]) -> str:
         edits.append((start, start, ", ".join(fresh) + (", " if sources.value else "")))
     elif fresh:
         if not sources.value:
-            raise _invalid("The source could not be added to this YAML layout.")
+            raise _no_room_for_the_source()
         mark = sources.value[0][0].start_mark
         start = mark.index - mark.column
         if text[start : mark.index].strip():
-            raise _invalid("The source could not be added to this YAML layout.")
+            raise _no_room_for_the_source()
         pad = " " * mark.column
         edits.append((start, start, "".join(f"{pad}{line}{newline}" for line in fresh)))
     for start, end, replacement in sorted(edits, reverse=True):
@@ -272,9 +285,9 @@ def write_sources(path: Path, entries: dict[str, dict[str, Any]]) -> bool:
         text = before.decode("utf-8-sig")
         loaded: Any = yaml.safe_load(text)
     except (OSError, UnicodeDecodeError, yaml.YAMLError) as error:
-        raise _invalid("The connection profile cannot be read.", detail=str(error)[:300]) from None
+        raise _unreadable(error) from None
     if loaded is not None and not isinstance(loaded, dict):
-        raise _invalid("The connection profile must be a mapping.")
+        raise _not_a_mapping()
     document = cast(dict[str, Any], loaded or {})
     found: Any = document.get("sources") or {}
     if not isinstance(found, dict):

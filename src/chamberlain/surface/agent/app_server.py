@@ -87,10 +87,12 @@ def _server_address(fd: int) -> str:
     except queue.Empty:
         address = None
     if address is None:
-        raise ChamberlainError(
-            ErrorCode.SOURCE_UNAVAILABLE, "The private Codex server did not start."
-        )
+        raise _not_started()
     return address
+
+
+def _not_started() -> ChamberlainError:
+    return ChamberlainError(ErrorCode.SOURCE_UNAVAILABLE, "The private Codex server did not start.")
 
 
 def _stop_server(server: subprocess.Popen[bytes]) -> None:
@@ -198,9 +200,7 @@ def run_remote(
             )
             try:
                 if server.stderr is None:
-                    raise ChamberlainError(
-                        ErrorCode.SOURCE_UNAVAILABLE, "The private Codex server did not start."
-                    )
+                    raise _not_started()
                 address = _server_address(server.stderr.fileno())
                 turn_attempted = True
                 _resume(

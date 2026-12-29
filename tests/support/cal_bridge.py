@@ -1,8 +1,7 @@
 """A fake Thunderbird calendar bridge: the calendar commands."""
 
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
-from typing import Any
 
 from pydantic import JsonValue
 
@@ -13,9 +12,10 @@ from chamberlain.ports.clock import ManualClock
 from chamberlain.schema.base import Model
 from chamberlain.schema.errors import ErrorCode
 from chamberlain_dev.fakes.world import Fault
+from support.rigs import LateFaults
 
 
-class FakeCalendarBridge(BridgeClient):
+class FakeCalendarBridge(LateFaults, BridgeClient):
     def __init__(
         self,
         clock: ManualClock,
@@ -24,7 +24,7 @@ class FakeCalendarBridge(BridgeClient):
         version: int = 3,
         calendar_available: bool = True,
     ) -> None:
-        self.clock = clock
+        super().__init__(clock)
         self.calendar_id = calendar_id
         self.version = version
         self.calendar_available = calendar_available
@@ -36,21 +36,8 @@ class FakeCalendarBridge(BridgeClient):
         self.requests: list[tuple[str, bool]] = []
         self.offline = False
         self.deadline = 45.0
-        self._armed: list[Fault] = []
-        self._late: list[tuple[Any, Callable[[], None]]] = []
 
     # --- test controls --------------------------------------------------------
-
-    def arm(self, fault: Fault) -> None:
-        self._armed.append(fault)
-
-    def advance(self, seconds: float) -> None:
-        self.clock.advance(seconds=seconds)
-        now = self.clock.now()
-        due = [item for item in self._late if item[0] <= now]
-        self._late = [item for item in self._late if item[0] > now]
-        for _, apply in due:
-            apply()
 
     # --- the bridge -----------------------------------------------------------
 
