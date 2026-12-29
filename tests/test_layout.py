@@ -113,7 +113,7 @@ ALLOWED: dict[str, dict[str, int]] = {
 }
 ROLE_PREFIX = re.compile(rf"({'|'.join(ROLES)}):")
 BELOW_CONNECTORS = frozenset(
-    {"connectors", "domain", "schema", "ports", "dataroot", "limits", "procflags"}
+    {"connectors", "domain", "schema", "ports", "dataroot", "limits", "loopback", "procflags"}
 )
 SQL_TEXT = re.compile(
     r"\s*(SELECT\b.*\bFROM|INSERT (OR \w+ )?INTO|UPDATE \w+ SET|DELETE FROM|REPLACE INTO)\b", re.S

@@ -10,11 +10,11 @@ import json
 import logging
 from urllib.parse import urlsplit
 
+from chamberlain.loopback import LOOPBACK_HOSTS
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
 log = logging.getLogger(__name__)
 
-LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
 CONNECT_SECONDS = 2.0
 READ_SECONDS = 90.0
 """A big voice on a graphics card can take a minute over a long passage; with the built-in

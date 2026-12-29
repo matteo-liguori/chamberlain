@@ -9,13 +9,12 @@ import base64
 import hashlib
 import json
 import secrets
-import socketserver
 import threading
 import urllib.parse
 from collections.abc import Callable, Mapping
 from datetime import datetime, timedelta
 from functools import partial
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler
 from typing import Final, cast
 
 from chamberlain.connectors.calendar_support.http import (
@@ -25,6 +24,7 @@ from chamberlain.connectors.calendar_support.http import (
     read_http,
 )
 from chamberlain.connectors.calendar_support.secrets import SecretReader, SecretStore
+from chamberlain.loopback import QuickServer
 from chamberlain.ports.clock import Clock
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
@@ -40,17 +40,6 @@ unanswered = partial(calendar_unavailable, message="Google did not answer.")
 
 TokenPost = Callable[[str, Mapping[str, str]], dict[str, object]]
 """Posts form fields to a token endpoint and returns the JSON answer."""
-
-
-class _LoopbackServer(HTTPServer):
-    """Binds without the host-name lookup `HTTPServer.server_bind` does, which can take half a
-    minute on a Mac whose DNS is slow, before the sign-in link is shown."""
-
-    def server_bind(self) -> None:
-        socketserver.TCPServer.server_bind(self)
-        host, port = self.server_address[:2]
-        self.server_name = str(host)
-        self.server_port = int(port)
 
 
 class AuthorisationFailed(Exception):
@@ -224,7 +213,7 @@ def authorize(
         def log_message(self, format: str, *args: object) -> None:
             return None
 
-    server = _LoopbackServer(("127.0.0.1", 0), Handler)
+    server = QuickServer(("127.0.0.1", 0), Handler)
     port = int(server.server_address[1])
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
