@@ -2,12 +2,11 @@
 
 import re
 from datetime import UTC, datetime, timedelta
-from typing import Literal
 
 import pytest
 from cal_radicale import RadicaleServer
 from cal_rigs import CalDavRig, FaultyTransport
-from test_caldav_contract import basic, build
+from test_caldav_contract import basic, build, caldav_world
 
 from chamberlain.connectors.caldav.calendar import CalDavCalendar, resource_name
 from chamberlain.connectors.caldav.config import CalDavBinding
@@ -15,7 +14,6 @@ from chamberlain.connectors.calendar_support import ics
 from chamberlain.connectors.calendar_support.http import HttpReply, UrllibTransport
 from chamberlain.connectors.calendar_support.port import payload
 from chamberlain.domain.calendar import (
-    CalendarQuery,
     EventFields,
     EventStatus,
     Frequency,
@@ -23,26 +21,15 @@ from chamberlain.domain.calendar import (
     Weekday,
 )
 from chamberlain.domain.handles import HandleKind, ref_handle
-from chamberlain.domain.intents import CalendarCreate, CalendarDelete, CalendarUpdate
-from chamberlain.domain.operations import DispatchOutcome, Prepared, ReconcileStatus
+from chamberlain.domain.intents import CalendarCreate, CalendarDelete
+from chamberlain.domain.operations import DispatchOutcome, ReconcileStatus
 from chamberlain.domain.recurrence import occurrence_id
 from chamberlain.ports.clock import ManualClock
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
+from support.calendar_events import SOURCE, START, fields, prepare_edit, refused_changes, window
 from support.rigs import Fault
 
-SOURCE = "calendar:test"
-START = datetime(2027, 3, 1, 10, 0, tzinfo=UTC)
 World = tuple[CalDavCalendar, CalDavRig]
-
-
-def fields(title: str = "Event", **extra: object) -> EventFields:
-    return EventFields.model_validate(
-        {"title": title, "start": START, "end": START + timedelta(minutes=30)} | extra
-    )
-
-
-def window(days: int = 30) -> CalendarQuery:
-    return CalendarQuery(start=START - timedelta(days=2), end=START + timedelta(days=days))
 
 
 def raw(title: str, uid: str, body: str = "", start: str = "20270301T100000Z") -> str:
@@ -56,34 +43,7 @@ def raw(title: str, uid: str, body: str = "", start: str = "20270301T100000Z") -
 
 @pytest.fixture
 def world(radicale: RadicaleServer) -> World:
-    clock = ManualClock()
-    port, transport, collection = build(radicale, clock)
-    return port, CalDavRig(port, transport, clock, collection, basic())
-
-
-def put(rig: CalDavRig, name: str, text: str) -> None:
-    reply = rig.transport.inner.send(
-        "PUT",
-        rig.collection + name,
-        headers={"Authorization": basic(), "Content-Type": "text/calendar"},
-        body=text.encode(),
-        timeout=10,
-    )
-    assert reply.status in (201, 204), reply.body
-
-
-def prepare_edit(
-    port: CalDavCalendar,
-    locator: str,
-    etag: str,
-    event: EventFields,
-    scope: Literal["occurrence", "series"] | None = None,
-) -> Prepared:
-    handle = ref_handle(HandleKind.CALENDAR_EVENT, SOURCE, locator)
-    intent = CalendarUpdate(
-        source=SOURCE, event_ref=handle, expected_etag=etag, event=event, scope=scope
-    )
-    return port.prepare(intent, {handle: locator})
+    return caldav_world(radicale)
 
 
 def test_p16_a_stale_update_is_refused_by_the_server_not_and_1_related_checks(
@@ -94,10 +54,8 @@ def test_p16_a_stale_update_is_refused_by_the_server_not_and_1_related_checks(
     locator = rig.seed(fields("Contract event"))
     old = port.read(SOURCE, locator)
     prepared = prepare_edit(port, locator, old.etag, fields("Mine"))
-    current = rig.transport.inner.send(
-        "GET", rig.collection + locator, headers={"Authorization": basic()}, body=None, timeout=10
-    ).body.decode()
-    put(rig, locator, current.replace("SUMMARY:Contract event", "SUMMARY:Theirs"))  # another client
+    current = rig.get(locator)
+    rig.put(locator, current.replace("SUMMARY:Contract event", "SUMMARY:Theirs"))  # another client
     result = port.dispatch(prepared, "k")
     assert result.outcome is DispatchOutcome.NOT_APPLIED
     assert "412" in result.detail
@@ -107,7 +65,7 @@ def test_p16_a_stale_update_is_refused_by_the_server_not_and_1_related_checks(
     # p16_a_create_that_exists_under_another_name_is_found_by_uid
     port, rig = world
     uid = "elsewhere@t"
-    put(rig, "other-client-name.ics", raw("From another client", uid))
+    rig.put("other-client-name.ics", raw("From another client", uid))
     prepared = port.prepare(CalendarCreate(source=SOURCE, event=fields(), uid=uid), {})
     settled = port.reconcile(prepared, "k")
     assert settled.status is ReconcileStatus.PRESENT
@@ -126,18 +84,12 @@ def test_p16_p4_update_keeps_alarms_recurrence_and_time_zone_and_1_related_check
         "RRULE:FREQ=DAILY;COUNT=3\r\nEXDATE:20270302T100000Z\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\n"
         "DESCRIPTION:x\r\nTRIGGER:-PT15M\r\nEND:VALARM\r\nX-CUSTOM:keep-me\r\n",
     )
-    put(rig, "series.ics", series)
+    rig.put("series.ics", series)
     before = port.read(SOURCE, "series.ics")
     new = fields("Renamed", start=before.fields.start, end=before.fields.end)
     result = port.dispatch(prepare_edit(port, "series.ics", before.etag, new, "series"), "k")
     assert result.outcome is DispatchOutcome.APPLIED, result.detail
-    text = rig.transport.inner.send(
-        "GET",
-        rig.collection + "series.ics",
-        headers={"Authorization": basic()},
-        body=None,
-        timeout=10,
-    ).body.decode()
+    text = rig.get("series.ics")
     for kept in (
         "RRULE:FREQ=DAILY;COUNT=3",
         "EXDATE:20270302T100000Z",
@@ -150,7 +102,7 @@ def test_p16_p4_update_keeps_alarms_recurrence_and_time_zone_and_1_related_check
 
     # p4_a_recurring_series_is_listed_as_occurrences_and_written_only_with_its_scope
     port, rig = world
-    put(rig, "series.ics", raw("Daily", "series@t", "RRULE:FREQ=DAILY;COUNT=3\r\n"))
+    rig.put("series.ics", raw("Daily", "series@t", "RRULE:FREQ=DAILY;COUNT=3\r\n"))
     page = port.events(SOURCE, window())
     assert page.complete
     assert [e.locator for e in page.items] == [
@@ -181,27 +133,19 @@ def test_p16_p4_update_keeps_alarms_recurrence_and_time_zone_and_1_related_check
 def test_p16_someone_elses_invitation_is_never_changed_or_cancelled(world: World) -> None:
     port, rig = world
     guests = "ATTENDEE:mailto:other@example.test\r\nORGANIZER:mailto:me@example.test\r\n"
-    put(rig, "invite.ics", raw("Invite", "invite@t", guests))
+    rig.put("invite.ics", raw("Invite", "invite@t", guests))
     current = port.read(SOURCE, "invite.ics")
     assert current.fields.attendees == ("other@example.test",)
-    handle = ref_handle(HandleKind.CALENDAR_EVENT, SOURCE, "invite.ics")
-    for intent in (
-        CalendarDelete(source=SOURCE, event_ref=handle, expected_etag=current.etag),
-        CalendarUpdate(
-            source=SOURCE, event_ref=handle, expected_etag=current.etag, event=fields("x")
-        ),
-    ):
-        with pytest.raises(ChamberlainError) as raised:
-            port.prepare(intent, {handle: "invite.ics"})
-        assert raised.value.code is ErrorCode.CAPABILITY_UNSUPPORTED
-        assert raised.value.detail == "invitee-copy"
+    for refusal in refused_changes(port, "invite.ics", current.etag, fields("x")):
+        assert refusal.code is ErrorCode.CAPABILITY_UNSUPPORTED
+        assert refusal.detail == "invitee-copy"
     assert not rig.transport.sent or all(m not in ("PUT", "DELETE") for m, _ in rig.transport.sent)
 
 
 def test_a_timed_out_delete_does_not_confirm_an_unchanged_cancelled_event(world: World) -> None:
     port, rig = world
     locator = "already-cancelled.ics"
-    put(rig, locator, raw("Cancelled earlier", "cancelled@t", "STATUS:CANCELLED\r\n"))
+    rig.put(locator, raw("Cancelled earlier", "cancelled@t", "STATUS:CANCELLED\r\n"))
     before = port.read(SOURCE, locator)
     assert before.status is EventStatus.CANCELLED
     handle = ref_handle(HandleKind.CALENDAR_EVENT, SOURCE, locator)
@@ -247,7 +191,7 @@ def test_p18_p16_odd_events_read_without_raising_and_1_related_checks(world: Wor
         "DTSTAMP:20270101T000000Z\r\nDTSTART;TZID=Europe/London:20270327T120000\r\n"
         "DTEND;TZID=Europe/London:20270327T090000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
     )
-    put(rig, "odd.ics", odd)
+    rig.put("odd.ics", odd)
     event = port.read(SOURCE, "odd.ics")
     assert event.fields.title == "(no title)"
     assert event.fields.start == datetime(2027, 3, 27, 12, 0, tzinfo=UTC)
@@ -334,11 +278,11 @@ def test_p27_create_reconcile_checks_requested_privacy_or_rule(
     uid = "provider-lost-a-field@t"
     wanted = EventFields.model_validate(fields().model_dump() | required)
     prepared = port.prepare(CalendarCreate(source=SOURCE, event=wanted, uid=uid), {})
-    put(rig, resource_name(uid), ics.build_new(uid, fields(), rig.clock.now()))
+    rig.put(resource_name(uid), ics.build_new(uid, fields(), rig.clock.now()))
 
     assert port.reconcile(prepared, "k").status is ReconcileStatus.UNKNOWN
 
-    put(rig, resource_name(uid), ics.build_new(uid, wanted, rig.clock.now()))
+    rig.put(resource_name(uid), ics.build_new(uid, wanted, rig.clock.now()))
     found = port.reconcile(prepared, "k")
     assert found.status is ReconcileStatus.PRESENT
     assert found.receipt is not None
@@ -362,7 +306,7 @@ def test_a_series_cadence_change_keeps_a_detached_exception(
         detached,
         rig.clock.now(),
     )
-    put(rig, locator, original)
+    rig.put(locator, original)
     master = live.read(SOURCE, locator)
     new = fields(
         "Weekly",
@@ -377,7 +321,7 @@ def test_a_series_cadence_change_keeps_a_detached_exception(
     encoded = payload(prepared)["ics"]
     assert isinstance(encoded, str)
     control, transport, collection = build(radicale, rig.clock)
-    put(CalDavRig(control, transport, rig.clock, collection, basic()), locator, encoded)
+    CalDavRig(control, transport, rig.clock, collection, basic()).put(locator, encoded)
     [exception] = [
         event
         for event in control.events(SOURCE, window()).items
@@ -389,8 +333,8 @@ def test_a_series_cadence_change_keeps_a_detached_exception(
 
 def test_a_report_answer_without_event_data_makes_the_listing_incomplete(world: World) -> None:
     port, rig = world
-    put(rig, "whole.ics", raw("Whole", "whole@t"))
-    put(rig, "cut.ics", raw("Cut", "cut@t"))
+    rig.put("whole.ics", raw("Whole", "whole@t"))
+    rig.put("cut.ics", raw("Cut", "cut@t"))
     real = rig.transport.inner.send
 
     def strip_data(method: str, url: str, **kwargs: object) -> object:

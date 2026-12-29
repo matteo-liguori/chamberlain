@@ -1,10 +1,9 @@
 """The Owl calendar through Thunderbird: contract suite against the fake bridge, and its limits."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from typing import Any
 
 import pytest
-from cal_bridge import FakeCalendarBridge
 
 from chamberlain.connectors.calendar_support import ics
 from chamberlain.connectors.calendar_support.port import payload
@@ -13,7 +12,7 @@ from chamberlain.connectors.thunderbird.calendar import (
     ThunderbirdCalendar,
 )
 from chamberlain.connectors.thunderbird.client import BridgeFailure
-from chamberlain.domain.calendar import CalendarQuery, EventFields
+from chamberlain.domain.calendar import CalendarQuery
 from chamberlain.domain.capabilities import CapabilityName
 from chamberlain.domain.handles import HandleKind, ref_handle
 from chamberlain.domain.intents import CalendarCreate, CalendarDelete, CalendarUpdate
@@ -21,9 +20,8 @@ from chamberlain.domain.operations import DispatchOutcome, ReconcileStatus
 from chamberlain.ports.clock import ManualClock
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain_dev.fakes.world import Fault
-
-SOURCE = "calendar:test"
-START = datetime(2027, 3, 1, 10, 0, tzinfo=UTC)
+from support.cal_bridge import FakeCalendarBridge
+from support.calendar_events import SOURCE, START, fields, refused_changes, unknown_then_found
 
 
 def build(**bridge_args: Any) -> tuple[ThunderbirdCalendar, FakeCalendarBridge, ManualClock]:
@@ -31,12 +29,6 @@ def build(**bridge_args: Any) -> tuple[ThunderbirdCalendar, FakeCalendarBridge, 
     bridge = FakeCalendarBridge(clock, **bridge_args)
     config = {SOURCE: OwlBinding(calendar_id=bridge.calendar_id)}
     return ThunderbirdCalendar(config, bridge, clock), bridge, clock
-
-
-def fields(title: str = "Event", **extra: Any) -> EventFields:
-    return EventFields.model_validate(
-        {"title": title, "start": START, "end": START + timedelta(minutes=30)} | extra
-    )
 
 
 def test_p5_p16_the_capability_set_is_narrow_and_honest_and_3_related_checks() -> None:
@@ -76,17 +68,9 @@ def test_p5_p16_the_capability_set_is_narrow_and_honest_and_3_related_checks() -
     )
     current = port.read(SOURCE, "invite")
     assert current.fields.attendees == ("me@example.test",)
-    handle = ref_handle(HandleKind.CALENDAR_EVENT, SOURCE, "invite")
     before = [r for r in bridge.requests if r[1]]
-    for intent in (
-        CalendarDelete(source=SOURCE, event_ref=handle, expected_etag=current.etag),
-        CalendarUpdate(
-            source=SOURCE, event_ref=handle, expected_etag=current.etag, event=fields("x")
-        ),
-    ):
-        with pytest.raises(ChamberlainError) as raised:
-            port.prepare(intent, {handle: "invite"})
-        assert raised.value.code is ErrorCode.CAPABILITY_UNSUPPORTED
+    for refusal in refused_changes(port, "invite", current.etag, fields("x")):
+        assert refusal.code is ErrorCode.CAPABILITY_UNSUPPORTED
     invite = fields(attendees=("a@example.test",))
     with pytest.raises(ChamberlainError):
         port.prepare(CalendarCreate(source=SOURCE, event=invite, uid="n"), {})
@@ -100,11 +84,7 @@ def test_p10_a_bridge_that_never_connected_is_not_applied_a_lost_answer_is_unkno
     assert port.dispatch(prepared, "k").outcome is DispatchOutcome.NOT_APPLIED
     bridge.offline = False
     bridge.arm(Fault.LOSE_RESPONSE_AFTER_APPLY)
-    assert port.dispatch(prepared, "k").outcome is DispatchOutcome.UNKNOWN
-    settled = port.reconcile(prepared, "k")
-    assert settled.status is ReconcileStatus.PRESENT
-    assert settled.receipt
-    assert not settled.receipt.verification.server_verified
+    assert not unknown_then_found(port, prepared).verification.server_verified
 
 
 def test_p12_an_absent_create_is_never_claimed_as_proven() -> None:

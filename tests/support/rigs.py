@@ -6,16 +6,39 @@ and one disposable source, with helpers to seed and inspect it. `inject` and
 it are then skipped, visibly.
 """
 
+from collections.abc import Callable
+from datetime import datetime
 from typing import Protocol
 
 from chamberlain.domain.calendar import EventFields
 from chamberlain.domain.mail import FolderRole
 from chamberlain.ports.calendar import CalendarPort
+from chamberlain.ports.clock import ManualClock
 from chamberlain.ports.contacts import ContactsPort
 from chamberlain.ports.mail import MailPort
 from chamberlain_dev.fakes.world import Fault
 
-__all__ = ["CalendarRig", "ContactsRig", "Fault", "MailRig"]
+__all__ = ["CalendarRig", "ContactsRig", "Fault", "LateFaults", "MailRig"]
+
+
+class LateFaults:
+    """A fake provider whose faults a test arms, some of which apply a write only later."""
+
+    def __init__(self, clock: ManualClock) -> None:
+        self.clock = clock
+        self._armed: list[Fault] = []
+        self._late: list[tuple[datetime, Callable[[], object]]] = []
+
+    def arm(self, fault: Fault) -> None:
+        self._armed.append(fault)
+
+    def advance(self, seconds: float) -> None:
+        self.clock.advance(seconds=seconds)
+        now = self.clock.now()
+        due = [item for item in self._late if item[0] <= now]
+        self._late = [item for item in self._late if item[0] > now]
+        for _, apply in due:
+            apply()
 
 
 class _Faulty(Protocol):

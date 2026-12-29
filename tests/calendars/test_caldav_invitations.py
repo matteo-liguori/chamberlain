@@ -10,10 +10,9 @@ Delivery is for the live suite.
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from cal_helpers import prepare_answer
 from cal_radicale import RadicaleServer
 from cal_rigs import CALDAV_ADDRESS, CalDavRig
-from test_caldav_contract import basic, build
+from test_caldav_contract import caldav_world
 
 from chamberlain.connectors.caldav.calendar import CalDavCalendar, own_address
 from chamberlain.connectors.caldav.config import CalDavBinding
@@ -30,9 +29,8 @@ from chamberlain.domain.operations import DispatchOutcome, ReconcileStatus
 from chamberlain.ports.clock import ManualClock
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain_dev.fakes.world import Fault
+from support.calendar_events import SOURCE, START, create_invitation, prepare_answer
 
-SOURCE = "calendar:test"
-START = datetime(2027, 3, 1, 10, 0, tzinfo=UTC)
 GUEST = "guest@example.test"
 BOSS = "boss@example.test"
 World = tuple[CalDavCalendar, CalDavRig]
@@ -46,41 +44,15 @@ def fields(*guests: str, title: str = "Invitation", start: datetime = START) -> 
 
 @pytest.fixture
 def world(radicale: RadicaleServer) -> World:
-    clock = ManualClock()
-    port, transport, collection = build(radicale, clock)
-    return port, CalDavRig(port, transport, clock, collection, basic())
-
-
-def stored_text(rig: CalDavRig, name: str) -> str:
-    reply = rig.transport.inner.send(
-        "GET", rig.collection + name, headers={"Authorization": basic()}, body=None, timeout=10
-    )
-    return reply.body.decode().replace("\r\n ", "")
-
-
-def put(rig: CalDavRig, name: str, text: str) -> None:
-    reply = rig.transport.inner.send(
-        "PUT",
-        rig.collection + name,
-        headers={"Authorization": basic(), "Content-Type": "text/calendar"},
-        body=text.encode(),
-        timeout=10,
-    )
-    assert reply.status in (201, 204), reply.body
+    return caldav_world(radicale)
 
 
 def invite(port: CalDavCalendar, uid: str, event: EventFields) -> str:
-    prepared = port.prepare(CalendarCreate(source=SOURCE, event=event, uid=uid), {})
-    result = port.dispatch(prepared, "k-" + uid)
-    assert result.outcome is DispatchOutcome.APPLIED, result.detail
-    assert result.receipt is not None
-    assert result.receipt.locator is not None
-    return result.receipt.locator
+    return create_invitation(port, uid, event)[1]
 
 
 def received(rig: CalDavRig, name: str, *, mine: str = "NEEDS-ACTION", sequence: int = 3) -> None:
-    put(
-        rig,
+    rig.put(
         name,
         "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//other client//EN\r\nBEGIN:VEVENT\r\n"
         f"UID:{name}@t\r\nDTSTAMP:20270101T000000Z\r\nDTSTART:20270301T100000Z\r\n"
@@ -96,7 +68,7 @@ def received(rig: CalDavRig, name: str, *, mine: str = "NEEDS-ACTION", sequence:
 def test_w33_an_invitation_names_the_organiser_and_each_guest(world: World) -> None:
     port, rig = world
     name = invite(port, "uid-1@t", fields(GUEST, "Second@Example.test"))
-    text = stored_text(rig, name)
+    text = rig.get(name)
     assert f"ORGANIZER:mailto:{CALDAV_ADDRESS}" in text
     assert (
         f"ATTENDEE;CUTYPE=INDIVIDUAL;PARTSTAT=ACCEPTED;ROLE=REQ-PARTICIPANT:mailto:{CALDAV_ADDRESS}"
@@ -119,11 +91,11 @@ def test_w36_the_organiser_reads_the_guests_without_itself(world: World) -> None
     assert event.organiser is None
     assert event.my_response is None
     assert [(p.address, p.response) for p in event.participants] == [(GUEST, Response.NEEDS_ACTION)]
-    rig_text = stored_text(rig, name).replace(
+    rig_text = rig.get(name).replace(
         f"PARTSTAT=NEEDS-ACTION;ROLE=REQ-PARTICIPANT;RSVP=TRUE:mailto:{GUEST}",
         f"PARTSTAT=ACCEPTED;ROLE=REQ-PARTICIPANT;RSVP=TRUE:mailto:{GUEST}",
     )
-    put(rig, name, rig_text)  # what an iCloud server does when the guest answers
+    rig.put(name, rig_text)  # what an iCloud server does when the guest answers
     assert port.read(SOURCE, name).participants[0].response is Response.ACCEPTED
 
 
@@ -158,11 +130,11 @@ def test_w33_a_change_keeps_answers_and_raises_the_sequence_unless_the_time_move
 ) -> None:
     port, rig = world
     name = invite(port, "uid-3@t", fields(GUEST))
-    answered = stored_text(rig, name).replace(
+    answered = rig.get(name).replace(
         f"PARTSTAT=NEEDS-ACTION;ROLE=REQ-PARTICIPANT;RSVP=TRUE:mailto:{GUEST}",
         f"PARTSTAT=ACCEPTED;ROLE=REQ-PARTICIPANT;RSVP=TRUE:mailto:{GUEST}",
     )
-    put(rig, name, answered)
+    rig.put(name, answered)
     handle = ref_handle(HandleKind.CALENDAR_EVENT, SOURCE, name)
 
     def change(event: EventFields) -> None:
@@ -172,13 +144,11 @@ def test_w33_a_change_keeps_answers_and_raises_the_sequence_unless_the_time_move
         assert port.dispatch(prepared, "k").outcome is DispatchOutcome.APPLIED
 
     change(fields(GUEST, title="Renamed"))
-    text = stored_text(rig, name)
+    text = rig.get(name)
     assert f"PARTSTAT=ACCEPTED;ROLE=REQ-PARTICIPANT;RSVP=TRUE:mailto:{GUEST}" in text
     assert "SEQUENCE:1" in text
     change(fields(GUEST, title="Renamed", start=START + timedelta(hours=2)))
-    assert f"PARTSTAT=NEEDS-ACTION;ROLE=REQ-PARTICIPANT;RSVP=TRUE:mailto:{GUEST}" in stored_text(
-        rig, name
-    )
+    assert f"PARTSTAT=NEEDS-ACTION;ROLE=REQ-PARTICIPANT;RSVP=TRUE:mailto:{GUEST}" in rig.get(name)
 
 
 def test_w33_taking_every_guest_off_turns_it_back_into_a_plain_event(world: World) -> None:
@@ -190,7 +160,7 @@ def test_w33_taking_every_guest_off_turns_it_back_into_a_plain_event(world: Worl
     assert (
         port.dispatch(port.prepare(update, {handle: name}), "k").outcome is DispatchOutcome.APPLIED
     )
-    text = stored_text(rig, name)
+    text = rig.get(name)
     assert "ORGANIZER" not in text
     assert "ATTENDEE" not in text
 
@@ -212,7 +182,7 @@ def test_w33_answering_changes_only_my_partstat_and_leaves_the_sequence(world: W
     received(rig, "boss.ics")
     prepared = prepare_answer(port, SOURCE, "boss.ics", BOSS, "declined")
     assert port.dispatch(prepared, "k").outcome is DispatchOutcome.APPLIED
-    text = stored_text(rig, "boss.ics")
+    text = rig.get("boss.ics")
     assert f"PARTSTAT=DECLINED;RSVP=TRUE:mailto:{CALDAV_ADDRESS}" in text
     assert f"PARTSTAT=ACCEPTED:mailto:{BOSS}" in text
     assert "SEQUENCE:3" in text
@@ -234,8 +204,7 @@ def test_w8_an_answer_that_never_landed_is_proven_absent(world: World) -> None:
 
 def test_w33_an_event_we_organise_with_guests_can_be_changed(world: World) -> None:
     port, rig = world
-    put(
-        rig,
+    rig.put(
         "mine.ics",
         "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//other client//EN\r\nBEGIN:VEVENT\r\n"
         "UID:mine@t\r\nDTSTAMP:20270101T000000Z\r\nDTSTART:20270301T100000Z\r\n"
