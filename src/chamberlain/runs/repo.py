@@ -10,7 +10,12 @@ import sqlite3
 from dataclasses import dataclass
 
 from chamberlain.domain.artifacts import REPORT_OUTLINE_FILENAME
-from chamberlain.memory.repo import ACTIONS_WITH_CARD, NOT_SNOOZED_ASK, OWNED_ARTIFACTS
+from chamberlain.memory.repo import (
+    ACTIONS_WITH_CARD,
+    LIVE_HELD,
+    NOT_SNOOZED_ASK,
+    OWNED_ARTIFACTS,
+)
 from chamberlain.runs.models import PassKind, ReportUpdate, RunRow, RunState, ScheduleRow
 from chamberlain.store.db import exists, fetch_one, fetch_text, insert, placeholders, scalar, upsert
 from chamberlain.store.schema import get_state
@@ -311,10 +316,8 @@ def session_has_ended(db: sqlite3.Connection, handle: str, idle_edge: str) -> bo
 def _reports(db: sqlite3.Connection, run: str) -> list[sqlite3.Row]:
     """The run's live stored items that are reports (not the outline the harness keeps)."""
     return db.execute(
-        f"SELECT a.handle, a.created_at FROM {OWNED_ARTIFACTS} "
-        "WHERE o.owner_kind = 'run' AND o.owner = ? "
-        "AND a.state = 'live' AND a.filename IS NOT ? ORDER BY a.created_at, a.handle",
-        (run, REPORT_OUTLINE_FILENAME),
+        f"{LIVE_HELD} AND a.filename IS NOT ? ORDER BY a.created_at, a.handle",
+        ("run", run, REPORT_OUTLINE_FILENAME),
     ).fetchall()
 
 
@@ -406,10 +409,8 @@ def take_review_offers(db: sqlite3.Connection, run: str, session: str) -> list[i
 def outline_handle(db: sqlite3.Connection, run: str) -> str | None:
     return fetch_text(
         db,
-        f"SELECT a.handle FROM {OWNED_ARTIFACTS} "
-        "WHERE o.owner_kind = 'run' AND o.owner = ? AND a.state = 'live' AND a.filename = ? "
-        "ORDER BY a.created_at DESC LIMIT 1",
-        (run, REPORT_OUTLINE_FILENAME),
+        f"{LIVE_HELD} AND a.filename = ? ORDER BY a.created_at DESC LIMIT 1",
+        ("run", run, REPORT_OUTLINE_FILENAME),
     )
 
 

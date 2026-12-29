@@ -389,22 +389,28 @@ def record_imported_context(
     )
 
 
-MESSAGE_LINKS = "card_links l JOIN refs r ON r.handle = l.ref AND r.kind = 'message'"
+_LINKED_REFS = "card_links l JOIN refs r ON r.handle = l.ref"
+MESSAGE_LINKS = f"{_LINKED_REFS} AND r.kind = 'message'"
 """Cards' links that are messages, with each message's reference."""
 OWNED_ARTIFACTS = "artifacts a JOIN artifact_owners o ON o.artifact = a.handle"
 """Stored items with their holds."""
-_LIVE_HELD = "o.owner = ? AND a.state = 'live' AND a.expires_at > ?"
+LIVE_HELD = (
+    f"SELECT a.handle, a.created_at FROM {OWNED_ARTIFACTS} "
+    "WHERE o.owner_kind = ? AND o.owner = ? AND a.state = 'live'"
+)
+"""The live items one owner holds; a caller adds its own conditions and order."""
+SEEN_WITH_CARD = "mail_seen s LEFT JOIN cards c ON c.handle = s.suggested_card AND c.state = 'open'"
+"""Attention's seen mail, each row with the open card suggested for it."""
 
 
 def card_context_artifact(db: sqlite3.Connection, card: str, now: str) -> str | None:
     """The live, unexpired imported-context item a card holds, if any."""
     return fetch_text(
         db,
-        f"SELECT a.handle FROM {OWNED_ARTIFACTS} "
-        "JOIN imported_context i ON i.artifact = a.handle "
-        f"WHERE o.owner_kind = 'card' AND {_LIVE_HELD} "
+        f"{LIVE_HELD} AND a.expires_at > ? "
+        "AND a.handle IN (SELECT artifact FROM imported_context) "
         "ORDER BY a.created_at DESC, a.handle LIMIT 1",
-        (card, now),
+        ("card", card, now),
     )
 
 
@@ -501,7 +507,7 @@ def card_links_page(
         return [], total
     rows = fetch_all(
         db,
-        "SELECT r.handle, r.kind FROM card_links l JOIN refs r ON r.handle = l.ref "
+        f"SELECT r.handle, r.kind FROM {_LINKED_REFS} "
         "WHERE l.card = ? ORDER BY l.created_at DESC, l.ref LIMIT ? OFFSET ?",
         (card, limit, offset),
     )
@@ -707,8 +713,7 @@ def mail_tracking(db: sqlite3.Connection, source: str, keys: list[str]) -> dict[
         marks = placeholders(chunk)
         rows = db.execute(
             "SELECT s.message_key AS message, s.disposition, s.triaged, "
-            "c.handle AS card, c.title AS title FROM mail_seen s "
-            "LEFT JOIN cards c ON c.handle = s.suggested_card AND c.state = 'open' "
+            f"c.handle AS card, c.title AS title FROM {SEEN_WITH_CARD} "
             f"WHERE s.source_id = ? AND s.message_key IN ({marks})",
             (source, *chunk),
         )
@@ -836,8 +841,8 @@ def artifact_owners(db: sqlite3.Connection, artifact: str) -> list[Row]:
 def action_artifacts(db: sqlite3.Connection, action: str, now: str) -> list[str]:
     rows = fetch_all(
         db,
-        f"SELECT a.handle FROM {OWNED_ARTIFACTS} WHERE o.owner_kind = 'action' AND {_LIVE_HELD}",
-        (action, now),
+        f"{LIVE_HELD} AND a.expires_at > ?",
+        ("action", action, now),
     )
     return [str(row["handle"]) for row in rows]
 
