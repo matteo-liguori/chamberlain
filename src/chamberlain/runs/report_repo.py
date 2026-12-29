@@ -7,12 +7,14 @@ actions belong to other tracks. Callers wrap writes in `store.db.transaction`.
 
 import json
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 
 from chamberlain.domain.operations import MAY_HAVE_HAPPENED_STATES
+from chamberlain.memory.repo import ACTIONS_WITH_CARD, NOT_SNOOZED_ASK
 from chamberlain.schema.tools import AskKind
 from chamberlain.store.db import fetch_one, fetch_text, insert, insert_if_absent, scalar
 from chamberlain.writes.delivery_check import ACTOR as DELIVERY_CHECK_ACTOR
+from chamberlain.writes.repo import OPERATIONS_WITH_CARD
 
 Row = sqlite3.Row
 
@@ -110,7 +112,7 @@ def change_facts(db: sqlite3.Connection, since: str, until: str) -> list[ChangeF
         "json_extract(o.intent_json, '$.event.title'), '') AS detail, "
         "COALESCE(json_extract(o.receipt_json, '$.summary.items_ok'), 0) AS items_ok, "
         "COALESCE(json_extract(o.receipt_json, '$.summary.items_failed'), 0) AS items_failed "
-        "FROM operations o LEFT JOIN cards c ON c.handle = o.card "
+        f"FROM {OPERATIONS_WITH_CARD} "
         "WHERE o.kind <> 'outside.action' AND ("
         " (o.state IN ('confirmed', 'failed_clean') "
         "AND o.settled_at BETWEEN ? AND ?) OR "
@@ -160,10 +162,8 @@ def waiting_for_owner(db: sqlite3.Connection, now: str) -> list[OwnerAsk]:
     """Visible owner asks on open cards, oldest first."""
     rows = db.execute(
         "SELECT a.handle, a.card, a.title, c.title AS card_title, a.created_at, a.ask "
-        "FROM actions a "
-        "JOIN cards c ON c.handle = a.card WHERE a.state = 'open' AND a.for_owner = 1 "
-        "AND c.state = 'open' AND a.important = 0 "
-        "AND (a.snooze_until IS NULL OR a.snooze_until <= ?) "
+        f"FROM {ACTIONS_WITH_CARD} WHERE a.state = 'open' AND a.for_owner = 1 "
+        f"AND {NOT_SNOOZED_ASK} "
         "ORDER BY a.created_at, a.handle",
         (now,),
     )
@@ -206,22 +206,8 @@ def get_local_event(db: sqlite3.Connection, event_id: str) -> LocalEventRow | No
 
 
 def insert_local_event(db: sqlite3.Connection, event: LocalEventRow, now: str) -> bool:
-    cursor = insert(
-        db,
-        "local_events",
-        {
-            "id": event.id,
-            "title": event.title,
-            "location": event.location,
-            "all_day": event.all_day,
-            "start_at": event.start_at,
-            "end_at": event.end_at,
-            "start_day": event.start_day,
-            "end_day": event.end_day,
-            "created_at": now,
-        },
-        or_ignore=True,
-    )
+    values = asdict(event) | {"created_at": now}
+    cursor = insert(db, "local_events", values, or_ignore=True)
     return cursor.rowcount == 1
 
 

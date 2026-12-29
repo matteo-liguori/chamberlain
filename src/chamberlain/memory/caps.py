@@ -28,6 +28,10 @@ def status_of(db: sqlite3.Connection, card: str) -> str | None:
     return None if row is None else str(row["state"])
 
 
+def over_limit(what: str, size: int, limit: int) -> str:
+    return f"{what} is {size} characters; the limit is {limit}."
+
+
 def caps_for(db: sqlite3.Connection, card: str) -> Caps:
     """The limits that apply to this card now."""
     return COMPLEX if status_of(db, card) == "approved" else NORMAL

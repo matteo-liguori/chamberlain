@@ -87,36 +87,24 @@ TABLES: dict[str, tuple[DataClass, Track]] = {
 TABLE_CLASSES: dict[str, DataClass] = {name: pair[0] for name, pair in TABLES.items()}
 TABLE_WRITERS: dict[str, Track] = {name: pair[1] for name, pair in TABLES.items()}
 
-SYSTEM_KEYS: frozenset[str] = frozenset(
-    {
-        "attention.last_tick_at",
-        "attention.last_wake_at",
-        "attention.grant_tidy_at",
-        "memory.last_sweep_at",
-        "memory.last_backup_at",
-        "memory.last_orphan_scan_at",
-        "memory.quarantine_told_through",
-        "memory.pending_deletions",
-        "memory.over_budget",
-        "memory.metrics_history",
-        "app.installed_version",
-        "app.mail_sync",
-        "app.read_state",
-        "importer.last_import",
-        "runs.update_tag",
-        "runs.update_checked_at",
-        "runs.dispatch_problem",
-        "memory.upkeep_line",
-        "review.last_scan_at",
-        "cleanup.last_run_at",
-        "cleanup.card",
-        "attention.delivery_check",
-        "chat.days",
-        "chat.claude_days",
-        "chat.retention_scan",
-    }
-)
-"""The closed key set of `system_state` (M-2). Prefix is the writing track."""
+LAST_TICK_KEY = "attention.last_tick_at"
+"""When the tick last ran."""
+GRANT_TIDY_KEY = "attention.grant_tidy_at"
+"""When permissions were last offered for tidying."""
+LAST_SWEEP_KEY = "memory.last_sweep_at"
+"""When the sweeper last finished."""
+LAST_BACKUP_KEY = "memory.last_backup_at"
+"""When the database was last backed up."""
+LAST_ORPHAN_SCAN_KEY = "memory.last_orphan_scan_at"
+"""When the data root was last scanned for strays; dates the held orphans."""
+QUARANTINE_TOLD_KEY = "memory.quarantine_told_through"
+"""The `found_at` of the newest quarantined item the agent has been told about."""
+PENDING_DELETIONS_KEY = "memory.pending_deletions"
+"""How many deletions failed in the last sweep and wait for a retry."""
+METRICS_HISTORY_KEY = "memory.metrics_history"
+"""Weekly size snapshots, as JSON."""
+UPDATE_CHECKED_KEY = "runs.update_checked_at"
+"""When releases were last looked up."""
 READ_STATE_KEY = "app.read_state"
 """The profile's `read_state` options, mirrored at every start (docs/configuration.md)."""
 DELIVERY_CHECK_KEY = "attention.delivery_check"
@@ -131,6 +119,38 @@ CHAT_RETENTION_SCAN_KEY = "chat.retention_scan"
 """The profile zone and local day of the last bounded day-chat discovery."""
 DISPATCH_PROBLEM_KEY = "runs.dispatch_problem"
 """The current scheduled dispatch failure, for the chat and Schedule views."""
+
+
+SYSTEM_KEYS: frozenset[str] = frozenset(
+    {
+        LAST_TICK_KEY,
+        "attention.last_wake_at",
+        GRANT_TIDY_KEY,
+        LAST_SWEEP_KEY,
+        LAST_BACKUP_KEY,
+        LAST_ORPHAN_SCAN_KEY,
+        QUARANTINE_TOLD_KEY,
+        PENDING_DELETIONS_KEY,
+        "memory.over_budget",
+        METRICS_HISTORY_KEY,
+        "app.installed_version",
+        MAIL_SYNC_KEY,
+        READ_STATE_KEY,
+        "importer.last_import",
+        "runs.update_tag",
+        UPDATE_CHECKED_KEY,
+        DISPATCH_PROBLEM_KEY,
+        "memory.upkeep_line",
+        "review.last_scan_at",
+        "cleanup.last_run_at",
+        "cleanup.card",
+        DELIVERY_CHECK_KEY,
+        CHAT_DAYS_KEY,
+        CLAUDE_DAYS_KEY,
+        CHAT_RETENTION_SCAN_KEY,
+    }
+)
+"""The closed key set of `system_state` (M-2). Prefix is the writing track."""
 
 
 def get_state(connection: sqlite3.Connection, key: str) -> str | None:

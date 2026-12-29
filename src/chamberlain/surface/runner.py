@@ -1,16 +1,15 @@
 """Run an agent tool against the current connection profile for CLI and MCP."""
 
-import os
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
+from chamberlain.dataroot import DATA_ENV, given_root
 from chamberlain.schema.base import Model
 from chamberlain.schema.envelope import Reply, error_reply
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.wiring.startup import open_app
 
-DATA_ENV = "CHAMBERLAIN_DATA"
 COMMANDS_GROUP = "chamberlain.commands"
 """The entry-point group through which other installed packages add command-line commands."""
 ToolCaller = Callable[[str, Mapping[str, Any]], Reply[Model]]
@@ -18,7 +17,7 @@ ToolCaller = Callable[[str, Mapping[str, Any]], Reply[Model]]
 
 def data_root(arg: str | None) -> Path:
     """The `--data` argument or `CHAMBERLAIN_DATA`; no root is a `config.invalid` error."""
-    data = arg or os.environ.get(DATA_ENV)
+    data = given_root(arg)
     if not data:
         raise ChamberlainError(
             ErrorCode.CONFIG_INVALID,

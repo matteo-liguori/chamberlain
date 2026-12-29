@@ -25,6 +25,8 @@ from chamberlain.domain.timefmt import parse
 from chamberlain.store.db import exists, fetch_one, fetch_text, insert, placeholders, scalar
 from chamberlain.writes.models import GrantRow, OperationRow
 
+OPERATIONS_WITH_CARD = "operations o LEFT JOIN cards c ON c.handle = o.card"
+
 _RELEASING = tuple(state.value for state in RELEASING_STATES)
 _TERMINAL = tuple(state.value for state in TERMINAL_STATES)
 
@@ -814,7 +816,7 @@ def outside_between(db: sqlite3.Connection, start: str, end: str, limit: int) ->
     """Outside actions allowed between `start` and `end`, with the card they belong to (W-47)."""
     rows = db.execute(
         "SELECT o.created_at, o.state, o.intent_json, o.receipt_json, c.title AS card_title "
-        "FROM operations o LEFT JOIN cards c ON c.handle = o.card "
+        f"FROM {OPERATIONS_WITH_CARD} "
         "WHERE o.kind = 'outside.action' AND o.state <> 'proposed' "
         "AND o.created_at >= ? AND o.created_at < ? ORDER BY o.created_at DESC LIMIT ?",
         (start, end, limit),

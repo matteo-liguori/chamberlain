@@ -9,14 +9,13 @@ lists the commands and what each is for.
 import argparse
 import io
 import logging
-import os
 import sys
 from collections.abc import Sequence
 from importlib.metadata import entry_points
 from typing import Any, TextIO
 
 from chamberlain import __version__
-from chamberlain.dataroot import add_data_option, refuse_inside_checkout
+from chamberlain.dataroot import add_data_option, given_root, refuse_inside_checkout
 from chamberlain.schema.errors import ChamberlainError
 from chamberlain.surface.commands import (
     cleanup,
@@ -37,7 +36,7 @@ from chamberlain.surface.commands.base import EXIT_INVALID as EXIT_INVALID
 from chamberlain.surface.commands.base import EXIT_OK as EXIT_OK
 from chamberlain.surface.commands.base import Command, fail
 from chamberlain.surface.commands.viewer import CLAUDE_CODE_ENV as CLAUDE_CODE_ENV
-from chamberlain.surface.runner import COMMANDS_GROUP, DATA_ENV
+from chamberlain.surface.runner import COMMANDS_GROUP
 
 log = logging.getLogger("chamberlain.cli")
 
@@ -93,7 +92,7 @@ def _parser() -> argparse.ArgumentParser:
 
 def _check_data_root(args: argparse.Namespace) -> None:
     """Refuse a data root inside the checkout."""
-    data = args.data or os.environ.get(DATA_ENV)
+    data = given_root(args.data)
     if data:
         refuse_inside_checkout(data)
 

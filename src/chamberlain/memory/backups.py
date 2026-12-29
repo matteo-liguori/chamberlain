@@ -17,7 +17,8 @@ from chamberlain.limits import BACKUP_DAILY_SLOTS, BACKUP_WEEKLY_SLOTS
 from chamberlain.memory.artifacts import RUN_DIR
 from chamberlain.ports.clock import Clock
 from chamberlain.store.db import transaction
-from chamberlain.store.schema import set_state
+from chamberlain.store.schema import LAST_BACKUP_KEY, set_state
+from chamberlain.store.snapshot import copy_to
 
 BACKUPS_DIR = "backups"
 _SLOT = re.compile(r"^(daily|weekly)-(\d+)\.sqlite3$")
@@ -40,11 +41,7 @@ def backup(db: sqlite3.Connection, clock: Clock, data_root: Path) -> list[Path]:
     temp = data_root / RUN_DIR / "backup.tmp"
     if temp.exists():
         temp.unlink()
-    copy = sqlite3.connect(str(temp))
-    try:
-        db.backup(copy)
-    finally:
-        copy.close()
+    copy_to(db, temp)
     written: list[Path] = []
     for name in slot_names(now):
         target = folder / name
@@ -52,7 +49,7 @@ def backup(db: sqlite3.Connection, clock: Clock, data_root: Path) -> list[Path]:
         written.append(target)
     temp.unlink()
     with transaction(db):
-        set_state(db, clock, "memory.last_backup_at", ts(now))
+        set_state(db, clock, LAST_BACKUP_KEY, ts(now))
     return written
 
 

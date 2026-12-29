@@ -11,13 +11,12 @@ and in the pass report until a later try gets it through.
 """
 
 import json
-import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from chamberlain.app.context import Context
-from chamberlain.attention import repo
+from chamberlain.attention import log, repo
 from chamberlain.attention.tuning import MAIL_SKIPPED_ROLES, SYNC_FRESH, SYNC_LIMIT
 from chamberlain.domain.mail import Folder
 from chamberlain.domain.timefmt import parse, ts
@@ -33,8 +32,6 @@ from chamberlain.runs.schedule import due_instant
 from chamberlain.schema.safelog import log_failure
 from chamberlain.store.db import transaction
 from chamberlain.store.schema import MAIL_SYNC_KEY, get_state
-
-log = logging.getLogger("chamberlain.attention")
 
 
 @dataclass(frozen=True)

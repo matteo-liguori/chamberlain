@@ -6,20 +6,18 @@ exactly one open card, then an address or reference that identifies one open car
 """
 
 import json
-import logging
 import re
 import sqlite3
 from collections.abc import Iterator
 
 from chamberlain.app.context import Context
+from chamberlain.attention import log
 from chamberlain.attention.tuning import MAIL_CORRESPONDENT_LOOKUPS, MAIL_HEADER_READS
 from chamberlain.domain.mail import MessageSummary, folded_message_id
 from chamberlain.memory import repo as memory_repo
 from chamberlain.ports.mail import MailPort
 from chamberlain.schema.safelog import log_failure
 from chamberlain.writes import repo as writes_repo
-
-log = logging.getLogger("chamberlain.attention")
 
 _EMAIL = re.compile(r"[\w.!#$%&'*+/=?^`{|}~+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z0-9-]+")
 _REFERENCE = re.compile(r"(?<![\w-])[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*(?![\w-])")
@@ -48,16 +46,6 @@ def card_links(db: sqlite3.Connection) -> dict[str, str]:
     return found
 
 
-def _linked_message_refs(db: sqlite3.Connection) -> list[tuple[str, str, str]]:
-    """(card, source, locator) of messages linked to open cards, newest links first."""
-    rows = db.execute(
-        "SELECT l.card AS card, r.source_id AS source_id, r.locator AS locator "
-        "FROM card_links l JOIN cards c ON c.handle = l.card AND c.state = 'open' "
-        "JOIN refs r ON r.handle = l.ref AND r.kind = 'message' ORDER BY l.created_at DESC"
-    )
-    return [(r["card"], r["source_id"], r["locator"]) for r in rows]
-
-
 class Suggester:
     """Built once per tick; cheap until a new message arrives."""
 
@@ -74,10 +62,7 @@ class Suggester:
     def suggest(
         self, port: MailPort, source: str, handle: str | None, summary: MessageSummary
     ) -> str | None:
-        found = self._by_handle.get(handle) if handle is not None else None
-        if found is not None:
-            return found
-        card = self._by_reply_headers(port, source, summary)
+        card = self._by_thread(port, source, handle, summary)
         if card is not None:
             return card
         card = self._by_correspondent(port, source, summary.sender.address)
@@ -90,10 +75,7 @@ class Suggester:
     ) -> str | None:
         """The card a message the owner sent probably belongs to: the thread it answers, else
         the one card its recipients all point to."""
-        found = self._by_handle.get(handle) if handle is not None else None
-        if found is not None:
-            return found
-        card = self._by_reply_headers(port, source, summary)
+        card = self._by_thread(port, source, handle, summary)
         if card is not None:
             return card
         people = self._correspondents(port, source)
@@ -101,6 +83,15 @@ class Suggester:
         for person in (*summary.to, *summary.cc):
             cards |= people.get(person.address.casefold(), set())
         return next(iter(cards)) if len(cards) == 1 else None
+
+    def _by_thread(
+        self, port: MailPort, source: str, handle: str | None, summary: MessageSummary
+    ) -> str | None:
+        """The card the message is linked to, else the one holding a message it answers."""
+        found = self._by_handle.get(handle) if handle is not None else None
+        if found is not None:
+            return found
+        return self._by_reply_headers(port, source, summary)
 
     def _by_reply_headers(self, port: MailPort, source: str, summary: MessageSummary) -> str | None:
         if not self._by_id:
@@ -135,7 +126,7 @@ class Suggester:
                 for address in addresses:
                     people.setdefault(str(address).casefold(), set()).add(card)
         looked = 0
-        for card, linked_source, locator in _linked_message_refs(self._ctx.db):
+        for card, linked_source, locator in memory_repo.linked_message_refs(self._ctx.db):
             if linked_source != source or looked >= MAIL_CORRESPONDENT_LOOKUPS:
                 continue
             looked += 1

@@ -26,6 +26,10 @@ _SKIPPED = st.BOOKKEEPING | {kind.value for kind in NOT_AGENT_HANDLEABLE} | {"ma
 _HEADER = "What this pass did, from the store (use it with the report guide; it is not the report):"
 
 
+def undecided(left: int) -> str:
+    return f"{left} message(s) shown to you still have no decision."
+
+
 def _clip(text: str, cap: int = LINE_MAX) -> str:
     return one_line(text, cap)
 
@@ -52,7 +56,7 @@ def _mail(ctx: Context, session: str) -> list[str]:
             )
         lines.append(text + ".")
     if left:
-        lines.append(f"Mail: {left} message(s) shown to you still have no decision.")
+        lines.append(f"Mail: {undecided(left)}")
     return lines
 
 

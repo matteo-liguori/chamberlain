@@ -30,7 +30,6 @@ from chamberlain.connectors.calendar_support.port import (
     Observation,
     WriteFailure,
     WriteReply,
-    binding_for,
     calendar_capabilities,
     payload,
     require_event,
@@ -61,6 +60,7 @@ from chamberlain.domain.operations import (
 from chamberlain.domain.recurrence import parse_occurrence_id
 from chamberlain.ports.clock import Clock
 from chamberlain.ports.page import Gap, Page
+from chamberlain.ports.sources import require_source
 from chamberlain.schema.base import Model
 from chamberlain.schema.errors import (
     RECURRENCE_UNSUPPORTED,
@@ -395,7 +395,7 @@ class ThunderbirdCalendar(CalendarWritePort):
         return removed and (cleanup_only or event.fields.visibility == "private")
 
     def _binding(self, source: str) -> OwlBinding:
-        return binding_for(self._bindings, source)
+        return require_source(self._bindings, source)
 
     @staticmethod
     def _compatible(hello: wire.Welcome) -> bool:

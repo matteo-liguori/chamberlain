@@ -22,22 +22,20 @@ from chamberlain.runs.models import PassKind, RunRow, RunState
 from chamberlain.runs.schedule import ScheduleSpec, set_schedule
 from chamberlain.store.migrate import stamp
 from chamberlain.surface.agent import dispatch
-from chamberlain.surface.agent.codex import CodexAdapter, Thread
+from chamberlain.surface.agent.codex import Thread
 from chamberlain.surface.agent.days import DayChats
 from chamberlain.wiring.app import run_tick
 from chamberlain_dev.fakes import FakeProvider
+from support.codex import RunningCodex
 from support.wired import Wired, call_json
 
 MAIL = "mail:test"
 DAY = "2026-01-05"
 
 
-class Codex(CodexAdapter):
+class Codex(RunningCodex):
     def __init__(self) -> None:
         self.sent: list[str] = []
-
-    def ensure_app(self) -> bool:
-        return True
 
     def queue(self, thread_id: str, text: str) -> None:
         self.sent.append(text)

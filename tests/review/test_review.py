@@ -200,11 +200,12 @@ def test_a_review_round_reaches_the_agent_and_only_worrying_reaches_the_owner(ri
     assert not keep(event, "sad | no")["ok"]
     assert not keep("card_x", "idea | x")["ok"]
 
-    lines, ids = findings.report_lines(ctx)
+    concerns = findings.pending_concerns(ctx)
+    lines = "\n".join(text for _, text in concerns)
     assert "private folder" in lines
     assert "find option" not in lines
-    findings.mark_reported(ctx, ids)
-    assert findings.report_lines(ctx) == ("", [])
+    findings.mark_reported(ctx, [ident for ident, _ in concerns])
+    assert findings.pending_concerns(ctx) == []
 
     rig.call("next", {"session": sid, "handled": [event], "limit": 10})
     rig.clock.advance(minutes=2)

@@ -12,6 +12,7 @@ from chamberlain.connectors.caldav import setup
 from chamberlain.connectors.caldav.config import CalDavBinding
 from chamberlain.connectors.caldav.credentials import SERVICE, credential_name, password_source
 from chamberlain.connectors.calendar_support.secrets import KeyringStore, SecretStore
+from chamberlain.dataroot import DATA_ENV
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
 GOOD = "abcd-efgh-ijkl-mnop"
@@ -124,7 +125,7 @@ def test_the_forget_command_removes_the_password(
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.delenv("CHAMBERLAIN_DATA", raising=False)
+    monkeypatch.delenv(DATA_ENV, raising=False)
     setup.save_credential(store, APPLE_ID, GOOD, lambda *a: [])
     lines: list[str] = []
     assert (

@@ -25,7 +25,7 @@ from chamberlain.wiring.app import run_tick
 from chamberlain.writes import delivery_check as grants
 from chamberlain.writes import repo
 from chamberlain_dev.fakes import FakeProvider
-from support.wired import Wired
+from support.wired import Wired, closed_after
 
 MAIL = "mail:test"
 ME = "owner@example.org"
@@ -89,11 +89,7 @@ def restore_sleep() -> Iterator[None]:
 
 @pytest.fixture
 def rig(tmp_path: Path) -> Iterator[Rig]:
-    made = Rig(tmp_path / "data")
-    try:
-        yield made
-    finally:
-        made.app.close()
+    yield from closed_after(Rig(tmp_path / "data"))
 
 
 def test_stale_with_a_grant_sends_sees_it_arrive_and_moves_it_to_trash(rig: Rig) -> None:
@@ -201,15 +197,18 @@ def test_a_message_that_does_not_arrive_keeps_the_mailbox_stale_and_the_report_s
     assert "The delivery check also failed" in _facts(rig)
 
 
-def test_a_later_probe_after_a_crash_only_cleans_up_first(rig: Rig) -> None:
+def _miss_then_arrive(rig: Rig) -> None:
+    """A probe that does not see its message, which arrives afterwards."""
     rig.fake.mail.deliver_self_sends(MAIL, False)
     rig.grant()
     rig.tick()
     stray = delivery_check.records(rig.ctx.db)[MAIL].pending
     assert stray
-    rig.fake.mail.add_message(
-        MAIL, internet_message_id="<late@x>", subject=stray, sender=ME
-    )  # late
+    rig.fake.mail.add_message(MAIL, internet_message_id="<late@x>", subject=stray, sender=ME)
+
+
+def test_a_later_probe_after_a_crash_only_cleans_up_first(rig: Rig) -> None:
+    _miss_then_arrive(rig)
     rig.clock.advance(hours=4)
     rig.fake.mail.deliver_self_sends(MAIL)
     rig.tick()
@@ -252,12 +251,7 @@ def test_no_probe_when_unavailable_or_switched_off(rig: Rig, case: str) -> None:
 
 
 def test_a_late_arrival_is_swept_at_the_next_tick_even_when_healthy(rig: Rig) -> None:
-    rig.fake.mail.deliver_self_sends(MAIL, False)
-    rig.grant()
-    rig.tick()
-    stray = delivery_check.records(rig.ctx.db)[MAIL].pending
-    assert stray
-    rig.fake.mail.add_message(MAIL, internet_message_id="<late@x>", subject=stray, sender=ME)
+    _miss_then_arrive(rig)
     rig.fake.world.health_override.pop(MAIL)  # healthy now: no new probe, only the sweep
     rig.clock.advance(minutes=30)
     rig.tick()

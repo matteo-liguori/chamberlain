@@ -39,26 +39,34 @@ LIVE_OPERATION = (
     "OR COALESCE(settled_at, updated_at) > :grace_edge"
 )
 LIVE_GRANT = "SELECT handle FROM grants WHERE state IN ('proposed', 'active')"
-LIVE_SESSION = "SELECT handle FROM sessions WHERE ended_at IS NULL AND last_seen_at > :idle_edge"
+OPEN_SESSIONS_SEEN = "SELECT handle FROM sessions WHERE ended_at IS NULL AND last_seen_at"
+"""Sessions not ended, for a comparison with when each was last seen."""
+LIVE_SESSION = f"{OPEN_SESSIONS_SEEN} > :idle_edge"
 
 LIVE_RUN = "SELECT handle FROM runs"
 LIVE_CARD = "SELECT handle FROM cards WHERE state = 'open'"
-_EVIDENCE_LIVE = {
-    "card": LIVE_CARD,
-    "action": LIVE_ACTION,
-    "grant": "SELECT handle FROM grants",
-    "operation": "SELECT handle FROM operations",
+
+
+@dataclass(frozen=True)
+class _Owner:
+    table: str
+    live: str
+    """SELECT of the handles that are live owners."""
+
+
+_OWNERS = {
+    "action": _Owner("actions", LIVE_ACTION),
+    "operation": _Owner("operations", LIVE_OPERATION),
+    "grant": _Owner("grants", LIVE_GRANT),
+    "session": _Owner("sessions", LIVE_SESSION),
+    "run": _Owner("runs", LIVE_RUN),
+    "card": _Owner("cards", LIVE_CARD),
+}
+_LIVE_BY_KIND = {kind: owner.live for kind, owner in _OWNERS.items()}
+_EVIDENCE_LIVE = {kind: _LIVE_BY_KIND[kind] for kind in ("card", "action")} | {
+    kind: f"SELECT handle FROM {_OWNERS[kind].table}" for kind in ("grant", "operation")
 }
 """Evidence outlives a grant or operation until compaction, not until it ends (M-15)."""
-
-_LIVE_BY_KIND = {
-    "action": LIVE_ACTION,
-    "operation": LIVE_OPERATION,
-    "grant": LIVE_GRANT,
-    "session": LIVE_SESSION,
-    "run": LIVE_RUN,
-    "card": LIVE_CARD,
-}
 
 
 @dataclass(frozen=True)
@@ -81,7 +89,7 @@ def owner_is_live(db: sqlite3.Connection, kind: str, handle: str, edges: Edges) 
 
 
 def owner_exists(db: sqlite3.Connection, kind: str, handle: str) -> bool:
-    return get(db, _OWNER_TABLE[kind], handle) is not None
+    return get(db, _OWNERS[kind].table, handle) is not None
 
 
 def opt[T](row: Row, column: str, convert: Callable[[str], T] = str) -> T | None:
@@ -89,17 +97,17 @@ def opt[T](row: Row, column: str, convert: Callable[[str], T] = str) -> T | None
     return None if row[column] is None else convert(str(row[column]))
 
 
-_OWNER_TABLE = {
-    "action": "actions",
-    "operation": "operations",
-    "grant": "grants",
-    "session": "sessions",
-    "run": "runs",
-    "card": "cards",
-}
 _KEY = {
     **dict.fromkeys(
-        (*_OWNER_TABLE.values(), "notes", "evidence", "artifacts", "refs", "events"), "handle"
+        (
+            *(owner.table for owner in _OWNERS.values()),
+            "notes",
+            "evidence",
+            "artifacts",
+            "refs",
+            "events",
+        ),
+        "handle",
     ),
     "complex_cards": "card",
     "cursors": "id",
@@ -110,6 +118,10 @@ _KEY = {
 def get(db: sqlite3.Connection, table: str, handle: str) -> Row | None:
     """One row of a whitelisted table by its key column; an unlisted table is a `KeyError`."""
     return fetch_one(db, f"SELECT * FROM {table} WHERE {_KEY[table]} = ?", (handle,))
+
+
+def open_card_handles(db: sqlite3.Connection) -> list[str]:
+    return [str(row["handle"]) for row in db.execute(LIVE_CARD)]
 
 
 def get_card(db: sqlite3.Connection, handle: str) -> Row | None:
@@ -124,6 +136,7 @@ def get_evidence(db: sqlite3.Connection, handle: str) -> Row | None:
     return get(db, "evidence", handle)
 
 
+_NEWEST = "created_at DESC, handle"
 _SEARCH = {
     "cards": (
         ("title", "goal", "recognise", "position"),
@@ -133,12 +146,12 @@ _SEARCH = {
     "artifacts": (
         ("reason", "COALESCE(filename, '')"),
         "state = 'live' AND ",
-        "created_at DESC, handle",
+        _NEWEST,
     ),
-    "evidence": (("text",), "", "created_at DESC, handle"),
-    "notes": (("text",), "", "created_at DESC, handle"),
+    "evidence": (("text",), "", _NEWEST),
+    "notes": (("text",), "", _NEWEST),
     "grants": (("title",), "", "proposed_at DESC, handle"),
-    "operations": (("kind",), "", "created_at DESC, handle"),
+    "operations": (("kind",), "", _NEWEST),
 }
 """Per searchable table: the columns the text matches, a fixed condition, and the order."""
 
@@ -376,27 +389,53 @@ def record_imported_context(
     )
 
 
+_LINKED_REFS = "card_links l JOIN refs r ON r.handle = l.ref"
+MESSAGE_LINKS = f"{_LINKED_REFS} AND r.kind = 'message'"
+"""Cards' links that are messages, with each message's reference."""
+OWNED_ARTIFACTS = "artifacts a JOIN artifact_owners o ON o.artifact = a.handle"
+"""Stored items with their holds."""
+LIVE_HELD = (
+    f"SELECT a.handle, a.created_at FROM {OWNED_ARTIFACTS} "
+    "WHERE o.owner_kind = ? AND o.owner = ? AND a.state = 'live'"
+)
+"""The live items one owner holds; a caller adds its own conditions and order."""
+SEEN_WITH_CARD = "mail_seen s LEFT JOIN cards c ON c.handle = s.suggested_card AND c.state = 'open'"
+"""Attention's seen mail, each row with the open card suggested for it."""
+
+
 def card_context_artifact(db: sqlite3.Connection, card: str, now: str) -> str | None:
     """The live, unexpired imported-context item a card holds, if any."""
     return fetch_text(
         db,
-        "SELECT a.handle FROM artifacts a JOIN artifact_owners o ON o.artifact = a.handle "
-        "JOIN imported_context i ON i.artifact = a.handle "
-        "WHERE o.owner_kind = 'card' AND o.owner = ? AND a.state = 'live' AND a.expires_at > ? "
+        f"{LIVE_HELD} AND a.expires_at > ? "
+        "AND a.handle IN (SELECT artifact FROM imported_context) "
         "ORDER BY a.created_at DESC, a.handle LIMIT 1",
-        (card, now),
+        ("card", card, now),
     )
 
 
 # --- larger limits for complex cards (M-36) -------------------------------------------
 
 
+_COMPLEX_OPEN = "complex_cards x JOIN cards c ON c.handle = x.card WHERE c.state = 'open'"
+
+
 def complex_rows(db: sqlite3.Connection, state: str) -> list[Row]:
     return fetch_all(
         db,
-        "SELECT x.*, c.title AS title FROM complex_cards x JOIN cards c ON c.handle = x.card "
-        "WHERE x.state = ? AND c.state = 'open' ORDER BY x.requested_at, x.card",
+        f"SELECT x.*, c.title AS title FROM {_COMPLEX_OPEN} "
+        "AND x.state = ? ORDER BY x.requested_at, x.card",
         (state,),
+    )
+
+
+def complex_decisions(db: sqlite3.Connection, since: str) -> list[Row]:
+    """Answers the owner gave to a larger-limit request since `since`, for open cards."""
+    return fetch_all(
+        db,
+        f"SELECT x.card, x.state, x.decided_at, x.blocked_until FROM {_COMPLEX_OPEN} "
+        "AND x.state IN ('approved', 'declined') AND x.decided_at >= ? ORDER BY x.card",
+        (since,),
     )
 
 
@@ -468,11 +507,21 @@ def card_links_page(
         return [], total
     rows = fetch_all(
         db,
-        "SELECT r.handle, r.kind FROM card_links l JOIN refs r ON r.handle = l.ref "
+        f"SELECT r.handle, r.kind FROM {_LINKED_REFS} "
         "WHERE l.card = ? ORDER BY l.created_at DESC, l.ref LIMIT ? OFFSET ?",
         (card, limit, offset),
     )
     return rows, total
+
+
+def linked_message_refs(db: sqlite3.Connection) -> list[tuple[str, str, str]]:
+    """(card, source, locator) of messages linked to open cards, newest links first."""
+    rows = db.execute(
+        "SELECT l.card AS card, r.source_id AS source_id, r.locator AS locator "
+        f"FROM {MESSAGE_LINKS} JOIN cards c ON c.handle = l.card AND c.state = 'open' "
+        "ORDER BY l.created_at DESC"
+    )
+    return [(r["card"], r["source_id"], r["locator"]) for r in rows]
 
 
 def purge_closed_cards(db: sqlite3.Connection, now: str) -> int:
@@ -520,10 +569,17 @@ def insert_action(
     )
 
 
+ACTIONS_WITH_CARD = "actions a JOIN cards c ON c.handle = a.card"
+NOT_SNOOZED_ASK = (
+    "c.state = 'open' AND a.important = 0 AND (a.snooze_until IS NULL OR a.snooze_until <= ?)"
+)
+"""An action of an open card that is neither an important date nor snoozed past `?`."""
+
+
 def open_permission_actions(db: sqlite3.Connection) -> list[Row]:
     return fetch_all(
         db,
-        "SELECT a.* FROM actions a JOIN cards c ON c.handle = a.card "
+        f"SELECT a.* FROM {ACTIONS_WITH_CARD} "
         "WHERE a.state = 'open' AND c.state = 'open' AND a.permission_grant IS NOT NULL "
         "ORDER BY a.created_at, a.handle",
         (),
@@ -657,8 +713,7 @@ def mail_tracking(db: sqlite3.Connection, source: str, keys: list[str]) -> dict[
         marks = placeholders(chunk)
         rows = db.execute(
             "SELECT s.message_key AS message, s.disposition, s.triaged, "
-            "c.handle AS card, c.title AS title FROM mail_seen s "
-            "LEFT JOIN cards c ON c.handle = s.suggested_card AND c.state = 'open' "
+            f"c.handle AS card, c.title AS title FROM {SEEN_WITH_CARD} "
             f"WHERE s.source_id = ? AND s.message_key IN ({marks})",
             (source, *chunk),
         )
@@ -786,9 +841,8 @@ def artifact_owners(db: sqlite3.Connection, artifact: str) -> list[Row]:
 def action_artifacts(db: sqlite3.Connection, action: str, now: str) -> list[str]:
     rows = fetch_all(
         db,
-        "SELECT a.handle FROM artifacts a JOIN artifact_owners o ON o.artifact = a.handle "
-        "WHERE o.owner_kind = 'action' AND o.owner = ? AND a.state = 'live' AND a.expires_at > ?",
-        (action, now),
+        f"{LIVE_HELD} AND a.expires_at > ?",
+        ("action", action, now),
     )
     return [str(row["handle"]) for row in rows]
 
@@ -942,11 +996,11 @@ def card_of_action(db: sqlite3.Connection, action: str) -> str | None:
 def cards_over_artifact_budget(db: sqlite3.Connection, limit: int) -> list[tuple[str, int]]:
     rows = db.execute(
         "SELECT card, SUM(size) AS n FROM ("
-        "SELECT ac.card AS card, a.size AS size FROM artifacts a "
-        "JOIN artifact_owners o ON o.artifact = a.handle AND o.owner_kind = 'action' "
+        f"SELECT ac.card AS card, a.size AS size FROM {OWNED_ARTIFACTS} "
+        "AND o.owner_kind = 'action' "
         "JOIN actions ac ON ac.handle = o.owner WHERE a.state = 'live' "
-        "UNION ALL SELECT o.owner AS card, a.size AS size FROM artifacts a "
-        "JOIN artifact_owners o ON o.artifact = a.handle AND o.owner_kind = 'card' "
+        f"UNION ALL SELECT o.owner AS card, a.size AS size FROM {OWNED_ARTIFACTS} "
+        "AND o.owner_kind = 'card' "
         "WHERE a.state = 'live') GROUP BY card HAVING SUM(size) > ?",
         (limit,),
     )
@@ -1101,9 +1155,8 @@ def insert_cursor(
 def delete_expired_cursors(db: sqlite3.Connection, now: str, idle_edge: str) -> int:
     """Expired cursors, and those of sessions that ended or went idle."""
     return db.execute(
-        "DELETE FROM cursors WHERE expires_at <= ? OR session NOT IN "
-        "(SELECT handle FROM sessions WHERE ended_at IS NULL AND last_seen_at > ?)",
-        (now, idle_edge),
+        f"DELETE FROM cursors WHERE expires_at <= :now OR session NOT IN ({LIVE_SESSION})",
+        {"now": now, "idle_edge": idle_edge},
     ).rowcount
 
 
@@ -1307,7 +1360,7 @@ def action_lines(
     """Open actions with their card's title; `where` and `order` are the caller's own SQL."""
     rows = db.execute(
         "SELECT a.handle, a.card, c.title AS card_title, a.title, a.due_at, a.snooze_until, "
-        "a.for_owner, a.created_at, a.important FROM actions a JOIN cards c ON c.handle = a.card "
+        f"a.for_owner, a.created_at, a.important FROM {ACTIONS_WITH_CARD} "
         f"WHERE a.state = 'open' AND {where} "
         f"ORDER BY {order} LIMIT ?",
         (*params, limit),
@@ -1420,8 +1473,8 @@ def closed_actions_between(
 ) -> list[ClosedAction]:
     """Actions done or dropped in `[start, end)`, newest first, with their card's title."""
     rows = db.execute(
-        "SELECT a.title, a.state, a.outcome, a.closed_at, c.title AS card_title FROM actions a "
-        "JOIN cards c ON c.handle = a.card WHERE a.state IN ('done', 'dropped') "
+        "SELECT a.title, a.state, a.outcome, a.closed_at, c.title AS card_title "
+        f"FROM {ACTIONS_WITH_CARD} WHERE a.state IN ('done', 'dropped') "
         "AND a.closed_at >= ? AND a.closed_at < ? ORDER BY a.closed_at DESC, a.handle LIMIT ?",
         (start, end, limit),
     )

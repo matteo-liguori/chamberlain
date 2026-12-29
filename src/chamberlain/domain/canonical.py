@@ -2,16 +2,21 @@
 
 import hashlib
 import json
+from collections.abc import Callable, Mapping
 from typing import Any, cast
 
 from pydantic import BaseModel
 from pydantic_core import to_jsonable_python
 
 
+def map_values[K, V, W](mapping: Mapping[K, V], change: Callable[[V], W]) -> dict[K, W]:
+    return {key: change(value) for key, value in mapping.items()}
+
+
 def _ordered(value: object) -> object:
     """Sets become sorted lists, so equal sets always give the same text."""
     if isinstance(value, dict):
-        return {k: _ordered(v) for k, v in cast(dict[Any, object], value).items()}
+        return map_values(cast(dict[Any, object], value), _ordered)
     if isinstance(value, list | tuple):
         return [_ordered(v) for v in cast(list[object] | tuple[object, ...], value)]
     if isinstance(value, set | frozenset):

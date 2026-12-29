@@ -42,6 +42,7 @@ from chamberlain.domain.operations import (
     Verification,
 )
 from chamberlain.ports.clock import Clock
+from chamberlain.ports.sources import require_source
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
 SERVER_VERIFIED = Verification(client_verified=True, server_verified=True)
@@ -172,13 +173,6 @@ def fields(prepared: Prepared) -> EventFields:
 
 DEADLINE_SECONDS = 30.0
 """Every call to a calendar server gives up after this long (P-17)."""
-
-
-def binding_for[T](bindings: Mapping[str, T], source: str) -> T:
-    binding = bindings.get(source)
-    if binding is None:
-        raise ChamberlainError(ErrorCode.SOURCE_NOT_CONFIGURED, "That source is not set up.")
-    return binding
 
 
 def require_event[T](event: T | None, *, occurrence: bool = False) -> T:
@@ -348,7 +342,7 @@ class HttpCalendarPort[BindingT](CalendarWritePort):
     _clock: Clock
 
     def _binding(self, source: str) -> BindingT:
-        return binding_for(self._bindings, source)
+        return require_source(self._bindings, source)
 
     @abstractmethod
     def _probe(self, binding: BindingT) -> tuple[Callable[[], HttpReply], int, str]:

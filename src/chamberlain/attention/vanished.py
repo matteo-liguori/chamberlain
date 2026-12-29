@@ -7,11 +7,10 @@ again now, is decided as `dismissed`. A source whose folders did not all sync, o
 search was not whole, changes nothing: silence proves nothing.
 """
 
-import logging
 from datetime import timedelta
 
 from chamberlain.app.context import Context
-from chamberlain.attention import repo
+from chamberlain.attention import log, repo
 from chamberlain.attention.tuning import MAIL_GONE_AFTER, MAIL_GONE_LOOKUPS, MAIL_SKIPPED_ROLES
 from chamberlain.domain.mail import MailQuery
 from chamberlain.domain.timefmt import ts
@@ -19,8 +18,6 @@ from chamberlain.memory import repo as memory_repo
 from chamberlain.schema.safelog import log_failure
 from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
-
-log = logging.getLogger("chamberlain.attention")
 
 GONE_SESSION = "harness: no longer in the mailbox"
 """Recorded as the deciding session of a message cleared as gone."""

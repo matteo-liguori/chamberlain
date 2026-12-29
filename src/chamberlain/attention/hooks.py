@@ -5,12 +5,11 @@
 within `MAX_REPLY_CHARS` by dropping guidance to pointers before anything else.
 """
 
-import logging
 from dataclasses import dataclass
 from typing import cast
 
 from chamberlain.app.context import Context
-from chamberlain.attention import inbox, repo, sessions, tick
+from chamberlain.attention import inbox, log, repo, sessions, tick
 from chamberlain.attention.models import EventRow
 from chamberlain.attention.overrides import effective_rules
 from chamberlain.attention.owner_rules import INLINE_MAX
@@ -36,8 +35,6 @@ from chamberlain.schema.safelog import log_failure
 from chamberlain.schema.tools import NextRequest, StartRequest, ToolRequest
 from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
-
-log = logging.getLogger("chamberlain.attention")
 
 PULL_TOOLS = frozenset({ToolName.START, ToolName.NEXT})
 """Replies that already carry work items never piggyback notices (the pull route)."""

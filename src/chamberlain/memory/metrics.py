@@ -20,20 +20,17 @@ from chamberlain.store.db import DB_NAME, scalar
 
 def memory_metrics(db: sqlite3.Connection, clock: Clock, data_root: Path) -> Metrics:
     cards = CardService(db, clock)
-    handles = [
-        str(row["handle"]) for row in db.execute("SELECT handle FROM cards WHERE state = 'open'")
-    ]
-    sizes = [card_size(cards.view(handle)) for handle in handles]
+    sizes = [card_size(cards.view(handle)) for handle in repo.open_card_handles(db)]
     evidence_rows = scalar(db, "SELECT count(*) FROM evidence")
     edges = ArtifactService(db, clock, data_root).edges()
     without_owner = repo.count_artifacts_without_live_owner(db, edges)
     db_file = data_root / DB_NAME
     return Metrics(
-        open_cards=len(handles),
+        open_cards=len(sizes),
         open_card_chars_avg=sum(sizes) // len(sizes) if sizes else 0,
         open_card_chars_max=max(sizes, default=0),
         evidence_rows=evidence_rows,
-        evidence_per_open_card=round(evidence_rows / len(handles), 2) if handles else 0.0,
+        evidence_per_open_card=round(evidence_rows / len(sizes), 2) if sizes else 0.0,
         artifacts_live=scalar(db, "SELECT count(*) FROM artifacts WHERE state = 'live'"),
         artifact_bytes=repo.total_stored_bytes(db),
         artifacts_without_owner=without_owner,

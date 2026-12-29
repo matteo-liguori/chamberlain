@@ -179,6 +179,16 @@ class ArtifactInfo:
     live: bool
 
 
+def owner_ended() -> ChamberlainError:
+    return ChamberlainError(
+        ErrorCode.ARTIFACT_OWNER_ENDED, "That owner has finished.", field="owner"
+    )
+
+
+def _expired() -> ChamberlainError:
+    return ChamberlainError(ErrorCode.ARTIFACT_EXPIRED, "That stored item has expired.")
+
+
 class ArtifactService:
     """Artifacts bound to a store, clock and configured storage budget."""
 
@@ -221,9 +231,7 @@ class ArtifactService:
                 field="owner",
             )
         if not repo.owner_is_live(self._db, kind.value, owner, self.edges()):
-            raise ChamberlainError(
-                ErrorCode.ARTIFACT_OWNER_ENDED, "That owner has finished.", field="owner"
-            )
+            raise owner_ended()
         return kind
 
     # --- storing ------------------------------------------------------------------
@@ -351,7 +359,7 @@ class ArtifactService:
         """The verified bytes. A mismatch deletes the row and returns nothing (M-7)."""
         row = self._row(handle)
         if not self.is_readable(row):
-            raise ChamberlainError(ErrorCode.ARTIFACT_EXPIRED, "That stored item has expired.")
+            raise _expired()
         data = read_blob(self._root, str(row["sha256"]))
         if data is not None:
             return data
@@ -371,7 +379,7 @@ class ArtifactService:
         """Add a hold, for example an operation holding its attachments (M-11)."""
         row = self._row(handle)
         if str(row["state"]) != "live":
-            raise ChamberlainError(ErrorCode.ARTIFACT_EXPIRED, "That stored item has expired.")
+            raise _expired()
         kind = self.require_owner(owner)
         with transaction(self._db):
             repo.add_artifact_owner(self._db, handle, kind.value, owner, ts(self._clock.now()))

@@ -1,4 +1,5 @@
-"""Take a bounded SQLite backup without creating or recovering live sidecars."""
+"""Copy a database with SQLite's backup API: an open one into a file, or a store on disk
+without creating or recovering live sidecars."""
 
 import sqlite3
 from contextlib import closing
@@ -12,6 +13,12 @@ _SNAPSHOT_SECONDS = 30
 
 class SnapshotError(Exception):
     """SQLite could not take a stable read-only snapshot."""
+
+
+def copy_to(db: sqlite3.Connection, path: Path) -> None:
+    """Write an open database into the file at `path`."""
+    with closing(sqlite3.connect(str(path))) as target:
+        db.backup(target)
 
 
 def backup_readonly(path: Path, target: sqlite3.Connection) -> None:

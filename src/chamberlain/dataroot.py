@@ -12,6 +12,7 @@ from pathlib import Path
 
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
+DATA_ENV = "CHAMBERLAIN_DATA"
 VIEWER_BROWSER_DIR = Path("run", "viewer-browser")
 AGENTS_DIR = "agents"
 """The agents' working folders (`agents/claude`: the Claude pass agent's rules and tool config);
@@ -19,6 +20,13 @@ kept by the storage sweeper."""
 MODELS_DIR = "models"
 """Downloaded local models (dictation's speech model, the read-aloud voice); kept by the storage
 sweeper."""
+
+OWNER_RULES_FILE = "owner-instructions.yaml"
+"""The owner's own rules, in `config/`."""
+REPORT_TEMPLATE_FILE = "report-template.yaml"
+"""The owner's report template, in `config/`."""
+VIEWER_REQUESTS_FILE = "viewer-requests.json"
+"""A reply queued for a live viewer page, in `run/`."""
 
 
 def is_link(info: os.stat_result) -> bool:
@@ -28,7 +36,12 @@ def is_link(info: os.stat_result) -> bool:
 
 
 def add_data_option(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--data", help="the data root (default: CHAMBERLAIN_DATA)")
+    parser.add_argument("--data", help=f"the data root (default: {DATA_ENV})")
+
+
+def given_root(data: str | None) -> str | None:
+    """The `--data` value, else `CHAMBERLAIN_DATA`."""
+    return data or os.environ.get(DATA_ENV)
 
 
 def checkout_root() -> Path | None:
@@ -63,7 +76,7 @@ def refuse_inside_checkout(
                 f"The data folder {path} is inside the code folder {folder}. Private mail and "
                 "calendar data could be committed to Git by accident.",
                 fix="Choose a data folder outside the code checkout, for example a folder "
-                "next to it, and pass it with --data or CHAMBERLAIN_DATA.",
+                f"next to it, and pass it with --data or {DATA_ENV}.",
                 field="data",
             )
     return path
@@ -71,11 +84,11 @@ def refuse_inside_checkout(
 
 def data_root_arg(data: str | None) -> Path:
     """The `--data` value or `CHAMBERLAIN_DATA`, refused when inside the checkout."""
-    root = data or os.environ.get("CHAMBERLAIN_DATA")
+    root = given_root(data)
     if not root:
         raise ChamberlainError(
             ErrorCode.CONFIG_INVALID,
-            "Give the data root with --data or CHAMBERLAIN_DATA.",
+            f"Give the data root with --data or {DATA_ENV}.",
             field="data",
         )
     return refuse_inside_checkout(root)

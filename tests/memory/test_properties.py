@@ -33,9 +33,10 @@ from chamberlain.domain.timefmt import parse
 from chamberlain.memory import layout, repo
 from chamberlain.memory.artifacts import ArtifactService, blob_path
 from chamberlain.memory.cards import CardService
-from chamberlain.memory.sweeper import SweepCrash, SweepHooks, rule_names, sweep
+from chamberlain.memory.sweeper import SweepHooks, sweep
 from chamberlain.ports.clock import ManualClock
 from chamberlain.schema.errors import ChamberlainError
+from support.sweeps import RULE_NAMES, SweepCrash
 
 PAYLOADS = (b"alpha", b"beta", b"gamma gamma", b"")
 LIFETIMES = (1, 6, 30, 24 * 10, 24 * 60)
@@ -178,7 +179,7 @@ class SweeperMachine(RuleBasedStateMachine):
         root.mkdir(parents=True, exist_ok=True)
         (root / name).write_bytes(b"stray")
 
-    @rule(crash_after=st.sampled_from(rule_names()), unlink_crash=st.booleans())
+    @rule(crash_after=st.sampled_from(RULE_NAMES), unlink_crash=st.booleans())
     def crash_mid_sweep(self, crash_after: str, unlink_crash: bool) -> None:
         def die(name: str) -> None:
             if name == crash_after:

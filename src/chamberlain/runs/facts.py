@@ -140,9 +140,7 @@ def _actions(facts: Facts) -> list[str]:
     held = repo.held_drafts(db)
     rows = memory_repo.action_lines(
         db,
-        "c.state = 'open' AND a.important = 0 "
-        "AND (a.snooze_until IS NULL OR a.snooze_until <= ?) "
-        "AND (a.for_owner = 1 OR a.due_at <= ?)",
+        f"{memory_repo.NOT_SNOOZED_ASK} AND (a.for_owner = 1 OR a.due_at <= ?)",
         (facts.now, facts.now),
     )
     result: list[str] = []

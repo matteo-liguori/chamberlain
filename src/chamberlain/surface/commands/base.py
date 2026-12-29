@@ -13,9 +13,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, TextIO
 
+from chamberlain.dataroot import DATA_ENV
 from chamberlain.schema.envelope import error_reply
 from chamberlain.schema.errors import ChamberlainError
-from chamberlain.surface.runner import DATA_ENV, data_root
+from chamberlain.surface.runner import data_root
 
 EXIT_OK = 0
 EXIT_FAILED = 1

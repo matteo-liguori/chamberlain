@@ -24,12 +24,12 @@ from typing import Any, BinaryIO, TextIO, cast
 import chamberlain
 from chamberlain import __version__
 from chamberlain.connections.agent_setup import MODULE
-from chamberlain.dataroot import add_data_option, refuse_inside_checkout
+from chamberlain.dataroot import DATA_ENV, add_data_option, given_root, refuse_inside_checkout
+from chamberlain.domain.canonical import map_values
 from chamberlain.schema.envelope import error_reply
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.schema.registry import STANDING_PROMPT, TOOLS, ToolSpec
 from chamberlain.surface.runner import (
-    DATA_ENV,
     ToolCaller,
     configured_caller,
 )
@@ -64,7 +64,7 @@ def lean_schema(node: Any) -> Any:
     out: dict[str, Any] = {}
     for key, value in cast(dict[str, Any], node).items():
         if key == "properties" and isinstance(value, dict):
-            out[key] = {n: lean_schema(sub) for n, sub in cast(dict[str, Any], value).items()}
+            out[key] = map_values(cast(dict[str, Any], value), lean_schema)
         elif (
             key in ("title", "default")
             or (key == "additionalProperties" and value is False)
@@ -362,7 +362,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="chamberlain-mcp", description="Chamberlain MCP server.")
     add_data_option(parser)
     args = parser.parse_args(argv)
-    data = args.data or os.environ.get(DATA_ENV)
+    data = given_root(args.data)
     if not data:
         sys.stderr.write(f"No data root: set {DATA_ENV} or pass --data.\n")
         return 2

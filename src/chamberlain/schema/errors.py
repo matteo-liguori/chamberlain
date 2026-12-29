@@ -79,6 +79,8 @@ class ErrorSpec(NamedTuple):
 _C = ErrorCategory
 _E = ErrorCode
 
+_NO_CURSOR = "Repeat the original call without a cursor."
+
 _RETRYABLE = frozenset({_E.SOURCE_UNAVAILABLE, _E.SOURCE_BUSY, _E.SOURCE_STALE})
 
 
@@ -103,7 +105,7 @@ ERROR_TABLE: dict[ErrorCode, ErrorSpec] = {
             _E.REQUEST_UNKNOWN_TOOL: "Use one of the twelve listed tools.",
             _E.REQUEST_UNKNOWN_HANDLE: "Use a handle from a recent reply; find it again if needed.",
             _E.REQUEST_WRONG_KIND: "Pass a handle of the kind this field expects.",
-            _E.REQUEST_BAD_CURSOR: "Repeat the original call without a cursor.",
+            _E.REQUEST_BAD_CURSOR: _NO_CURSOR,
             _E.REQUEST_TOO_LARGE: "Send less in one call; store large content with keep.",
             _E.CARD_OVER_CAP: "Shorten the named field to its limit; keep current facts only.",
             _E.EVIDENCE_OVER_CAP: "State the fact briefly; store long content as an artifact.",
@@ -162,7 +164,7 @@ ERROR_TABLE: dict[ErrorCode, ErrorSpec] = {
                 "More than one item matches. Find the exact one and use its handle."
             ),
             _E.ARTIFACT_EXPIRED: "That stored item has expired. Fetch it again if still needed.",
-            _E.CURSOR_EXPIRED: "Repeat the original call without a cursor.",
+            _E.CURSOR_EXPIRED: _NO_CURSOR,
         },
     ),
     **_group(

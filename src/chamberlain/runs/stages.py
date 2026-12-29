@@ -3,8 +3,8 @@
 A pass is split into a few short turns
 in the day chat so a mid-size model keeps each one in mind. The harness decides the split from what
 it can check in the store (`runs/staging.py`); this module holds the vocabulary: which event
-kinds belong to which stage, what each stage is for, and the prompt pieces. Kinds are matched by
-their string value, so a kind another track adds is placed here without importing it.
+kinds belong to which stage, what each stage is for, and the prompt pieces. Kinds are the event
+kinds of `domain/events.py`.
 """
 
 import json
@@ -12,38 +12,94 @@ from collections import Counter
 from dataclasses import asdict, dataclass
 from typing import Final, get_args
 
+from chamberlain.domain.events import EventKind
 from chamberlain.schema.tools import StageName
 
 STAGES: Final[tuple[StageName, ...]] = get_args(StageName)
 REPORT: Final[StageName] = "report"
 
-KINDS_BY_STAGE: Final[dict[StageName, tuple[str, ...]]] = {
-    "cards": (
-        "card.review_due",
-        "card.rotation_due",
-        "action.due",
-        "reminder.due",
-        "owner.action_answered",
-        "grant.needed",
+
+@dataclass(frozen=True)
+class _Stage:
+    kinds: tuple[str, ...]
+    """The kinds of work item the stage takes."""
+    goal: str
+
+
+_STAGE: Final[dict[StageName, _Stage]] = {
+    "cards": _Stage(
+        (
+            EventKind.CARD_REVIEW_DUE,
+            EventKind.CARD_ROTATION_DUE,
+            EventKind.ACTION_DUE,
+            EventKind.REMINDER_DUE,
+            EventKind.OWNER_ACTION_ANSWERED,
+            EventKind.GRANT_NEEDED,
+        ),
+        (
+            "Work the follow-up cards first. Open each item and its card, finish or reschedule due "
+            "actions, act on reminders, read the owner's answers and notes and carry them out, and "
+            "hand permissions that need a decision to the owner. Give every item a disposition: "
+            "done, handed to the owner, or set aside with a reason."
+        ),
     ),
-    "mail": ("mail.new_unmatched", "send.missing", "operation.uncertain"),
-    "calendar": ("calendar.conflict", "calendar.label_needed"),
-    "maintenance": (
-        "storage.over_budget",
-        "storage.orphans",
-        "update.available",
-        "harness.review",
-        "grant.tidy_due",
+    "mail": _Stage(
+        (
+            EventKind.MAIL_NEW_UNMATCHED,
+            EventKind.SEND_MISSING,
+            EventKind.OPERATION_UNCERTAIN,
+        ),
+        (
+            "Triage the new mail with the cards fresh in mind. List it, open only what you need, "
+            "link each message to its card or file it, and record a decision for every "
+            "message. Check that sent mail and uncertain operations really happened before "
+            "acting, and never send twice."
+        ),
     ),
-    "report": ("report.due", "schedule.pass_due", "source.stale", "source.sign_in_needed"),
+    "calendar": _Stage(
+        (
+            EventKind.CALENDAR_CONFLICT,
+            EventKind.CALENDAR_LABEL_NEEDED,
+        ),
+        (
+            "Check the calendar. Open both events of each conflict before deciding, and give every "
+            "upcoming event that needs one its colour category."
+        ),
+    ),
+    "maintenance": _Stage(
+        (
+            EventKind.STORAGE_OVER_BUDGET,
+            EventKind.STORAGE_ORPHANS,
+            EventKind.UPDATE_AVAILABLE,
+            EventKind.HARNESS_REVIEW,
+            EventKind.GRANT_TIDY_DUE,
+        ),
+        (
+            "Housekeeping. Read each notice, do what it says and keep it out of the report unless "
+            "the owner has to act."
+        ),
+    ),
+    "report": _Stage(
+        (
+            EventKind.REPORT_DUE,
+            EventKind.SCHEDULE_PASS_DUE,
+            EventKind.SOURCE_STALE,
+            EventKind.SOURCE_SIGN_IN_NEEDED,
+        ),
+        (
+            "Last: deal with source problems and anything left over from earlier stages, "
+            "then write the report. Open the report item, follow the owner's writing guide "
+            "and keep the complete report under the run."
+        ),
+    ),
 }
 STAGE_OF: Final[dict[str, StageName]] = {
-    kind: stage for stage, kinds in KINDS_BY_STAGE.items() for kind in kinds
+    kind: stage for stage, spec in _STAGE.items() for kind in spec.kinds
 }
 
-BOOKKEEPING: Final = frozenset({"schedule.pass_due", "report.due"})
+BOOKKEEPING: Final = frozenset({EventKind.SCHEDULE_PASS_DUE, EventKind.REPORT_DUE})
 """The pass's own events: never counted as work and never asked about as undecided."""
-UPKEEP: Final = frozenset({"card.rotation_due", "calendar.label_needed"})
+UPKEEP: Final = frozenset({EventKind.CARD_ROTATION_DUE, EventKind.CALENDAR_LABEL_NEEDED})
 """Upkeep work: raised only when a scheduled pass starts, never worth waking an agent for. The plan
 counts the rotation from the store (`runs/staging.py`) and the calendar stage always runs, so these
 events are never counted as open work and leftovers never keep a pass from going quiet."""
@@ -56,34 +112,6 @@ OWNER_GROUP: Final[dict[StageName, str]] = {
 }
 """The owner's own rules (`attention/owner_rules.py`, `where`) that arrive when a stage begins.
 Cards and maintenance have none of their own; the `start` group arrives with `start`."""
-
-GOALS: Final[dict[StageName, str]] = {
-    "cards": (
-        "Work the follow-up cards first. Open each item and its card, finish or reschedule due "
-        "actions, act on reminders, read the owner's answers and notes and carry them out, and "
-        "hand permissions that need a decision to the owner. Give every item a disposition: "
-        "done, handed to the owner, or set aside with a reason."
-    ),
-    "mail": (
-        "Triage the new mail with the cards fresh in mind. List it, open only what you need, "
-        "link each message to its card or file it, and record a decision for every message. "
-        "Check that sent mail and uncertain operations really happened before acting, and never "
-        "send twice."
-    ),
-    "calendar": (
-        "Check the calendar. Open both events of each conflict before deciding, and give every "
-        "upcoming event that needs one its colour category."
-    ),
-    "maintenance": (
-        "Housekeeping. Read each notice, do what it says and keep it out of the report unless "
-        "the owner has to act."
-    ),
-    "report": (
-        "Last: deal with source problems and anything left over from earlier stages, then write "
-        "the report. Open the report item, follow the owner's writing guide and keep the "
-        "complete report under the run."
-    ),
-}
 
 _LABELS: Final[dict[str, tuple[str, str]]] = {
     "mail.new_unmatched": ("new email", "new emails"),
@@ -229,7 +257,7 @@ def _title(entry: Entry) -> str:
 
 
 def _goal(entry: Entry, batch: int) -> str:
-    goal = GOALS[entry.stage]
+    goal = _STAGE[entry.stage].goal
     if entry.parts > 1:
         goal += (
             f" This turn is part {entry.part} of {entry.parts}: decide about {batch} of the oldest "

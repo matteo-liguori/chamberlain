@@ -14,6 +14,7 @@ from chamberlain.ports.clock import Clock
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import DB_NAME, connect, table_names, transaction
 
+_PACKAGE = "chamberlain.store.migrations"
 _FILE_NAME = re.compile(r"^(\d{4})_([a-z0-9_]+)\.sql$")
 _TABLE = "schema_migrations"
 
@@ -42,7 +43,7 @@ def discover(directory: Path | None = None) -> list[Migration]:
     if directory is None:
         files = [
             (entry.name, entry.read_text(encoding="utf-8"))
-            for entry in resources.files("chamberlain.store.migrations").iterdir()
+            for entry in resources.files(_PACKAGE).iterdir()
             if entry.name.endswith(".sql")
         ]
     else:
@@ -61,7 +62,7 @@ def discover(directory: Path | None = None) -> list[Migration]:
 
 def latest_bundled_version() -> int:
     """The highest migration number shipped with this code, from the file names alone."""
-    names = (entry.name for entry in resources.files("chamberlain.store.migrations").iterdir())
+    names = (entry.name for entry in resources.files(_PACKAGE).iterdir())
     return max((int(m[1]) for n in names if (m := _FILE_NAME.match(n))), default=0)
 
 

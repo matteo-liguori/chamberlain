@@ -43,6 +43,7 @@ from chamberlain.limits import (
     REPEAT_WINDOW_HOURS,
     SETTLE_AFTER_MINUTES,
 )
+from chamberlain.memory.cards import ACTION_FINISHED
 from chamberlain.ports.clock import ManualClock
 from chamberlain.safety.authorise import Allow, Decision, Deny, OperationFacts, Usage, authorise
 from chamberlain.safety.grants import GrantService
@@ -1186,7 +1187,7 @@ def check_hold(db: sqlite3.Connection, intent: WriteIntent, card: str | None, ac
     row = repo.action_for_hold(db, action)
     if row is None or str(row["state"]) != "open" or not int(row["for_owner"]):
         why = (
-            "That action is finished."
+            ACTION_FINISHED
             if row is not None and str(row["state"]) != "open"
             else "That action is not one waiting for the owner."
             if row is not None

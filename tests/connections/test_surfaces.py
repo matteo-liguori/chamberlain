@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from conn_support import full_profile, run_cli, write_profile
 
+from chamberlain.dataroot import DATA_ENV
 from chamberlain.surface import cli, runner
 
 
@@ -49,7 +50,7 @@ def test_s16_the_tick_reports_a_bad_profile_instead_of_crashing(data_root: Path)
 
 
 def test_s16_config_commands_need_a_data_root(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv(runner.DATA_ENV, raising=False)
+    monkeypatch.delenv(DATA_ENV, raising=False)
     code, reply = run_cli("config", "show")
     assert code == cli.EXIT_FAILED
     assert reply["error"]["code"] == "config.invalid"

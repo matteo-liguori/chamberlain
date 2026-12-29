@@ -2,7 +2,6 @@
 
 import argparse
 import json
-import os
 import sqlite3
 import subprocess
 from dataclasses import asdict
@@ -11,8 +10,8 @@ from typing import TextIO
 
 from chamberlain.connectors.caldav.setup import verify as icloud_verify
 from chamberlain.connectors.thunderbird.update import SystemDesktop, thunderbird_home
+from chamberlain.dataroot import DATA_ENV, given_root
 from chamberlain.schema.errors import ChamberlainError
-from chamberlain.surface.runner import DATA_ENV
 from chamberlain_dev.importer.archive import (
     DEFAULT_KEEP_DAYS,
     archive_v1,
@@ -76,7 +75,7 @@ def _checkout(args: argparse.Namespace) -> Path | None:
 
 
 def _data_root(args: argparse.Namespace) -> Path:
-    data = args.data or os.environ.get(DATA_ENV)
+    data = given_root(args.data)
     if not data:
         raise ValueError(f"Set {DATA_ENV} or pass --data before the command.")
     return Path(data)
@@ -119,7 +118,7 @@ def _switch(args: argparse.Namespace, root: Path) -> dict[str, object]:
 
 
 def _archive(args: argparse.Namespace) -> dict[str, object]:
-    data = args.data or os.environ.get(DATA_ENV)
+    data = given_root(args.data)
     root = Path(data) if data else None
     retired = [root / "import" / "v1-retired"] if root is not None else []
     if root is not None:
