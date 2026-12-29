@@ -5,6 +5,8 @@ from contextlib import closing
 from pathlib import Path
 from time import monotonic
 
+from chamberlain.store.db import connect_readonly
+
 _SNAPSHOT_SECONDS = 30
 
 
@@ -33,8 +35,7 @@ def backup_readonly(path: Path, target: sqlite3.Connection) -> None:
                 "The SQLite snapshot timed out. Try again after other writes finish."
             )
 
-    uri = path.resolve().as_uri() + "?mode=ro" + ("&immutable=1" if quiet else "")
-    with closing(sqlite3.connect(uri, uri=True)) as source:
+    with closing(connect_readonly(path, immutable=quiet)) as source:
         source.backup(target, pages=256, progress=progress)
     if quiet:
         after = path.stat()

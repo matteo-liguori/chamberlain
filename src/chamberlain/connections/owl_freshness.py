@@ -17,7 +17,7 @@ from chamberlain.domain.timefmt import ts
 from chamberlain.ports.clock import Clock
 from chamberlain.ports.health import active_health_checks_allowed
 from chamberlain.schema.safelog import log_failure
-from chamberlain.store.db import connect, transaction
+from chamberlain.store.db import connect, connect_readonly, transaction
 
 
 class Probe(Protocol):
@@ -48,7 +48,7 @@ def cached(
     if not database.is_file():
         return health
     try:
-        db = sqlite3.connect(database.resolve().as_uri() + "?mode=ro", uri=True)
+        db = connect_readonly(database)
         try:
             row = db.execute(
                 "SELECT calendar_id, token, verified_at FROM owl_freshness WHERE source_id = ?",
