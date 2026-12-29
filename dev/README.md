@@ -6,7 +6,12 @@ install a user gets. Nothing in `chamberlain` imports it; it adds to the core on
 
 Install both, from the repository root:
 
-    pip install -e . -e ./dev
+    pip install -e ".[dev]" -e ./dev
+
+The gate must pass before any work is merged. The type checker fetches its engine through Node the
+first time, so Node must be on the path. `gate fix` applies the formatter and the safe lint fixes.
+
+    python -m chamberlain_dev.gate check
 
 It holds:
 
