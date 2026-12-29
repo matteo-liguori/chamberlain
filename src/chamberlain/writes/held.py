@@ -52,9 +52,7 @@ def check_hold(db: sqlite3.Connection, intent: WriteIntent, card: str | None, ac
             fix="Leave action out, or propose the reply as mail.send.",
             field="action",
         )
-    row = db.execute(
-        "SELECT card, state, for_owner FROM actions WHERE handle = ?", (action,)
-    ).fetchone()
+    row = repo.action_for_hold(db, action)
     if row is None or str(row["state"]) != "open" or not int(row["for_owner"]):
         why = (
             "That action is finished."

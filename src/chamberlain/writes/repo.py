@@ -167,6 +167,13 @@ def update_grant(
     return cursor.rowcount == 1
 
 
+def action_for_hold(db: sqlite3.Connection, action: str) -> sqlite3.Row | None:
+    """What decides whether a held send may wait on this action."""
+    return db.execute(
+        "SELECT card, state, for_owner FROM actions WHERE handle = ?", (action,)
+    ).fetchone()
+
+
 def proposed_one_off(
     db: sqlite3.Connection, source_id: str, content_sha256: str
 ) -> GrantRow | None:

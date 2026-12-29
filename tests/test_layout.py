@@ -99,7 +99,6 @@ ALLOWED: dict[str, dict[str, int]] = {
         "memory/sweeper.py": 1,
         "safety/approvals.py": 2,
         "writes/handlers.py": 3,
-        "writes/held.py": 1,
         "writes/tool_calls.py": 3,
     },
     LAUNCH: {  # interactive commands, a windowed app, non-Windows branches, agent children
