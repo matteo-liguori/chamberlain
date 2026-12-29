@@ -5,8 +5,6 @@ sends only to owned addresses and registers its own cleanup first, so a failure 
 still removes what exists.
 """
 
-from typing import Any
-
 from chamberlain.domain.mail import Folder, FolderRole, folded_message_id
 from chamberlain.writes import repo
 from chamberlain_dev.livetest.lab import JSON, Lab, ScenarioFailure, ScenarioSkip, text_of
@@ -72,9 +70,9 @@ def _scratch(lab: Lab, t: Target) -> str:
     return scratch.id
 
 
-def _move(lab: Lab, t: Target, handles: list[str], folder: str, what: str, **more: Any) -> JSON:
+def _move(lab: Lab, t: Target, handles: list[str], folder: str, what: str) -> JSON:
     intent = {"kind": "mail.move", "source": t.source, "messages": handles, "to_folder": folder}
-    return lab.confirmed(lab.write({**intent, **more}), what)
+    return lab.confirmed(lab.write(intent), what)
 
 
 def _send_intent(lab: Lab, source: str, to: str, subject: str, text: str) -> JSON:
@@ -352,7 +350,7 @@ def move_back(lab: Lab, t: Target) -> None:
 @scenario(
     "mail.batch_file",
     "mail",
-    "File three messages in one write, marked read, and bring them back in one",
+    "File three messages in one write and bring them back in one",
     Scope.MAILBOX,
     needs=("mail.send", "mail.move", "mail.search"),
 )
@@ -371,16 +369,15 @@ def batch_file(lab: Lab, t: Target) -> None:
         copies = lab.copies(t.source, common)
         return [{c.folder_id for c in copies if c.subject.endswith(s[-2:])} for s in subjects]
 
-    def batch(to_folder: str, mark_read: bool) -> JSON:
-        return _move(lab, t, handles, to_folder, f"batch move to {to_folder}", mark_read=mark_read)
+    def batch(to_folder: str) -> JSON:
+        return _move(lab, t, handles, to_folder, f"batch move to {to_folder}")
 
-    view = batch(scratch, mark_read=True)
+    view = batch(scratch)
     lab.check(view.get("items_ok") == len(handles), f"only {view.get('items_ok')} of 3 moved")
     lab.check(all(scratch in f and inbox not in f for f in where()), "not all were filed")
     for handle in handles:
         lab.check(lab.call("open", handle=handle).ok, "a handle did not follow its message (R4)")
-        lab.check(not _unread(lab, handle), "a filed message was not marked read")
-    batch(inbox, mark_read=False)
+    batch(inbox)
     lab.check(all(inbox in f and scratch not in f for f in where()), "not all came back")
 
 

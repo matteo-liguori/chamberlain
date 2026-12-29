@@ -553,14 +553,15 @@ def live_by_hash(db: sqlite3.Connection, source_id: str, intent_sha256: str) -> 
 
 
 def stale_uncertain(db: sqlite3.Connection, before: str) -> list[OperationRow]:
-    """Uncertain since `before` with no way left to send them again (owner ruling).
+    """Tried before `before` with no way left to send them again (owner ruling). Counted from the
+    attempt: every later look touches `updated_at`, so that would never grow old.
 
     A mail send whose text the harness holds is never listed: it stays visible until the
     agent or the owner settles it (W-40).
     """
     rows = db.execute(
         "SELECT o.* FROM operations o LEFT JOIN grants g ON g.handle = o.grant "
-        "WHERE o.state = 'uncertain' AND o.updated_at <= ? "
+        "WHERE o.state = 'uncertain' AND COALESCE(o.dispatched_at, o.created_at) <= ? "
         "AND o.kind <> 'mail.send' "
         "AND (o.grant IS NULL OR g.state IN ('spent', 'expired', 'revoked', 'lapsed', 'declined')) "
         "ORDER BY o.created_at, o.handle",

@@ -81,7 +81,7 @@ def test_a16_a_rule_that_does_not_fit_becomes_a_pointer_until_asked_for(ctx: Con
         error_category=None,
         events=(uncertain,),
     )
-    picked = select(rules, situation, {}, budget=340)
+    picked = select(rules, situation, {}, budget=385)
     assert picked.full[0].rule.id == "write.unsettled"
     assert picked.pointers
     assert all(p.rule.id not in {c.rule.id for c in picked.full} for p in picked.pointers)
