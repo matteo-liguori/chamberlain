@@ -102,8 +102,7 @@ def _busy(ctx: Context) -> str | None:
         run = repo.get_run(ctx.db, attempt.run)
         if run is not None and policy.valid_start(ctx, run, attempt):
             if attempt.state == "uncertain":
-                name = agent_name(ctx.agent)
-                return f"A pass may already be queued. Check the {name} day chat."
+                return f"{dispatch.may_be_queued(ctx)}."
             return f"A scheduled pass is queued in {agent_name(ctx.agent)}."
     if scheduled_pass_in_progress(ctx.db):
         return "A scheduled pass is running."
@@ -128,10 +127,7 @@ def retry_state(ctx: Context, run: RunRow) -> bool:
 
 
 def control(ctx: Context, body: dict[str, Any], passes: ManualPasses) -> dict[str, Any]:
-    if not policy.enabled(ctx):
-        raise ChamberlainError(
-            ErrorCode.OPERATION_ALREADY_SETTLED, "Codex automations manage passes in this profile."
-        )
+    dispatch.require_enabled(ctx)
     action = body.get("action")
     if action == "retry" and isinstance(run := body.get("run"), str):
         return passes.start(ctx, "retry", run)

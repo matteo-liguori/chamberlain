@@ -5,7 +5,6 @@ once as an item it can close, and the agent may do it again from the original. W
 from the old harness are closed at import and never become work. Fake world only; no wording.
 """
 
-from collections.abc import Iterator
 from datetime import timedelta
 
 import pytest
@@ -18,17 +17,10 @@ from chamberlain.writes import repo
 from chamberlain.writes.maintenance import maintain
 from chamberlain.writes.resend import propose_redo
 from chamberlain_dev.fakes import Fault
-from support.write_rig import CALENDAR, MAIL, OWNER, WriteRig, make_rig
+from support.write_rig import CALENDAR, WriteRig
 
 S = OperationState
-
-
-@pytest.fixture
-def rig() -> Iterator[WriteRig]:
-    made = make_rig()
-    made.own(MAIL, OWNER)
-    yield made
-    made.close()
+pytestmark = pytest.mark.usefixtures("own_mail")
 
 
 def asked_about(rig: WriteRig) -> list[str]:

@@ -47,11 +47,17 @@ def test_e1_e2_every_reply_fits_the_envelope_rules(rig: WriteRig) -> None:
         assert entry["reply"]["ok"] == (entry["reply"].get("error") is None)
 
 
-def test_e11_e12_the_uncertain_error_never_claims_to_be_retryable(rig: WriteRig) -> None:
+def _approved_send(rig: WriteRig) -> tuple[Recorder, str]:
+    """A send to a known friend, proposed through the tools and approved, not yet done."""
     rig.know("friend@example.org")
     rec = Recorder(rig)
     op = rec.call("propose", "propose", {"intent": INTENT})["data"]["operation"]
     owner_approves(rig, op)
+    return rec, op
+
+
+def test_e11_e12_the_uncertain_error_never_claims_to_be_retryable(rig: WriteRig) -> None:
+    rec, op = _approved_send(rig)
     rig.fake.arm(Fault.LOSE_BEFORE_APPLY)
     reply = rec.call("do", "do", {"operation": op})
     assert reply["error"]["category"] == "uncertain"
@@ -63,10 +69,7 @@ def test_e11_e12_the_uncertain_error_never_claims_to_be_retryable(rig: WriteRig)
 def test_w14_a_send_that_is_only_client_verified_is_called_submitted_never_delivered(
     rig: WriteRig,
 ) -> None:
-    rig.know("friend@example.org")
-    rec = Recorder(rig)
-    op = rec.call("propose", "propose", {"intent": INTENT})["data"]["operation"]
-    owner_approves(rig, op)
+    rec, op = _approved_send(rig)
     rig.fake.arm(Fault.STALE, 10)
     done = rec.call("do", "do", {"operation": op})
     text = json.dumps(done).lower()

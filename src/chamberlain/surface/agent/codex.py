@@ -21,7 +21,7 @@ import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 from uuid import UUID
 
 from chamberlain.agents import CODEX_MODEL
@@ -222,12 +222,18 @@ def _powershell(command: str, *, env: dict[str, str] | None = None) -> str:
             creationflags=NO_WINDOW,
         )
     except (OSError, subprocess.TimeoutExpired):
-        raise ChamberlainError(
-            ErrorCode.SOURCE_UNAVAILABLE, "Could not reach the Codex desktop."
-        ) from None
+        raise _desktop_unreachable() from None
     if result.returncode:
-        raise ChamberlainError(ErrorCode.SOURCE_UNAVAILABLE, "Could not reach the Codex desktop.")
+        raise _desktop_unreachable()
     return result.stdout.strip()
+
+
+def _desktop_unreachable() -> ChamberlainError:
+    return ChamberlainError(ErrorCode.SOURCE_UNAVAILABLE, "Could not reach the Codex desktop.")
+
+
+def _sessions_unavailable() -> ChamberlainError:
+    return ChamberlainError(ErrorCode.SOURCE_UNAVAILABLE, "The Codex sessions are unavailable.")
 
 
 class CodexAdapter:
@@ -316,37 +322,25 @@ class CodexAdapter:
         The turn has no browser, so the prompt should be a throwaway one. The chat stays idle
         until its `codex://threads/<id>` link is opened after a message is queued."""
         self.require_login()
-        try:
-            result = subprocess.run(
-                [
-                    str(self.executable),
-                    "exec",
-                    "--json",
-                    "--skip-git-repo-check",
-                    "--model",
-                    CODEX_MODEL,
-                    "--config",
-                    f'model_reasoning_effort="{CODEX_EFFORT}"',
-                    "-",
-                ],
-                cwd=cwd,
-                env=self._env(),
-                input=prompt,
-                capture_output=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=_CREATE_TIMEOUT,
-                check=False,
-                creationflags=NO_WINDOW,
-            )
-        except (OSError, ValueError):
-            raise ChamberlainError(
-                ErrorCode.SOURCE_UNAVAILABLE, "The Codex CLI could not start."
-            ) from None
-        except subprocess.TimeoutExpired:
-            raise ChamberlainError(
-                ErrorCode.OPERATION_UNCERTAIN, "Codex did not confirm it started today's chat."
-            ) from None
+        result = self._run(
+            [
+                "exec",
+                "--json",
+                "--skip-git-repo-check",
+                "--model",
+                CODEX_MODEL,
+                "--config",
+                f'model_reasoning_effort="{CODEX_EFFORT}"',
+                "-",
+            ],
+            "Codex did not confirm it started today's chat.",
+            cwd=cwd,
+            input=prompt,
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=_CREATE_TIMEOUT,
+        )
         for line in result.stdout.splitlines():
             try:
                 event: object = json.loads(line)
@@ -377,30 +371,40 @@ class CodexAdapter:
     def archive(self, thread_id: str) -> None:
         self._deliver(["archive", thread_uuid(thread_id)], "archive the chat")
 
-    def _deliver(self, args: list[str], operation: str) -> None:
+    def _run(
+        self, args: list[str], unconfirmed: str, **options: Any
+    ) -> subprocess.CompletedProcess[str]:
+        """One CLI command. A timeout leaves it unknown whether it ran: `unconfirmed`."""
         try:
-            result = subprocess.run(
-                [str(self.executable), *args],
-                env=self._env(),
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=_COMMAND_TIMEOUT,
-                check=False,
-                creationflags=NO_WINDOW,
+            return cast(
+                "subprocess.CompletedProcess[str]",
+                subprocess.run(
+                    [str(self.executable), *args],
+                    env=self._env(),
+                    check=False,
+                    creationflags=NO_WINDOW,
+                    **options,
+                ),
             )
         except (OSError, ValueError):
             raise ChamberlainError(
                 ErrorCode.SOURCE_UNAVAILABLE, "The Codex CLI could not start."
             ) from None
         except subprocess.TimeoutExpired:
-            raise ChamberlainError(
-                ErrorCode.OPERATION_UNCERTAIN, f"Codex did not confirm it could {operation}."
-            ) from None
+            raise ChamberlainError(ErrorCode.OPERATION_UNCERTAIN, unconfirmed) from None
+
+    def _deliver(self, args: list[str], operation: str) -> None:
+        unconfirmed = f"Codex did not confirm it could {operation}."
+        result = self._run(
+            args,
+            unconfirmed,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=_COMMAND_TIMEOUT,
+        )
         if result.returncode:
-            raise ChamberlainError(
-                ErrorCode.OPERATION_UNCERTAIN, f"Codex did not confirm it could {operation}."
-            )
+            raise ChamberlainError(ErrorCode.OPERATION_UNCERTAIN, unconfirmed)
 
     def threads_in(self, folder: Path, since: datetime) -> list[Thread]:
         """Newest first, with exact cwd and creation time. Include all session sources."""
@@ -421,9 +425,7 @@ class CodexAdapter:
                 and thread.cwd.resolve() == checkout
             ]
         except OSError:
-            raise ChamberlainError(
-                ErrorCode.SOURCE_UNAVAILABLE, "The Codex sessions are unavailable."
-            ) from None
+            raise _sessions_unavailable() from None
         return sorted(matches, key=lambda thread: (thread.started_at, thread.id), reverse=True)
 
     def thread(self, thread_id: str) -> Thread | None:
@@ -438,9 +440,7 @@ class CodexAdapter:
                 None,
             )
         except OSError:
-            raise ChamberlainError(
-                ErrorCode.SOURCE_UNAVAILABLE, "The Codex sessions are unavailable."
-            ) from None
+            raise _sessions_unavailable() from None
 
     def dispatch_turn_ended(self, thread_id: str, token: str, session: str) -> bool:
         try:

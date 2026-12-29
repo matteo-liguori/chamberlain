@@ -4,7 +4,6 @@ One scenario for each way the harness's single look after 24 hours can end, and 
 They run on the fake world; nothing here pins message wording.
 """
 
-from collections.abc import Iterator
 from datetime import timedelta
 from typing import Any
 
@@ -21,18 +20,11 @@ from chamberlain.writes import repo
 from chamberlain.writes.maintenance import maintain
 from chamberlain.writes.resend import propose_redo
 from chamberlain_dev.fakes import Fault
-from support.write_rig import MAIL, OWNER, OWNER_B, WriteRig, make_rig
+from support.write_rig import MAIL, OWNER, OWNER_B, WriteRig
 
 MAIL_B = "mail:two"
 S = OperationState
-
-
-@pytest.fixture
-def rig() -> Iterator[WriteRig]:
-    made = make_rig()
-    made.own(MAIL, OWNER)
-    yield made
-    made.close()
+pytestmark = pytest.mark.usefixtures("own_mail")
 
 
 def lost_send(rig: WriteRig, fault: Fault, **kwargs: Any) -> str:

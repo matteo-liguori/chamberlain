@@ -18,6 +18,7 @@ from chamberlain.domain.intents import (
     MailMove,
     MailSend,
     MailTrash,
+    WriteIntent,
 )
 from chamberlain.domain.operations import OperationState, ReconcileResult, ReconcileStatus
 from chamberlain.limits import (
@@ -29,7 +30,9 @@ from chamberlain.limits import (
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.writes import control, repo
 from chamberlain.writes.maintenance import delete_old_records, maintain
+from chamberlain.writes.models import OperationRow
 from chamberlain_dev.fakes import Fault
+from support.stored import row_count
 from support.write_rig import (
     CALENDAR,
     MAIL,
@@ -126,17 +129,22 @@ def test_w11_a_failed_prepare_releases_and_never_burns_the_grant(rig: WriteRig) 
     assert rig.fake.dispatch_log == []
 
 
+def _approve_and_do(rig: WriteRig, intent: WriteIntent) -> OperationRow:
+    """Propose, approve as the owner would, and do it: the confirmed operation."""
+    approved = rig.approve(rig.engine().propose_intent(intent))
+    assert approved.operation is not None
+    done = rig.engine().do(approved.operation.handle)
+    assert done.state is S.CONFIRMED
+    return done
+
+
 def test_w4_p14_trash_goes_to_the_recoverable_folder_and_the_handle_survives(
     rig: WriteRig,
 ) -> None:
     """Old: test_trash_uses_only_approved_configured_recoverable_destination (R4 repoint)."""
     handle = rig.seed_message("<keep@example.org>")
     before = rig.refs.locate(handle)[1]
-    proposal = rig.engine().propose_intent(MailTrash(source=MAIL, messages=(handle,)))
-    approved = rig.approve(proposal)
-    assert approved.operation is not None
-    done = rig.engine().do(approved.operation.handle)
-    assert done.state is S.CONFIRMED
+    _approve_and_do(rig, MailTrash(source=MAIL, messages=(handle,)))
     assert rig.fake.mail.copies(MAIL, "<keep@example.org>", "f-trash") == 1
     assert rig.fake.mail.copies(MAIL, "<keep@example.org>", "f-inbox") == 0
     assert rig.refs.locate(handle)[1] != before
@@ -242,15 +250,20 @@ def _send_with_attachment(rig: WriteRig, data: bytes) -> tuple[str, str]:
     return artifact, approved.operation.handle
 
 
-def test_w3_changed_attachment_bytes_are_rejected_and_nothing_is_sent(rig: WriteRig) -> None:
-    """Old: test_attachment_changed_bytes_are_rejected."""
-    artifact, handle = _send_with_attachment(rig, b"original bytes")
-    rig.artifacts.blobs[artifact] = b"tampered bytes"
+def _refused_for_hash(rig: WriteRig, handle: str) -> None:
+    """`do` refuses the attachment's bytes and nothing is sent."""
     with fails(ErrorCode.ARTIFACT_HASH_MISMATCH):
         rig.engine().do(handle)
     assert rig.engine().get(handle).state is S.FAILED_CLEAN
     assert rig.sent_copies() == 0
     assert rig.fake.dispatch_log == []
+
+
+def test_w3_changed_attachment_bytes_are_rejected_and_nothing_is_sent(rig: WriteRig) -> None:
+    """Old: test_attachment_changed_bytes_are_rejected."""
+    artifact, handle = _send_with_attachment(rig, b"original bytes")
+    rig.artifacts.blobs[artifact] = b"tampered bytes"
+    _refused_for_hash(rig, handle)
 
 
 def test_w3_bytes_changed_between_prepare_and_dispatch_are_caught_by_the_second_check(
@@ -258,11 +271,7 @@ def test_w3_bytes_changed_between_prepare_and_dispatch_are_caught_by_the_second_
 ) -> None:
     artifact, handle = _send_with_attachment(rig, b"original bytes")
     rig.mail.after_prepare = lambda: rig.artifacts.blobs.update({artifact: b"tampered later"})
-    with fails(ErrorCode.ARTIFACT_HASH_MISMATCH):
-        rig.engine().do(handle)
-    assert rig.engine().get(handle).state is S.FAILED_CLEAN
-    assert rig.sent_copies() == 0
-    assert rig.fake.dispatch_log == []
+    _refused_for_hash(rig, handle)
 
 
 def test_w3_an_attachment_is_held_by_the_operation_until_it_ends(rig: WriteRig) -> None:
@@ -302,15 +311,11 @@ def test_w24_mark_read_reports_per_message_results_and_is_not_retried(rig: Write
 
 def test_p16_a_calendar_create_is_exact_and_a_repeat_does_not_duplicate(rig: WriteRig) -> None:
     """Old: test_calendar_write_exact_id_and_old_version."""
-    proposal = rig.engine().propose_intent(rig.event())
-    approved = rig.approve(proposal)
-    assert approved.operation is not None
-    done = rig.engine().do(approved.operation.handle)
-    assert done.state is S.CONFIRMED
+    done = _approve_and_do(rig, rig.event())
     uid = done.reconcile_token or ""
     assert uid
     assert rig.fake.calendar.count(CALENDAR, uid) == 1
-    rig.engine().do(approved.operation.handle)
+    rig.engine().do(done.handle)
     assert rig.fake.calendar.count(CALENDAR, uid) == 1
 
 
@@ -381,7 +386,7 @@ def test_r3_propose_runs_the_connector_scan_before_the_operation_is_stored(
     rig.mail.after_prepare = duplicate
     with fails(ErrorCode.REMOTE_CHANGED):
         rig.engine().propose_intent(rig.send())
-    assert repo.count_operations(rig.db) == 0
+    assert row_count(rig.db, "operations") == 0
     rig.mail.after_prepare = None
     assert rig.engine().propose_intent(rig.send()).operation is not None
     assert rig.mail.last_refs.get("_allow_duplicate") is None
@@ -432,11 +437,17 @@ def test_w25_only_finished_operations_are_deleted_by_age(rig: WriteRig) -> None:
         rig.db.execute("DELETE FROM operations WHERE handle = ?", (unsure.handle,))
 
 
-def test_w25_an_uncertain_operation_is_never_compacted(rig: WriteRig) -> None:
+def _lost_send(rig: WriteRig) -> OperationRow:
+    """A send that did not happen but may have: the operation as it was before `do`."""
     op = rig.ready_send()
     rig.fake.arm(Fault.LOSE_BEFORE_APPLY)
     with fails(ErrorCode.OPERATION_UNCERTAIN):
         rig.engine().do(op.handle)
+    return op
+
+
+def test_w25_an_uncertain_operation_is_never_compacted(rig: WriteRig) -> None:
+    op = _lost_send(rig)
     rig.clock.advance(hours=24 * 900)
     maintain(rig.ctx, rig.policy)
     assert rig.engine().get(op.handle).intent_json is not None
@@ -521,10 +532,7 @@ def test_w12_an_absent_proof_never_frees_a_grant_before_deadline_plus_margin(ela
     """Coordinator ruling: a late-landing timed-out write must not be released early."""
     rig = make_rig(send_absence_provable=True)
     try:
-        op = rig.ready_send()
-        rig.fake.arm(Fault.LOSE_BEFORE_APPLY)
-        with fails(ErrorCode.OPERATION_UNCERTAIN):
-            rig.engine().do(op.handle)
+        op = _lost_send(rig)
         rig.clock.advance(seconds=elapsed)
         after, changed = rig.engine().reconcile(op.handle)
         floor = CONNECTOR_DEADLINE_SECONDS + ABSENCE_MARGIN_SECONDS
@@ -571,7 +579,7 @@ def test_w38_a_send_in_flight_is_never_superseded_or_abandoned_by_its_own_proces
     rig: WriteRig,
 ) -> None:
     """The worker id is per process: a viewer thread shares it with the one sending."""
-    from chamberlain.writes import resend
+    from chamberlain.writes import core, resend
 
     op = rig.ready_send()
     rig.mail.crash_after_dispatch = True
@@ -581,7 +589,7 @@ def test_w38_a_send_in_flight_is_never_superseded_or_abandoned_by_its_own_proces
     journal = same.get(op.handle)
     assert journal.lease_owner == "w"
     with fails(ErrorCode.OPERATION_ALREADY_SETTLED):
-        resend.supersede(same, journal, "op_000000000000beef")
+        core.supersede(same, journal, "op_000000000000beef")
     assert resend.abandon(same, journal) is None
     assert same.get(op.handle).state is S.UNCERTAIN
 

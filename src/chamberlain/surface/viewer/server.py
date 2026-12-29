@@ -281,7 +281,7 @@ def launch(
     With `viewer.tailnet_name` set the viewer also answers to that name (for paired devices) and
     listens on `viewer.tailnet_port` unless given a port. It still binds 127.0.0.1 only.
 
-    The app is built by `connections.open_app`, so the viewer runs on the configured write
+    The app is built by `wiring.startup.open_app`, so the viewer runs on the configured write
     policy, schedules and update check. Without `policy` the profile's own is used.
     """
     refuse_inside_checkout(data_root)

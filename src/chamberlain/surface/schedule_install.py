@@ -22,6 +22,7 @@ from zoneinfo import ZoneInfo
 from chamberlain.connections import load_connections
 from chamberlain.dataroot import checkout_root
 from chamberlain.ports.clock import SystemClock
+from chamberlain.procflags import cli_arguments
 from chamberlain.runs.schedule import pass_prompt
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
@@ -112,7 +113,11 @@ def tick_python(python: Path | None = None, *, system: str | None = None) -> Pat
 
 
 def tick_arguments(root: Path) -> list[str]:
-    return ["-m", "chamberlain.surface.cli", "--data", str(root), "tick", "--quiet"]
+    return [*cli_arguments(root), "tick", "--quiet"]
+
+
+def _clocks(passes: Sequence[PrePass]) -> str:
+    return ", ".join(f"{p.clock} ({p.name})" for p in passes)
 
 
 def _quote(argument: str) -> str:
@@ -292,12 +297,12 @@ def install(
     pre_sync = [p for p in pre_pass if not p.at_pass]
     starts = [p for p in pre_pass if p.at_pass]
     before = (
-        "  plus once before each pass: " + ", ".join(f"{p.clock} ({p.name})" for p in pre_sync)
+        "  plus once before each pass: " + _clocks(pre_sync)
         if pre_sync
         else "  (no scheduled passes in the profile, so no pre-pass runs)"
     )
     if starts:
-        before += "\n  plus at each pass: " + ", ".join(f"{p.clock} ({p.name})" for p in starts)
+        before += "\n  plus at each pass: " + _clocks(starts)
     command = f"{target.python} {' '.join(_quote(a) for a in tick_arguments(target.root))}"
     if target.system == "win32":
         existing = runner(["schtasks", "/Query", "/TN", TASK_NAME, "/XML"])

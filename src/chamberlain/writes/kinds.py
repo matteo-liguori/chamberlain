@@ -122,13 +122,25 @@ def capabilities(ctx: Context, source: str, kind: IntentKind) -> CapabilitySet:
     return port_for(ctx, source, kind).capabilities(source)
 
 
+def unsupported_write() -> ChamberlainError:
+    return ChamberlainError(ErrorCode.CAPABILITY_UNSUPPORTED, "This source cannot do that write.")
+
+
+def attachment_expired() -> ChamberlainError:
+    return ChamberlainError(ErrorCode.ARTIFACT_EXPIRED, "An attachment has expired.")
+
+
+def hash_mismatch() -> ChamberlainError:
+    return ChamberlainError(
+        ErrorCode.ARTIFACT_HASH_MISMATCH, "An attachment does not match its hash."
+    )
+
+
 def require_write(caps: CapabilitySet, kind: IntentKind) -> Capability:
     name = KINDS[kind].capability
     found = caps.get(name) if name is not None else None
     if found is None:
-        raise ChamberlainError(
-            ErrorCode.CAPABILITY_UNSUPPORTED, "This source cannot do that write."
-        )
+        raise unsupported_write()
     return found
 
 
@@ -377,10 +389,8 @@ def _check_limits(ctx: Context, intent: WriteIntent, capability: Capability) -> 
     for attachment in attachments_of(intent):
         info = ctx.services.artifacts.info(attachment.artifact)
         if not info.live:
-            raise ChamberlainError(ErrorCode.ARTIFACT_EXPIRED, "An attachment has expired.")
+            raise attachment_expired()
         if info.sha256 != attachment.sha256:
-            raise ChamberlainError(
-                ErrorCode.ARTIFACT_HASH_MISMATCH, "An attachment does not match its hash."
-            )
+            raise hash_mismatch()
         if biggest is not None and info.size > biggest:
             raise ChamberlainError(ErrorCode.REQUEST_TOO_LARGE, "An attachment is too big.")

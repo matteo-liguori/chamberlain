@@ -9,10 +9,11 @@ from viewer_rig import Rig
 
 from chamberlain.domain.grants import GrantState
 from chamberlain.writes import repo
+from support.stored import audit_rows
 
 
 def rejected(rig: Rig) -> list[Any]:
-    return [r for r in repo.audit_rows(rig.ctx.db) if r.kind == "confirm.rejected"]
+    return [r for r in audit_rows(rig.ctx.db) if r.kind == "confirm.rejected"]
 
 
 def test_g17_the_shell_needs_no_token_but_holds_no_records(rig: Rig) -> None:

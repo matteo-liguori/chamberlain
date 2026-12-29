@@ -25,7 +25,7 @@ from chamberlain.ports.clock import ManualClock
 from chamberlain.readaloud.engine import voices_dir
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.schema import get_state
-from chamberlain.writes.repo import audit_rows
+from support.stored import audit_rows
 
 
 def held(ctx: Context) -> list[repo.Row]:

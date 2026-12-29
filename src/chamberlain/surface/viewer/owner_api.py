@@ -175,7 +175,11 @@ def show(request: Request) -> dict[str, Any]:
         grant = repo.get_grant(ctx.db, handle)
         if grant is not None and (op := held.pending_draft(ctx, grant)) is not None:
             return {"card": _draft_card(ctx, grant, op), "outcome_max": OUTCOME_MAX}
-    raise ChamberlainError(ErrorCode.REQUEST_UNKNOWN_HANDLE, "This owner card is no longer open.")
+    raise _closed_card()
+
+
+def _closed_card() -> ChamberlainError:
+    return ChamberlainError(ErrorCode.REQUEST_UNKNOWN_HANDLE, "This owner card is no longer open.")
 
 
 def _pending(ctx: Context, handle: str) -> tuple[GrantRow, OperationRow]:
@@ -242,7 +246,7 @@ def _send(request: Request, handle: str, data: dict[str, Any]) -> dict[str, Any]
         shown = grant
         grant, op = _pending(ctx, handle)
         if grant.content_sha256 != shown.content_sha256:
-            raise ChamberlainError(ErrorCode.OPERATION_ALREADY_SETTLED, "The draft just changed.")
+            raise held.draft_changed()
         if edit is not None:
             grant = held.edit_draft(engine, grant, op, edit)
         approved = confirm.confirm_grant(
@@ -298,9 +302,7 @@ def record_response(
         raise ChamberlainError(ErrorCode.REQUEST_INVALID, "Reopen the card before answering.")
     with transaction(ctx.db):
         if _action(ctx, handle) is None:
-            raise ChamberlainError(
-                ErrorCode.REQUEST_UNKNOWN_HANDLE, "This owner card is no longer open."
-            )
+            raise _closed_card()
         if _has_held_draft(ctx, handle):
             raise ChamberlainError(ErrorCode.REQUEST_INVALID, "Review the held draft on this card.")
         CardService(ctx.db, ctx.clock).finish_action(handle, version, outcome)

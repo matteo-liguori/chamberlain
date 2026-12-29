@@ -7,7 +7,7 @@ Each page's data is a read-only view built from the store (and, for the calendar
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from viewer_rig import CALENDAR, Rig
+from viewer_rig import CALENDAR, Rig, get
 
 from chamberlain.domain.calendar import EventFields
 from chamberlain.runs import repo as runs_repo
@@ -20,12 +20,6 @@ from chamberlain.wiring.app import run_tick
 
 OLD = "2025-12-30T08:00:00Z"
 NOW = "2026-01-05T08:00:00Z"
-
-
-def get(rig: Rig, path: str) -> dict[str, Any]:
-    reply = rig.call("GET", path)
-    assert reply.status == 200, reply.body
-    return reply.body
 
 
 def add_event(rig: Rig, title: str, start: datetime, hours: int = 1, **kwargs: Any) -> None:

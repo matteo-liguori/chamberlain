@@ -13,6 +13,7 @@ from typing import Any, Final
 
 from chamberlain.app.context import Context
 from chamberlain.memory import feedback
+from chamberlain.surface.runner import COMMANDS_GROUP
 from chamberlain.surface.viewer.routes import Request
 
 REPORT: Final = r"[a-z0-9-]{1,80}"
@@ -22,7 +23,7 @@ _PRIVATE_LINES = re.compile(r"^- session: .*\n", re.M)
 @cache
 def developer_install() -> bool:
     """Whether the developer package is here, which reads the reports itself."""
-    return bool(entry_points(group="chamberlain.commands"))
+    return bool(entry_points(group=COMMANDS_GROUP))
 
 
 def cards(ctx: Context) -> list[dict[str, Any]]:

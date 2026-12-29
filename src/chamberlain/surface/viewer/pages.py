@@ -380,6 +380,11 @@ def cards(ctx: Context, handle: str | None = None) -> dict[str, Any]:
 # --- timeline -----------------------------------------------------------------------------------
 
 
+def _line(at: object, kind: str, title: str, detail: str, card: str | None) -> dict[str, Any]:
+    """One entry of the timeline."""
+    return {"at": at, "kind": kind, "title": title, "detail": detail, "card": card}
+
+
 def timeline(ctx: Context, zone: str, until: str | None, days: int) -> dict[str, Any]:
     """What was finished and what the harness did, by local day, newest day first."""
     tz = ZoneInfo(zone)
@@ -395,36 +400,30 @@ def timeline(ctx: Context, zone: str, until: str | None, days: int) -> dict[str,
     for action in memory_repo.closed_actions_between(ctx.db, start, end, TIMELINE_LIMIT):
         day = _local_day(action.closed_at, tz)
         grouped.setdefault(day, []).append(
-            {
-                "at": action.closed_at,
-                "kind": "action",
-                "title": action.title,
-                "detail": (action.outcome or action.state),
-                "card": action.card_title,
-            }
+            _line(
+                action.closed_at,
+                "action",
+                action.title,
+                action.outcome or action.state,
+                action.card_title,
+            )
         )
     for row in writes_repo.audit_between(ctx.db, start, end, TIMELINE_LIMIT):
         day = _local_day(row.at, tz)
         grouped.setdefault(day, []).append(
-            {
-                "at": row.at,
-                "kind": "audit",
-                "title": row.summary,
-                "detail": f"{row.actor}, {row.kind}",
-                "card": None,
-            }
+            _line(row.at, "audit", row.summary, f"{row.actor}, {row.kind}", None)
         )
     for line in writes_repo.outside_between(ctx.db, start, end, TIMELINE_LIMIT):
         day = _local_day(line.at, tz)
         said = f" It said: {line.reported}" if line.reported else ""
         grouped.setdefault(day, []).append(
-            {
-                "at": line.at,
-                "kind": "outside",
-                "title": f"Outside: {line.where} - {line.what}",
-                "detail": OUTSIDE_STATE_WORDS.get(line.state, line.state) + "." + said,
-                "card": line.card_title,
-            }
+            _line(
+                line.at,
+                "outside",
+                f"Outside: {line.where} - {line.what}",
+                OUTSIDE_STATE_WORDS.get(line.state, line.state) + "." + said,
+                line.card_title,
+            )
         )
     return {
         "timezone": zone,

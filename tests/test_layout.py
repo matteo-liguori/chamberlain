@@ -99,7 +99,6 @@ ALLOWED: dict[str, dict[str, int]] = {
         "memory/sweeper.py": 1,
         "safety/approvals.py": 2,
         "writes/handlers.py": 3,
-        "writes/held.py": 1,
         "writes/tool_calls.py": 3,
     },
     LAUNCH: {  # interactive commands, a windowed app, non-Windows branches, agent children
@@ -182,9 +181,8 @@ def _one_home() -> tuple[dict[str, Counter[str]], dict[str, set[str]]]:
     return found, imports
 
 
-MODULE_CYCLES = [["writes.core", "writes.held", "writes.resend"]]
-"""Groups of modules that import each other. The one allowed is the write engine split over
-three files that take the engine as an argument."""
+MODULE_CYCLES: list[list[str]] = []
+"""Groups of modules that import each other. None is allowed."""
 
 
 def _module_cycles() -> list[list[str]]:

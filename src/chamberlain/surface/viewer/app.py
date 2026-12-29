@@ -85,33 +85,46 @@ from chamberlain.writes.models import WritePolicy
 
 REJECT_ACTOR = "system:viewer"
 STATIC_DIR = Path(__file__).parent / "static"
+_CONTENT_TYPES = {
+    ".html": "text/html; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".json": "application/manifest+json",
+}
+_PAGE_FILES = (
+    "page.js",
+    "chat.js",
+    "update.js",
+    "dictation.js",
+    "devices.js",
+    "scan.js",
+    "readaloud.js",
+    "page.css",
+    "vendor/temml.min.js",
+    "vendor/jsQR.js",
+    "markdown.js",
+    "calendar.js",
+    "calendar.css",
+    "complex.js",
+    "report.js",
+    "message.js",
+    "message.css",
+    "owner.js",
+    "owner.css",
+    "report.css",
+    "phone.css",
+    "theme.js",
+)
 STATIC_FILES: dict[str, tuple[str, str]] = {
-    "/": ("index.html", "text/html; charset=utf-8"),
-    "/index.html": ("index.html", "text/html; charset=utf-8"),
-    "/static/page.js": ("page.js", "text/javascript; charset=utf-8"),
-    "/static/chat.js": ("chat.js", "text/javascript; charset=utf-8"),
-    "/static/update.js": ("update.js", "text/javascript; charset=utf-8"),
-    "/static/dictation.js": ("dictation.js", "text/javascript; charset=utf-8"),
-    "/static/devices.js": ("devices.js", "text/javascript; charset=utf-8"),
-    "/static/scan.js": ("scan.js", "text/javascript; charset=utf-8"),
-    "/static/readaloud.js": ("readaloud.js", "text/javascript; charset=utf-8"),
-    "/static/page.css": ("page.css", "text/css; charset=utf-8"),
-    "/static/vendor/temml.min.js": ("vendor/temml.min.js", "text/javascript; charset=utf-8"),
-    "/static/vendor/jsQR.js": ("vendor/jsQR.js", "text/javascript; charset=utf-8"),
-    "/static/markdown.js": ("markdown.js", "text/javascript; charset=utf-8"),
-    "/static/calendar.js": ("calendar.js", "text/javascript; charset=utf-8"),
-    "/static/calendar.css": ("calendar.css", "text/css; charset=utf-8"),
-    "/static/complex.js": ("complex.js", "text/javascript; charset=utf-8"),
-    "/static/report.js": ("report.js", "text/javascript; charset=utf-8"),
-    "/static/message.js": ("message.js", "text/javascript; charset=utf-8"),
-    "/static/message.css": ("message.css", "text/css; charset=utf-8"),
-    "/static/owner.js": ("owner.js", "text/javascript; charset=utf-8"),
-    "/static/owner.css": ("owner.css", "text/css; charset=utf-8"),
-    "/static/report.css": ("report.css", "text/css; charset=utf-8"),
-    "/static/phone.css": ("phone.css", "text/css; charset=utf-8"),
-    "/static/theme.js": ("theme.js", "text/javascript; charset=utf-8"),
-    "/icon.svg": ("icon.svg", "image/svg+xml"),
-    "/manifest.json": ("manifest.json", "application/manifest+json"),
+    url: (name, _CONTENT_TYPES[Path(name).suffix])
+    for url, name in (
+        ("/", "index.html"),
+        ("/index.html", "index.html"),
+        *((f"/static/{name}", name) for name in _PAGE_FILES),
+        ("/icon.svg", "icon.svg"),
+        ("/manifest.json", "manifest.json"),
+    )
 }
 _NOT_AUDITED = frozenset(
     {"/api/presence", dictation_api.TRANSCRIBE_PATH, read_aloud_api.SPEAK_PATH}
@@ -184,7 +197,6 @@ class ViewerApp:
     def _routes(self) -> list[Route]:
         """The viewer's API: one row per method and path, handled by the module of its feature.
         A handler that needs the viewer's own state is a method of this class."""
-        owner = rf"/api/owner/(?P<handle>{ACTION}|{GRANT})"
         return [
             # start-up, the front page, the day's chat and the page's heartbeat
             route("GET", "/api/startup", read_api.startup),
@@ -212,16 +224,16 @@ class ViewerApp:
             route("GET", "/api/cards", read_api.cards),
             route("GET", "/api/timeline", read_api.timeline),
             # one email read in full, and its attachments, in memory only
-            route("GET", rf"/api/message/(?P<handle>{MESSAGE})", mail_api.message),
-            route("GET", rf"/api/message/(?P<handle>{MESSAGE})/attachment", mail_api.attachment),
+            route("GET", _one("message", MESSAGE), mail_api.message),
+            route("GET", _one("message", MESSAGE, "/attachment"), mail_api.attachment),
             # Run now and Run again on the report, with the opt-in dispatcher
             route("POST", "/api/runs", self._runs_control),
             # the owner's open actions and held drafts
             route("GET", "/api/owner", owner_api.listing),
-            route("GET", owner, owner_api.show),
+            route("GET", _one("owner", rf"{ACTION}|{GRANT}"), owner_api.show),
             route(
                 "POST",
-                rf"/api/owner/(?P<handle>{GRANT})/send",
+                _one("owner", GRANT, "/send"),
                 owner_api.send,
                 body_limit=owner_api.MAX_DRAFT_REQUEST,
             ),
@@ -231,13 +243,11 @@ class ViewerApp:
                 owner_api.send_all,
                 body_limit=owner_api.MAX_DRAFT_REQUEST * 10,
             ),
-            route("POST", rf"/api/owner/(?P<handle>{GRANT})/discard", owner_api.discard),
-            route(
-                "POST", rf"/api/owner/(?P<handle>{ACTION})/(?P<response>answer)", self._owner_answer
-            ),
+            route("POST", _one("owner", GRANT, "/discard"), owner_api.discard),
+            route("POST", _one("owner", ACTION, "/(?P<response>answer)"), self._owner_answer),
             route(
                 "POST",
-                rf"/api/owner/(?P<handle>{ACTION})/(?P<response>seen|done|decline)",
+                _one("owner", ACTION, "/(?P<response>seen|done|decline)"),
                 owner_api.respond,
             ),
             route(
@@ -248,10 +258,10 @@ class ViewerApp:
             # grants: listing, exact content, confirm, decline, revoke
             route("GET", "/api/grants", grants_api.listing),
             route("POST", "/api/grants", grants_api.write),
-            route("GET", rf"/api/grants/(?P<handle>{GRANT})", grants_api.show),
+            route("GET", _one("grants", GRANT), grants_api.show),
             route(
                 "POST",
-                rf"/api/grants/(?P<handle>{GRANT})/(?P<action>confirm|decline|revoke|edit)",
+                _one("grants", GRANT, "/(?P<action>confirm|decline|revoke|edit)"),
                 grants_api.act,
             ),
             # larger card limits
@@ -553,6 +563,11 @@ class ViewerApp:
             [("Content-Type", "application/json"), *SECURITY_HEADERS],
             json.dumps(data).encode("utf-8"),
         )
+
+
+def _one(collection: str, handle: str, tail: str = "") -> str:
+    """The path pattern of one item of a collection, named by its handle."""
+    return rf"/api/{collection}/(?P<handle>{handle}){tail}"
 
 
 def _send(
