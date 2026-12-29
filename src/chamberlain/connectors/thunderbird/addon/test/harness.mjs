@@ -14,6 +14,7 @@ const ROLES = {
   trash: ACCOUNT + "://Trash",
   archive: ACCOUNT + "://Archive",
   filed: ACCOUNT + "://Filed",
+  all_mail: ACCOUNT + "://AllMail",
 };
 
 const world = createWorld();

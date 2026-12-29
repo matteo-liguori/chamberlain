@@ -552,6 +552,11 @@ def live_by_hash(db: sqlite3.Connection, source_id: str, intent_sha256: str) -> 
     return [_operation(row) for row in rows]
 
 
+_UPKEEP = "('mail.move', 'mail.trash', 'mail.mark_read')"
+"""Changes inside the owner's own mailbox. Nobody else hears of them and nothing is lost, so an
+unclear one is never raised: it closes quietly after a day (owner ruling)."""
+
+
 def stale_uncertain(db: sqlite3.Connection, before: str) -> list[OperationRow]:
     """Tried before `before` with no way left to send them again (owner ruling). Counted from the
     attempt: every later look touches `updated_at`, so that would never grow old.
@@ -570,11 +575,12 @@ def stale_uncertain(db: sqlite3.Connection, before: str) -> list[OperationRow]:
     return [_operation(row) for row in rows]
 
 
-def stale_uncertain_sends(db: sqlite3.Connection, before: str) -> list[OperationRow]:
-    """Mail sends uncertain since they were made before `before` (the caller picks its own)."""
+def stale_uncertain_mail(db: sqlite3.Connection, before: str) -> list[OperationRow]:
+    """Mail sends and upkeep tried before `before`, still uncertain (the caller picks its own)."""
     rows = db.execute(
-        "SELECT * FROM operations WHERE state = 'uncertain' AND kind = 'mail.send' "
-        "AND created_at <= ? ORDER BY created_at, handle",
+        "SELECT * FROM operations WHERE state = 'uncertain' "
+        f"AND (kind = 'mail.send' OR kind IN {_UPKEEP}) "
+        "AND COALESCE(dispatched_at, created_at) <= ? ORDER BY created_at, handle",
         (before,),
     ).fetchall()
     return [_operation(row) for row in rows]
@@ -732,13 +738,13 @@ def uncertain_operations(db: sqlite3.Connection, before: str) -> list[OperationA
     """Writes the harness could not settle in 24 hours: the agent is told once (A-4).
 
     `before` is the dispatch time they must be older than. A write from the old harness (no
-    stored request) is never listed: it is closed at import. A send the look found missing or
-    stuck is listed by `rechecked_sends` instead.
+    stored request) is never listed: it is closed at import. Nor is upkeep. A send the look
+    found missing or stuck is listed by `rechecked_sends` instead.
     """
     rows = db.execute(
         "SELECT o.handle, o.kind, o.state FROM operations o WHERE o.state = 'uncertain' "
         "AND o.lease_owner IS NULL AND o.intent_json IS NOT NULL AND o.dispatched_at <= ? "
-        f"AND NOT {_RECHECKED} ORDER BY o.created_at, o.handle",
+        f"AND o.kind NOT IN {_UPKEEP} AND NOT {_RECHECKED} ORDER BY o.created_at, o.handle",
         (before,),
     )
     return [OperationAlert(r["handle"], r["kind"], r["state"]) for r in rows]

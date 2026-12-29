@@ -455,6 +455,9 @@ class ChangeArgs(AccountArgs):
     items: Annotated[tuple[ChangeGroup, ...], Field(min_length=1, max_length=200)]
     move_to: str | None = None
     trash: bool = False
+    source_keeps: bool = False
+    """The source folder shows every message whatever else holds it (Gmail's All Mail), so a
+    filed message is still there."""
     set_read: bool | None = None
 
     @model_validator(mode="after")

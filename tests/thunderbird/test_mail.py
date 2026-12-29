@@ -227,6 +227,27 @@ def test_r7_batch_trash_keeps_the_recovery_flag_and_reports_a_merge(stack: Stack
     assert (counters["move"], counters["update"]) == (1, 0)
 
 
+def test_filing_out_of_gmails_all_mail_is_done_while_the_original_stays_there(stack: Stack) -> None:
+    message_id = stack.new_message_id()
+    found = stack.control("seed", role="all_mail", id=message_id.strip("<>"), unread=True)
+    locator = encode_locator(ACCOUNT, found["folder_id"], message_id)
+    intent = MailMove.model_validate(
+        {
+            "source": SOURCE,
+            "messages": [handle(locator)],
+            "to_folder": stack.filing_folder_id(),
+            "mark_read": True,
+        }
+    )
+    prepared = stack.mail.prepare(intent, {handle(locator): locator})
+    assert stack.mail.reconcile(prepared, "k").status is ReconcileStatus.ABSENT
+    applied(stack.mail.dispatch(prepared, "k", {}))
+    filed = encode_locator(ACCOUNT, stack.filing_folder_id(), message_id)
+    assert not stack.is_unread(filed)
+    assert stack.copies(message_id, found["folder_id"]) == 1
+    assert stack.mail.reconcile(prepared, "k").status is ReconcileStatus.PRESENT
+
+
 def test_p6_a_source_with_two_copies_makes_trash_ambiguous_old_behaviour_dropped(
     stack: Stack,
 ) -> None:
