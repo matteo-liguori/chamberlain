@@ -491,27 +491,32 @@ def test_manual_start_and_safe_retry(tmp_path: Path) -> None:
         assert len(codex.sent) == 2
 
 
+RUN_NOW = {"action": "run_now", "schedule": "morning"}
+
+
+@contextmanager
+def _due_morning(
+    tmp_path: Path, spawn: Callable[[Callable[[], None]], None]
+) -> Iterator[tuple[Context, LocalCodex, schedule_api.ManualPasses]]:
+    """A desk just after the morning pass fell due, and the viewer's manual starts on it."""
+    at = datetime(2026, 1, 5, 9, 2, tzinfo=UTC)
+    with dispatching(tmp_path, at=at, minutes=0) as desk:
+        yield desk.ctx, desk.codex, schedule_api.ManualPasses(desk.days, spawn=spawn)
+
+
 def test_manual_run_now_queues_in_a_worker_and_the_serving_thread_confirms_it(
     tmp_path: Path,
 ) -> None:
     captured: list[Callable[[], None]] = []
-    with dispatching(tmp_path, at=datetime(2026, 1, 5, 9, 2, tzinfo=UTC), minutes=0) as (
-        _app,
-        ctx,
-        _,
-        codex,
-        days,
-    ):
-        passes = schedule_api.ManualPasses(days, spawn=captured.append)
-        body = {"action": "run_now", "schedule": "morning"}
-        assert schedule_api.control(ctx, body, passes)["pending"] is True
+    with _due_morning(tmp_path, captured.append) as (ctx, codex, passes):
+        assert schedule_api.control(ctx, RUN_NOW, passes)["pending"] is True
         assert not codex.sent  # the serving thread never reached Codex
         claim = dispatch_repo.pending(ctx.db)
         assert claim is not None
         assert claim.state == "uncertain"
         assert schedule_api.run_now_offers(ctx) == []  # a start is already claimed
         with pytest.raises(ChamberlainError, match="may already be queued"):
-            schedule_api.control(ctx, body, passes)
+            schedule_api.control(ctx, RUN_NOW, passes)
         captured.pop()()  # the worker finishes; only the next read touches the database
         assert len(codex.sent) == 1
         assert dispatch_repo.pending(ctx.db) == claim
@@ -523,17 +528,9 @@ def test_manual_run_now_queues_in_a_worker_and_the_serving_thread_confirms_it(
 
 
 def test_manual_start_without_desktop_releases_the_claim_and_says_why(tmp_path: Path) -> None:
-    with dispatching(tmp_path, at=datetime(2026, 1, 5, 9, 2, tzinfo=UTC), minutes=0) as (
-        _app,
-        ctx,
-        _,
-        codex,
-        days,
-    ):
-        passes = schedule_api.ManualPasses(days, spawn=lambda work: work())
-        body = {"action": "run_now", "schedule": "morning"}
+    with _due_morning(tmp_path, lambda work: work()) as (ctx, codex, passes):
         codex.ensure_app = lambda: False  # type: ignore[method-assign]
-        assert schedule_api.control(ctx, body, passes)["pending"] is True
+        assert schedule_api.control(ctx, RUN_NOW, passes)["pending"] is True
         passes.settle(ctx)
         shown = passes.outcome(ctx)
         assert shown is not None
@@ -541,6 +538,6 @@ def test_manual_start_without_desktop_releases_the_claim_and_says_why(tmp_path: 
         assert dispatch_repo.pending(ctx.db) is None
         assert not codex.sent
         codex.ensure_app = lambda: True  # type: ignore[method-assign]
-        assert schedule_api.control(ctx, body, passes)["pending"] is True
+        assert schedule_api.control(ctx, RUN_NOW, passes)["pending"] is True
         assert len(codex.sent) == 1
         assert passes.outcome(ctx) is None
