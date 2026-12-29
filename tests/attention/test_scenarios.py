@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from chamberlain.app.context import Context, Result, SourceRouter
+from chamberlain.app.context import Context, Result
 from chamberlain.app.core import App
 from chamberlain.attention import repo, tick
 from chamberlain.attention.handlers import HANDLERS, HOOKS
@@ -285,7 +285,12 @@ def test_a2_a_resumed_session_is_not_shown_the_same_item_twice(full_app: App, se
 
 
 def test_a26_two_events_that_overlap_are_raised_with_their_rule_and_clear_when_apart(
-    full_app: App, ctx: Context, fake: FakeProvider, clock: ManualClock, seed: Any
+    full_app: App,
+    ctx: Context,
+    fake: FakeProvider,
+    clock: ManualClock,
+    seed: Any,
+    two_calendars: Context,
 ):
     day = clock.now() + timedelta(days=2)
 
@@ -293,17 +298,7 @@ def test_a26_two_events_that_overlap_are_raised_with_their_rule_and_clear_when_a
         start = day.replace(hour=start_hour, minute=0, second=0, microsecond=0)
         return EventFields(title=title, start=start, end=start + timedelta(hours=hours), **more)
 
-    calendar = fake.calendar
-    calendar.add_source("calendar:second")
-    seed.source("calendar:second")
-    ctx = replace(
-        ctx,
-        sources=SourceRouter(
-            mail=ctx.sources.mail,
-            calendar={"calendar:test": calendar, "calendar:second": calendar},
-            contacts=ctx.sources.contacts,
-        ),
-    )
+    calendar, ctx = fake.calendar, two_calendars
     app = App(ctx, HANDLERS, HOOKS)
     # Things that look like clashes and are not: a copy held by two calendars, an all-day
     # entry, a declined invitation, an event that only touches the next one.

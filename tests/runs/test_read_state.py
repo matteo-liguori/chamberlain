@@ -4,6 +4,7 @@ Fake world only.
 """
 
 from collections.abc import Mapping
+from typing import Any
 
 import pytest
 from runs_rig import MAIL, Rig
@@ -13,7 +14,7 @@ from chamberlain.domain.operations import DispatchResult, Prepared
 from chamberlain.domain.read_state import ReadStateConfig
 from chamberlain.runs import plan
 from chamberlain.runs import repo as runs_repo
-from chamberlain.runs.models import PassKind, RunState
+from chamberlain.runs.models import PassKind, RunRow, RunState
 from chamberlain.runs.schedule import ScheduleSpec, set_schedule
 from chamberlain.store.migrate import stamp
 from chamberlain.store.schema import READ_STATE_KEY, set_state
@@ -31,6 +32,17 @@ def _enable_report_reads(rig: Rig) -> None:
     )
 
 
+def _start_pass(rig: Rig) -> tuple[RunRow, dict[str, Any], dict[str, Any]]:
+    """The morning pass, due and started: its run, the start reply and the mail work item."""
+    set_schedule(rig.ctx, MORNING)
+    rig.clock.advance(hours=2)  # 08:00 on the pass day
+    run_tick(rig.app)
+    [run] = runs_repo.recent_runs(rig.ctx.db, 1)
+    started = rig.start(purpose="scheduled", scheduled_day=run.day)
+    work = started["data"]["work"]
+    return run, started, next(w for w in work if w["kind"] == "mail.new_unmatched")
+
+
 @pytest.mark.parametrize("case", ["option off", "option on", "covered, partial result"])
 def test_reported_mail_is_marked_read_only_with_the_option(
     rig: Rig, case: str, monkeypatch: pytest.MonkeyPatch
@@ -45,12 +57,7 @@ def test_reported_mail_is_marked_read_only_with_the_option(
     handled = [
         rig.fake.mail.add_message(MAIL, internet_message_id=f"<seen{n}@x>") for n in range(2)
     ]
-    set_schedule(rig.ctx, MORNING)
-    rig.clock.advance(hours=2)  # 08:00 on the pass day
-    run_tick(rig.app)
-    run = runs_repo.recent_runs(db, 1)[0]
-    started = rig.start(purpose="scheduled", scheduled_day=run.day)
-    item = next(w for w in started["data"]["work"] if w["kind"] == "mail.new_unmatched")
+    run, _started, item = _start_pass(rig)
     hits = rig.call("find", **item["next"]["args"])["data"]["hits"]
     assert len(hits) == 2
     assert rig.call(
@@ -113,12 +120,7 @@ def test_report_read_work_survives_settlement_and_uses_only_that_passes_decision
         name: rig.fake.mail.add_message(MAIL, subject=name, internet_message_id=f"<test{i}@x>")
         for i, name in enumerate(("Before report", "Other session", "After report"))
     }
-    set_schedule(rig.ctx, MORNING)
-    rig.clock.advance(hours=2)
-    run_tick(rig.app)
-    [run] = runs_repo.recent_runs(rig.ctx.db, 1)
-    started = rig.start(purpose="scheduled", scheduled_day=run.day)
-    event = next(work for work in started["data"]["work"] if work["kind"] == "mail.new_unmatched")
+    run, started, event = _start_pass(rig)
     assert rig.call("find", **event["next"]["args"])["ok"]
     handles = {
         row["locator"]: row["handle"] for row in rig.rows("SELECT locator, handle FROM mail_seen")
@@ -174,12 +176,7 @@ def test_interrupted_report_read_dispatch_reconciles_the_original_operation(
     locator = rig.fake.mail.add_message(
         MAIL, subject="Read after report", internet_message_id="<receipt@x>"
     )
-    set_schedule(rig.ctx, MORNING)
-    rig.clock.advance(hours=2)
-    run_tick(rig.app)
-    [run] = runs_repo.recent_runs(rig.ctx.db, 1)
-    started = rig.start(purpose="scheduled", scheduled_day=run.day)
-    event = next(work for work in started["data"]["work"] if work["kind"] == "mail.new_unmatched")
+    run, _started, event = _start_pass(rig)
     [hit] = rig.call("find", **event["next"]["args"])["data"]["hits"]
     assert rig.call(
         "next",

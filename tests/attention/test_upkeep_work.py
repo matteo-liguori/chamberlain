@@ -1,13 +1,12 @@
 # pyright: reportAttributeAccessIssue=false, reportOptionalMemberAccess=false
 """Upkeep work raised when a scheduled pass starts: the card rotation and the labels to give."""
 
-from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any
 
 import pytest
 
-from chamberlain.app.context import Context, SourceRouter
+from chamberlain.app.context import Context
 from chamberlain.app.core import App
 from chamberlain.attention import repo, tick
 from chamberlain.attention.handlers import HANDLERS, HOOKS
@@ -80,20 +79,14 @@ def _fields(now: datetime, title: str, day: int) -> EventFields:
 
 
 def test_unlabelled_events_in_the_next_week_are_offered_once_each_and_close_when_labelled(
-    ctx: Context, seed: Any, fake: FakeProvider, clock: ManualClock
+    ctx: Context,
+    seed: Any,
+    fake: FakeProvider,
+    clock: ManualClock,
+    two_calendars: Context,
 ) -> None:
     now = clock.now()
-    calendar = fake.calendar
-    calendar.add_source("calendar:second")
-    seed.source("calendar:second")
-    ctx = replace(
-        ctx,
-        sources=SourceRouter(
-            mail=ctx.sources.mail,
-            calendar={"calendar:test": calendar, "calendar:second": calendar},
-            contacts=ctx.sources.contacts,
-        ),
-    )
+    calendar, ctx = fake.calendar, two_calendars
     app = App(ctx, {**HANDLERS, **MEMORY_HANDLERS}, HOOKS)
     calendar.add_event("calendar:test", _fields(now, "Dentist", 2), uid="d")
     calendar.add_event("calendar:test", _fields(now, "Standup", 3), uid="s")  # on both calendars

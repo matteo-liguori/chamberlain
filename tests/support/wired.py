@@ -1,5 +1,6 @@
 """One real wired app on a manual clock: the call, session and row bookkeeping the rigs share."""
 
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +16,14 @@ def call_json(app: App, tool: str, **request: Any) -> dict[str, Any]:
     assert reply["ok"], reply.get("error")
     data: dict[str, Any] = reply["data"]
     return data
+
+
+def closed_after[W: "Wired"](made: W) -> Iterator[W]:
+    """A fixture's body: hand the rig to the test, then close its app."""
+    try:
+        yield made
+    finally:
+        made.app.close()
 
 
 class Wired:

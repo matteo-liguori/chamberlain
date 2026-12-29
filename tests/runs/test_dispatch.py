@@ -2,15 +2,17 @@
 
 import json
 import re
-from collections.abc import Callable
-from contextlib import closing
+from collections.abc import Callable, Iterator
+from contextlib import closing, contextmanager
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from typing import NamedTuple
 from zoneinfo import ZoneInfo
 
 import pytest
 
 from chamberlain.app.context import Context
+from chamberlain.app.core import App
 from chamberlain.attention.repo import end_session, get_session
 from chamberlain.domain.intents import IntentKind
 from chamberlain.domain.operations import OperationState
@@ -23,23 +25,23 @@ from chamberlain.runs.schedule import ScheduleSpec, set_schedule
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.migrate import stamp
 from chamberlain.surface.agent import dispatch
-from chamberlain.surface.agent.codex import CodexAdapter, Thread
+from chamberlain.surface.agent.codex import Thread
 from chamberlain.surface.agent.days import DayChats
 from chamberlain.surface.viewer import schedule_api
 from chamberlain.surface.viewer.chat_api import ChatAPI
 from chamberlain.wiring.app import build_app, run_tick
 from chamberlain.writes import repo as writes_repo
+from support.codex import RunningCodex
 
 DAY = "2026-01-05"
+MORNING = ScheduleSpec("morning", PassKind.MAIL, "09:00", "UTC")
+BEFORE_NINE = datetime(2026, 1, 5, 8, 58, tzinfo=UTC)
 
 
-class LocalCodex(CodexAdapter):
+class LocalCodex(RunningCodex):
     def __init__(self) -> None:
         self.sent: list[str] = []
         self.before_return: Callable[[], None] | None = None
-
-    def ensure_app(self) -> bool:
-        return True
 
     def queue(self, thread_id: str, text: str) -> None:
         self.sent.append(text)
@@ -85,6 +87,29 @@ class LocalDays(DayChats):
         return Thread(
             "new", self.checkout or Path(), Path(), datetime(2026, 1, 5, tzinfo=UTC), "", "", None
         )
+
+
+class Desk(NamedTuple):
+    app: App
+    ctx: Context
+    clock: ManualClock
+    codex: LocalCodex
+    days: LocalDays
+
+
+@contextmanager
+def dispatching(
+    tmp_path: Path, spec: ScheduleSpec = MORNING, *, at: datetime = BEFORE_NINE, minutes: int = 2
+) -> Iterator[Desk]:
+    """A dispatching app with one schedule, ticked once `minutes` after `at`."""
+    clock = ManualClock(at)
+    codex = LocalCodex()
+    days = LocalDays(tmp_path, codex)
+    with closing(build_app(tmp_path, clock=clock, dispatch_passes=True)) as app:
+        set_schedule(app.context, spec)
+        clock.advance(minutes=minutes)
+        run_tick(app)
+        yield Desk(app, app.context, clock, codex, days)
 
 
 def _afternoon_and_evening(tmp_path: Path, first_starts: tuple[int, int] | None):
@@ -141,19 +166,12 @@ def test_of_two_waiting_passes_only_the_newest_is_dispatched(tmp_path: Path) -> 
 
 @pytest.mark.parametrize("outcome", ["retryable", "write_recorded", "report_kept"])
 def test_native_end_only_settles_its_own_started_dispatch(tmp_path: Path, outcome: str) -> None:
-    clock = ManualClock(datetime(2026, 1, 5, 8, 58, tzinfo=UTC))
-    codex = LocalCodex()
-    days = LocalDays(tmp_path, codex)
-    spec = ScheduleSpec("morning", PassKind.MAIL, "09:00", "UTC")
+    spec = MORNING
 
     def row(kind: str, **payload: object) -> str:
         return json.dumps({"type": kind, "payload": payload}) + "\n"
 
-    with closing(build_app(tmp_path, clock=clock, dispatch_passes=True)) as app:
-        ctx = app.context
-        set_schedule(ctx, spec)
-        clock.advance(minutes=2)
-        run_tick(app)
+    with dispatching(tmp_path) as (app, ctx, clock, codex, days):
         dispatched = dispatch.tick(ctx, days)
         assert dispatched is not None
         assert dispatched["state"] == "queued"
@@ -271,14 +289,7 @@ def test_native_end_only_settles_its_own_started_dispatch(tmp_path: Path, outcom
 
 
 def test_reservation_blocks_a_second_delivery_and_exactly_one_start(tmp_path: Path) -> None:
-    clock = ManualClock(datetime(2026, 1, 5, 8, 58, tzinfo=UTC))
-    codex = LocalCodex()
-    days = LocalDays(tmp_path, codex)
-    with closing(build_app(tmp_path, clock=clock, dispatch_passes=True)) as app:
-        ctx = app.context
-        set_schedule(ctx, ScheduleSpec("morning", PassKind.MAIL, "09:00", "UTC"))
-        clock.advance(minutes=3)
-        run_tick(app)
+    with dispatching(tmp_path, minutes=3) as (app, ctx, _clock, codex, days):
         rejected = app.call("start", {"purpose": "scheduled", "scheduled_day": DAY})
         assert not rejected.ok
         before = repo.run_for_day(ctx.db, "morning", DAY)
@@ -386,15 +397,14 @@ def test_cross_zone_dispatch_uses_schedule_day_for_session_and_profile_day_for_c
 
 
 def test_cross_zone_dispatch_token_expires_at_schedule_midnight(tmp_path: Path) -> None:
-    clock = ManualClock(datetime(2026, 1, 6, 4, 29, tzinfo=UTC))
-    codex = LocalCodex()
-    days = LocalDays(tmp_path, codex)
-    with closing(build_app(tmp_path, clock=clock, dispatch_passes=True)) as app:
-        ctx = app.context
-        spec = ScheduleSpec("night", PassKind.MAIL, "23:30", "America/New_York")
-        set_schedule(ctx, spec)
-        clock.advance(minutes=1)
-        run_tick(app)
+    spec = ScheduleSpec("night", PassKind.MAIL, "23:30", "America/New_York")
+    with dispatching(tmp_path, spec, at=datetime(2026, 1, 6, 4, 29, tzinfo=UTC), minutes=1) as (
+        app,
+        ctx,
+        clock,
+        codex,
+        days,
+    ):
         result = dispatch.tick(ctx, days)
         assert result is not None
         assert result["state"] == "queued"
@@ -425,16 +435,9 @@ def test_cross_zone_dispatch_token_expires_at_schedule_midnight(tmp_path: Path) 
 
 
 def test_manual_start_and_safe_retry(tmp_path: Path) -> None:
-    clock = ManualClock(datetime(2026, 1, 5, 8, 58, tzinfo=UTC))
-    codex = LocalCodex()
-    days = LocalDays(tmp_path, codex)
-    passes = schedule_api.ManualPasses(days, spawn=lambda work: work())
-    spec = ScheduleSpec("morning", PassKind.MAIL, "09:00", "UTC")
-    with closing(build_app(tmp_path, clock=clock, dispatch_passes=True)) as app:
-        ctx = app.context
-        set_schedule(ctx, spec)
-        clock.advance(minutes=2)
-        run_tick(app)
+    spec = MORNING
+    with dispatching(tmp_path) as (app, ctx, clock, codex, days):
+        passes = schedule_api.ManualPasses(days, spawn=lambda work: work())
         schedule_api.control(ctx, {"action": "run_now", "schedule": spec.name}, passes)
         first_start = codex.start_request()
         assert app.call("start", first_start).ok
@@ -491,15 +494,15 @@ def test_manual_start_and_safe_retry(tmp_path: Path) -> None:
 def test_manual_run_now_queues_in_a_worker_and_the_serving_thread_confirms_it(
     tmp_path: Path,
 ) -> None:
-    clock = ManualClock(datetime(2026, 1, 5, 9, 2, tzinfo=UTC))
-    codex = LocalCodex()
-    days = LocalDays(tmp_path, codex)
     captured: list[Callable[[], None]] = []
-    passes = schedule_api.ManualPasses(days, spawn=captured.append)
-    with closing(build_app(tmp_path, clock=clock, dispatch_passes=True)) as app:
-        ctx = app.context
-        set_schedule(ctx, ScheduleSpec("morning", PassKind.MAIL, "09:00", "UTC"))
-        run_tick(app)
+    with dispatching(tmp_path, at=datetime(2026, 1, 5, 9, 2, tzinfo=UTC), minutes=0) as (
+        _app,
+        ctx,
+        _,
+        codex,
+        days,
+    ):
+        passes = schedule_api.ManualPasses(days, spawn=captured.append)
         body = {"action": "run_now", "schedule": "morning"}
         assert schedule_api.control(ctx, body, passes)["pending"] is True
         assert not codex.sent  # the serving thread never reached Codex
@@ -520,14 +523,14 @@ def test_manual_run_now_queues_in_a_worker_and_the_serving_thread_confirms_it(
 
 
 def test_manual_start_without_desktop_releases_the_claim_and_says_why(tmp_path: Path) -> None:
-    clock = ManualClock(datetime(2026, 1, 5, 9, 2, tzinfo=UTC))
-    codex = LocalCodex()
-    days = LocalDays(tmp_path, codex)
-    passes = schedule_api.ManualPasses(days, spawn=lambda work: work())
-    with closing(build_app(tmp_path, clock=clock, dispatch_passes=True)) as app:
-        ctx = app.context
-        set_schedule(ctx, ScheduleSpec("morning", PassKind.MAIL, "09:00", "UTC"))
-        run_tick(app)
+    with dispatching(tmp_path, at=datetime(2026, 1, 5, 9, 2, tzinfo=UTC), minutes=0) as (
+        _app,
+        ctx,
+        _,
+        codex,
+        days,
+    ):
+        passes = schedule_api.ManualPasses(days, spawn=lambda work: work())
         body = {"action": "run_now", "schedule": "morning"}
         codex.ensure_app = lambda: False  # type: ignore[method-assign]
         assert schedule_api.control(ctx, body, passes)["pending"] is True

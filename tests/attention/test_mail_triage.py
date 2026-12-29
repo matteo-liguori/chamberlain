@@ -35,6 +35,13 @@ def go(ctx: Context, clock: ManualClock) -> None:
     tick.tick(ctx, force=True)
 
 
+def _start_with_mail(app: App) -> tuple[str, Any]:
+    """A new session and the mail item its `start` offers."""
+    reply = app.call("start", {})
+    item = next(w for w in reply.data.work if w.kind.value.startswith("mail."))
+    return str(reply.data.session), item
+
+
 def test_a_many_new_messages_are_one_work_item_per_source_and_1_related_checks(
     ctx: Context, seed: Any, fake: FakeProvider, app: App, clock: ManualClock
 ) -> None:
@@ -140,9 +147,7 @@ def test_a_the_harness_never_writes_card_links(
     )
     fake.mail.add_message(SOURCE, internet_message_id="<r1@x>", in_reply_to="<orig@x>")
     go(ctx, clock)
-    reply = app.call("start", {})
-    session = str(reply.data.session)
-    item = next(w for w in reply.data.work if w.kind.value.startswith("mail."))
+    session, item = _start_with_mail(app)
     app.call("next", {"session": session, "handled": [item.event]})
     go(ctx, clock)
     assert ctx.db.execute("SELECT COUNT(*) FROM card_links").fetchone()[0] == 1
@@ -154,9 +159,7 @@ def test_a_mail_that_arrives_after_the_batch_was_shown_and_2_related_checks(
 ) -> None:
     # a_mail_that_arrives_after_the_batch_was_shown_surfaces_again_once_it_is_handled
     fake.mail.add_message(SOURCE, internet_message_id="<first@x>")
-    reply = app.call("start", {})
-    session = str(reply.data.session)
-    item = next(w for w in reply.data.work if w.kind.value.startswith("mail."))
+    session, item = _start_with_mail(app)
     fake.mail.add_message(SOURCE, internet_message_id="<late@x>")
     go(ctx, clock)
     after = app.call("next", {"session": session, "handled": [item.event]})
@@ -168,9 +171,7 @@ def test_a_mail_that_arrives_after_the_batch_was_shown_and_2_related_checks(
 
     # a_a_handled_batch_does_not_come_back
     fake.mail.add_message(SOURCE, internet_message_id="<first@x>")
-    reply = app.call("start", {})
-    session = str(reply.data.session)
-    item = next(w for w in reply.data.work if w.kind.value.startswith("mail."))
+    session, item = _start_with_mail(app)
     app.call("next", {"session": session, "handled": [item.event]})
     for _ in range(3):
         go(ctx, clock)

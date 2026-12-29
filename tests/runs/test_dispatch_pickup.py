@@ -1,34 +1,22 @@
 """A queued pass opens its chat once, and a pass Codex never starts is reported."""
 
-from contextlib import closing
-from datetime import UTC, datetime
 from pathlib import Path
 
-from test_dispatch import DAY, LocalCodex, LocalDays
+from test_dispatch import DAY, dispatching
 
 from chamberlain.app.context import Context
-from chamberlain.ports.clock import ManualClock
 from chamberlain.runs import dispatch_repo, dispatch_status, repo
-from chamberlain.runs.models import PassKind, RunRow, RunState
-from chamberlain.runs.schedule import ScheduleSpec, set_schedule
+from chamberlain.runs.models import RunRow, RunState
 from chamberlain.runs.tuning import MAX_LATE
 from chamberlain.surface.agent import dispatch
-from chamberlain.wiring.app import build_app, run_tick
 
 
 def test_queued_pass_opens_the_thread_once_and_a_pass_never_started_is_reported(
     tmp_path: Path,
 ) -> None:
-    clock = ManualClock(datetime(2026, 1, 5, 8, 58, tzinfo=UTC))
-    codex = LocalCodex()
-    days = LocalDays(tmp_path, codex)
     opened: list[str] = []
-    days.opener = opened.append
-    with closing(build_app(tmp_path, clock=clock, dispatch_passes=True)) as app:
-        ctx = app.context
-        set_schedule(ctx, ScheduleSpec("morning", PassKind.MAIL, "09:00", "UTC"))
-        clock.advance(minutes=3)
-        run_tick(app)
+    with dispatching(tmp_path, minutes=3) as (_app, ctx, clock, _codex, days):
+        days.opener = opened.append
         assert dispatch.tick(ctx, days) == {"state": "queued", "run": _run(ctx).handle}
         assert opened == ["codex://threads/1b7a82c0-cbf9-415d-8421-c411b1f45100"]
         assert dispatch.tick(ctx, days) is not None  # still queued: not opened again

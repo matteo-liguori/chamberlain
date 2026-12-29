@@ -110,16 +110,21 @@ def test_an_offline_pass_crossing_its_local_midnight_is_history_even_within_six_
     assert pass_events(rig) == []
 
 
-def test_first_planner_observation_establishes_the_history_boundary(rig: Rig) -> None:
-    set_schedule(rig.ctx, MORNING)
-    rig.clock.advance(hours=24)  # Monday's pass falls before the first observation.
-    plan_runs(rig.ctx)
+def _only_the_next_day_is_missed(rig: Rig, day: str) -> None:
+    """Nothing is inferred yet; a day later, `day`'s pass is the only one missed."""
     assert states(rig) == []
     rig.clock.advance(hours=24)
     plan_runs(rig.ctx)
     assert [(run.day, run.state) for run in repo.recent_runs(rig.ctx.db, 10)] == [
-        ("2026-01-06", RunState.MISSED)
+        (day, RunState.MISSED)
     ]
+
+
+def test_first_planner_observation_establishes_the_history_boundary(rig: Rig) -> None:
+    set_schedule(rig.ctx, MORNING)
+    rig.clock.advance(hours=24)  # Monday's pass falls before the first observation.
+    plan_runs(rig.ctx)
+    _only_the_next_day_is_missed(rig, "2026-01-06")
 
 
 @pytest.mark.parametrize("disabled", [False, True], ids=["reschedule", "reenable"])
@@ -133,12 +138,7 @@ def test_revised_schedule_does_not_infer_history_from_its_previous_configuration
     rig.clock.advance(hours=48)
     set_schedule(rig.ctx, MORNING if disabled else replace(MORNING, at_local="09:00"))
     plan_runs(rig.ctx)
-    assert states(rig) == []
-    rig.clock.advance(hours=24)
-    plan_runs(rig.ctx)
-    assert [(run.day, run.state) for run in repo.recent_runs(rig.ctx.db, 10)] == [
-        ("2026-01-07", RunState.MISSED)
-    ]
+    _only_the_next_day_is_missed(rig, "2026-01-07")
 
 
 def test_backfill_stops_at_the_existing_run_retention_boundary(rig: Rig) -> None:

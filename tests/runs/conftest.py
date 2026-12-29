@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from runs_rig import Rig
 
 from chamberlain.attention import sessions
+from support.wired import closed_after
 
 
 @pytest.fixture(autouse=True)
@@ -28,8 +29,4 @@ def utc_guard(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def rig(tmp_path: Path) -> Iterator[Rig]:
-    made = Rig(tmp_path / "data")
-    try:
-        yield made
-    finally:
-        made.app.close()
+    yield from closed_after(Rig(tmp_path / "data"))
