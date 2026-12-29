@@ -1,6 +1,5 @@
 """Run an agent tool against the current connection profile for CLI and MCP."""
 
-import argparse
 import os
 from collections.abc import Callable, Mapping
 from pathlib import Path
@@ -15,10 +14,6 @@ DATA_ENV = "CHAMBERLAIN_DATA"
 COMMANDS_GROUP = "chamberlain.commands"
 """The entry-point group through which other installed packages add command-line commands."""
 ToolCaller = Callable[[str, Mapping[str, Any]], Reply[Model]]
-
-
-def add_data_option(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--data", help=f"data root (default: ${DATA_ENV})")
 
 
 def data_root(arg: str | None) -> Path:

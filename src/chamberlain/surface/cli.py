@@ -16,7 +16,7 @@ from importlib.metadata import entry_points
 from typing import Any, TextIO
 
 from chamberlain import __version__
-from chamberlain.dataroot import refuse_inside_checkout
+from chamberlain.dataroot import add_data_option, refuse_inside_checkout
 from chamberlain.schema.errors import ChamberlainError
 from chamberlain.surface.commands import (
     cleanup,
@@ -37,7 +37,7 @@ from chamberlain.surface.commands.base import EXIT_INVALID as EXIT_INVALID
 from chamberlain.surface.commands.base import EXIT_OK as EXIT_OK
 from chamberlain.surface.commands.base import Command, fail
 from chamberlain.surface.commands.viewer import CLAUDE_CODE_ENV as CLAUDE_CODE_ENV
-from chamberlain.surface.runner import COMMANDS_GROUP, DATA_ENV, add_data_option
+from chamberlain.surface.runner import COMMANDS_GROUP, DATA_ENV
 
 log = logging.getLogger("chamberlain.cli")
 

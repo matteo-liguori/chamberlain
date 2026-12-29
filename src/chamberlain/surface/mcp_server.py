@@ -24,14 +24,13 @@ from typing import Any, BinaryIO, TextIO, cast
 import chamberlain
 from chamberlain import __version__
 from chamberlain.connections.agent_setup import MODULE
-from chamberlain.dataroot import refuse_inside_checkout
+from chamberlain.dataroot import add_data_option, refuse_inside_checkout
 from chamberlain.schema.envelope import error_reply
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.schema.registry import STANDING_PROMPT, TOOLS, ToolSpec
 from chamberlain.surface.runner import (
     DATA_ENV,
     ToolCaller,
-    add_data_option,
     configured_caller,
 )
 
