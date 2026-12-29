@@ -24,7 +24,7 @@ from chamberlain.connectors.thunderbird.calendar import (
     OwlBinding,
     ThunderbirdCalendar,
 )
-from chamberlain.connectors.thunderbird.client import BridgeClient, RuntimeConnector
+from chamberlain.connectors.thunderbird.client import BridgeClient, BridgeFailure, RuntimeConnector
 from chamberlain.connectors.thunderbird.contacts import ContactsBinding, ThunderbirdContacts
 from chamberlain.connectors.thunderbird.identity import (
     decode_locator,
@@ -38,6 +38,7 @@ from chamberlain.connectors.thunderbird.native_host import (
     NativeHost,
     write_runtime,
 )
+from chamberlain.connectors.thunderbird.protocol import RefusalCode
 from chamberlain.connectors.thunderbird.typegen import write_generated
 from chamberlain.domain.calendar import EventFields, EventStatus
 from chamberlain.domain.mail import FolderRole
@@ -112,6 +113,21 @@ def generated_types() -> Path:
     return write_generated()
 
 
+def wait_for_addon(client: BridgeClient) -> None:
+    """Until the host has the add-on's hello: it refuses a client's own hello before that."""
+    end = time.monotonic() + 10
+    while True:
+        try:
+            client.hello()
+            return
+        except BridgeFailure as failure:
+            if RefusalCode.ADDON_NOT_CONNECTED.value not in failure.message:
+                return
+        if time.monotonic() > end:
+            raise RuntimeError("the add-on never said hello")
+        time.sleep(0.01)
+
+
 class Stack:
     """Everything wired together for one test."""
 
@@ -175,14 +191,7 @@ class Stack:
             self.client, {"contacts:test": ContactsBinding(address_book_ids=("book1",))}, self.clock
         )
         self.calendar = self.calendar_for(CALENDAR_ID)
-        self._wait_for_addon()
-
-    def _wait_for_addon(self) -> None:
-        end = time.monotonic() + 10
-        while not self.host.addon_connected:
-            if time.monotonic() > end:
-                raise RuntimeError("the add-on never said hello")
-            time.sleep(0.01)
+        wait_for_addon(self.client)
 
     def control(self, op: str, **args: Any) -> Any:
         self._serial += 1

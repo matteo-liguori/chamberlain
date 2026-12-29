@@ -14,7 +14,7 @@ from chamberlain_dev.fakes.world import FakeWorld, StoredContact
 
 
 class FakeContacts:
-    """Implements `chamberlain.ports.ContactsPort` over a `FakeWorld`."""
+    """Implements `chamberlain.ports.contacts.ContactsPort` over a `FakeWorld`."""
 
     def __init__(self, world: FakeWorld) -> None:
         self._world = world

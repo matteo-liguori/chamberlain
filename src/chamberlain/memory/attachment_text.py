@@ -13,6 +13,7 @@ from xml.etree import ElementTree
 
 from pypdf import PdfReader
 
+from chamberlain.domain.artifacts import OCTET_STREAM
 from chamberlain.limits import (
     ATTACHMENT_TEXT_MAX_BYTES,
     ATTACHMENT_TEXT_MAX_CHARS,
@@ -91,7 +92,7 @@ def kind(media_type: str, data: bytes) -> str | None:
         "application/json",
         "application/xml",
         "",
-        "application/octet-stream",
+        OCTET_STREAM,
     )
     return "text" if textual else None
 

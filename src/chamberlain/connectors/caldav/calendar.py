@@ -11,6 +11,7 @@ import base64
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import timedelta
+from functools import partial
 from typing import cast
 from urllib.parse import quote, urlsplit
 
@@ -30,7 +31,6 @@ from chamberlain.connectors.calendar_support.http import (
     UrllibTransport,
     calendar_unavailable,
     check_read_status,
-    http_health,
     read_http,
     require_secure,
 )
@@ -41,16 +41,17 @@ from chamberlain.connectors.calendar_support.paging import (
 from chamberlain.connectors.calendar_support.port import (
     DEADLINE_SECONDS,
     SERVER_VERIFIED,
-    CalendarWritePort,
     Current,
+    HttpCalendarPort,
     Observation,
     WriteReply,
-    binding_for,
     calendar_capabilities,
     commit_http,
     conditional_headers,
     expected_etag,
     fields,
+    not_an_invitation,
+    organiser_only,
     payload,
     prepared_text,
     require_event,
@@ -68,7 +69,6 @@ from chamberlain.domain.calendar import (
 from chamberlain.domain.canonical import sha256_text
 from chamberlain.domain.capabilities import (
     CapabilitySet,
-    SourceHealth,
 )
 from chamberlain.domain.intents import (
     CalendarCreate,
@@ -81,7 +81,7 @@ from chamberlain.domain.operations import Prepared, ProviderReceipt
 from chamberlain.domain.recurrence import parse_occurrence_id
 from chamberlain.ports.clock import Clock
 from chamberlain.ports.page import Gap, Page
-from chamberlain.schema.errors import ChamberlainError, ErrorCode
+from chamberlain.schema.errors import ChamberlainError, ErrorCode, no_invitations
 
 _PARTSTAT = {"accepted": "ACCEPTED", "tentative": "TENTATIVE", "declined": "DECLINED"}
 _CALENDAR_TYPE = {"Content-Type": 'text/calendar; charset="utf-8"'}
@@ -103,7 +103,7 @@ class _Resource:
     occurrence: str | None
 
 
-class CalDavCalendar(CalendarWritePort):
+class CalDavCalendar(HttpCalendarPort[CalDavBinding]):
     """The common calendar port over CalDAV calendar collections."""
 
     def __init__(
@@ -127,17 +127,10 @@ class CalDavCalendar(CalendarWritePort):
             source, server=True, invitations=own_address(self._binding(source)) is not None
         )
 
-    def health(self, source: str) -> SourceHealth:
-        binding = self._binding(source)
-        return http_health(
-            source,
-            self._clock.now(),
-            lambda: self._send(
-                binding, "PROPFIND", self._collection(binding), dav.PROPFIND_HEALTH, {"Depth": "0"}
-            ),
-            207,
-            relink_fix(binding.username),
-        )
+    def _probe(self, binding: CalDavBinding) -> tuple[Callable[[], HttpReply], int, str]:
+        url = self._collection(binding)
+        send = partial(self._send, binding, "PROPFIND", url, dav.PROPFIND_HEALTH, {"Depth": "0"})
+        return send, 207, relink_fix(binding.username)
 
     def events(
         self, source: str, query: CalendarQuery, cursor: str | None = None
@@ -224,9 +217,7 @@ class CalDavCalendar(CalendarWritePort):
                     "A single occurrence of a recurring event cannot be answered.",
                 )
             if not _is_invitee_copy(master, me) or me not in dict(master.partstats):
-                raise ChamberlainError(
-                    ErrorCode.REQUEST_INVALID, "That event is not an invitation to this calendar."
-                )
+                raise not_an_invitation()
             data.update(
                 ics=ics.apply_answer(resource.text, me, _PARTSTAT[intent.response], now),
                 response=intent.response,
@@ -234,11 +225,7 @@ class CalDavCalendar(CalendarWritePort):
             )
             return data
         if _is_invitee_copy(master, own_address(binding)):
-            raise ChamberlainError(
-                ErrorCode.CAPABILITY_UNSUPPORTED,
-                "Only the organiser can change that event.",
-                detail="invitee-copy",
-            )
+            raise organiser_only()
         if isinstance(intent, CalendarUpdate):
             organiser = (
                 _need_address(binding)
@@ -337,9 +324,6 @@ class CalDavCalendar(CalendarWritePort):
         return _created(master, prepared, binding, _receipt(name, etag))
 
     # --- transport ------------------------------------------------------------
-
-    def _binding(self, source: str) -> CalDavBinding:
-        return binding_for(self._bindings, source)
 
     @staticmethod
     def _collection(binding: CalDavBinding) -> str:
@@ -447,7 +431,7 @@ def own_address(binding: CalDavBinding) -> str | None:
 def _need_address(binding: CalDavBinding) -> str:
     address = own_address(binding)
     if address is None:
-        raise ics.no_invitations()
+        raise no_invitations()
     return address
 
 

@@ -62,7 +62,12 @@ from chamberlain.domain.recurrence import parse_occurrence_id
 from chamberlain.ports.clock import Clock
 from chamberlain.ports.page import Gap, Page
 from chamberlain.schema.base import Model
-from chamberlain.schema.errors import ChamberlainError, ErrorCode
+from chamberlain.schema.errors import (
+    RECURRENCE_UNSUPPORTED,
+    ChamberlainError,
+    ErrorCode,
+    no_invitations,
+)
 
 Json = dict[str, JsonValue]
 
@@ -84,7 +89,7 @@ class OwlBinding(Model):
 
 
 class ThunderbirdCalendar(CalendarWritePort):
-    """Implements `chamberlain.ports.CalendarPort` over the Thunderbird calendar bridge."""
+    """Implements `chamberlain.ports.calendar.CalendarPort` over the Thunderbird calendar bridge."""
 
     def __init__(
         self,
@@ -218,7 +223,7 @@ class ThunderbirdCalendar(CalendarWritePort):
 
     def encode(self, intent: CalendarIntent, current: Current | None) -> Json:
         if isinstance(intent, CalendarRespond):
-            raise ics.no_invitations()
+            raise no_invitations()
         calendar = self._binding(intent.source).calendar_id
         wanted = intent.event if isinstance(intent, CalendarCreate | CalendarUpdate) else None
         if current is None:
@@ -457,7 +462,7 @@ def _no_series() -> ChamberlainError:
     return ChamberlainError(
         ErrorCode.CAPABILITY_UNSUPPORTED,
         "This calendar cannot write repeating events.",
-        detail="recurrence-not-supported",
+        detail=RECURRENCE_UNSUPPORTED,
     )
 
 

@@ -21,6 +21,7 @@ from zoneinfo import ZoneInfo
 
 from chamberlain.connections import load_connections
 from chamberlain.dataroot import checkout_root
+from chamberlain.domain.text import needs_apply
 from chamberlain.ports.clock import SystemClock
 from chamberlain.runs.schedule import pass_prompt
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
@@ -310,7 +311,7 @@ def install(
         if existing.returncode == 0:
             lines.append("  it replaces the task of that name that exists now.")
         if not apply:
-            return [*lines, "Add --apply to do it."]
+            return needs_apply(*lines)
         target.work_dir.mkdir(parents=True, exist_ok=True)
         definition = target.work_dir / "tick-task.xml"
         definition.write_text(
@@ -343,7 +344,7 @@ def install(
             f"  runs: {command}",
         ]
         if not apply:
-            return [*lines, "Add --apply to do it."]
+            return needs_apply(*lines)
         (target.root / "logs").mkdir(parents=True, exist_ok=True)
         target.plist_path.parent.mkdir(parents=True, exist_ok=True)
         target.plist_path.write_text(
@@ -376,7 +377,7 @@ def uninstall(target: Target, *, apply: bool, runner: Runner = system_runner) ->
         if runner(["schtasks", "/Query", "/TN", TASK_NAME]).returncode != 0:
             return [f'No task "{TASK_NAME}" is registered.']
         if not apply:
-            return [f'Would delete the task "{TASK_NAME}".', "Add --apply to do it."]
+            return needs_apply(f'Would delete the task "{TASK_NAME}".')
         runner(["schtasks", "/Delete", "/TN", TASK_NAME, "/F"])
         if runner(["schtasks", "/Query", "/TN", TASK_NAME]).returncode == 0:
             raise ChamberlainError(
@@ -387,7 +388,7 @@ def uninstall(target: Target, *, apply: bool, runner: Runner = system_runner) ->
         if not target.plist_path.is_file():
             return [f"No LaunchAgent at {target.plist_path}."]
         if not apply:
-            return [f"Would unload and delete {target.plist_path}.", "Add --apply to do it."]
+            return needs_apply(f"Would unload and delete {target.plist_path}.")
         runner(["launchctl", "bootout", f"gui/{target.uid}", str(target.plist_path)])
         target.plist_path.unlink()
         return [f"Unloaded and deleted {target.plist_path}."]

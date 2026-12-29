@@ -10,7 +10,7 @@ from typing import Literal, Self
 
 from pydantic import Field, model_validator
 
-from chamberlain.connectors.calendar_support.paging import bad_cursor, decode_token, encode_token
+from chamberlain.connectors.calendar_support.paging import decode_token, encode_token
 from chamberlain.connectors.thunderbird import protocol
 from chamberlain.connectors.thunderbird.client import BridgeClient, BridgeFailure
 from chamberlain.connectors.thunderbird.identity import (
@@ -30,7 +30,7 @@ from chamberlain.domain.contacts import Contact, ContactQuery
 from chamberlain.ports.clock import Clock
 from chamberlain.ports.page import Gap, Page
 from chamberlain.schema.base import Model
-from chamberlain.schema.errors import ChamberlainError, ErrorCode
+from chamberlain.schema.errors import ChamberlainError, ErrorCode, bad_cursor
 
 
 class ContactsBinding(Model):
@@ -58,7 +58,7 @@ def _contact(source: str, found: protocol.ContactInfo) -> Contact:
 
 
 class ThunderbirdContacts:
-    """Implements `chamberlain.ports.ContactsPort`."""
+    """Implements `chamberlain.ports.contacts.ContactsPort`."""
 
     def __init__(
         self, client: BridgeClient, bindings: Mapping[str, ContactsBinding], clock: Clock

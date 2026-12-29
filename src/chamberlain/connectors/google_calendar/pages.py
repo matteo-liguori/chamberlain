@@ -3,21 +3,31 @@
 
 from pathlib import Path
 
-INDEX = """<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{{app_name}}</title>
-<meta name="viewport" content="width=device-width,initial-scale=1"></head>
-<body style="font-family:system-ui,sans-serif;max-width:40rem;margin:3rem auto;padding:0 1rem;line-height:1.5">
-<h1>{{app_name}}</h1>
+
+def _page(title: str, body: str) -> str:
+    return (
+        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+        f"<title>{title}</title>\n"
+        '<meta name="viewport" content="width=device-width,initial-scale=1"></head>\n'
+        '<body style="font-family:system-ui,sans-serif;max-width:40rem;margin:3rem auto;'
+        'padding:0 1rem;line-height:1.5">\n'
+        f"{body}</body></html>\n"
+    )
+
+
+INDEX = _page(
+    "{{app_name}}",
+    """<h1>{{app_name}}</h1>
 <p>A personal, single-user tool that reads and edits the owner's own Google Calendar events on the owner's own computer, so that an AI assistant can help manage the owner's schedule.</p>
 <p>It is not offered to the public and has no other users.</p>
 {{source_line}}
 <p><a href="privacy.html">Privacy policy</a></p>
-</body></html>
-"""
+""",
+)
 
-PRIVACY = """<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Privacy policy - {{app_name}}</title>
-<meta name="viewport" content="width=device-width,initial-scale=1"></head>
-<body style="font-family:system-ui,sans-serif;max-width:40rem;margin:3rem auto;padding:0 1rem;line-height:1.5">
-<h1>Privacy policy</h1>
+PRIVACY = _page(
+    "Privacy policy - {{app_name}}",
+    """<h1>Privacy policy</h1>
 <p>{{app_name}} is a personal tool run by its owner on the owner's own computer.</p>
 <h2>What it accesses</h2>
 <p>With the owner's consent it reads and edits events on the owner's own Google Calendars through the Google Calendar API.</p>
@@ -27,8 +37,8 @@ PRIVACY = """<!doctype html><html lang="en"><head><meta charset="utf-8"><title>P
 <p>Use of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
 <h2>Revoking access</h2>
 <p>Access can be removed at any time at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</p>
-</body></html>
-"""
+""",
+)
 
 
 def write_pages(folder: Path, name: str, source_url: str = "") -> list[Path]:

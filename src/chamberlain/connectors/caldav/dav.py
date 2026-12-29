@@ -45,26 +45,28 @@ PROPFIND_CALENDARS = propfind(
 )
 
 
+def _event_query(data: str, test: str) -> bytes:
+    """A calendar query for the events that pass `test`, returning `data` of each."""
+    return (
+        f"{_HEAD}<C:calendar-query {_NS}><D:prop><D:getetag/>{data}</D:prop>"
+        '<C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT">'
+        f"{test}</C:comp-filter></C:comp-filter></C:filter></C:calendar-query>"
+    ).encode()
+
+
 def query_window(start: datetime, end: datetime, *, expand: bool) -> bytes:
     window = f'start="{stamp(start)}" end="{stamp(end)}"'
     data = f"<C:expand {window}/>" if expand else ""
-    return (
-        f"{_HEAD}<C:calendar-query {_NS}><D:prop><D:getetag/><C:calendar-data>{data}"
-        '</C:calendar-data></D:prop><C:filter><C:comp-filter name="VCALENDAR">'
-        f'<C:comp-filter name="VEVENT"><C:time-range {window}/></C:comp-filter>'
-        "</C:comp-filter></C:filter></C:calendar-query>"
-    ).encode()
+    return _event_query(f"<C:calendar-data>{data}</C:calendar-data>", f"<C:time-range {window}/>")
 
 
 def query_uid(uid: str) -> bytes:
     safe = uid.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-    return (
-        f"{_HEAD}<C:calendar-query {_NS}><D:prop><D:getetag/><C:calendar-data/></D:prop>"
-        '<C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT">'
+    return _event_query(
+        "<C:calendar-data/>",
         '<C:prop-filter name="UID"><C:text-match collation="i;octet">'
-        f"{safe}</C:text-match></C:prop-filter></C:comp-filter></C:comp-filter></C:filter>"
-        "</C:calendar-query>"
-    ).encode()
+        f"{safe}</C:text-match></C:prop-filter>",
+    )
 
 
 def _text(node: ET.Element | None) -> str | None:

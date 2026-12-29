@@ -7,6 +7,8 @@ from chamberlain.domain.handles import HandleKind
 REPORT_OUTLINE_FILENAME = "report-outline.txt"
 """The stored item the harness keeps under a running pass: what the agent writes in its report.
 It is not a report; every reader of a run's reports leaves it out."""
+OCTET_STREAM = "application/octet-stream"
+"""The media type of bytes nothing names."""
 
 
 class ArtifactKind(StrEnum):

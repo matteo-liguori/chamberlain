@@ -21,6 +21,7 @@ from pydantic import (
     model_validator,
 )
 
+from chamberlain.domain.artifacts import OCTET_STREAM
 from chamberlain.schema.base import Model
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
@@ -259,7 +260,7 @@ class AttachmentSpec(Model):
     name: Annotated[str, Field(min_length=1, max_length=200)]
     size: Annotated[int, Field(ge=0)]
     sha256: Hex64
-    content_type: str = "application/octet-stream"
+    content_type: str = OCTET_STREAM
     chunks: Annotated[int, Field(ge=0)]
 
 

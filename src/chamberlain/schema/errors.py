@@ -1,7 +1,7 @@
 """The error taxonomy: categories, the closed code list and the one exception."""
 
 from enum import StrEnum
-from typing import NamedTuple, Self
+from typing import Final, NamedTuple, Self
 
 from pydantic import Field, JsonValue, model_validator
 
@@ -267,3 +267,27 @@ class ChamberlainError(Exception):
 
 def _or(value: bool | None, default: bool) -> bool:
     return default if value is None else value
+
+
+# --- refusals raised in more than one package ---------------------------------------------------
+
+INVITATIONS_UNSUPPORTED: Final = "invitations-not-supported"
+RECURRENCE_UNSUPPORTED: Final = "recurrence-not-supported"
+
+
+def bad_cursor() -> ChamberlainError:
+    return ChamberlainError(ErrorCode.REQUEST_BAD_CURSOR, "That cursor is not valid.")
+
+
+def too_many_recipients() -> ChamberlainError:
+    return ChamberlainError(ErrorCode.REQUEST_TOO_LARGE, "Too many recipients.")
+
+
+def no_invitations(fix: str | None = None) -> ChamberlainError:
+    """The clean refusal of a write that would reach other people, for a calendar that cannot."""
+    return ChamberlainError(
+        ErrorCode.CAPABILITY_UNSUPPORTED,
+        "This calendar cannot send or answer invitations.",
+        fix=fix,
+        detail=INVITATIONS_UNSUPPORTED,
+    )

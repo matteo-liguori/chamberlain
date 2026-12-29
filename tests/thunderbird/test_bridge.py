@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+from thunderbird_rig import wait_for_addon
 
 from chamberlain.connectors.thunderbird import frames, protocol
 from chamberlain.connectors.thunderbird.client import (
@@ -207,10 +208,7 @@ def bridge(
     write_runtime(tmp_path, port=host.port, token=TOKEN, pid=0)
     if addon_hello:
         addon.hello(v=addon_version, calendar_available=calendar_available)
-        for _ in range(200):
-            if host.addon_connected:
-                break
-            threading.Event().wait(0.01)
+        wait_for_addon(BridgeClient(RuntimeConnector(tmp_path), deadlines))
     try:
         yield Env(addon, host, BridgeClient(RuntimeConnector(tmp_path), deadlines), tmp_path)
     finally:
@@ -371,7 +369,7 @@ def test_b7_dropped_and_malformed_clients_never_crash_the_host(tmp_path: Path) -
             hear(connection)
             say(connection, RequestFrame(v=PROTOCOL_VERSION, id=ID, cmd="status", args={}))
         assert isinstance(a_status_call(env), protocol.StatusResult)
-        assert env.host.addon_connected
+        assert env.client.hello()
 
 
 # --- relaying, chunks and timeouts -----------------------------------------------------------

@@ -8,7 +8,6 @@ import contextlib
 import json
 import os
 import socket
-import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -26,6 +25,7 @@ from test_bridge import (
     hello_frame,
     say,
 )
+from thunderbird_rig import wait_for_addon
 
 from chamberlain.connectors.thunderbird import native_host, protocol
 from chamberlain.connectors.thunderbird.client import BridgeClient, BridgeFailure, RuntimeConnector
@@ -91,10 +91,7 @@ def hosted(tmp_path: Path) -> Iterator[Env]:
     addon.start()
     write_runtime(tmp_path, port=host.port, token=TOKEN, pid=0)
     addon.hello()
-    for _ in range(200):
-        if host.addon_connected:
-            break
-        threading.Event().wait(0.01)
+    wait_for_addon(BridgeClient(RuntimeConnector(tmp_path), FAST))
     try:
         yield Env(addon, host, fault_file)
     finally:
