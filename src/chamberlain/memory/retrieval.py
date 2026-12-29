@@ -16,7 +16,7 @@ from chamberlain.limits import CURSOR_HOURS, HIT_LINE_MAX, PAGE_CHARS
 from chamberlain.memory import repo
 from chamberlain.schema.base import Model
 from chamberlain.schema.envelope import ContentKind, ContentLine, Coverage, CoverageGap
-from chamberlain.schema.errors import ChamberlainError, ErrorCode
+from chamberlain.schema.errors import ChamberlainError, ErrorCode, bad_cursor
 from chamberlain.schema.tools import Hit
 from chamberlain.store.db import transaction
 
@@ -107,7 +107,7 @@ def load_cursor[SnapshotT: Model](
     """Load the stored question and offset for a session-bound page."""
     cursor_id, _, raw = cursor.partition(".")
     if not (raw.isascii() and raw.isdecimal() and len(raw) <= 10):
-        raise ChamberlainError(ErrorCode.REQUEST_BAD_CURSOR, "That cursor is not valid.")
+        raise bad_cursor()
     row = repo.get(ctx.db, "cursors", cursor_id)
     if row is None:
         raise ChamberlainError(ErrorCode.REQUEST_BAD_CURSOR, "That cursor is not known.")

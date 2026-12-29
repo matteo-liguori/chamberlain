@@ -5,6 +5,7 @@ holds the code, or inside a Git work tree that holds the code, one careless `git
 publish it. Every entry point that opens the data root calls `refuse_inside_checkout` first.
 """
 
+import argparse
 import os
 import stat
 from pathlib import Path
@@ -24,6 +25,10 @@ def is_link(info: os.stat_result) -> bool:
     return stat.S_ISLNK(info.st_mode) or bool(
         getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
     )
+
+
+def add_data_option(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--data", help="the data root (default: CHAMBERLAIN_DATA)")
 
 
 def checkout_root() -> Path | None:

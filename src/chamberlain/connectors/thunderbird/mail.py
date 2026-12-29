@@ -14,6 +14,7 @@ from chamberlain.connectors.thunderbird.mail_reads import (
     MailReads,
     ThunderbirdBinding,
     milliseconds,
+    scan_incomplete,
 )
 from chamberlain.connectors.thunderbird.mail_writes import (
     ALLOW_DUPLICATE_REF,
@@ -46,7 +47,7 @@ from chamberlain.domain.operations import (
     ReconcileStatus,
 )
 from chamberlain.schema.base import Model
-from chamberlain.schema.errors import ChamberlainError, ErrorCode
+from chamberlain.schema.errors import ChamberlainError, ErrorCode, too_many_recipients
 
 _K = IntentKind
 _SHAPES = {
@@ -141,7 +142,7 @@ class ThunderbirdMail(MailReads):
         )
         source, destination = change.facts(self, binding, refresh=False).scopes
         if not source.complete or not destination.complete:
-            raise ChamberlainError(ErrorCode.SOURCE_UNAVAILABLE, "The folder scan was incomplete.")
+            raise scan_incomplete()
         here, there = by_id(source), by_id(destination)
         if not here:
             raise ChamberlainError(
@@ -201,7 +202,7 @@ class ThunderbirdMail(MailReads):
             )
         recipients = len(intent.to) + len(intent.cc) + len(intent.bcc)
         if recipients > self.limits.max_recipients:
-            raise ChamberlainError(ErrorCode.REQUEST_TOO_LARGE, "Too many recipients.")
+            raise too_many_recipients()
         reply_to = None
         if intent.reply_to is not None:
             where = _ref_of(binding, refs, intent.reply_to)

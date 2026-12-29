@@ -31,8 +31,19 @@ class Writable(Protocol):
     def write(self, data: bytes | memoryview, /) -> int | None: ...
 
 
+CONNECTION_FAILED: Final = "The Thunderbird bridge connection failed."
+
+
 def _unavailable(message: str, detail: str) -> ChamberlainError:
     return ChamberlainError(ErrorCode.SOURCE_UNAVAILABLE, message, detail=detail)
+
+
+def _failed(error: Exception) -> ChamberlainError:
+    return _unavailable(CONNECTION_FAILED, str(error))
+
+
+def _truncated(detail: str) -> ChamberlainError:
+    return _unavailable("The Thunderbird bridge sent a truncated message.", detail)
 
 
 def _read_exact(stream: Readable, size: int) -> bytes | None:
@@ -42,14 +53,11 @@ def _read_exact(stream: Readable, size: int) -> bytes | None:
         try:
             part = stream.read(size - len(chunks))
         except OSError as error:
-            raise _unavailable("The Thunderbird bridge connection failed.", str(error)) from None
+            raise _failed(error) from None
         if not part:
             if not chunks:
                 return None
-            raise _unavailable(
-                "The Thunderbird bridge sent a truncated message.",
-                f"got {len(chunks)} of {size} bytes",
-            )
+            raise _truncated(f"got {len(chunks)} of {size} bytes")
         chunks.extend(part)
     return bytes(chunks)
 
@@ -66,7 +74,7 @@ def read_frame(stream: Readable, limit: int) -> bytes | None:
         )
     body = _read_exact(stream, size)
     if body is None:
-        raise _unavailable("The Thunderbird bridge sent a truncated message.", "no body")
+        raise _truncated("no body")
     return body
 
 
@@ -89,4 +97,4 @@ def write_frame(stream: Writable, body: bytes, limit: int) -> None:
                 raise OSError("frame write made no progress")
             pending = pending[written:]
     except (OSError, ValueError) as error:
-        raise _unavailable("The Thunderbird bridge connection failed.", str(error)) from None
+        raise _failed(error) from None

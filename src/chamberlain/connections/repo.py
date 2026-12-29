@@ -2,15 +2,7 @@
 
 import sqlite3
 
-from chamberlain.connections.model import Connections
-
-_CONNECTOR = {
-    "thunderbird": "thunderbird",
-    "thunderbird_contacts": "thunderbird",
-    "owl": "thunderbird",
-    "google": "google_calendar",
-    "caldav": "caldav",
-}
+from chamberlain.connections.model import KINDS, Connections
 
 
 def sync_sources(db: sqlite3.Connection, connections: Connections, now: str) -> int:
@@ -24,7 +16,7 @@ def sync_sources(db: sqlite3.Connection, connections: Connections, now: str) -> 
         wanted.add(source_id)
         values = (
             source_id.partition(":")[0],
-            _CONNECTOR[source.kind],
+            KINDS[source.kind][1],
             source.label,
             source.model_dump_json(exclude_none=True),
             "enabled" if source.enabled else "disabled",

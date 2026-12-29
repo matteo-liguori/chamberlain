@@ -1,20 +1,12 @@
 """The CLI and MCP faces run on the configured app."""
 
-import io
 import json
 from pathlib import Path
-from typing import Any
 
 import pytest
-from conn_support import full_profile, write_profile
+from conn_support import full_profile, run_cli, write_profile
 
 from chamberlain.surface import cli, runner
-
-
-def run_cli(*argv: str) -> tuple[int, dict[str, Any]]:
-    out = io.StringIO()
-    code = cli.main(list(argv), out)
-    return code, json.loads(out.getvalue())
 
 
 def test_s16_s17_config_validate_lists_the_sources_without_and_3_related_checks(

@@ -33,8 +33,10 @@ AUTH_URI: Final = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URI: Final = "https://oauth2.googleapis.com/token"
 SERVICE: Final = "chamberlain.google"
 CLIENT_NAME: Final = "client"
+CLIENT_ID_SUFFIX: Final = ".apps.googleusercontent.com"
 ACCOUNTS_NAME: Final = "accounts"
 _REFRESH_MARGIN = timedelta(seconds=60)
+unanswered = partial(calendar_unavailable, message="Google did not answer.")
 
 TokenPost = Callable[[str, Mapping[str, str]], dict[str, object]]
 """Posts form fields to a token endpoint and returns the JSON answer."""
@@ -69,10 +71,10 @@ def load_client(store: SecretReader) -> tuple[str, str]:
 
 def save_client(store: SecretStore, client_id: str, client_secret: str) -> None:
     client_id, client_secret = client_id.strip(), client_secret.strip()
-    if not client_id.endswith(".apps.googleusercontent.com"):
+    if not client_id.endswith(CLIENT_ID_SUFFIX):
         raise ChamberlainError(
             ErrorCode.REQUEST_INVALID,
-            "The client id should end with .apps.googleusercontent.com.",
+            f"The client id should end with {CLIENT_ID_SUFFIX}.",
             field="client_id",
         )
     if not client_secret:
@@ -142,7 +144,7 @@ def post_form(
             body=body,
             timeout=30,
         ),
-        partial(calendar_unavailable, message="Google did not answer."),
+        unanswered,
     )
     if 400 <= reply.status < 500:
         answer = reply.body[:200].decode("utf-8", "replace")

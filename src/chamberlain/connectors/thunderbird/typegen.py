@@ -49,11 +49,15 @@ def definitions() -> dict[str, dict[str, JsonValue]]:
     return {name: defs[name] for name in sorted(defs)}
 
 
+def _unsupported(node: JsonValue) -> TypeError:
+    return TypeError(f"unsupported schema node {node!r}")
+
+
 def _ts(node: JsonValue) -> str:
     if node is True or node == {}:
         return "JsonValue"
     if not isinstance(node, dict):
-        raise TypeError(f"unsupported schema node {node!r}")
+        raise _unsupported(node)
     if "$ref" in node:
         return str(node["$ref"]).rsplit("/", 1)[-1]
     if "const" in node:
@@ -85,7 +89,7 @@ def _ts(node: JsonValue) -> str:
             return _object(node)
         extra = node.get("additionalProperties", True)
         return f"{{ [key: string]: {_ts(extra)} }}"
-    raise TypeError(f"unsupported schema node {node!r}")
+    raise _unsupported(node)
 
 
 def _object(node: dict[str, JsonValue]) -> str:

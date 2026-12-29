@@ -203,7 +203,7 @@ def _thunderbird(root: Path, profile: Connections, progress: _Progress) -> None:
 def _google_client(store: SecretStore) -> bool:
     try:
         client, secret = auth.load_client(store)
-        return client.endswith(".apps.googleusercontent.com") and bool(secret.strip())
+        return client.endswith(auth.CLIENT_ID_SUFFIX) and bool(secret.strip())
     except (KeyError, TypeError, ValueError):
         return False
     except ChamberlainError as error:

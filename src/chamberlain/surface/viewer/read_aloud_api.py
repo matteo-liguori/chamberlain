@@ -22,6 +22,7 @@ from chamberlain.readaloud import (
     ReadAloudEngine,
     ReadAloudStatus,
     Speaker,
+    too_long,
 )
 from chamberlain.readaloud.engine import LocalReadAloud
 from chamberlain.readaloud.server import ServerReadAloud
@@ -91,9 +92,7 @@ class ReadAloudAPI:
         if voice == "cori":
             return _audio(self._engine.speak(text, SPEEDS[speed]))
         if len(text) > EXTERNAL_MAX_CHARS:
-            raise ChamberlainError(
-                ErrorCode.REQUEST_TOO_LARGE, "That passage is too long to read in one piece."
-            )
+            raise too_long()
         try:
             external = self._external()
             if external is not None:

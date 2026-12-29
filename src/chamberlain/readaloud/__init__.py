@@ -9,6 +9,8 @@ sends text or audio anywhere else.
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
+from chamberlain.schema.errors import ChamberlainError, ErrorCode
+
 VoiceState = Literal["absent", "downloading", "ready", "failed"]
 
 MAX_CHARS = 1000
@@ -34,6 +36,12 @@ class ReadAloudStatus:
     source: str
     message: str | None
     """A plain sentence for the owner when something needs doing or went wrong."""
+
+
+def too_long() -> ChamberlainError:
+    return ChamberlainError(
+        ErrorCode.REQUEST_TOO_LARGE, "That passage is too long to read in one piece."
+    )
 
 
 class Speaker(Protocol):

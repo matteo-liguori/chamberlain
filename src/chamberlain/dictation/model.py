@@ -1,4 +1,4 @@
-"""The pinned speech model and its download.
+"""The pinned speech model and its download. The read-aloud voice downloads the same way.
 
 NVIDIA Parakeet TDT 0.6B v3 (CC-BY-4.0), converted to ONNX by istupakov for the `onnx-asr`
 package. Only the int8 files that `onnx-asr` loads are fetched; its audio preprocessor ships
@@ -7,6 +7,7 @@ sha256 match, so a changed or tampered upstream can never reach the speech runti
 """
 
 import hashlib
+import logging
 import os
 import threading
 from collections.abc import Callable
@@ -18,6 +19,7 @@ from urllib.request import urlopen
 from uuid import uuid4
 
 from chamberlain.dataroot import MODELS_DIR
+from chamberlain.dictation import ModelState
 
 MODEL_ID = "parakeet-tdt-0.6b-v3-int8"
 MODEL_NAME = "NVIDIA Parakeet TDT 0.6B v3"
@@ -147,3 +149,84 @@ class Progress:
     def received(self) -> int:
         with self._lock:
             return self._bytes
+
+
+class BackgroundDownload:
+    """One download at a time on a daemon thread: whether it runs, how far it is, why it failed.
+
+    `fetch` does the downloading and reports the bytes it receives. `ready` says whether what it
+    fetches is already there. `mismatch` and `failed` are what the owner reads after a failure.
+    """
+
+    def __init__(
+        self,
+        fetch: Callable[[Callable[[int], None]], None],
+        *,
+        ready: Callable[[], bool],
+        size: int,
+        name: str,
+        what: str,
+        log: logging.Logger,
+        mismatch: Callable[[ChecksumMismatch], str],
+        failed: str,
+        wrap: Callable[[Callable[[], None]], Callable[[], None]],
+    ) -> None:
+        self._fetch = fetch
+        self._ready = ready
+        self._size = size
+        self._name = name
+        self._what = what
+        self._log = log
+        self._mismatch = mismatch
+        self._failed = failed
+        self._wrap = wrap
+        self._lock = threading.Lock()
+        self._progress = Progress()
+        self._thread: threading.Thread | None = None
+        self._failure: str | None = None
+
+    def _running(self) -> bool:
+        return self._thread is not None and self._thread.is_alive()
+
+    def state(self) -> tuple[ModelState, float | None, str | None]:
+        """The state, the share received while downloading, and the failure's message."""
+        with self._lock:
+            downloading = self._running()
+            failure = self._failure
+        if downloading:
+            share = min(1.0, self._progress.received / self._size) if self._size else 1.0
+            return "downloading", share, None
+        if self._ready():
+            return "ready", None, None
+        if failure:
+            return "failed", None, failure
+        return "absent", None, None
+
+    def start(self) -> None:
+        with self._lock:
+            if not self._running() and not self._ready():
+                self._failure = None
+                self._progress.reset()
+                self._thread = threading.Thread(
+                    target=self._wrap(self._run), name=self._name, daemon=True
+                )
+                self._thread.start()
+
+    def wait(self, timeout: float | None = None) -> None:
+        """Block until a running download ends."""
+        thread = self._thread
+        if thread is not None:
+            thread.join(timeout)
+
+    def _run(self) -> None:
+        try:
+            self._fetch(self._progress.add)
+        except ChecksumMismatch as error:
+            self._fail(self._mismatch(error))
+        except Exception as error:
+            self._log.warning("%s download failed: %s", self._what, error)
+            self._fail(self._failed)
+
+    def _fail(self, message: str) -> None:
+        with self._lock:
+            self._failure = message

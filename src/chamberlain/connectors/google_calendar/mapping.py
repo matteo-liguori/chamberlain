@@ -18,6 +18,7 @@ from chamberlain.connectors.calendar_support.fields import (
     invite_response,
     same_content,
 )
+from chamberlain.connectors.calendar_support.port import organiser_only
 from chamberlain.connectors.calendar_support.rrule import format_rrule, parse_rrule, same_rule
 from chamberlain.domain.calendar import (
     CalendarEvent,
@@ -181,11 +182,7 @@ def event_of(source: str, item: Resource, fallback: datetime) -> CalendarEvent:
 def refuse_if_unwritable(item: Resource) -> None:
     """Only the organiser can edit a normal Google event."""
     if is_invitee_copy(item):
-        raise ChamberlainError(
-            ErrorCode.CAPABILITY_UNSUPPORTED,
-            "Only the organiser can change that event.",
-            detail="invitee-copy",
-        )
+        raise organiser_only()
     if item.get("eventType", "default") != "default":
         raise _unsupported("a special event type")
 

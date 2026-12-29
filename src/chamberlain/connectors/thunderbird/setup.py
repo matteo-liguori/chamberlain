@@ -24,12 +24,16 @@ from typing import Any, Final, Protocol
 from chamberlain.connectors.thunderbird.native_host import private_directory
 from chamberlain.connectors.thunderbird.typegen import render
 from chamberlain.dataroot import refuse_inside_checkout
+from chamberlain.domain.text import needs_apply
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
 HOST_NAME: Final = "chamberlain_thunderbird_bridge"
 EXTENSION_ID: Final = "chamberlain-bridge@chamberlain.local"
 ADDON_DIR: Final = Path(__file__).parent / "addon"
 _FIXED_TIME: Final = (2026, 1, 1, 0, 0, 0)
+_INSTALL: Final = (
+    "Install the package once in Thunderbird (Add-ons Manager, Install Add-on From File)"
+)
 _SHELL_CHARS: Final = '"%\r\n\x00^&|<>!'
 
 
@@ -93,7 +97,7 @@ def register_host(
         if current is not None:
             lines.append(f"  (it pointed at {current})")
         if not apply:
-            return [*lines, "Add --apply to do it."]
+            return needs_apply(*lines)
         writer.write(REGISTRY_KEY, str(manifest))
         if writer.read(REGISTRY_KEY) != str(manifest):
             raise ChamberlainError(
@@ -106,7 +110,7 @@ def register_host(
             return [f"Already registered: {target}"]
         lines = [f"{'Copied' if apply else 'Would copy'}: {manifest} to {target}"]
         if not apply:
-            return [*lines, "Add --apply to do it."]
+            return needs_apply(*lines)
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(manifest, target)
         return lines
@@ -258,8 +262,7 @@ def prepare(
         "package": str(package),
         "launcher": str(launcher),
         "native_manifest": str(manifest),
-        "next": "Install the package once in Thunderbird (Add-ons Manager, "
-        "Install Add-on From File) and register the manifest for your platform; "
+        "next": f"{_INSTALL} and register the manifest for your platform; "
         "nothing was registered by this command.",
     }
 
@@ -294,10 +297,7 @@ def main(
             done["registration"] = "\n".join(
                 register(Path(done["native_manifest"]), apply=args.apply)
             )
-            done["next"] = (
-                "Install the package once in Thunderbird (Add-ons Manager, Install Add-on "
-                "From File), then restart Thunderbird."
-            )
+            done["next"] = f"{_INSTALL}, then restart Thunderbird."
     except ChamberlainError as error:
         sys.stderr.write(f"{error.message} {error.fix}\n")
         return 2

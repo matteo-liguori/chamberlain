@@ -7,11 +7,7 @@ from pydantic import BaseModel
 
 from chamberlain.domain.calendar import CalendarEvent
 from chamberlain.ports.page import Gap, Page
-from chamberlain.schema.errors import ChamberlainError, ErrorCode
-
-
-def bad_cursor() -> ChamberlainError:
-    return ChamberlainError(ErrorCode.REQUEST_BAD_CURSOR, "That cursor is not valid.")
+from chamberlain.schema.errors import bad_cursor
 
 
 def cursor_value(cursor: str, prefix: str) -> str:

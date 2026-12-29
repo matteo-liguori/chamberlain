@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 import chamberlain
-from chamberlain.connections import load_connections
+from chamberlain.connections.load import load_connections
 from chamberlain.dataroot import code_folders, refuse_inside_checkout
 from chamberlain.ports.clock import ManualClock
 from chamberlain.schema.errors import ChamberlainError, ErrorCode

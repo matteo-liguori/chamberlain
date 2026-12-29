@@ -1,39 +1,24 @@
 """Google connector behaviour beyond the shared contract (ported from the old harness)."""
 
 from datetime import UTC, datetime, timedelta
-from typing import Any, Literal
+from typing import Any
 
 import pytest
-from cal_fake_google import FakeGoogleApi
+from cal_fake_google import FakeGoogleApi, timed
 from test_google_contract import build
 
 from chamberlain.connectors.calendar_support.http import HttpReply, TransportFailure
 from chamberlain.connectors.google_calendar.calendar import GoogleCalendar
-from chamberlain.domain.calendar import CalendarQuery, EventFields, EventStatus
+from chamberlain.domain.calendar import EventFields, EventStatus
 from chamberlain.domain.handles import HandleKind, ref_handle
-from chamberlain.domain.intents import CalendarCreate, CalendarDelete, CalendarUpdate
+from chamberlain.domain.intents import CalendarCreate, CalendarDelete
 from chamberlain.domain.operations import DispatchOutcome, DispatchResult, Prepared, ReconcileStatus
 from chamberlain.ports.clock import ManualClock
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain_dev.fakes.world import Fault
+from support.calendar_events import SOURCE, START, fields, prepare_edit, unknown_then_found, window
 
-SOURCE = "calendar:test"
-START = datetime(2027, 3, 1, 10, 0, tzinfo=UTC)
 World = tuple[GoogleCalendar, FakeGoogleApi, ManualClock]
-
-
-def fields(title: str = "Event", **extra: Any) -> EventFields:
-    return EventFields.model_validate(
-        {"title": title, "start": START, "end": START + timedelta(minutes=30)} | extra
-    )
-
-
-def window() -> CalendarQuery:
-    return CalendarQuery(start=START - timedelta(days=2), end=START + timedelta(days=30))
-
-
-def item(title: str, start: str, end: str, **extra: Any) -> dict[str, Any]:
-    return {"summary": title, "start": {"dateTime": start}, "end": {"dateTime": end}} | extra
 
 
 @pytest.fixture
@@ -48,20 +33,6 @@ def create(
 ) -> tuple[Prepared, DispatchResult]:
     prepared = port.prepare(CalendarCreate(source=SOURCE, event=event or fields(), uid=uid), {})
     return prepared, port.dispatch(prepared, "k-" + uid)
-
-
-def edit(
-    port: GoogleCalendar,
-    locator: str,
-    etag: str,
-    event: EventFields,
-    scope: Literal["occurrence", "series"] | None = None,
-) -> Prepared:
-    handle = ref_handle(HandleKind.CALENDAR_EVENT, SOURCE, locator)
-    intent = CalendarUpdate(
-        source=SOURCE, event_ref=handle, expected_etag=etag, event=event, scope=scope
-    )
-    return port.prepare(intent, {handle: locator})
 
 
 def locator_of(result: DispatchResult) -> str:
@@ -80,7 +51,7 @@ def test_p16_create_read_update_round_trip_and_3_related_checks(world: World) ->
     locator = locator_of(result)
     current = port.read(SOURCE, locator)
     assert (current.uid, current.fields.title) == ("u1@t", "First")
-    update = port.dispatch(edit(port, locator, current.etag, fields("Edited")), "k2")
+    update = port.dispatch(prepare_edit(port, locator, current.etag, fields("Edited")), "k2")
     assert update.outcome is DispatchOutcome.APPLIED
     assert port.read(SOURCE, locator).fields.title == "Edited"
     assert ("PUT", api.calls[-3][1]) in api.calls
@@ -112,7 +83,7 @@ def test_p16_create_read_update_round_trip_and_3_related_checks(world: World) ->
         }
     )
     before = port.read(SOURCE, locator)
-    renamed = edit(port, locator, before.etag, fields("Renamed"), "series")
+    renamed = prepare_edit(port, locator, before.etag, fields("Renamed"), "series")
     result = port.dispatch(renamed, "k")
     assert result.outcome is DispatchOutcome.APPLIED, result.detail
     after = api.events[locator]
@@ -125,11 +96,11 @@ def test_p16_create_read_update_round_trip_and_3_related_checks(world: World) ->
     # p16_occurrences_and_invitations_from_others_are_refused_without_sending
     port, api, _ = world
     guest = api.seed(
-        item("Invite", "2027-03-01T10:00:00Z", "2027-03-01T11:00:00Z")
+        timed("Invite", "2027-03-01T10:00:00Z", "2027-03-01T11:00:00Z")
         | {"attendees": [{"email": "other@example.test"}]}
     )
     instance = api.seed(
-        item("Occurrence", "2027-03-02T10:00:00Z", "2027-03-02T11:00:00Z")
+        timed("Occurrence", "2027-03-02T10:00:00Z", "2027-03-02T11:00:00Z")
         | {"recurringEventId": "master"}
     )
     sent = len([c for c in api.calls if c[0] != "GET"])
@@ -150,7 +121,9 @@ def test_p16_private_appointment_round_trips_without_guests_or_notifications(wor
     assert created.outcome is DispatchOutcome.APPLIED
     locator = locator_of(created)
     current = port.read(SOURCE, locator)
-    updated = port.dispatch(edit(port, locator, current.etag, fields("Updated")), "private-k2")
+    updated = port.dispatch(
+        prepare_edit(port, locator, current.etag, fields("Updated")), "private-k2"
+    )
     assert updated.outcome is DispatchOutcome.APPLIED
     assert port.read(SOURCE, locator).fields.visibility == "private"
     assert len(api.bodies) == 2
@@ -162,7 +135,7 @@ def test_p11_an_ambiguous_google_uid_never_selects_one_of_its_events(world: Worl
     port, api, _ = world
     uid = "duplicate@t"
     for _ in range(2):
-        api.seed(item("Event", "2027-03-01T10:00:00Z", "2027-03-01T10:30:00Z", iCalUID=uid))
+        api.seed(timed("Event", "2027-03-01T10:00:00Z", "2027-03-01T10:30:00Z", iCalUID=uid))
     prepared = port.prepare(CalendarCreate(source=SOURCE, event=fields(), uid=uid), {})
     assert port.dispatch(prepared, "k").outcome is DispatchOutcome.NOT_APPLIED
     assert port.reconcile(prepared, "k").status is ReconcileStatus.UNKNOWN
@@ -214,16 +187,12 @@ def test_p10_a_connection_that_never_opened_is_not_applied(world: World) -> None
 
 def test_p11_reconcile_of_an_update_settles_from_the_read_back(world: World) -> None:
     port, api, _ = world
-    locator = api.seed(item("Old", "2027-03-01T10:00:00Z", "2027-03-01T10:30:00Z"))
-    prepared = edit(port, locator, port.read(SOURCE, locator).etag, fields("New"))
+    locator = api.seed(timed("Old", "2027-03-01T10:00:00Z", "2027-03-01T10:30:00Z"))
+    prepared = prepare_edit(port, locator, port.read(SOURCE, locator).etag, fields("New"))
     before = port.reconcile(prepared, "k")
     assert (before.status, before.proof) == (ReconcileStatus.ABSENT, True)
     api.arm(Fault.LOSE_RESPONSE_AFTER_APPLY)
-    assert port.dispatch(prepared, "k").outcome is DispatchOutcome.UNKNOWN
-    settled = port.reconcile(prepared, "k")
-    assert settled.status is ReconcileStatus.PRESENT
-    assert settled.receipt
-    assert settled.receipt.locator == locator
+    assert unknown_then_found(port, prepared).locator == locator
     api.events[locator]["summary"] = "Somebody else"
     api.events[locator]["etag"] = '"other"'
     assert port.reconcile(prepared, "k").status is ReconcileStatus.UNKNOWN
@@ -234,8 +203,8 @@ def test_p4_listing_is_paged_with_an_opaque_cursor_and_hides_cancelled(world: Wo
     for index in range(5):
         start = START + timedelta(hours=index)
         end = start + timedelta(minutes=30)
-        api.seed(item(f"E{index}", start.isoformat(), end.isoformat()))
-    api.seed(item("Gone", START.isoformat(), START.isoformat()) | {"status": "cancelled"})
+        api.seed(timed(f"E{index}", start.isoformat(), end.isoformat()))
+    api.seed(timed("Gone", START.isoformat(), START.isoformat()) | {"status": "cancelled"})
     query = window().model_copy(update={"limit": 2})
     first = port.events(SOURCE, query)
     assert [e.fields.title for e in first.items] == ["E0", "E1"]
@@ -256,7 +225,7 @@ def test_p4_listing_is_paged_with_an_opaque_cursor_and_hides_cancelled(world: Wo
 def test_p18_odd_remote_events_read_without_raising(world: World) -> None:
     port, api, _ = world
     locator = api.seed(
-        item("", "2027-03-01T10:00:00Z", "2027-03-01T09:00:00Z")
+        timed("", "2027-03-01T10:00:00Z", "2027-03-01T09:00:00Z")
         | {"description": "x" * 9000, "location": "y" * 900}
     )
     event = port.read(SOURCE, locator)
@@ -286,14 +255,14 @@ def test_p5_health_distinguishes_sign_in_from_outage(world: World) -> None:
 def test_p16_a_cancelled_event_is_reported_cancelled(world: World) -> None:
     port, api, _ = world
     locator = api.seed(
-        item("X", "2027-03-01T10:00:00Z", "2027-03-01T11:00:00Z") | {"status": "cancelled"}
+        timed("X", "2027-03-01T10:00:00Z", "2027-03-01T11:00:00Z") | {"status": "cancelled"}
     )
     assert port.read(SOURCE, locator).status is EventStatus.CANCELLED
 
 
 def test_delete_reconcile_requires_a_changed_revision_for_a_google_tombstone(world: World) -> None:
     port, api, _ = world
-    locator = api.seed(item("X", "2027-03-01T10:00:00Z", "2027-03-01T11:00:00Z"))
+    locator = api.seed(timed("X", "2027-03-01T10:00:00Z", "2027-03-01T11:00:00Z"))
     handle = ref_handle(HandleKind.CALENDAR_EVENT, SOURCE, locator)
     prepared = port.prepare(
         CalendarDelete(

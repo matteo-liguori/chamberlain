@@ -10,7 +10,12 @@ from typing import Final, Literal, TypedDict
 from pydantic import Field
 
 from chamberlain.connectors.thunderbird import mail_walk, protocol
-from chamberlain.connectors.thunderbird.client import BridgeClient, BridgeFailure, typed
+from chamberlain.connectors.thunderbird.client import (
+    BridgeClient,
+    BridgeFailure,
+    hash_mismatch,
+    typed,
+)
 from chamberlain.connectors.thunderbird.identity import (
     MessageLocator,
     bracketed,
@@ -24,6 +29,7 @@ from chamberlain.connectors.thunderbird.protocol import (
     CopyScope,
     Header,
 )
+from chamberlain.domain.artifacts import OCTET_STREAM
 from chamberlain.domain.canonical import sha256_bytes, sha256_text
 from chamberlain.domain.capabilities import (
     Capability,
@@ -48,7 +54,7 @@ from chamberlain.ports.clock import Clock
 from chamberlain.ports.page import Gap, Page
 from chamberlain.ports.sync import FOLDER_SECONDS, FolderOutcome, SyncReport, run_sync
 from chamberlain.schema.base import Model
-from chamberlain.schema.errors import ChamberlainError, ErrorCode
+from chamberlain.schema.errors import ChamberlainError, ErrorCode, bad_cursor
 
 _K = IntentKind
 _ABSENCE_KINDS = {
@@ -75,6 +81,10 @@ _ROLE_BY_USE: Final = {
 class _AccountFields(TypedDict):
     account_id: str
     mailbox: str
+
+
+def scan_incomplete() -> ChamberlainError:
+    return ChamberlainError(ErrorCode.SOURCE_UNAVAILABLE, "The folder scan was incomplete.")
 
 
 class ThunderbirdBinding(Model):
@@ -133,7 +143,7 @@ def _decode_cursor(text: str, query: MailQuery) -> _Cursor:
         raw = base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
         cursor = _Cursor.model_validate_json(raw)
     except ValueError:
-        raise ChamberlainError(ErrorCode.REQUEST_BAD_CURSOR, "That cursor is not valid.") from None
+        raise bad_cursor() from None
     if cursor.q != _query_hash(query):
         raise ChamberlainError(
             ErrorCode.REQUEST_BAD_CURSOR, "That cursor belongs to a different search."
@@ -504,7 +514,7 @@ class MailReads:
         scope = self.copies_of(binding, where.folder_id, bare(where.message_id))
         copies = scope.copies
         if not scope.complete:
-            raise ChamberlainError(ErrorCode.SOURCE_UNAVAILABLE, "The folder scan was incomplete.")
+            raise scan_incomplete()
         if len(copies) == 1:
             return copies[0].header
         if not copies:
@@ -536,7 +546,7 @@ class MailReads:
             AttachmentMeta(
                 id=item.part_name,
                 filename=item.name,
-                media_type=item.content_type or "application/octet-stream",
+                media_type=item.content_type or OCTET_STREAM,
                 size=item.size,
             )
             for item in result.attachments
@@ -573,15 +583,13 @@ class MailReads:
         data = reply.assembled(attachment_id[:64], expected=result.chunks)
         digest = sha256_bytes(data)
         if len(data) != result.size or digest != result.sha256:
-            raise ChamberlainError(
-                ErrorCode.ARTIFACT_HASH_MISMATCH, "The attachment bytes did not match their hash."
-            )
+            raise hash_mismatch()
         return AttachmentBytes(
             meta=AttachmentMeta(
                 id=attachment_id,
                 filename=result.name,
                 size=result.size,
-                media_type=result.media_type or "application/octet-stream",
+                media_type=result.media_type or OCTET_STREAM,
             ),
             data=data,
             sha256=digest,

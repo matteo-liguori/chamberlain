@@ -14,7 +14,7 @@ from conn_support import full_profile, write_profile
 from chamberlain.app.context import Context, SourceRouter
 from chamberlain.attention import older, repo
 from chamberlain.attention.collect import collect
-from chamberlain.connections import load_connections
+from chamberlain.connections.load import load_connections
 from chamberlain.connections.model import Connections
 from chamberlain.connections.repo import sync_sources
 from chamberlain.domain.calendar import EventFields

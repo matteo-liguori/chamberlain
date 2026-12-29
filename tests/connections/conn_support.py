@@ -1,9 +1,19 @@
 """Helpers for the connection and importer tests: synthetic profiles, an in-memory secret store."""
 
+import io
+import json
 from pathlib import Path
 from typing import Any
 
 import yaml
+
+from chamberlain.surface import cli
+
+
+def run_cli(*argv: str) -> tuple[int, dict[str, Any]]:
+    out = io.StringIO()
+    code = cli.main(list(argv), out)
+    return code, json.loads(out.getvalue())
 
 
 def full_profile() -> dict[str, Any]:

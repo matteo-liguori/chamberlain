@@ -6,8 +6,8 @@ from contextlib import closing
 from pathlib import Path
 from typing import Any, TextIO
 
-from chamberlain.connections import load_connections
 from chamberlain.connections.desktop import ensure_thunderbird
+from chamberlain.connections.load import load_connections
 from chamberlain.runs.plan import due_passes
 from chamberlain.surface.agent import dispatch
 from chamberlain.surface.agent.runtime import archive_expired

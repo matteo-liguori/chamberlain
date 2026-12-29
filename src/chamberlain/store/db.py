@@ -163,6 +163,13 @@ def connect(path: Path | str, *, must_exist: bool = False) -> sqlite3.Connection
     return connection
 
 
+def connect_readonly(path: Path, *, immutable: bool = False) -> sqlite3.Connection:
+    """Open an existing file to read only. `immutable` also leaves SQLite's sidecars alone, for
+    a store nothing else is writing."""
+    uri = path.resolve().as_uri() + "?mode=ro" + ("&immutable=1" if immutable else "")
+    return sqlite3.connect(uri, uri=True)
+
+
 @contextmanager
 def transaction(connection: sqlite3.Connection) -> Generator[sqlite3.Connection]:
     """One logical change, all or nothing (S-5). Nested use joins the outer one."""

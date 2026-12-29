@@ -26,7 +26,7 @@ from zoneinfo import ZoneInfo
 from pydantic import BaseModel
 
 from chamberlain.attention.tuning import MAIL_SKIPPED_ROLES
-from chamberlain.connections import load_connections
+from chamberlain.connections.load import load_connections
 from chamberlain.connections.model import (
     Connections,
     GoogleCalendarSource,

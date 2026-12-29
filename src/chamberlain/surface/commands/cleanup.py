@@ -7,7 +7,7 @@ from typing import TextIO
 
 from chamberlain.cleanup.rules import only_source
 from chamberlain.cleanup.run import run_cleanup
-from chamberlain.connections import load_connections
+from chamberlain.connections.load import load_connections
 from chamberlain.schema.errors import ChamberlainError
 from chamberlain.surface.commands.base import (
     EXIT_FAILED,

@@ -22,7 +22,7 @@ from typing import Any, TextIO
 from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 
 from chamberlain.app.core import App
-from chamberlain.connections import load_connections
+from chamberlain.connections.load import load_connections
 from chamberlain.connectors.thunderbird.native_host import private_directory
 from chamberlain.dataroot import refuse_inside_checkout
 from chamberlain.ports.clock import Clock

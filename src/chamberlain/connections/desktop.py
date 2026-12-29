@@ -6,6 +6,7 @@ from datetime import datetime
 from pathlib import Path
 
 from chamberlain.connections.load import load_connections
+from chamberlain.connections.model import KINDS
 from chamberlain.connectors.thunderbird.update import (
     Desktop,
     SystemDesktop,
@@ -17,7 +18,6 @@ from chamberlain.schema.safelog import log_failure
 
 log = logging.getLogger("chamberlain.connections")
 _CLOCK = SystemClock()
-_THUNDERBIRD = frozenset({"thunderbird", "thunderbird_contacts", "owl"})
 
 
 def ensure_thunderbird(
@@ -35,7 +35,7 @@ def ensure_thunderbird(
         return
     profile = load_connections(root)
     if not any(
-        source.enabled and not source.test_only and source.kind in _THUNDERBIRD
+        source.enabled and not source.test_only and KINDS[source.kind][1] == "thunderbird"
         for source in profile.sources.values()
     ):
         return

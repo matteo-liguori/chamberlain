@@ -162,20 +162,24 @@ def test_a_search_with_no_matches_walks_to_the_floor_and_is_complete() -> None:
     assert page.cursor is None
 
 
-def test_paging_never_repeats_or_skips() -> None:
-    bridge = FakeBridge(spread(10_000))
-    reader = mail(bridge)
-    query = MailQuery(text="invoice", limit=200)
+def walk(reader: ThunderbirdMail, query: MailQuery, most: int) -> list[str]:
+    """Every id the search pages through, ending within `most` pages."""
     seen: list[str] = []
     cursor = None
-    for _ in range(40):
+    for _ in range(most):
         page = reader.search(SOURCE, query, cursor)
         seen.extend(ids(page))
         cursor = page.cursor
         if cursor is None:
-            break
-    assert cursor is None
-    assert seen == newest_invoices(bridge, 10**6)
+            return seen
+    raise AssertionError("the search never ended")
+
+
+def test_paging_never_repeats_or_skips() -> None:
+    bridge = FakeBridge(spread(10_000))
+    reader = mail(bridge)
+    query = MailQuery(text="invoice", limit=200)
+    assert walk(reader, query, 40) == newest_invoices(bridge, 10**6)
 
 
 def test_the_time_budget_stops_with_a_gap_and_a_cursor_that_continues() -> None:
@@ -199,16 +203,7 @@ def test_matches_found_before_the_budget_ran_out_continue_in_order() -> None:
     bridge = FakeBridge(spread(10_000))
     query = MailQuery(text="invoice", limit=200)
     reader = mail(bridge, Ticker(step=40.0))
-    seen: list[str] = []
-    cursor = None
-    for _ in range(200):
-        page = reader.search(SOURCE, query, cursor)
-        seen.extend(ids(page))
-        cursor = page.cursor
-        if cursor is None:
-            break
-    assert cursor is None
-    assert seen == newest_invoices(bridge, 10**6)
+    assert walk(reader, query, 200) == newest_invoices(bridge, 10**6)
 
 
 def test_a_dense_day_stays_incomplete_and_the_walk_ends() -> None:

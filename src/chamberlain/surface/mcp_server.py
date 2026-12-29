@@ -23,6 +23,7 @@ from typing import Any, BinaryIO, TextIO, cast
 
 import chamberlain
 from chamberlain import __version__
+from chamberlain.connections.agent_setup import MODULE
 from chamberlain.dataroot import refuse_inside_checkout
 from chamberlain.schema.envelope import error_reply
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
@@ -332,7 +333,7 @@ def os_handover(data: str) -> Handover:
     ) -> int | None:
         try:
             probe = subprocess.run(
-                [sys.executable, "-c", "import chamberlain.surface.mcp_server"],
+                [sys.executable, "-c", f"import {MODULE}"],
                 capture_output=True,
                 timeout=60,
                 check=False,
@@ -346,7 +347,7 @@ def os_handover(data: str) -> Handover:
                 "session": session,
             }
             child = subprocess.Popen(
-                [sys.executable, "-m", "chamberlain.surface.mcp_server", "--data", data],
+                [sys.executable, "-m", MODULE, "--data", data],
                 stdin=sys.stdin.fileno(),
                 stdout=sys.stdout.fileno(),
                 env={**os.environ, HANDOVER_ENV: json.dumps(state)},

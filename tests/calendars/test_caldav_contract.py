@@ -32,6 +32,13 @@ def basic() -> str:
     return "Basic " + base64.b64encode(f"{USER}:{PASSWORD}".encode()).decode()
 
 
+def caldav_world(server: RadicaleServer) -> tuple[CalDavCalendar, CalDavRig]:
+    """The connector over its own new calendar, and the rig that looks behind it."""
+    clock = ManualClock()
+    port, transport, collection = build(server, clock)
+    return port, CalDavRig(port, transport, clock, collection, basic())
+
+
 class TestCalDavContract(CalendarPortContract):
     @pytest.fixture
     def rig(self, radicale: RadicaleServer) -> CalendarRig:

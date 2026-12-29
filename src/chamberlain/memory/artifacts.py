@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from chamberlain.domain.artifacts import ArtifactKind, OwnerKind, owner_kind_of
+from chamberlain.domain.artifacts import OCTET_STREAM, ArtifactKind, OwnerKind, owner_kind_of
 from chamberlain.domain.canonical import sha256_bytes
 from chamberlain.domain.handles import HandleKind, new_handle
 from chamberlain.domain.timefmt import minus, plus, ts
@@ -254,7 +254,7 @@ class ArtifactService:
                 self._db,
                 handle=handle,
                 kind=kind.value,
-                media_type=media_type or guessed or "application/octet-stream",
+                media_type=media_type or guessed or OCTET_STREAM,
                 size=len(data),
                 sha256=sha,
                 filename=filename,
