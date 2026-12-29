@@ -1,43 +1,43 @@
 # Chamberlain
 
-Chamberlain lets your AI agent (Claude, Codex or another) look after your mail and calendars, without
-letting it send anything to other people behind your back.
+Too much email? Chamberlain lets your AI agent (Claude, Codex or another) look after your mail and
+calendars for you, and makes sure it never sends anything to other people behind your back.
 
-What you get:
+Here's what you get:
 
-- **One report a day.** What came in, what matters and what is coming up, in plain words. You can
+- **One report a day.** What came in, what matters and what's coming up, in plain words. You can even
   have it read to you.
-- **Mail and calendars kept in order.** The agent files mail, drafts replies, spots clashes, and
-  remembers where each matter stands and what is still to do.
-- **One place to decide.** Drafts, questions and reminders wait for you on one page. You edit, approve
-  or discard.
-- **An agent to talk to.** Ask for anything by typing or by voice, on your PC, laptop or phone.
+- **Mail and calendars kept tidy.** The agent files mail, drafts replies, spots clashes, and remembers
+  where everything stands and what's still to do.
+- **One place to decide.** Drafts, questions and reminders wait for you on one page. Edit, approve or
+  bin them.
+- **Someone to ask.** Type or just talk to your agent, on your PC, laptop or phone.
 
-It all runs on your own computer. Your agent reads the mail it works on, so its provider sees that
-mail too.
+It all runs on your own computer. One thing to know: your agent reads the mail it works on, so the
+company behind it sees that mail too.
 
 ## How it works
 
 1. Chamberlain connects to your mail through Thunderbird, and to your calendars.
-2. A few times a day, at times you choose, your agent starts a pass. Chamberlain hands it a short list
-   of what is new or due.
-3. The agent does the work through Chamberlain's tools and writes the report. Anything that would
-   reach another person waits for your click, unless you gave a standing permission for it.
-4. You look at one page, the viewer, when it suits you.
+2. A few times a day, at times you pick, your agent does a round. Chamberlain hands it a short list of
+   what's new or due.
+3. The agent gets on with it and writes your report. Anything that would reach another person waits
+   for your click, unless you've already said that kind of thing is fine.
+4. You look at one page, the viewer, whenever it suits you.
 
 ## Features
 
 ### The viewer
 
 - **Needs you.** Drafts to approve, permissions to confirm, questions and reminders.
-- **The report,** today's or any earlier day's, with **Read aloud**. When you settle something in
-  the chat, the agent updates the text.
-- **The calendar,** across every account, coloured by category.
-- **Cards.** One for each matter, with its mail, events and next steps.
+- **The report,** today's or any earlier day's, with **Read aloud**. Sort something out in the chat and
+  the agent updates the text.
+- **The calendar,** with all your accounts together, coloured by category.
+- **Cards.** One for each thing you're dealing with, with its mail, events and next steps.
 - **Chat** with the agent, by typing or by voice.
-- **Emails in full.** A link in the report or the chat opens the email and its attachments.
-- **Easy to read.** Large type, open spacing and soft colours, light or dark.
-- **On your phone and laptop,** over your own Tailscale network. Off until you
+- **Emails in full.** Click a link in the report or the chat to open the email and its attachments.
+- **Easy on the eyes.** Large type, open spacing and soft colours, light or dark.
+- **On your phone and laptop too,** over your own Tailscale network. It's off until you
   [set it up](docs/configuration.md#tailnet_name-the-viewer-on-your-phone-and-laptop).
 
 Voice input and Read aloud are optional, and their models run on your own computer.
@@ -46,32 +46,32 @@ Voice input and Read aloud are optional, and their models run on your own comput
 
 - **Nothing goes out without you.** Mail to other people, and calendar changes that tell them, need
   your click or a standing permission you confirmed. Drafts, filing and your own calendar don't.
-- **Mail can't give orders.** Nothing written in an email, an invitation or a web page can grant
-  permission.
-- **Nothing is sent twice.** Every send is recorded first and checked afterwards. If the outcome is
-  unclear, Chamberlain looks in the mailbox instead of sending again.
-- **Unread stays unread,** unless you choose otherwise.
-- **Everything is logged.** Every change and every permission is in the audit log.
-- **Passwords stay in your system's credential store.**
+- **Mail can't boss your agent about.** Nothing written in an email, an invitation or a web page can
+  give permission for anything.
+- **Nothing gets sent twice.** Every send is written down first and checked afterwards. If it's not
+  clear whether one went out, Chamberlain looks in the mailbox instead of sending it again.
+- **Unread stays unread,** unless you'd rather it didn't.
+- **Everything is logged,** every change and every permission.
+- **Your passwords stay in your system's own credential store.**
 
-These rules cover what Chamberlain's own tools do, not the agent's other tools.
+These rules cover what Chamberlain's own tools do, not anything else your agent can use.
 
-### Also
+### Also handy
 
-- **Your accounts.** Gmail, Microsoft 365 and IMAP mail; Google, iCloud and Microsoft 365 calendars.
-  On Windows and Mac.
-- **Clean-up rules** that move old mail to Trash, off by default: [docs/cleanup.md](docs/cleanup.md).
+- **Works with** Gmail, Microsoft 365 and IMAP mail, and Google, iCloud and Microsoft 365 calendars,
+  on Windows and Mac.
+- **Clean-up rules** that move old mail to Trash. They're off by default: [docs/cleanup.md](docs/cleanup.md).
 - **Export** a conversation as one zip, with `chamberlain export thread <Message-ID>`.
-- **Report a problem.** Tell the agent. The report waits in Needs you, where you can edit it and submit
-  it on GitHub, or not.
+- **Found a bug, or got an idea?** Tell your agent. The report waits in Needs you, where you can edit it
+  and submit it on GitHub, or not.
 
 ## Getting started
 
-The easy way is to give your agent the [agent setup guide](docs/setup-agent.md). It does the work and
-asks you only for the steps that need you, such as signing in.
+The easy way: give your agent the [agent setup guide](docs/setup-agent.md) and let it do the work. It
+only asks you for the bits that need you, like signing in.
 
 <details>
-<summary>Or set it up by hand</summary>
+<summary>Rather do it by hand? Here are the steps</summary>
 
 Use a new, empty data root. Pass it to every command with `--data <folder>`, or set
 `CHAMBERLAIN_DATA` once, as the commands below assume. The folder must be outside the code checkout:
