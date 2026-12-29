@@ -63,6 +63,14 @@ def send_intent(
     )
 
 
+def refused_as_changed(stack: Stack, intent: MailSend) -> ChamberlainError:
+    """Preparing the send is refused because the mailbox already holds something like it."""
+    with pytest.raises(ChamberlainError) as raised:
+        stack.mail.prepare(intent, {})
+    assert raised.value.code is ErrorCode.REMOTE_CHANGED
+    return raised.value
+
+
 def applied(result: DispatchResult) -> DispatchResult:
     assert result.outcome is DispatchOutcome.APPLIED, result.detail
     return result
@@ -357,10 +365,7 @@ def test_r3_a_related_message_in_sent_blocks_a_second_send_unless_the_grant_allo
     stack: Stack,
 ) -> None:
     applied(stack.mail.dispatch(stack.mail.prepare(send_intent(stack), {}), "k1", {}))
-    with pytest.raises(ChamberlainError) as raised:
-        stack.mail.prepare(send_intent(stack), {})
-    assert raised.value.code is ErrorCode.REMOTE_CHANGED
-    assert not raised.value.may_have_happened
+    assert not refused_as_changed(stack, send_intent(stack)).may_have_happened
     allowed = stack.mail.prepare(send_intent(stack), {ALLOW_DUPLICATE_REF: "1"})
     assert allowed.intent_kind.value == "mail.send"
 
@@ -371,9 +376,7 @@ def test_w27_related_mail_blocks_a_send_but_does_not_prove_it_was_delivered(stac
     related = first.model_copy(
         update={"cc": ("different@example.org",), "message_id": stack.new_message_id()}
     )
-    with pytest.raises(ChamberlainError) as blocked:
-        stack.mail.prepare(related, {})
-    assert blocked.value.code is ErrorCode.REMOTE_CHANGED
+    refused_as_changed(stack, related)
     prepared = stack.mail.prepare(related, {ALLOW_DUPLICATE_REF: "1"})
     settled = stack.mail.reconcile(prepared, "unsubmitted")
     assert settled.status is ReconcileStatus.ABSENT
@@ -391,9 +394,7 @@ def test_r3_a_saved_draft_with_the_same_content_blocks_a_send(stack: Stack) -> N
         }
     )
     applied(stack.mail.dispatch(stack.mail.prepare(draft, {}), "k1", {}))
-    with pytest.raises(ChamberlainError) as raised:
-        stack.mail.prepare(send_intent(stack), {})
-    assert raised.value.code is ErrorCode.REMOTE_CHANGED
+    refused_as_changed(stack, send_intent(stack))
 
 
 def test_r3_a_scan_that_cannot_finish_blocks_the_send(stack: Stack) -> None:

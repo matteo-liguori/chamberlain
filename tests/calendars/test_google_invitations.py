@@ -14,7 +14,7 @@ from chamberlain.domain.intents import (
     CalendarDelete,
     CalendarUpdate,
 )
-from chamberlain.domain.operations import DispatchOutcome, Prepared, ReconcileStatus
+from chamberlain.domain.operations import DispatchOutcome, DispatchResult, Prepared, ReconcileStatus
 from chamberlain.ports.clock import ManualClock
 from chamberlain.schema.errors import ChamberlainError
 from chamberlain_dev.fakes.world import Fault
@@ -39,6 +39,15 @@ def world() -> World:
 
 def invite(port: GoogleCalendar, uid: str, *guests: str) -> tuple[Prepared, str]:
     return create_invitation(port, uid, fields(*guests))
+
+
+def delete(port: GoogleCalendar, locator: str, key: str) -> DispatchResult:
+    handle = ref_handle(HandleKind.CALENDAR_EVENT, SOURCE, locator)
+    etag = port.read(SOURCE, locator).etag
+    prepared = port.prepare(
+        CalendarDelete(source=SOURCE, event_ref=handle, expected_etag=etag), {handle: locator}
+    )
+    return port.dispatch(prepared, key)
 
 
 def mutations(api: FakeGoogleApi) -> list[tuple[str, str, dict[str, str]]]:
@@ -142,12 +151,7 @@ def test_w33_removing_every_guest_drops_the_attendee_list(world: World) -> None:
 def test_w33_cancelling_an_invitation_sends_the_cancellation(world: World) -> None:
     port, api, _ = world
     _, locator = invite(port, "uid-five@t", GUEST)
-    handle = ref_handle(HandleKind.CALENDAR_EVENT, SOURCE, locator)
-    etag = port.read(SOURCE, locator).etag
-    prepared = port.prepare(
-        CalendarDelete(source=SOURCE, event_ref=handle, expected_etag=etag), {handle: locator}
-    )
-    assert port.dispatch(prepared, "k-del").outcome is DispatchOutcome.APPLIED
+    assert delete(port, locator, "k-del").outcome is DispatchOutcome.APPLIED
     assert mutations(api)[-1] == (
         "DELETE",
         f"/calendar/v3/calendars/{api.calendar_id}/events/{locator}",
@@ -158,12 +162,7 @@ def test_w33_cancelling_an_invitation_sends_the_cancellation(world: World) -> No
 def test_w33_an_event_without_guests_is_deleted_without_notifying(world: World) -> None:
     port, api, _ = world
     locator = api.seed(timed("Solo", "2027-03-01T10:00:00Z", "2027-03-01T11:00:00Z"))
-    handle = ref_handle(HandleKind.CALENDAR_EVENT, SOURCE, locator)
-    etag = port.read(SOURCE, locator).etag
-    prepared = port.prepare(
-        CalendarDelete(source=SOURCE, event_ref=handle, expected_etag=etag), {handle: locator}
-    )
-    port.dispatch(prepared, "k")
+    delete(port, locator, "k")
     assert mutations(api)[-1][2] == {}
 
 
