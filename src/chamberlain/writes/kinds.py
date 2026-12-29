@@ -203,7 +203,7 @@ def complete(ctx: Context, intent: WriteIntent, located: Located) -> WriteIntent
                 field="messages",
             )
         completed["from_folder"] = folders.pop()
-    if isinstance(intent, MailMove) and not intent.mark_read:
+    if isinstance(intent, MailMove):
         completed["mark_read"] = read_state.options(ctx.db).filing_marks_read
     if isinstance(intent, CalendarRespond):
         completed["organiser"] = located.organiser

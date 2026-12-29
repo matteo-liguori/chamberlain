@@ -140,9 +140,8 @@ class MailMove(_MailBatch):
         validation_alias=AliasChoices("to_folder", "folder"),
         title="Where they go.",
     )
-    mark_read: bool = Field(
-        default=False, title="True also marks them read; false leaves their read state as it is."
-    )
+    mark_read: bool = False
+    """Completed by the harness from the owner's filing setting."""
 
 
 class MailTrash(_MailBatch):
@@ -243,7 +242,7 @@ SENDS = frozenset(k for k, reach in REACH.items() if reach is Reach.OTHERS)
 """The kinds the hourly cap counts and a standing permission must name recipients for."""
 
 
-HARNESS_COMPLETED_FIELDS = frozenset({"message_id", "uid", "from_folder", "organiser"})
+HARNESS_COMPLETED_FIELDS = frozenset({"message_id", "uid", "from_folder", "organiser", "mark_read"})
 """Fields the agent leaves empty; the harness fills them before hashing (W-1, W-2)."""
 
 
