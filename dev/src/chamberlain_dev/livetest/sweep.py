@@ -9,10 +9,9 @@ from dataclasses import dataclass, field
 
 from chamberlain.app.core import App
 from chamberlain.schema.errors import ChamberlainError
-from chamberlain_dev.livetest.authority import require_grants
 from chamberlain_dev.livetest.config import LiveTestConfig
 from chamberlain_dev.livetest.env import Environment
-from chamberlain_dev.livetest.lab import RunStopped, ScenarioFailure, ScenarioSkip
+from chamberlain_dev.livetest.lab import ScenarioFailure, ScenarioSkip
 from chamberlain_dev.livetest.markers import MARKER, new_run_id
 from chamberlain_dev.livetest.runner import RunOptions, open_lab
 
@@ -23,11 +22,8 @@ class SweepResult:
     events_removed: int = 0
     problems: list[str] = field(default_factory=lambda: list[str]())
     notes: list[str] = field(default_factory=lambda: list[str]())
-    stopped: str = ""
 
     def lines(self) -> list[str]:
-        if self.stopped:
-            return [self.stopped]
         return [
             f"Removed {self.mail_removed} marked message(s) and {self.events_removed} event(s).",
             *self.notes,
@@ -41,11 +37,6 @@ def sweep(app: App, env: Environment, config: LiveTestConfig, options: RunOption
     run_id = new_run_id(env.clock.now(), "swep")
     lab = open_lab(app, env, config, run_id, options, sweeping=True)
     env.faults.disarm()
-    try:
-        require_grants(lab, list(config.mail))
-    except RunStopped as stop:
-        result.stopped = str(stop)
-        return result
     for source in config.mail:
         try:
             result.mail_removed += lab.remove_mail(source, MARKER)

@@ -7,9 +7,8 @@ still removes what exists.
 
 from typing import Any
 
-from chamberlain.domain.mail import FolderRole, folded_message_id
+from chamberlain.domain.mail import Folder, FolderRole, folded_message_id
 from chamberlain.writes import repo
-from chamberlain_dev.livetest.authority import scratch_folder
 from chamberlain_dev.livetest.lab import JSON, Lab, ScenarioFailure, ScenarioSkip, text_of
 from chamberlain_dev.livetest.registry import Scope, Target, scenario
 
@@ -51,6 +50,17 @@ def _pair(lab: Lab, t: Target, name: str) -> str:
     _own_mail(lab, t.source, subject)
     _own_mail(lab, t.other, subject)
     return subject
+
+
+def scratch_folder(folders: list[Folder], configured: str | None) -> Folder | None:
+    """The folder the file-and-back scenario uses: the configured one, else the archive."""
+    if configured is not None:
+        wanted = configured.casefold()
+        for folder in folders:
+            if wanted in (folder.id.casefold(), folder.name.casefold(), folder.path.casefold()):
+                return folder
+        return None
+    return next((f for f in folders if f.role is FolderRole.ARCHIVE), None)
 
 
 def _scratch(lab: Lab, t: Target) -> str:
@@ -189,8 +199,8 @@ def draft_flow(lab: Lab, t: Target) -> None:
     drafts = _count(lab, t.source, subject, FolderRole.DRAFTS)
     lab.check(drafts == 1, f"expected exactly one draft after re-saving, found {drafts}")
     # Sending the draft's own text: the draft goes first, or the duplicate guard rightly refuses
-    # (a draft saved without a window holds exactly the text; found live, 2026-11-27). The test's
-    # grant covers Trash, so it trashes the draft; an assistant uses mail.draft_discard.
+    # (a draft saved without a window holds exactly the text; found live, 2026-11-27). The test
+    # trashes it; an assistant uses mail.draft_discard.
     lab.confirmed(
         lab.write({"kind": "mail.trash", "source": t.source, "messages": [handle]}),
         "draft to Trash",

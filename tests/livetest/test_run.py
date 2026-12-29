@@ -1,10 +1,10 @@
 """The whole suite, end to end, against the fake world (the gate's self-test).
 
-The test plays the owner: it confirms the grants the way the viewer would. The runner
-under test never can (`test_authority.py`).
+The test plays the owner for the held reply. The runner under test never can
+(`test_authority.py`).
 """
 
-from tests.livetest.conftest import confirm_all, seed_owner_state
+from tests.livetest.conftest import seed_owner_state
 
 from chamberlain.app.core import App
 from chamberlain.domain.mail import FolderRole
@@ -26,7 +26,6 @@ OWNED = {ADDRESS_A, ADDRESS_B}
 
 
 def run_all(lab: FakeLab, **options: object) -> RunReport:
-    confirm_all(lab)
     return execute(lab.app, lab.env, lab.config, RunOptions(**options))  # type: ignore[arg-type]
 
 
@@ -96,7 +95,6 @@ def test_a_competing_card_fails_the_suggestion_by_name_and_nothing_else(lab: Fak
 
 
 def test_dry_run_only_and_skip_choose_scenarios_without_touching_anything(lab: FakeLab) -> None:
-    confirm_all(lab)
     before = lab.app.context.db.execute("SELECT count(*) FROM operations").fetchone()[0]
     dry = execute(lab.app, lab.env, lab.config, RunOptions(dry_run=True))
     assert all(r.status is Status.SKIPPED for r in dry.results)
@@ -128,7 +126,6 @@ def test_a_second_run_in_the_same_hour_is_not_held_back_by_the_send_cap(lab: Fak
 
 
 def test_a_missing_arrival_fails_with_a_reason_and_cleanup_still_runs(lab: FakeLab) -> None:
-    confirm_all(lab)
     lab.delivery.cut_off(ADDRESS_A)
     config = lab.config.model_copy(update={"arrival_wait_seconds": 6})
     report = execute(lab.app, lab.env, config, RunOptions(only=("self_send[mail:laba]",)))

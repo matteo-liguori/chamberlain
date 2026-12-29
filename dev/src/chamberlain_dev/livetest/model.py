@@ -71,7 +71,7 @@ class RunReport(Model):
     doctor_after: tuple[str, ...] = ()
     """`id:status` of every doctor check, before and after the run."""
     stopped: str = ""
-    """Set when the run stopped before the scenarios (for example a missing grant)."""
+    """Set when the run stopped before the scenarios (an address that is not the owner's)."""
     finished: bool = True
     """False while the run is still going: the report is rewritten after every scenario, and
     the ones not run yet say so (`NOT_RUN_YET`)."""

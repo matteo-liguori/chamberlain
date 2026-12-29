@@ -35,23 +35,11 @@ in `find` still works. Rechecks of uncertain writes, export and `doctor` still c
 Marked calendar events on any other calendar are also left out of the viewer calendar and
 the clash check. Marked mail is still scanned, because a scenario needs it.
 
-## Authority: how it is allowed to send
+## How it is allowed to send
 
-A send to an address the mailbox does not know needs your confirmation in the viewer, and
-the runner never confirms anything itself.
-
-1. Switch on `live_test` and list the sources (`docs/configuration.md`).
-2. Run `chamberlain live-test grant`. It creates the test card and proposes one standing
-   grant for each listed mailbox (a grant can cover only one source). Each grant covers only:
-   - sends to your listed addresses,
-   - draft saves, filing, trashing and marking read,
-   - the test card,
-   - that mailbox's own folders.
-3. Run `chamberlain viewer`, read each grant and confirm it once.
-
-If a grant is missing or waiting, `chamberlain live-test run` stops before doing anything and
-says so. If you change the config (for example add an address), run `grant` again and
-confirm the new grant.
+Mail to your own addresses needs no approval, so there is nothing to confirm: switch on
+`live_test` and list the sources (`docs/configuration.md`). If a listed address is not one of
+your own sources' addresses, `chamberlain live-test run` stops before doing anything and says so.
 
 **Calendar edits** run only when you say so: set `live_test.approve_calendar_edits: true` in
 `connections.yaml`, or pass `--approve-calendar-edits` for one run. Without either, the calendar
@@ -62,7 +50,6 @@ in the viewer every time, which a run never gives: such a scenario fails and say
 ## Running it
 
 ```
-chamberlain live-test grant                  # once, then confirm in the viewer
 chamberlain live-test run                    # everything that can run
 chamberlain live-test run --dry-run          # show the plan; touch nothing
 chamberlain live-test run --only mail.reply  # only scenarios whose id contains this
@@ -88,8 +75,7 @@ or never ran in that run. Run `sweep` after a stopped run.
 
 Keep these limits in mind:
 
-- The hourly send cap does not apply: the run sends only to your own addresses. A grant's
-  daily count still does; if it is reached the scenario is skipped and says so.
+- The hourly send cap does not apply: the run sends only to your own addresses.
 - Thunderbird must be open and connected. A source that is not healthy is skipped.
 
 During connector changes, run the targeted scenarios for the affected behavior. After the
@@ -179,8 +165,8 @@ It works only when the bridge folder is `<data root>/bridge` (the default).
   "Add invitations to my calendar" allows. If the invitation arrives as mail but never shows
   on the calendar, the invitation scenarios say so; change that setting to "From everyone".
 - **A Gmail scratch folder.** A new Gmail account has no label of its own, and All Mail
-  cannot be the scratch folder. Make one (for example `Chamberlain scratch`), set
-  `scratch_folder`, then run `grant` again and confirm it.
+  cannot be the scratch folder. Make one (for example `Chamberlain scratch`), and set
+  `scratch_folder`.
 
 ## How it cleans up
 
@@ -209,7 +195,7 @@ Score 93%: 28 passed, 2 failed, 5 skipped (coverage 85%, left behind 0).
 - **Coverage** is how many planned scenarios actually ran. Skips lower coverage, not the
   score, so look at both. A score of 100% with 40% coverage means little.
 - **Exit status** is 0 when nothing failed, 1 when something failed, 2 when the run could
-  not start (live test off, a grant missing or waiting).
+  not start (live test off, an address that is not yours).
 
 Each run writes `logs/live-test/<run id>.json` and `.md` in the data root. They hold
 handles, error codes, counts and timings, never subjects, bodies or addresses. They are kept
@@ -222,8 +208,8 @@ answer it, for example the `In-Reply-To` header) is named in the report.
 - It never confirms a grant and never calls a confirmation function (a test enforces this).
 - It sends only to the addresses you listed. A pair or an address that is not listed fails
   the config check.
-- All writes go through `propose` and `do`. If a write is not covered by a confirmed grant,
-  the scenario fails and says to run `grant`.
+- All writes go through `propose` and `do`. If a write waits for your click, the scenario
+  fails and says so.
 - A fault file is read only by the native host, only for a `send` whose subject carries
   this run's marker, only for ten minutes, and only once.
 
@@ -231,5 +217,4 @@ answer it, for example the `In-Reply-To` header) is named in the report.
 
 `tests/livetest/` runs the whole suite against the fake world: two owned fake mailboxes
 that really deliver mail to each other, two fake calendars, and the same runner. The test
-plays the owner and confirms the grants, because the runner never does. It must be green
-in the gate.
+plays the owner for the one held reply. It must be green in the gate.

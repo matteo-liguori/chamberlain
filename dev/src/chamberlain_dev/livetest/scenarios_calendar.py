@@ -1,8 +1,7 @@
 """Calendar and invitation scenarios.
 
-Contract: docs/live-test.md (Scenarios). Calendar writes are never covered by a standing
-grant, so each runs only when the owner approved calendar edits (config or option); without
-that the scenario is skipped with the reason, never approved by the runner.
+Contract: docs/live-test.md (Scenarios). Each runs only when the owner switched calendar
+edits on (config or option); without that the scenario is skipped with the reason.
 """
 
 from collections.abc import Callable
