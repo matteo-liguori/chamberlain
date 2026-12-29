@@ -31,7 +31,7 @@ from chamberlain.dataroot import VIEWER_BROWSER_DIR
 from chamberlain.limits import VIEWER_DISK_CACHE_BYTES
 from chamberlain.memory.disk import trim_viewer_profile
 from chamberlain.ports.clock import SystemClock
-from chamberlain.procflags import NO_WINDOW
+from chamberlain.procflags import NO_WINDOW, cli_arguments
 from chamberlain.safety.approvals import TOKEN_FILE
 
 STATE_FILE: Final = "viewer.json"
@@ -135,10 +135,7 @@ def replacement_command(data_root: Path, port: int) -> list[str]:
     same token (`--resume-token`), and no window of its own."""
     return [
         window_python(),
-        "-m",
-        "chamberlain.surface.cli",
-        "--data",
-        str(data_root),
+        *cli_arguments(data_root),
         "viewer",
         "--port",
         str(port),
@@ -385,10 +382,7 @@ def open_viewer(
     spawn(
         [
             window_python(),
-            "-m",
-            "chamberlain.surface.cli",
-            "--data",
-            str(data_root),
+            *cli_arguments(data_root),
             "viewer",
             "--browser",
         ]

@@ -35,6 +35,11 @@ def new_handle(kind: HandleKind) -> str:
     return f"{kind.value}_{secrets.token_hex(8)}"
 
 
+def handle_pattern(kind: HandleKind) -> str:
+    """The regular expression a handle of this kind matches."""
+    return rf"{kind.value}_[a-z0-9]{{8,32}}"
+
+
 def ref_handle(kind: HandleKind, source: str, locator: str) -> str:
     """The deterministic handle for a remote item (D-5, D-6)."""
     if kind not in REF_KINDS:
