@@ -12,6 +12,7 @@ from datetime import datetime, timedelta
 
 from chamberlain.attention.tuning import ROTATION_DAYS, STALE_CHECK_DAYS
 from chamberlain.domain.timefmt import parse, ts
+from chamberlain.memory.repo import MESSAGE_LINKS, OWNED_ARTIFACTS
 from chamberlain.runs import repo as runs_repo
 from chamberlain.schema.tools import CardUpkeep
 from chamberlain.store.db import placeholders, scalar
@@ -19,8 +20,7 @@ from chamberlain.store.db import placeholders, scalar
 CHECKED = "COALESCE(c.checked_at, c.updated_at)"
 """The card's check time; a row written without one counts from its last update."""
 _MAIL_SINCE = (
-    "(SELECT count(*) FROM card_links l JOIN refs r ON r.handle = l.ref AND r.kind = 'message' "
-    f"WHERE l.card = c.handle AND l.created_at > {CHECKED})"
+    f"(SELECT count(*) FROM {MESSAGE_LINKS} WHERE l.card = c.handle AND l.created_at > {CHECKED})"
 )
 
 
@@ -63,9 +63,9 @@ def _select(
         f"SELECT c.handle, {CHECKED} AS checked_at, c.updated_at, "
         "(SELECT count(*) FROM actions a WHERE a.card = c.handle AND a.state = 'open') "
         f"AS open_actions, {_MAIL_SINCE} AS mail_since, EXISTS ("
-        "SELECT 1 FROM imported_context i JOIN artifacts a ON a.handle = i.artifact "
-        "JOIN artifact_owners o ON o.artifact = a.handle AND o.owner_kind = 'card' "
-        "AND o.owner = c.handle WHERE i.card = c.handle AND a.state = 'live' "
+        f"SELECT 1 FROM {OWNED_ARTIFACTS} JOIN imported_context i ON i.artifact = a.handle "
+        "WHERE o.owner_kind = 'card' AND o.owner = c.handle AND i.card = c.handle "
+        "AND a.state = 'live' "
         f"AND a.expires_at > ?) AS has_context FROM cards c WHERE c.state = 'open'{where} "
         "ORDER BY checked_at, c.handle LIMIT ?",
         (ts(now), *params, limit),

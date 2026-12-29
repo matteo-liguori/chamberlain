@@ -5,6 +5,7 @@ A source that raises is logged and becomes a coverage gap, never a failed call.
 
 import hashlib
 import sqlite3
+from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from datetime import timedelta
@@ -227,38 +228,28 @@ def due_actions(db: sqlite3.Connection, now: str) -> list[ActionLine]:
     )
 
 
+def _open_cards(
+    db: sqlite3.Connection, has_context: bool, where: str, params: Sequence[str] = ()
+) -> list[CardRow]:
+    return memory_repo.card_rows(
+        db.execute(
+            f"SELECT c.handle, c.title, c.review_at, c.over_cap, {int(has_context)} AS has_context "
+            f"FROM cards c WHERE c.state = 'open' AND {where}",
+            params,
+        )
+    )
+
+
 def _cards_needing_review(db: sqlite3.Connection, now: str) -> list[CardRow]:
     """Cards over their size cap, and cards of the current rotation that still hold notes from
     the old system (those are folded in before the card is judged)."""
-    rows = memory_repo.card_rows(
-        db.execute(
-            "SELECT c.handle, c.title, c.review_at, c.over_cap, 0 AS has_context "
-            "FROM cards c WHERE c.state = 'open' AND c.over_cap = 1"
-        )
-    )
+    rows = _open_cards(db, False, "c.over_cap = 1")
     context = {c.handle for c in rotation.rotation_cards(db, parse(now)) if c.has_context}
     if not context:
         return rows
     marks = placeholders(context)
-    rows += memory_repo.card_rows(
-        db.execute(
-            "SELECT c.handle, c.title, c.review_at, c.over_cap, 1 AS has_context FROM cards c "
-            f"WHERE c.state = 'open' AND c.over_cap = 0 AND c.handle IN ({marks})",
-            sorted(context),
-        )
-    )
+    rows += _open_cards(db, True, f"c.over_cap = 0 AND c.handle IN ({marks})", sorted(context))
     return rows
-
-
-def _complex_decisions(db: sqlite3.Connection, since: str) -> list[ComplexDecision]:
-    """Answers the owner gave to a larger-limit request since `since`, for open cards."""
-    rows = db.execute(
-        "SELECT x.card, x.state, x.decided_at, x.blocked_until FROM complex_cards x "
-        "JOIN cards c ON c.handle = x.card WHERE c.state = 'open' "
-        "AND x.state IN ('approved', 'declined') AND x.decided_at >= ? ORDER BY x.card",
-        (since,),
-    )
-    return [ComplexDecision(*row) for row in rows]
 
 
 def _over_budget(db: sqlite3.Connection) -> list[BudgetRow]:
@@ -332,7 +323,10 @@ def waiting_data(ctx: Context) -> DetectorInput:
         now=ctx.clock.now(),
         actions=tuple(due_actions(ctx.db, now)),
         cards=tuple(_cards_needing_review(ctx.db, now)),
-        complex_decisions=tuple(_complex_decisions(ctx.db, stamp_before(ctx, ANSWER_OPEN))),
+        complex_decisions=tuple(
+            ComplexDecision(*row)
+            for row in memory_repo.complex_decisions(ctx.db, stamp_before(ctx, ANSWER_OPEN))
+        ),
         grants=tuple(writes_repo.grants_awaiting_human(ctx.db)),
         operations=tuple(
             writes_repo.uncertain_operations(ctx.db, stamp_before(ctx, UNSETTLED_AFTER))

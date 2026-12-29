@@ -20,12 +20,13 @@ from chamberlain.memory import sweeper as sweeper_module
 from chamberlain.memory.artifacts import ArtifactService, blob_path, write_blob
 from chamberlain.memory.cards import CardService
 from chamberlain.memory.checks import storage_checks
-from chamberlain.memory.sweeper import SweepCrash, SweepHooks, daily_backup, rule_names, sweep
+from chamberlain.memory.sweeper import SweepHooks, daily_backup, sweep
 from chamberlain.ports.clock import ManualClock
 from chamberlain.readaloud.engine import voices_dir
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.schema import get_state
 from chamberlain.writes.repo import audit_rows
+from support.sweeps import RULE_NAMES, SweepCrash
 
 
 def held(ctx: Context) -> list[repo.Row]:
@@ -48,7 +49,13 @@ def test_m21_a_sweep_is_audited_as_one_row_and_idempotent(
     assert [row.kind for row in audit_rows(ctx.db)] == ["sweep", "sweep", "sweep"]
 
 
-@pytest.mark.parametrize("crash_after", rule_names())
+def test_m22_the_crash_points_are_every_rule_of_a_sweep(ctx: Context, clock: ManualClock) -> None:
+    seen: list[str] = []
+    sweep(ctx, clock.now(), hooks=SweepHooks(after_rule=seen.append))
+    assert tuple(seen) == RULE_NAMES
+
+
+@pytest.mark.parametrize("crash_after", RULE_NAMES)
 def test_m21_an_interrupted_sweep_is_finished_by_the_next_one(
     tmp_path: Path, crash_after: str
 ) -> None:

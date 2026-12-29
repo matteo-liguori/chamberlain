@@ -53,17 +53,20 @@ def _claim(ctx: Context) -> bool:
     return True
 
 
+def _redetect(ctx: Context, kind: EventKind, data: DetectorInput) -> None:
+    """Bring one kind's events up to date with what the store says now."""
+    inbox.reconcile(ctx.db, ctx.clock, DETECTORS[kind](data), evaluated=frozenset({kind}))
+
+
 def _refresh_report(ctx: Context) -> None:
     """Deliver a newly attached pass's report outline without polling its providers again."""
-    kind = EventKind.REPORT_DUE
     data = DetectorInput(now=ctx.clock.now(), runs_due=tuple(runs_repo.due_runs(ctx.db)))
-    inbox.reconcile(ctx.db, ctx.clock, DETECTORS[kind](data), evaluated=frozenset({kind}))
+    _redetect(ctx, EventKind.REPORT_DUE, data)
 
 
 def refresh_mail_work(ctx: Context) -> None:
-    kind = EventKind.MAIL_NEW_UNMATCHED
     data = DetectorInput(now=ctx.clock.now(), mail=tuple(repo.mail_batches(ctx.db)))
-    inbox.reconcile(ctx.db, ctx.clock, DETECTORS[kind](data), evaluated=frozenset({kind}))
+    _redetect(ctx, EventKind.MAIL_NEW_UNMATCHED, data)
 
 
 def refresh_pass_work(ctx: Context) -> None:

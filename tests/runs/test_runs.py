@@ -16,10 +16,11 @@ from chamberlain.runs import repo
 from chamberlain.runs.maintenance import trim_runs
 from chamberlain.runs.models import PassKind, RunState
 from chamberlain.runs.plan import due_passes, plan_runs
-from chamberlain.runs.reports import read_reports, store_report
-from chamberlain.runs.schedule import ScheduleSpec, apply_schedules, list_schedules, set_schedule
+from chamberlain.runs.reports import read_reports
+from chamberlain.runs.schedule import ScheduleSpec, apply_schedules, set_schedule
 from chamberlain.schema.errors import ChamberlainError
 from chamberlain.wiring.app import COMPACTORS, run_tick
+from support.reports import store_report
 
 MORNING = ScheduleSpec(
     name="morning-mail",
@@ -57,15 +58,15 @@ def test_the_schedule_record_is_validated_and_replaced_as_a_whole(rig: Rig) -> N
         with pytest.raises(ChamberlainError) as raised:
             set_schedule(rig.ctx, bad)
         assert raised.value.code.value == "config.invalid"
-    assert list_schedules(rig.ctx) == []
+    assert repo.schedules(rig.ctx.db) == []
     other = ScheduleSpec("calendar-check", PassKind.CALENDAR, "07:30", "Europe/London")
     apply_schedules(rig.ctx, [MORNING, other])
-    assert [row.name for row in list_schedules(rig.ctx)] == ["calendar-check", "morning-mail"]
+    assert [row.name for row in repo.schedules(rig.ctx.db)] == ["calendar-check", "morning-mail"]
     apply_schedules(rig.ctx, [other])
-    assert [row.name for row in list_schedules(rig.ctx)] == ["calendar-check"]
+    assert [row.name for row in repo.schedules(rig.ctx.db)] == ["calendar-check"]
     with pytest.raises(ChamberlainError):
         apply_schedules(rig.ctx, [other, ScheduleSpec("zzz", PassKind.MAIL, "99:99", "UTC")])
-    assert [row.name for row in list_schedules(rig.ctx)] == ["calendar-check"]
+    assert [row.name for row in repo.schedules(rig.ctx.db)] == ["calendar-check"]
 
 
 def test_a_pass_is_due_from_its_time_on_its_weekdays_once_a_day(rig: Rig) -> None:
@@ -202,7 +203,6 @@ def test_a_scheduled_pass_produces_one_report_owned_by_and_1_related_checks(rig:
         )
     ] == ["run"]
     assert pass_events(rig) == []  # the condition ended, so the event expired (A-2)
-    assert store_report(rig.ctx, run.handle, "ignored") == reports[0].handle  # one report only
     sha = rig.rows("SELECT sha256 FROM artifacts WHERE handle = ?", reports[0].handle)[0]["sha256"]
     assert blob_path(rig.ctx.data_root, sha).exists()
     rig.clock.advance(hours=31 * 24)  # past the 30-day default, before the run row goes (35 days)
@@ -216,7 +216,6 @@ def test_a_scheduled_pass_produces_one_report_owned_by_and_1_related_checks(rig:
     due_at_eight(rig)
     run = repo.recent_runs(rig.ctx.db, 1)[0]
     handle = store_report(rig.ctx, run.handle, "Harness-written report.")
-    assert handle is not None
     sha = rig.rows("SELECT sha256 FROM artifacts WHERE handle = ?", handle)[0]["sha256"]
     rig.clock.advance(hours=120)
     sweep(rig.ctx, rig.clock.now(), compactors=COMPACTORS)

@@ -159,7 +159,3 @@ def pass_prompt(
         + "Then follow `next` until the pass is done, and keep the report under the run "
         "when `report.due` arrives. Use Google Chrome for any browsing. Stop when done."
     )
-
-
-def list_schedules(ctx: Context) -> list[ScheduleRow]:
-    return repo.schedules(ctx.db)

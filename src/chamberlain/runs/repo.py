@@ -10,9 +10,12 @@ import sqlite3
 from dataclasses import dataclass
 
 from chamberlain.domain.artifacts import REPORT_OUTLINE_FILENAME
+from chamberlain.memory.repo import ACTIONS_WITH_CARD, NOT_SNOOZED_ASK, OWNED_ARTIFACTS
 from chamberlain.runs.models import PassKind, ReportUpdate, RunRow, RunState, ScheduleRow
 from chamberlain.store.db import exists, fetch_one, fetch_text, insert, placeholders, scalar, upsert
 from chamberlain.store.schema import get_state
+
+SESSIONS_WITH_RUNS = "SELECT session FROM runs WHERE session IS NOT NULL"
 
 
 def _schedule(row: sqlite3.Row) -> ScheduleRow:
@@ -167,9 +170,9 @@ def completed_owner_passes(
 def new_open_owner_action_count(db: sqlite3.Connection, run: str, now: str) -> int:
     return scalar(
         db,
-        "SELECT count(*) FROM actions a JOIN cards c ON c.handle = a.card "
-        "WHERE a.owner_ask_run = ? AND a.for_owner = 1 AND a.state = 'open' AND c.state = 'open' "
-        "AND a.important = 0 AND (a.snooze_until IS NULL OR a.snooze_until <= ?)",
+        f"SELECT count(*) FROM {ACTIONS_WITH_CARD} "
+        "WHERE a.owner_ask_run = ? AND a.for_owner = 1 AND a.state = 'open' "
+        f"AND {NOT_SNOOZED_ASK}",
         (run, now),
     )
 
@@ -288,7 +291,7 @@ def scheduled_session_between(
     row = db.execute(
         "SELECT handle, started_at FROM sessions WHERE purpose = 'scheduled' AND started_at >= ? "
         "AND started_at < ? "
-        "AND handle NOT IN (SELECT session FROM runs WHERE session IS NOT NULL) "
+        f"AND handle NOT IN ({SESSIONS_WITH_RUNS}) "
         "ORDER BY started_at, handle LIMIT 1",
         (since, before),
     ).fetchone()
@@ -308,8 +311,8 @@ def session_has_ended(db: sqlite3.Connection, handle: str, idle_edge: str) -> bo
 def _reports(db: sqlite3.Connection, run: str) -> list[sqlite3.Row]:
     """The run's live stored items that are reports (not the outline the harness keeps)."""
     return db.execute(
-        "SELECT a.handle, a.created_at FROM artifacts a JOIN artifact_owners o "
-        "ON o.artifact = a.handle WHERE o.owner_kind = 'run' AND o.owner = ? "
+        f"SELECT a.handle, a.created_at FROM {OWNED_ARTIFACTS} "
+        "WHERE o.owner_kind = 'run' AND o.owner = ? "
         "AND a.state = 'live' AND a.filename IS NOT ? ORDER BY a.created_at, a.handle",
         (run, REPORT_OUTLINE_FILENAME),
     ).fetchall()
@@ -403,7 +406,7 @@ def take_review_offers(db: sqlite3.Connection, run: str, session: str) -> list[i
 def outline_handle(db: sqlite3.Connection, run: str) -> str | None:
     return fetch_text(
         db,
-        "SELECT a.handle FROM artifacts a JOIN artifact_owners o ON o.artifact = a.handle "
+        f"SELECT a.handle FROM {OWNED_ARTIFACTS} "
         "WHERE o.owner_kind = 'run' AND o.owner = ? AND a.state = 'live' AND a.filename = ? "
         "ORDER BY a.created_at DESC LIMIT 1",
         (run, REPORT_OUTLINE_FILENAME),
@@ -450,8 +453,8 @@ def update_tag(db: sqlite3.Connection) -> str | None:
 def report_counts(db: sqlite3.Connection, runs: list[str]) -> dict[str, int]:
     """How many reports each of these runs has kept (runs with none are absent)."""
     rows = db.execute(
-        "SELECT o.owner, count(*) AS n FROM artifacts a JOIN artifact_owners o "
-        "ON o.artifact = a.handle WHERE o.owner_kind = 'run' AND a.state = 'live' "
+        f"SELECT o.owner, count(*) AS n FROM {OWNED_ARTIFACTS} "
+        "WHERE o.owner_kind = 'run' AND a.state = 'live' "
         "AND a.filename IS NOT ? AND o.owner IN (SELECT value FROM json_each(?)) "
         "GROUP BY o.owner",
         (REPORT_OUTLINE_FILENAME, json.dumps(runs)),

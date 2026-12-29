@@ -62,10 +62,6 @@ BACKUP_MIN_GAP = timedelta(hours=20)
 """The rolling backup is taken once a day: not again on the same local day, nor within this."""
 
 
-class SweepCrash(Exception):
-    """Raised by a test hook to simulate the process dying mid-sweep."""
-
-
 def _unlink(path: Path) -> None:
     path.unlink()
 
@@ -526,10 +522,6 @@ _RULES: tuple[tuple[str, Callable[[_Run], None]], ...] = (
     ("budgets", _check_budgets),
 )
 """The rule table of M-22: one named function per step, in order."""
-
-
-def rule_names() -> tuple[str, ...]:
-    return tuple(name for name, _ in _RULES)
 
 
 def scan_orphans(ctx: Context, now: datetime) -> int:

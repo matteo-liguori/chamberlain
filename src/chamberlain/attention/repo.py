@@ -21,6 +21,8 @@ from chamberlain.attention.models import (
 from chamberlain.domain.capabilities import HealthState
 from chamberlain.domain.events import EventKind, EventState
 from chamberlain.domain.mail import message_key
+from chamberlain.memory.repo import OPEN_SESSIONS_SEEN
+from chamberlain.runs.repo import SESSIONS_WITH_RUNS
 from chamberlain.store.db import (
     chunked,
     exists,
@@ -101,9 +103,7 @@ def active_sessions(db: sqlite3.Connection, agent: str, purpose: str) -> list[Se
 
 
 def idle_sessions(db: sqlite3.Connection, before: str) -> list[str]:
-    rows = db.execute(
-        "SELECT handle FROM sessions WHERE ended_at IS NULL AND last_seen_at < ?", (before,)
-    )
+    rows = db.execute(f"{OPEN_SESSIONS_SEEN} < ?", (before,))
     return [r["handle"] for r in rows]
 
 
@@ -131,7 +131,7 @@ def scheduled_pass_in_progress(db: sqlite3.Connection) -> bool:
     return exists(
         db,
         "SELECT 1 FROM sessions WHERE purpose = 'scheduled' AND ended_at IS NULL "
-        "AND handle NOT IN (SELECT session FROM runs WHERE session IS NOT NULL "
+        f"AND handle NOT IN ({SESSIONS_WITH_RUNS} "
         "AND state IN ('finished', 'incomplete', 'missed')) LIMIT 1",
     )
 
@@ -146,19 +146,25 @@ def delivered_versions(db: sqlite3.Connection, session: str) -> dict[tuple[str, 
     return {(r["rule_id"], r["scope_key"]): r["version"] for r in rows}
 
 
+def _delivery(
+    session: str, rule_id: str, version: int, scope_key: str, now: str
+) -> dict[str, object]:
+    return {
+        "session": session,
+        "rule_id": rule_id,
+        "version": version,
+        "scope_key": scope_key,
+        "delivered_at": now,
+    }
+
+
 def record_delivery(
     db: sqlite3.Connection, session: str, rule_id: str, version: int, scope_key: str, now: str
 ) -> None:
     upsert(
         db,
         "guidance_deliveries",
-        {
-            "session": session,
-            "rule_id": rule_id,
-            "version": version,
-            "scope_key": scope_key,
-            "delivered_at": now,
-        },
+        _delivery(session, rule_id, version, scope_key, now),
         key=("session", "rule_id", "scope_key"),
     )
 
@@ -192,13 +198,7 @@ def mark_stage(
     cursor = insert(
         db,
         "guidance_deliveries",
-        {
-            "session": session,
-            "rule_id": rule_id,
-            "version": version,
-            "scope_key": scope,
-            "delivered_at": now,
-        },
+        _delivery(session, rule_id, version, scope, now),
         or_ignore=True,
     )
     return cursor.rowcount == 1

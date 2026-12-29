@@ -78,12 +78,6 @@ def pending_concerns(ctx: Context) -> list[tuple[int, str]]:
     return [(f.id, plain_markdown(f.text)) for f in repo.unreported_worrying(ctx.db)]
 
 
-def report_lines(ctx: Context) -> tuple[str, list[int]]:
-    """The owner's line for each worrying finding not yet shown, and their ids."""
-    found = pending_concerns(ctx)
-    return "\n".join(f"- {text}" for _, text in found), [ident for ident, _ in found]
-
-
 def mark_reported(ctx: Context, ids: list[int]) -> None:
     if not ids:
         return

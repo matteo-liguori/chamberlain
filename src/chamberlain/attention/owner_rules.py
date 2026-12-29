@@ -17,28 +17,34 @@ from chamberlain.attention.rules import Rule
 from chamberlain.dataroot import OWNER_RULES_FILE
 
 OWNER_FILE = Path("config") / OWNER_RULES_FILE
-WHERE_WHEN: dict[str, dict[str, str | list[str]]] = {
-    "start": {"tool": "start"},
-    "mail": {"event": "mail.new_unmatched"},
-    "report": {"event": "report.due"},
-    "calendar": {"tool": "find", "scope": "calendar"},
-    "send": {
-        "tool": "propose",
-        "intent.kind": ["mail.send", "mail.draft_save", "mail.draft_update"],
-    },
-}
-WHERE_TITLE = {
-    "start": "Your own rules",
-    "mail": "Your own rules for mail",
-    "report": "Your own rules for the report",
-    "calendar": "Your own rules for the calendar",
-    "send": "Your own rules for sending",
+
+
+@dataclass(frozen=True)
+class Place:
+    """Where a group of the owner's rules is delivered."""
+
+    title: str
+    when: dict[str, str | list[str]]
+
+
+PLACES = {
+    "start": Place("Your own rules", {"tool": "start"}),
+    "mail": Place("Your own rules for mail", {"event": "mail.new_unmatched"}),
+    "report": Place("Your own rules for the report", {"event": "report.due"}),
+    "calendar": Place("Your own rules for the calendar", {"tool": "find", "scope": "calendar"}),
+    "send": Place(
+        "Your own rules for sending",
+        {
+            "tool": "propose",
+            "intent.kind": ["mail.send", "mail.draft_save", "mail.draft_update"],
+        },
+    ),
 }
 PRIORITY = 66
 INLINE_MAX = 3_000
 """An owner group up to this long arrives whole in the reply, outside the guidance budget (A-28);
 a longer one arrives as a pointer and `guide owner.<where>` returns it all."""
-OUTSIDE_BUDGET = frozenset(f"owner.{where}" for where in WHERE_WHEN if where != "mail")
+OUTSIDE_BUDGET = frozenset(f"owner.{where}" for where in PLACES if where != "mail")
 """Mail rules page with the triage index (A-30); the other groups ride in the guidance."""
 _BY_NAME = (
     ("report", "report"),
@@ -91,7 +97,7 @@ def read_topics(data_root: Path) -> tuple[list[Topic], list[str]]:
         if not isinstance(text, str) or not text.strip():
             problems.append(f"{OWNER_FILE.name}: topic {name} has no text")
             continue
-        if where is not None and where not in WHERE_WHEN:
+        if where is not None and where not in PLACES:
             problems.append(f"{OWNER_FILE.name}: topic {name} has an unknown place")
             where = None
         found.append(Topic(str(name), text.strip(), where or default_where(str(name))))
@@ -102,7 +108,7 @@ def owner_rules(data_root: Path) -> tuple[tuple[Rule, ...], list[str]]:
     """One rule per place that has topics, text kept whole."""
     topics, problems = read_topics(data_root)
     rules: list[Rule] = []
-    for where, when in WHERE_WHEN.items():
+    for where, place in PLACES.items():
         mine = [t for t in topics if t.where == where]
         if not mine:
             continue
@@ -111,8 +117,8 @@ def owner_rules(data_root: Path) -> tuple[tuple[Rule, ...], list[str]]:
             Rule.model_construct(
                 id=f"owner.{where}",
                 version=1,
-                title=WHERE_TITLE[where],
-                when=dict(when),
+                title=place.title,
+                when=dict(place.when),
                 text=text,
                 max_chars=len(text),
                 once_per="session",

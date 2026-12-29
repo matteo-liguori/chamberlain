@@ -360,6 +360,10 @@ def check_next_step(step: NextStep) -> None:
     parse_request(get_tool(step.tool.value), dict(step.args))
 
 
+def _keep_example(kind: str, owner: str, reason: str, text: str) -> dict[str, JsonValue]:
+    return {"kind": kind, "owner": owner, "reason": reason, "text": text}
+
+
 _KIND_EXAMPLES: dict[tuple[ToolName, str], dict[str, JsonValue]] = {
     (_N.PROPOSE, "standing"): {
         "standing": {
@@ -374,12 +378,12 @@ _KIND_EXAMPLES: dict[tuple[ToolName, str], dict[str, JsonValue]] = {
         "subject": "Find misses a sender",
         "text": "What the owner asked, what was called, what came back and what was expected.",
     },
-    (_N.KEEP, "label"): {
-        "kind": "label",
-        "owner": "cev_0123456789abcdef0123",
-        "reason": "the category the owner's calendar rules give it",
-        "text": "work|Supervision meeting",
-    },
+    (_N.KEEP, "label"): _keep_example(
+        "label",
+        "cev_0123456789abcdef0123",
+        "the category the owner's calendar rules give it",
+        "work|Supervision meeting",
+    ),
 }
 
 _EXAMPLES: dict[ToolName, dict[str, JsonValue]] = {
@@ -388,12 +392,12 @@ _EXAMPLES: dict[ToolName, dict[str, JsonValue]] = {
     _N.GUIDE: {"id": "send.uncertain"},
     _N.FIND: {"scope": "mail", "query": "invoice", "limit": 10},
     _N.OPEN: {"handle": "card_0123456789abcdef", "part": "summary"},
-    _N.KEEP: {
-        "kind": "note",
-        "owner": "act_0123456789abcdef",
-        "reason": "what the supplier said by phone",
-        "text": "Delivery moved to Friday.",
-    },
+    _N.KEEP: _keep_example(
+        "note",
+        "act_0123456789abcdef",
+        "what the supplier said by phone",
+        "Delivery moved to Friday.",
+    ),
     _N.FORGET: {"handle": "art_0123456789abcdef"},
     _N.CARD: {"op": "create", "fields": {"title": "Renew the lease"}},
     _N.PROPOSE: {

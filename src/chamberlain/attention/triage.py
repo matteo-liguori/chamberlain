@@ -8,7 +8,7 @@ from pydantic import ValidationError
 
 from chamberlain.app.context import Context, Result
 from chamberlain.attention import log, repo
-from chamberlain.attention.owner_rules import INLINE_MAX, OUTSIDE_BUDGET, WHERE_WHEN
+from chamberlain.attention.owner_rules import INLINE_MAX, OUTSIDE_BUDGET, PLACES
 from chamberlain.attention.rules import Rule
 from chamberlain.domain.canonical import sha256_text
 from chamberlain.domain.mail import FolderRole
@@ -93,10 +93,10 @@ def _rules(effective_rules: tuple[Rule, ...]) -> tuple[TriageRule, ...]:
 def reserve(effective: tuple[Rule, ...], tool: str, kinds: Collection[str]) -> int:
     """Characters to leave free for the owner's groups that ride in the guidance of this reply.
 
-    A group rides only where `WHERE_WHEN` says: on its tool, or with its event among the work."""
+    A group rides only where `PLACES` says: on its tool, or with its event among the work."""
 
     def rides(rule_id: str) -> bool:
-        when = WHERE_WHEN[rule_id.removeprefix("owner.")]
+        when = PLACES[rule_id.removeprefix("owner.")].when
         return when.get("event") in kinds or when.get("tool") == tool
 
     return sum(

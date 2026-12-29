@@ -14,7 +14,6 @@ passes waiting on one day only the newest is dispatched. An overdue pass otherwi
 as it can. The first pass of a day is never folded into the previous day's. One place for this."""
 RUN_KEEP: Final = timedelta(days=35)
 """A run row is deleted this long after its day; reports have their own `expires_at`."""
-REPORT_HOURS: Final = 14 * 24
 """Lifetime of a report the harness itself stores."""
 UPDATE_CHECK_EVERY: Final = timedelta(hours=24)
 UPDATE_RETRY_AFTER: Final = timedelta(hours=1)
