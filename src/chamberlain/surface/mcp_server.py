@@ -2,7 +2,7 @@
 
 No business logic here.
 
-`main` serves the configured app (`chamberlain.connections.open_app`).
+`main` serves the configured app (`chamberlain.wiring.startup.open_app`).
 
 This is a deliberately small, dependency-free loop (newline-delimited
 JSON-RPC 2.0: `initialize`, `ping`, `tools/list`, `tools/call`). The official

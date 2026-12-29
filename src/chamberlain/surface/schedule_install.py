@@ -19,7 +19,7 @@ from typing import Final, Protocol
 from xml.sax.saxutils import escape
 from zoneinfo import ZoneInfo
 
-from chamberlain.connections import load_connections
+from chamberlain.connections.load import load_connections
 from chamberlain.dataroot import checkout_root
 from chamberlain.domain.text import needs_apply
 from chamberlain.ports.clock import SystemClock
