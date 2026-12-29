@@ -15,6 +15,7 @@ from chamberlain.domain.operations import (
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.writes import repo
 from chamberlain.writes.transitions import build_receipt, move_operation
+from support.stored import row_count
 from support.write_rig import MAIL, WriteRig
 
 S = OperationState
@@ -70,7 +71,7 @@ def test_w6_w7_every_pair_is_taken_or_refused_before_touching_the_store(rig: Wri
         handle = _make(rig, before, n)
         row = repo.get_operation(rig.db, handle)
         assert row is not None
-        audit_before = repo.audit_count(rig.db)
+        audit_before = row_count(rig.db, "audit_log")
         receipt = (
             build_receipt(row, after, "2026-01-05T09:00:00Z") if after in TERMINAL_STATES else None
         )
@@ -88,7 +89,7 @@ def test_w6_w7_every_pair_is_taken_or_refused_before_touching_the_store(rig: Wri
             )
             assert moved is not None, (before, after)
             assert moved.state is after, (before, after)
-            assert repo.audit_count(rig.db) == audit_before + 1, (before, after)
+            assert row_count(rig.db, "audit_log") == audit_before + 1, (before, after)
             continue
         with pytest.raises(ChamberlainError) as raised:
             move_operation(
@@ -103,7 +104,7 @@ def test_w6_w7_every_pair_is_taken_or_refused_before_touching_the_store(rig: Wri
             )
         assert raised.value.code is ErrorCode.INTERNAL_UNEXPECTED, (before, after)
         assert repo.get_operation(rig.db, handle) == row, (before, after)
-        assert repo.audit_count(rig.db) == audit_before, (before, after)
+        assert row_count(rig.db, "audit_log") == audit_before, (before, after)
         with pytest.raises(ChamberlainError):
             check_transition(before, after)
 
@@ -124,7 +125,7 @@ def test_w7_a_lost_race_changes_nothing_and_writes_no_audit_row(rig: WriteRig) -
     row = repo.get_operation(rig.db, handle)
     assert row is not None
     rig.db.execute("UPDATE operations SET state = 'uncertain' WHERE handle = ?", (handle,))
-    before = repo.audit_count(rig.db)
+    before = row_count(rig.db, "audit_log")
     moved = move_operation(
         rig.db,
         rig.clock,
@@ -136,7 +137,7 @@ def test_w7_a_lost_race_changes_nothing_and_writes_no_audit_row(rig: WriteRig) -
         receipt_json=build_receipt(row, S.FAILED_CLEAN, "2026-01-05T09:00:00Z"),
     )
     assert moved is None
-    assert repo.audit_count(rig.db) == before
+    assert row_count(rig.db, "audit_log") == before
     assert repo.get_operation(rig.db, handle).state is S.UNCERTAIN  # type: ignore[union-attr]
 
 

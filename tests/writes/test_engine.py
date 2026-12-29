@@ -30,6 +30,7 @@ from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.writes import control, repo
 from chamberlain.writes.maintenance import delete_old_records, maintain
 from chamberlain_dev.fakes import Fault
+from support.stored import row_count
 from support.write_rig import (
     CALENDAR,
     MAIL,
@@ -381,7 +382,7 @@ def test_r3_propose_runs_the_connector_scan_before_the_operation_is_stored(
     rig.mail.after_prepare = duplicate
     with fails(ErrorCode.REMOTE_CHANGED):
         rig.engine().propose_intent(rig.send())
-    assert repo.count_operations(rig.db) == 0
+    assert row_count(rig.db, "operations") == 0
     rig.mail.after_prepare = None
     assert rig.engine().propose_intent(rig.send()).operation is not None
     assert rig.mail.last_refs.get("_allow_duplicate") is None

@@ -14,6 +14,7 @@ from chamberlain.domain.grants import GrantState, StandingScope
 from chamberlain.domain.intents import IntentKind
 from chamberlain.domain.operations import OperationState
 from chamberlain.writes import repo
+from support.stored import audit_rows
 
 
 def test_g19_the_viewer_shows_the_exact_content_a_wrong_hash_is_409_and_the_right_hash_activates(
@@ -39,7 +40,7 @@ def test_g19_the_viewer_shows_the_exact_content_a_wrong_hash_is_409_and_the_righ
     assert rig.call("POST", f"/api/grants/{handle}/confirm", {}).status == 409
     assert repo.get_grant(rig.ctx.db, handle).state is GrantState.PROPOSED  # type: ignore[union-attr]
     assert repo.known_recipients(rig.ctx.db, "mail:test") == frozenset()
-    kinds = [r.kind for r in repo.audit_rows(rig.ctx.db)]
+    kinds = [r.kind for r in audit_rows(rig.ctx.db)]
     assert kinds.count("confirm.rejected") == 2
 
     # g19_g15_confirming_the_hash_that_was_shown_activates_and_names_the_human
@@ -54,7 +55,7 @@ def test_g19_the_viewer_shows_the_exact_content_a_wrong_hash_is_409_and_the_righ
     assert repo.known_recipients(rig.ctx.db, "mail:test") == {"stranger@example.org"}
     assert proposal.operation is not None
     assert rig.engine().do(proposal.operation.handle).state is OperationState.CONFIRMED
-    activated = [r for r in repo.audit_rows(rig.ctx.db) if r.kind == "grant.activated"][-1]
+    activated = [r for r in audit_rows(rig.ctx.db) if r.kind == "grant.activated"][-1]
     assert activated.actor == "human:viewer"
     row = rig.rows("SELECT confirmed_via FROM grants WHERE handle = ?", handle)[0]
     assert row["confirmed_via"] == "human_viewer"
@@ -81,9 +82,7 @@ def test_g19_decline_and_revoke_are_audited_as_the_human(rig: Rig) -> None:
     assert shown["content_sha256"] == second.content_sha256
     assert "At most 3 a day" in shown["rendered"]
     actors = {
-        r.actor
-        for r in repo.audit_rows(rig.ctx.db)
-        if r.kind in ("grant.declined", "grant.revoked")
+        r.actor for r in audit_rows(rig.ctx.db) if r.kind in ("grant.declined", "grant.revoked")
     }
     assert actors == {"human:viewer"}
 

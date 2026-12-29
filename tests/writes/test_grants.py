@@ -18,6 +18,7 @@ from chamberlain.writes import repo
 from chamberlain.writes.maintenance import maintain
 from chamberlain.writes.models import WritePolicy
 from chamberlain_dev.fakes import Fault
+from support.stored import row_count
 from support.write_rig import MAIL, WriteRig, make_rig
 
 S = OperationState
@@ -44,13 +45,13 @@ def test_g2_grants_are_never_deleted_by_use_revocation_or_expiry(rig: WriteRig) 
     rig.ready_send(subject="Expire")
     rig.clock.advance(hours=24 * 30)
     maintain(rig.ctx, rig.policy)
-    count = repo.count_grants(rig.db)
+    count = row_count(rig.db, "grants")
     assert count >= 4
     states = {row["state"] for row in rig.db.execute("SELECT state FROM grants")}
     assert {"spent", "expired"} <= states
     with pytest.raises(sqlite3.DatabaseError):
         rig.db.execute("DELETE FROM grants")
-    assert repo.count_grants(rig.db) == count
+    assert row_count(rig.db, "grants") == count
 
 
 def test_g3_the_fields_of_an_active_grant_cannot_be_edited(rig: WriteRig) -> None:

@@ -5,8 +5,8 @@ import sqlite3
 import pytest
 
 from chamberlain.limits import AUDIT_DAYS
-from chamberlain.writes import repo
 from chamberlain.writes.audit import AuditLog, prune
+from support.stored import audit_rows
 from support.write_rig import WriteRig
 
 
@@ -28,7 +28,7 @@ def test_g22_pruning_deletes_only_rows_older_than_the_window_and_says_so(rig: Wr
     fill(rig, 3)
     rig.clock.advance(hours=24 * 3)
     assert prune(rig.db, rig.clock, AuditLog(rig.db, rig.clock)) == 4
-    rows = repo.audit_rows(rig.db)
+    rows = audit_rows(rig.db)
     assert [r.summary for r in rows[:-1]] == ["row 0", "row 1", "row 2"]
     assert rows[-1].kind == "sweep"
     assert prune(rig.db, rig.clock, AuditLog(rig.db, rig.clock)) == 0

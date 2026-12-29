@@ -40,6 +40,7 @@ from chamberlain.writes import repo
 from chamberlain.writes.maintenance import maintain
 from chamberlain.writes.resend import propose_redo
 from chamberlain_dev.fakes import Fault
+from support.stored import row_count
 from support.write_rig import (
     CALENDAR,
     MAIL,
@@ -281,7 +282,7 @@ class WriteMachine(RuleBasedStateMachine):
     @precondition(lambda self: self.rig is not None)
     @invariant()
     def grants_are_never_deleted(self) -> None:
-        count = repo.count_grants(self.r.db)
+        count = row_count(self.r.db, "grants")
         assert count >= self.grant_rows_seen
         self.grant_rows_seen = count
 

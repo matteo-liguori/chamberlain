@@ -18,7 +18,7 @@ from chamberlain.limits import (
     COMPLEX_DECLINE_DAYS,
     COMPLEX_POSITION_MAX,
 )
-from chamberlain.writes import repo as writes_repo
+from support.stored import audit_rows
 
 
 class Agent:
@@ -54,7 +54,7 @@ def agent(rig: Rig) -> Agent:
 
 
 def audit_kinds(rig: Rig) -> list[str]:
-    return [r.kind for r in writes_repo.audit_rows(rig.ctx.db)]
+    return [r.kind for r in audit_rows(rig.ctx.db)]
 
 
 def test_m36_m37_a_request_waits_an_approval_raises_the_caps_for_that_card_only(
@@ -192,7 +192,7 @@ def test_m36_every_step_is_in_the_audit_chain_with_the_right_actor(rig: Rig, age
     other = agent.card("Other")
     agent.ask(other)
     rig.call("POST", f"/api/complex/{other}/decline", {})
-    rows = [r for r in writes_repo.audit_rows(rig.ctx.db) if r.kind.startswith("card.complex")]
+    rows = [r for r in audit_rows(rig.ctx.db) if r.kind.startswith("card.complex")]
     assert [r.kind for r in rows] == [
         "card.complex_requested",
         "card.complex_approved",

@@ -13,7 +13,7 @@ from chamberlain.limits import UNCERTAIN_ABANDON_DAYS, UNCERTAIN_SEND_RECHECK_HO
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.schema.safelog import log_failure
 from chamberlain.store.db import transaction
-from chamberlain.writes import core, repo
+from chamberlain.writes import core, kinds, repo
 from chamberlain.writes.models import OperationRow, Proposal
 from chamberlain.writes.recheck import look_in_recipient_mailboxes, sender_places
 
@@ -163,7 +163,7 @@ def propose_redo(
     old = engine.get(old.handle)
     for attachment in attachments_of(intent):
         if not engine.ctx.services.artifacts.info(attachment.artifact).live:
-            raise ChamberlainError(ErrorCode.ARTIFACT_EXPIRED, "An attachment has expired.")
+            raise kinds.attachment_expired()
     completed = (
         intent.model_copy(update={"message_id": None}) if isinstance(intent, MailSend) else intent
     )
@@ -191,11 +191,7 @@ def _resendable(engine: core.Engine, old: OperationRow) -> WriteIntent:
         )
     engine.recover()
     old = engine.get(old.handle)
-    if old.state is not OperationState.UNCERTAIN:
-        raise ChamberlainError(
-            ErrorCode.OPERATION_ALREADY_SETTLED,
-            f"That write is {old.state.value}; there is nothing to do again.",
-        )
+    _require_uncertain(old)
     if old.rechecked_at is None:
         raise ChamberlainError(
             ErrorCode.REQUEST_INVALID,
@@ -207,14 +203,18 @@ def _resendable(engine: core.Engine, old: OperationRow) -> WriteIntent:
     return intent
 
 
-def guard_resend(engine: core.Engine, original: str) -> None:
-    """One last read-only look just before a resend. Anything but `missing` stops it."""
-    old = engine.get(original)
+def _require_uncertain(old: OperationRow) -> None:
     if old.state is not OperationState.UNCERTAIN:
         raise ChamberlainError(
             ErrorCode.OPERATION_ALREADY_SETTLED,
             f"That write is {old.state.value}; there is nothing to do again.",
         )
+
+
+def guard_resend(engine: core.Engine, original: str) -> None:
+    """One last read-only look just before a resend. Anything but `missing` stops it."""
+    old = engine.get(original)
+    _require_uncertain(old)
     row, outcome = look_for_send(engine, old, actor=engine.actor(), record=True)
     if row.state is OperationState.CONFIRMED:
         raise ChamberlainError(

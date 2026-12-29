@@ -39,6 +39,10 @@ _SENDABLE: Final = frozenset({OperationState.PROPOSED, OperationState.AUTHORISED
 # --- holding --------------------------------------------------------------------------------
 
 
+def draft_changed() -> ChamberlainError:
+    return ChamberlainError(ErrorCode.OPERATION_ALREADY_SETTLED, "The draft just changed.")
+
+
 def check_hold(db: sqlite3.Connection, intent: WriteIntent, card: str | None, action: str) -> str:
     """The card the held send belongs to: the action's own. Refuses anything else."""
     if not isinstance(intent, MailSend):
@@ -198,7 +202,7 @@ def edit_draft(engine: core.Engine, grant: GrantRow, op: OperationRow, edit: Dra
         summary=grant_summary(edit.intent)[:300],
     )
     if not moved:
-        raise ChamberlainError(ErrorCode.OPERATION_ALREADY_SETTLED, "The draft just changed.")
+        raise draft_changed()
     before = {a.artifact for a in attachments_of(op.intent())}
     after = {a.artifact for a in attachments_of(edit.intent)}
     artifacts = engine.ctx.services.artifacts
@@ -234,7 +238,7 @@ def amend(engine: core.Engine, handle: str, intent: WriteIntent) -> Proposal:
         fresh = repo.get_grant(ctx.db, grant.handle)
         now = None if fresh is None else pending_draft(ctx, fresh)
         if fresh is None or now is None or now.intent_sha256 != op.intent_sha256:
-            raise ChamberlainError(ErrorCode.OPERATION_ALREADY_SETTLED, "The draft just changed.")
+            raise draft_changed()
         edit_draft(engine, fresh, now, edit)
     return engine.proposal_for(engine.get(handle), edit.intent)
 

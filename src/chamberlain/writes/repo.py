@@ -10,7 +10,7 @@ import sqlite3
 from collections.abc import Iterable
 from dataclasses import dataclass, fields
 from datetime import datetime
-from typing import Any, cast
+from typing import Any, Final, cast
 
 from chamberlain.domain.canonical import content_hash
 from chamberlain.domain.grants import GrantKind, GrantState, Requirement, StandingScope
@@ -150,17 +150,18 @@ def has_scope_grant(db: sqlite3.Connection, source: str, scope: StandingScope) -
     )
 
 
-def count_grants(db: sqlite3.Connection) -> int:
-    return scalar(db, "SELECT COUNT(*) FROM grants")
+def _set_where_in_state(table: str, columns: Iterable[str]) -> str:
+    """The compare-and-set on a row's state: the columns' values, then the handle and state."""
+    names = ", ".join(f"{name} = ?" for name in columns)
+    return f"UPDATE {table} SET {names} WHERE handle = ? AND state = ?"
 
 
 def update_grant(
     db: sqlite3.Connection, handle: str, expected: GrantState, **columns: str | None
 ) -> bool:
     """Set columns on a grant still in `expected`. False means someone else moved it."""
-    names = ", ".join(f"{name} = ?" for name in columns)
     cursor = db.execute(
-        f"UPDATE grants SET {names} WHERE handle = ? AND state = ?",
+        _set_where_in_state("grants", columns),
         (*columns.values(), handle, expected.value),
     )
     return cursor.rowcount == 1
@@ -254,19 +255,25 @@ def known_recipients(db: sqlite3.Connection, source_id: str) -> frozenset[str]:
     return frozenset(row["address"] for row in rows) | own_addresses(db, source_id)
 
 
+def _known_recipient(
+    source_id: str, address: str, grant: str | None, origin: str, at: str
+) -> dict[str, str | None]:
+    return {
+        "source_id": source_id,
+        "address": address,
+        "grant": grant,
+        "origin": origin,
+        "confirmed_at": at,
+    }
+
+
 def add_known_recipient(
     db: sqlite3.Connection, source_id: str, address: str, grant: str, at: str
 ) -> None:
     insert(
         db,
         "known_recipients",
-        {
-            "source_id": source_id,
-            "address": address.lower(),
-            "grant": grant,
-            "origin": "confirmed-grant",
-            "confirmed_at": at,
-        },
+        _known_recipient(source_id, address.lower(), grant, "confirmed-grant", at),
         or_ignore=True,
     )
 
@@ -280,13 +287,7 @@ def seed_known_recipients(
         cursor = insert(
             db,
             "known_recipients",
-            {
-                "source_id": source_id,
-                "address": address,
-                "grant": None,
-                "origin": "sent-history",
-                "confirmed_at": at,
-            },
+            _known_recipient(source_id, address, None, "sent-history", at),
             or_ignore=True,
         )
         added += cursor.rowcount
@@ -373,8 +374,7 @@ def update_operation(
 
     A process that lost its lease finds the row moved and the update refused (R5).
     """
-    names = ", ".join(f"{name} = ?" for name in columns)
-    sql = f"UPDATE operations SET {names} WHERE handle = ? AND state = ?"
+    sql = _set_where_in_state("operations", columns)
     args: list[Any] = [*columns.values(), handle, expected_state.value]
     if expected_lease is not False:
         if expected_lease is None:
@@ -413,13 +413,15 @@ def release_lease(db: sqlite3.Connection, handle: str, owner: str, until: str, n
     )
 
 
+_AS_CREATED: Final = "ORDER BY created_at, handle"
+
+
 def operations_in_states(
     db: sqlite3.Connection, states: Iterable[OperationState]
 ) -> list[OperationRow]:
     wanted = [state.value for state in states]
     rows = db.execute(
-        f"SELECT * FROM operations WHERE state IN ({placeholders(wanted)}) "
-        "ORDER BY created_at, handle",
+        f"SELECT * FROM operations WHERE state IN ({placeholders(wanted)}) {_AS_CREATED}",
         wanted,
     ).fetchall()
     return [_operation(row) for row in rows]
@@ -429,8 +431,7 @@ def operations_by_hash(
     db: sqlite3.Connection, source_id: str, intent_sha256: str
 ) -> list[OperationRow]:
     rows = db.execute(
-        "SELECT * FROM operations WHERE source_id = ? AND intent_sha256 = ? "
-        "ORDER BY created_at, handle",
+        f"SELECT * FROM operations WHERE source_id = ? AND intent_sha256 = ? {_AS_CREATED}",
         (source_id, intent_sha256),
     ).fetchall()
     return [_operation(row) for row in rows]
@@ -468,6 +469,10 @@ class GrantUsage:
     recent: dict[str, int]
 
 
+_USING: Final = f"state NOT IN ({placeholders(_RELEASING)}) AND state <> 'proposed'"
+"""An operation that counts as a use of its grant; give `_RELEASING` as its parameters."""
+
+
 def grant_usage(
     db: sqlite3.Connection, grants: Iterable[str], since: str, other_than: str | tuple[str, ...]
 ) -> GrantUsage:
@@ -481,7 +486,7 @@ def grant_usage(
         "COUNT(*) FILTER (WHERE dispatched_at IS NULL OR dispatched_at >= ?) AS recent "
         f"FROM operations WHERE grant IN ({placeholders(wanted)}) "
         f"AND handle NOT IN ({placeholders(skip)}) "
-        f"AND state NOT IN ({placeholders(_RELEASING)}) AND state <> 'proposed' GROUP BY grant",
+        f"AND {_USING} GROUP BY grant",
         (since, *wanted, *skip, *_RELEASING),
     ).fetchall()
     return GrantUsage(
@@ -499,8 +504,8 @@ def grant_uses_in_window(
         return {}
     rows = db.execute(
         "SELECT grant, COUNT(*) AS uses FROM operations "
-        f"WHERE grant IN ({placeholders(wanted)}) AND state NOT IN ({placeholders(_RELEASING)}) "
-        "AND state <> 'proposed' AND COALESCE(dispatched_at, created_at) >= ? "
+        f"WHERE grant IN ({placeholders(wanted)}) AND {_USING} "
+        "AND COALESCE(dispatched_at, created_at) >= ? "
         "AND COALESCE(dispatched_at, created_at) < ? GROUP BY grant",
         (*wanted, *_RELEASING, since, until),
     )
@@ -532,7 +537,7 @@ def live_by_hash(db: sqlite3.Connection, source_id: str, intent_sha256: str) -> 
     """Operations for this content that are not released (W-18, W-19)."""
     rows = db.execute(
         "SELECT * FROM operations WHERE source_id = ? AND intent_sha256 = ? "
-        f"AND state NOT IN ({placeholders(_RELEASING)}) ORDER BY created_at, handle",
+        f"AND state NOT IN ({placeholders(_RELEASING)}) {_AS_CREATED}",
         (source_id, intent_sha256, *_RELEASING),
     )
     return [_operation(row) for row in rows]
@@ -621,10 +626,6 @@ def delete_finished_operations(db: sqlite3.Connection, before: str) -> int:
     return cursor.rowcount
 
 
-def count_operations(db: sqlite3.Connection) -> int:
-    return scalar(db, "SELECT COUNT(*) FROM operations")
-
-
 # --- audit log --------------------------------------------------------------------
 
 
@@ -668,16 +669,8 @@ def audit_insert(
     return int(cursor.lastrowid or 0)
 
 
-def audit_rows(db: sqlite3.Connection) -> list[AuditRow]:
-    return [_audit(row) for row in db.execute("SELECT * FROM audit_log ORDER BY seq")]
-
-
 def audit_delete_before(db: sqlite3.Connection, cutoff: str) -> int:
     return db.execute("DELETE FROM audit_log WHERE at < ?", (cutoff,)).rowcount
-
-
-def audit_count(db: sqlite3.Connection) -> int:
-    return scalar(db, "SELECT COUNT(*) FROM audit_log")
 
 
 @dataclass(frozen=True)

@@ -199,10 +199,11 @@ def _imported_wording(ctx: Context, grant: GrantRow) -> str:
 
 
 def _grant(ctx: Context, handle: str) -> GrantRow:
-    grant = repo.get_grant(ctx.db, handle)
-    if grant is None:
-        raise ChamberlainError(ErrorCode.REQUEST_UNKNOWN_HANDLE, "There is no such grant.")
-    return grant
+    return GrantService(ctx.db, ctx.clock, ctx.services.audit).get(handle)
+
+
+def _ended() -> ChamberlainError:
+    return ChamberlainError(ErrorCode.GRANT_NOT_ACTIVE, "That proposal has ended.")
 
 
 def check_content(ctx: Context, grant: GrantRow, shown: object) -> None:
@@ -294,7 +295,7 @@ def _take_owner_text(ctx: Context, grant: GrantRow, data: Mapping[str, Any]) -> 
             title=scope.title,
             summary=(scope.prompt or "")[:300],
         ):
-            raise ChamberlainError(ErrorCode.GRANT_NOT_ACTIVE, "That proposal has ended.")
+            raise _ended()
         ctx.services.audit.append(
             actor=ACTOR,
             kind="grant.edited",
@@ -314,7 +315,7 @@ def activate(ctx: Context, handle: str, recipients: Iterable[str] = ()) -> Grant
         if grant.state is GrantState.ACTIVE:
             return grant
         if grant.state is not GrantState.PROPOSED:
-            raise ChamberlainError(ErrorCode.GRANT_NOT_ACTIVE, "That proposal has ended.")
+            raise _ended()
         if not grants.sweep_one(grant, now):
             one_off = grant.kind is GrantKind.ONE_OFF
             moved = repo.update_grant(

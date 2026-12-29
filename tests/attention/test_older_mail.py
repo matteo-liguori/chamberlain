@@ -16,8 +16,8 @@ from chamberlain.attention import repo, tick
 from chamberlain.attention.handlers import source_checks
 from chamberlain.attention.tuning import MAIL_STANDARD
 from chamberlain.ports.clock import ManualClock
-from chamberlain.writes.repo import audit_rows
 from chamberlain_dev.fakes import FakeProvider
+from support.stored import audit_rows
 
 SOURCE = "mail:test"
 

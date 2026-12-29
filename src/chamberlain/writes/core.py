@@ -53,7 +53,7 @@ from chamberlain.schema.tools import OUTSIDE_FIX, OUTSIDE_NOT_HERE, OperationVie
 from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
 from chamberlain.writes import held, kinds, repo, resend
-from chamberlain.writes.control import release_holds
+from chamberlain.writes.control import needs_reconcile, release_holds, require_operation
 from chamberlain.writes.models import (
     GrantRow,
     OperationRow,
@@ -81,6 +81,7 @@ MAIL_SETTLE_ATTEMPTS: Final = 3
 MAIL_SETTLE_WINDOW_SECONDS: Final = 30
 CALENDAR_SETTLE_ATTEMPTS: Final = 7
 CALENDAR_SETTLE_WINDOW_SECONDS: Final = 60
+_CHANGED: Final = "That operation changed."
 ALLOW_DUPLICATE_REF = kinds.ALLOW_DUPLICATE_REF
 """Reserved key in the `refs` mapping given to `prepare` (board R3)."""
 
@@ -237,7 +238,7 @@ class Engine:
         to: OperationState,
         summary: str,
         *,
-        changed: str = "That operation changed.",
+        changed: str = _CHANGED,
         actor: str | None = None,
         expected_lease: str | bool | None = False,
         audit_kind: str | None = None,
@@ -297,10 +298,7 @@ class Engine:
         return stamp(self.ctx.clock)
 
     def get(self, handle: str) -> OperationRow:
-        op = repo.get_operation(self.db, handle)
-        if op is None:
-            raise ChamberlainError(ErrorCode.REQUEST_UNKNOWN_HANDLE, "There is no such operation.")
-        return op
+        return require_operation(self.db, handle)
 
     def located(self, op: OperationRow) -> kinds.Located:
         return kinds.Located.from_refs(op.refs())
@@ -512,9 +510,7 @@ class Engine:
                         kind is IntentKind.CALENDAR_RESPOND
                         and caps.get(CapabilityName.CALENDAR_INVITE) is None
                     ):
-                        raise ChamberlainError(
-                            ErrorCode.CAPABILITY_UNSUPPORTED, "This source cannot do that write."
-                        )
+                        raise kinds.unsupported_write()
         grant = self.grants.propose_standing(scope, card=card, supersedes=None, actor=self.actor())
         return Proposal(
             operation=None,
@@ -701,7 +697,7 @@ class Engine:
             self.recover()
             op = self.get(handle)
             if op.state in MAY_HAVE_HAPPENED_STATES:
-                raise self.needs_reconcile(handle)
+                raise needs_reconcile(handle)
         if op.state in TERMINAL_STATES:
             return self.terminal_reply(op)
         intent = op.intent()
@@ -712,13 +708,6 @@ class Engine:
         if final.state in TERMINAL_STATES:
             return self.terminal_reply(final)
         raise self.uncertain(final.handle)
-
-    @staticmethod
-    def needs_reconcile(handle: str) -> ChamberlainError:
-        return ChamberlainError(
-            ErrorCode.OPERATION_NEEDS_RECONCILE,
-            f"Operation {handle} may have happened. Call reconcile; never send again.",
-        )
 
     @staticmethod
     def uncertain(handle: str) -> ChamberlainError:
@@ -749,10 +738,8 @@ class Engine:
             if current.state not in _RESERVABLE_STATES:
                 # A racing `do` may have moved it on: never touch it from here (W-17).
                 if current.state in MAY_HAVE_HAPPENED_STATES:
-                    raise self.needs_reconcile(current.handle)
-                raise ChamberlainError(
-                    ErrorCode.OPERATION_ALREADY_SETTLED, "That operation changed."
-                )
+                    raise needs_reconcile(current.handle)
+                raise ChamberlainError(ErrorCode.OPERATION_ALREADY_SETTLED, _CHANGED)
             decision, original = self._reservation_decision(current, intent)
             if isinstance(decision, Deny):
                 denied = ChamberlainError(decision.code)
@@ -784,7 +771,7 @@ class Engine:
         if denied is not None:
             raise denied
         if reserved is None:
-            raise ChamberlainError(ErrorCode.OPERATION_ALREADY_SETTLED, "That operation changed.")
+            raise ChamberlainError(ErrorCode.OPERATION_ALREADY_SETTLED, _CHANGED)
         if reserved.redo_of is not None:
             replaced = repo.get_operation(self.db, reserved.redo_of)
             if replaced is not None:
@@ -848,9 +835,7 @@ class Engine:
         for attachment in attachments_of(intent):
             data = self.ctx.services.artifacts.read_bytes(attachment.artifact)
             if sha256_bytes(data) != attachment.sha256:
-                raise ChamberlainError(
-                    ErrorCode.ARTIFACT_HASH_MISMATCH, "An attachment does not match its hash."
-                )
+                raise kinds.hash_mismatch()
             payloads[attachment.sha256] = data
         return payloads
 
