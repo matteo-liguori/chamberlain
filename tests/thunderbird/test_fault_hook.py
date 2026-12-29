@@ -21,6 +21,7 @@ from test_bridge import (
     Addon,
     FdReader,
     FdWriter,
+    HostEnv,
     hear,
     hello_frame,
     say,
@@ -46,15 +47,8 @@ SUBJECT = f"CHAMBERLAIN LIVE TEST {RUN} self_send"
 
 
 @dataclass
-class Env:
-    addon: Addon
-    host: NativeHost
+class Env(HostEnv):
     fault_file: Path
-
-    def raw(self) -> socket.socket:
-        connection = socket.create_connection(("127.0.0.1", self.host.port), timeout=3)
-        connection.settimeout(3)
-        return connection
 
 
 def echo(frame: RequestFrame | ChunkFrame, addon: Addon) -> None:

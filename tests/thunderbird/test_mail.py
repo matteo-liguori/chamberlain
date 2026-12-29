@@ -112,6 +112,13 @@ def test_p5_an_ok_health_is_repeated_inside_its_window_and_checked_again_after_i
     assert stack.mail.health(SOURCE).state is HealthState.STALE
 
 
+def prepare_move(stack: Stack, locator: str) -> Prepared:
+    intent = MailMove.model_validate(
+        {"source": SOURCE, "messages": [handle(locator)], "to_folder": stack.filing_folder_id()}
+    )
+    return stack.mail.prepare(intent, {handle(locator): locator})
+
+
 def test_p5_a_bridge_that_is_down_is_unavailable_never_guessed(stack: Stack) -> None:
     stack.host.stop()
     assert stack.mail.health(SOURCE).state is HealthState.UNAVAILABLE
@@ -122,10 +129,7 @@ def test_p5_a_bridge_that_is_down_is_unavailable_never_guessed(stack: Stack) -> 
 
 def test_p17_a_dispatch_to_a_bridge_that_is_down_is_not_applied(stack: Stack) -> None:
     _, locator = seed(stack)
-    intent = MailMove.model_validate(
-        {"source": SOURCE, "messages": [handle(locator)], "to_folder": stack.filing_folder_id()}
-    )
-    prepared = stack.mail.prepare(intent, {handle(locator): locator})
+    prepared = prepare_move(stack, locator)
     stack.host.stop()
     assert stack.mail.dispatch(prepared, "k", {}).outcome is DispatchOutcome.NOT_APPLIED
 
@@ -229,10 +233,7 @@ def test_p6_a_source_with_two_copies_makes_trash_ambiguous_old_behaviour_dropped
 
 def test_p6_a_prepared_write_survives_a_client_restart(stack: Stack) -> None:
     message_id, locator = seed(stack)
-    intent = MailMove.model_validate(
-        {"source": SOURCE, "messages": [handle(locator)], "to_folder": stack.filing_folder_id()}
-    )
-    prepared = stack.mail.prepare(intent, {handle(locator): locator})
+    prepared = prepare_move(stack, locator)
     assert stack.restart()
     applied(stack.mail.dispatch(prepared, "k", {}))
     assert stack.copies(message_id, stack.filing_folder_id()) == 1
@@ -563,10 +564,7 @@ def test_p11_lost_batch_reply_uses_prepared_dates_and_refuses_a_cross_date_dupli
 
 def test_reconcile_legacy_move_missing_baseline_is_unknown(stack: Stack) -> None:
     _, locator = seed(stack)
-    intent = MailMove.model_validate(
-        {"source": SOURCE, "messages": [handle(locator)], "to_folder": stack.filing_folder_id()}
-    )
-    prepared = stack.mail.prepare(intent, {handle(locator): locator})
+    prepared = prepare_move(stack, locator)
     prepared = prepared.model_copy(update={"data": {**prepared.data, "before": {}}})
     result = stack.mail.reconcile(prepared, "legacy")
     assert result.status is ReconcileStatus.UNKNOWN

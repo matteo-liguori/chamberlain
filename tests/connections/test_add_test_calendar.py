@@ -1,22 +1,13 @@
 """`add-test-calendar`: enrolling a calendar edits the profile in place and nothing else."""
 
-import io
-import json
 from codecs import BOM_UTF8
 from pathlib import Path
-from typing import Any
 
 import pytest
-from conn_support import full_profile, write_profile
+from conn_support import full_profile, run_cli, write_profile
 
 from chamberlain.surface import cli
 from chamberlain_dev.livetest.config import load_live_test
-
-
-def run_cli(*argv: str) -> tuple[int, dict[str, Any]]:
-    out = io.StringIO()
-    code = cli.main(list(argv), out)
-    return code, json.loads(out.getvalue())
 
 
 @pytest.mark.parametrize(

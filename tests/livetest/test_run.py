@@ -30,11 +30,15 @@ def run_all(lab: FakeLab, **options: object) -> RunReport:
     return execute(lab.app, lab.env, lab.config, RunOptions(**options))  # type: ignore[arg-type]
 
 
-def test_the_whole_suite_runs_green_and_leaves_only_the_trash(lab: FakeLab) -> None:
-    report = run_all(lab)
+def assert_all_green(report: RunReport) -> None:
     assert [(r.id, r.reason) for r in report.results if r.status is Status.FAIL] == []
     assert report.leftovers == ()
     assert report.score.percent == 100
+
+
+def test_the_whole_suite_runs_green_and_leaves_only_the_trash(lab: FakeLab) -> None:
+    report = run_all(lab)
+    assert_all_green(report)
     assert {r.cleanup for r in report.results} == {"clean"}
     ran = {r.id for r in report.results if r.status is Status.PASS}
     assert len(ran) >= 30
@@ -203,9 +207,7 @@ def test_scenarios_side_by_side_run_green_and_writes_take_turns(lab: FakeLab) ->
         return build_app(lab.root, clock=lab.clock, sources=sources)
 
     report = run_all(lab, workers=4, open_app=another_app)
-    assert [(r.id, r.reason) for r in report.results if r.status is Status.FAIL] == []
-    assert report.leftovers == ()
-    assert report.score.percent == 100
+    assert_all_green(report)
 
 
 def test_the_approved_send_goes_once_when_the_owner_confirms(lab: FakeLab) -> None:

@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+from pydantic import JsonValue
 from thunderbird_rig import wait_for_addon
 
 from chamberlain.connectors.thunderbird import frames, protocol
@@ -143,16 +144,22 @@ class Addon:
 
 
 @dataclass
-class Env:
+class HostEnv:
+    """A running native host and the add-on behind it."""
+
     addon: Addon
     host: NativeHost
-    client: BridgeClient
-    directory: Path
 
     def raw(self) -> socket.socket:
         connection = socket.create_connection(("127.0.0.1", self.host.port), timeout=3)
         connection.settimeout(3)
         return connection
+
+
+@dataclass
+class Env(HostEnv):
+    client: BridgeClient
+    directory: Path
 
 
 class _Sock:
@@ -262,30 +269,25 @@ def test_b9_no_addon_connected_is_unavailable_and_not_sent(tmp_path: Path) -> No
         assert raised.value.proven_not_applied
 
 
-def test_b2_a_command_outside_the_list_is_refused_by_the_host(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("cmd", "args", "code"),
+    [
+        ("eval", {"code": "1"}, BridgeErrorCode.UNKNOWN_COMMAND),
+        ("compose", {"mode": "send"}, BridgeErrorCode.BAD_REQUEST),
+    ],
+    ids=["a_command_outside_the_list", "malformed_write_args"],
+)
+def test_b2_the_host_refuses_before_relay(
+    tmp_path: Path, cmd: str, args: dict[str, JsonValue], code: BridgeErrorCode
+) -> None:
     with bridge(tmp_path, status_handler) as env, env.raw() as connection:
         say(connection, hello_frame())
         assert isinstance(hear(connection), protocol.Welcome)
-        say(connection, RequestFrame(v=PROTOCOL_VERSION, id=ID, cmd="eval", args={"code": "1"}))
+        say(connection, RequestFrame(v=PROTOCOL_VERSION, id=ID, cmd=cmd, args=args))
         answer = hear(connection)
         assert isinstance(answer, ResponseFrame)
         assert answer.error is not None
-        assert answer.error.code is BridgeErrorCode.UNKNOWN_COMMAND
-        assert env.addon.received == []
-
-
-def test_b2_malformed_write_args_are_refused_before_relay(tmp_path: Path) -> None:
-    with bridge(tmp_path, status_handler) as env, env.raw() as connection:
-        say(connection, hello_frame())
-        assert isinstance(hear(connection), protocol.Welcome)
-        say(
-            connection,
-            RequestFrame(v=PROTOCOL_VERSION, id=ID, cmd="compose", args={"mode": "send"}),
-        )
-        answer = hear(connection)
-        assert isinstance(answer, ResponseFrame)
-        assert answer.error is not None
-        assert answer.error.code is BridgeErrorCode.BAD_REQUEST
+        assert answer.error.code is code
         assert env.addon.received == []
 
 

@@ -4,6 +4,7 @@ import importlib
 import os
 import sys
 from collections.abc import Callable, Iterator
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -78,11 +79,8 @@ def build_stack(root: Path, mail_wrapper: Callable[[FakeMail], Any] | None = Non
 
 @pytest.fixture
 def stack(tmp_path: Path) -> Iterator[Stack]:
-    built = build_stack(tmp_path / "data")
-    try:
+    with closing(build_stack(tmp_path / "data")) as built:
         yield built
-    finally:
-        built.close()
 
 
 @pytest.fixture

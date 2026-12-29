@@ -1,5 +1,7 @@
 """The owner's clean-up rules: old mail to Trash. Trash reaches no one, so no permission (D1)."""
 
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
 from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
@@ -10,7 +12,7 @@ from chamberlain.cleanup.rules import CleanupConfig, CleanupRule, own_folders
 from chamberlain.cleanup.run import CleanupReport, daily_cleanup, run_cleanup
 from chamberlain.domain.mail import Folder, FolderRole, MailQuery
 from chamberlain.wiring.app import app_handlers, tick_steps
-from chamberlain_dev.livetest.fakeworld import FAKE_MAIL_A, build_fake_lab
+from chamberlain_dev.livetest.fakeworld import FAKE_MAIL_A, FakeLab, build_fake_lab
 
 RULES = CleanupConfig(
     rules=(
@@ -23,6 +25,20 @@ RULES = CleanupConfig(
         ),
     )
 )
+
+
+def add_old_mail(lab: FakeLab, message_id: str) -> None:
+    lab.provider.mail.add_message(
+        FAKE_MAIL_A, internet_message_id=message_id, date=lab.clock.now() - timedelta(days=4 * 365)
+    )
+
+
+@contextmanager
+def lab_with_old_mail(tmp_path: Path) -> Iterator[FakeLab]:
+    """The fake lab with one four-year-old message in its inbox."""
+    with closing(build_fake_lab(tmp_path / "data")) as lab:
+        add_old_mail(lab, "<old@x>")
+        yield lab
 
 
 def inbox_ids(lab, folder: str = "f-inbox") -> set[str]:  # type: ignore[no-untyped-def]
@@ -86,12 +102,7 @@ def test_old_inbox_mail_goes_to_trash_in_one_write_and_asks_for_no_permission(
 
 
 def test_the_background_clean_up_is_off_by_default_and_runs_once_a_day(tmp_path: Path) -> None:
-    lab = build_fake_lab(tmp_path / "data")
-    try:
-        now = lab.clock.now()
-        lab.provider.mail.add_message(
-            FAKE_MAIL_A, internet_message_id="<old@x>", date=now - timedelta(days=4 * 365)
-        )
+    with lab_with_old_mail(tmp_path) as lab:
         assert CleanupConfig().enabled is False
         assert daily_cleanup(lab.app.context, RULES) is None, "not turned on: nothing at all"
         assert lab.app.context.db.execute("SELECT COUNT(*) FROM grants").fetchone()[0] == 0
@@ -101,25 +112,16 @@ def test_the_background_clean_up_is_off_by_default_and_runs_once_a_day(tmp_path:
         assert first is not None
         assert first.moved == 1
         assert inbox_ids(lab) == set()
-        lab.provider.mail.add_message(
-            FAKE_MAIL_A, internet_message_id="<old2@x>", date=now - timedelta(days=4 * 365)
-        )
+        add_old_mail(lab, "<old2@x>")
         assert daily_cleanup(lab.app.context, on) is None, "at most once a day"
         lab.clock.advance(hours=24)
         second = daily_cleanup(lab.app.context, on)
         assert second is not None
         assert second.moved == 1
-    finally:
-        lab.close()
 
 
 def test_an_agents_start_runs_the_clean_up_and_reports_it(tmp_path: Path) -> None:
-    lab = build_fake_lab(tmp_path / "data")
-    try:
-        now = lab.clock.now()
-        lab.provider.mail.add_message(
-            FAKE_MAIL_A, internet_message_id="<old@x>", date=now - timedelta(days=4 * 365)
-        )
+    with lab_with_old_mail(tmp_path) as lab:
         on = RULES.model_copy(update={"enabled": True})
         steps = tick_steps(cleanup=on)
         app = App(replace(lab.app.context, tick_steps=steps), app_handlers(), HOOKS)
@@ -136,8 +138,6 @@ def test_an_agents_start_runs_the_clean_up_and_reports_it(tmp_path: Path) -> Non
         assert third.data.model_dump(mode="json")["housekeeping"] == [], (
             "once a day; silent when idle"
         )
-    finally:
-        lab.close()
 
 
 def test_no_limit_but_a_big_run_asks_the_agent_to_glance_at_trash() -> None:
