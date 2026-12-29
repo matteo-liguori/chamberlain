@@ -572,7 +572,7 @@ def test_w38_a_send_in_flight_is_never_superseded_or_abandoned_by_its_own_proces
     rig: WriteRig,
 ) -> None:
     """The worker id is per process: a viewer thread shares it with the one sending."""
-    from chamberlain.writes import resend
+    from chamberlain.writes import core, resend
 
     op = rig.ready_send()
     rig.mail.crash_after_dispatch = True
@@ -582,7 +582,7 @@ def test_w38_a_send_in_flight_is_never_superseded_or_abandoned_by_its_own_proces
     journal = same.get(op.handle)
     assert journal.lease_owner == "w"
     with fails(ErrorCode.OPERATION_ALREADY_SETTLED):
-        resend.supersede(same, journal, "op_000000000000beef")
+        core.supersede(same, journal, "op_000000000000beef")
     assert resend.abandon(same, journal) is None
     assert same.get(op.handle).state is S.UNCERTAIN
 

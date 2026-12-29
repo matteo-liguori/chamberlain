@@ -11,7 +11,6 @@ the action. A failure or an uncertain outcome leaves the action open with a note
 from __future__ import annotations
 
 import json
-import sqlite3
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Final, Literal
@@ -36,86 +35,8 @@ ACTOR: Final = "system:approved-send"
 _SENDABLE: Final = frozenset({OperationState.PROPOSED, OperationState.AUTHORISED})
 
 
-# --- holding --------------------------------------------------------------------------------
-
-
 def draft_changed() -> ChamberlainError:
     return ChamberlainError(ErrorCode.OPERATION_ALREADY_SETTLED, "The draft just changed.")
-
-
-def check_hold(db: sqlite3.Connection, intent: WriteIntent, card: str | None, action: str) -> str:
-    """The card the held send belongs to: the action's own. Refuses anything else."""
-    if not isinstance(intent, MailSend):
-        raise ChamberlainError(
-            ErrorCode.REQUEST_INVALID,
-            "Only a mail.send can wait for the owner's approval.",
-            fix="Leave action out, or propose the reply as mail.send.",
-            field="action",
-        )
-    row = repo.action_for_hold(db, action)
-    if row is None or str(row["state"]) != "open" or not int(row["for_owner"]):
-        why = (
-            "That action is finished."
-            if row is not None and str(row["state"]) != "open"
-            else "That action is not one waiting for the owner."
-            if row is not None
-            else "No such action."
-        )
-        raise ChamberlainError(
-            ErrorCode.REQUEST_INVALID,
-            why,
-            fix="Add an action with action_fields.ask set, titled with the ask, then propose.",
-            field="action",
-        )
-    owner_card = str(row["card"])
-    if card is not None and card != owner_card:
-        raise ChamberlainError(
-            ErrorCode.REQUEST_INVALID,
-            "The action belongs to another card.",
-            fix="Leave card out, or give the action's own card.",
-            field="card",
-        )
-    return owner_card
-
-
-def propose_held(
-    engine: core.Engine,
-    intent: WriteIntent,
-    sha: str,
-    card: str | None,
-    action: str | None,
-) -> GrantRow:
-    """Inside the proposal's transaction: the one-off that holds it, unless one exists."""
-    prior = repo.held_one_off(engine.db, intent.source, sha)
-    if prior is not None:
-        if action is not None and action != prior.action:
-            raise ChamberlainError(
-                ErrorCode.OPERATION_ALREADY_SETTLED,
-                "This exact draft already has a different owner approval.",
-            )
-        return prior
-    return engine.grants.propose_one_off(
-        source_id=intent.source,
-        intent_sha256=sha,
-        title=grant_title(intent),
-        summary=grant_summary(intent),
-        card=card,
-        actor=engine.actor(),
-        action=action,
-        hold_for_owner=True,
-    )
-
-
-def hold_existing(
-    engine: core.Engine, op: OperationRow, intent: WriteIntent, action: str | None
-) -> None:
-    """The same send proposed again with an action: hold it, if it has not gone yet."""
-    with transaction(engine.db):
-        if engine.get(op.handle).state is not OperationState.PROPOSED:
-            return
-        if action is not None:
-            check_hold(engine.db, intent, op.card, action)
-        propose_held(engine, intent, op.intent_sha256, op.card, action)
 
 
 def pending_draft(ctx: Context, grant: GrantRow) -> OperationRow | None:
@@ -133,7 +54,7 @@ def pending_draft(ctx: Context, grant: GrantRow) -> OperationRow | None:
         return None
     if grant.action is not None:
         try:
-            check_hold(ctx.db, op.intent(), grant.card, grant.action)
+            core.check_hold(ctx.db, op.intent(), grant.card, grant.action)
         except ChamberlainError:
             return None
     return op
