@@ -101,6 +101,24 @@ def test_old_inbox_mail_goes_to_trash_in_one_write_and_asks_for_no_permission(
         lab.close()
 
 
+def test_a_keep_folder_longer_than_one_page_is_read_to_its_end(tmp_path: Path) -> None:
+    with lab_with_old_mail(tmp_path) as lab:
+        old = lab.clock.now() - timedelta(days=4 * 365)
+        lab.provider.mail.add_folder(FAKE_MAIL_A, "f-bank", "Bank")
+        for number in range(201):
+            lab.provider.mail.add_message(
+                FAKE_MAIL_A,
+                folder_id="f-bank",
+                internet_message_id=f"<bank{number}@x>",
+                date=old - timedelta(days=number),
+            )
+        add_old_mail(lab, "<bank200@x>")  # the oldest, so on the second page
+        report = run_cleanup(lab.app.context, RULES, dry_run=False)
+        assert (report.moved, report.failed) == (1, [])
+        assert "<bank200@x>" in inbox_ids(lab)
+        assert "<old@x>" not in inbox_ids(lab)
+
+
 def test_the_background_clean_up_is_off_by_default_and_runs_once_a_day(tmp_path: Path) -> None:
     with lab_with_old_mail(tmp_path) as lab:
         assert CleanupConfig().enabled is False

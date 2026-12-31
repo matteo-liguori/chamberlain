@@ -16,7 +16,7 @@ from chamberlain.app.context import Context
 from chamberlain.domain.mail import Folder, FolderRole, MailQuery, MessageSummary
 from chamberlain.limits import MAIL_PAGE_MAX
 from chamberlain.ports.mail import MailPort
-from chamberlain.ports.page import pages
+from chamberlain.ports.page import pages, read_all
 from chamberlain.schema.base import Model
 from chamberlain.schema.errors import ChamberlainError
 
@@ -149,8 +149,8 @@ def _ids_in(port: MailPort, source: str, folders: set[str], until: datetime) -> 
     ids: set[str] = set()
     for folder in sorted(folders):
         query = MailQuery(folder_id=folder, until=until, limit=MAIL_PAGE_MAX)
-        for page in pages(partial(port.search, source, query)):
-            if not page.complete:
-                return None
-            ids |= {item.internet_message_id for item in page.items}
+        found = read_all(partial(port.search, source, query))
+        if found is None:
+            return None
+        ids |= {item.internet_message_id for item in found}
     return ids
