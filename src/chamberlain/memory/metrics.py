@@ -8,7 +8,6 @@ here; the app merges the tracks' figures.
 import sqlite3
 from pathlib import Path
 
-from chamberlain.domain.cards import card_size
 from chamberlain.memory import repo
 from chamberlain.memory.artifacts import ArtifactService
 from chamberlain.memory.cards import CardService
@@ -19,8 +18,7 @@ from chamberlain.store.db import DB_NAME, scalar
 
 
 def memory_metrics(db: sqlite3.Connection, clock: Clock, data_root: Path) -> Metrics:
-    cards = CardService(db, clock)
-    sizes = [card_size(cards.view(handle)) for handle in repo.open_card_handles(db)]
+    sizes = CardService(db, clock).open_sizes()
     evidence_rows = scalar(db, "SELECT count(*) FROM evidence")
     edges = ArtifactService(db, clock, data_root).edges()
     without_owner = repo.count_artifacts_without_live_owner(db, edges)

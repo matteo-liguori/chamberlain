@@ -26,7 +26,7 @@ from chamberlain.limits import (
 )
 from chamberlain.memory import quarantine_notice
 from chamberlain.runs import dispatch_repo
-from chamberlain.runs.dispatch import guard_start, session_zone
+from chamberlain.runs.dispatch import guard_start, refuse_stale, session_zone
 from chamberlain.runs.stages import OWNER_GROUP
 from chamberlain.schema.base import Model, ToolName
 from chamberlain.schema.envelope import GuidanceItem, NextStep, Notice, Reply
@@ -91,13 +91,7 @@ class AttentionHooks:
             return
         if request.session is None:
             return
-        row = repo.get_session(ctx.db, request.session)
-        if (
-            row is not None
-            and row.purpose == "scheduled"
-            and sessions.is_stale_scheduled(row, ctx.clock, session_zone(ctx, row.handle))
-        ):
-            raise sessions.stop_error()
+        row = refuse_stale(ctx, request.session)
         if ctx.dispatch_passes and row is not None and row.purpose == "scheduled" and row.ended_at:
             raise sessions.pass_stop("This scheduled session ended. Stop this pass.")
 

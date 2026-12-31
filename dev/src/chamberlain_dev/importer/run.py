@@ -17,7 +17,6 @@ from pydantic import ValidationError
 from chamberlain.app.context import Services
 from chamberlain.connections.load import (
     add_sources,
-    atomic_write,
     dump_connections,
     load_connections,
     profile_path,
@@ -27,6 +26,7 @@ from chamberlain.connections.repo import sync_sources
 from chamberlain.connectors.caldav.setup import Check, connect_icloud
 from chamberlain.connectors.calendar_support.secrets import SecretStore, default_store
 from chamberlain.connectors.google_calendar import auth
+from chamberlain.files import atomic_write
 from chamberlain.memory.artifacts import ArtifactService
 from chamberlain.ports.clock import Clock, SystemClock
 from chamberlain.ports.mail import MailPort

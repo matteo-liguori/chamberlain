@@ -17,7 +17,6 @@ from zoneinfo import ZoneInfo
 
 from chamberlain.app.context import SourceRouter
 from chamberlain.connections.load import (
-    atomic_write,
     dump_connections,
     load_connections,
     profile_path,
@@ -33,6 +32,7 @@ from chamberlain.connections.model import (
     ThunderbirdMailSource,
     TickConfig,
 )
+from chamberlain.files import atomic_write
 from chamberlain.ports.clock import ManualClock, SystemClock
 from chamberlain.wiring.startup import open_app
 from chamberlain_dev.fakes import FakeProvider

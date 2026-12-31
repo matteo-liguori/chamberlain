@@ -171,7 +171,7 @@ class Thread:
 
     @property
     def app_owned(self) -> bool:
-        return self.source == "vscode" and self.originator == "Codex Desktop"
+        return rollout.made_in_desktop(self.source, self.originator)
 
     @property
     def harness_created(self) -> bool:

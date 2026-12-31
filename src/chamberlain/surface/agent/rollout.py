@@ -43,6 +43,15 @@ _APP_MARKUP = re.compile(
 """Codex Desktop's own markup in replies: heartbeat decisions and inbox or browser cards."""
 
 
+_OWN_SERVER = ("chamberlain", "mcp__chamberlain")
+"""The names under which Codex logs a call to Chamberlain's own tools."""
+
+
+def made_in_desktop(source: object, originator: object) -> bool:
+    """The two header fields of a chat that Codex Desktop itself opened."""
+    return source == "vscode" and originator == "Codex Desktop"
+
+
 def session_meta(path: Path) -> dict[str, object]:
     """Read only the session header. A rollout still being created has no header yet."""
     try:
@@ -137,7 +146,7 @@ def _item(row: dict[str, object], offset: int) -> ChatItem | None:
         if (
             kind == "item_completed"
             and completed.get("type") == "mcp_tool_call"
-            and completed.get("server") in ("chamberlain", "mcp__chamberlain")
+            and completed.get("server") in _OWN_SERVER
             and tool in ("card", "propose")
             and (cards := _owner_cards(tool, completed.get("result")))
         ):
@@ -253,8 +262,7 @@ def _native_automation_match(
     if (
         header.get("type") != "session_meta"
         or meta.get("id") != thread
-        or meta.get("source") != "vscode"
-        or meta.get("originator") != "Codex Desktop"
+        or not made_in_desktop(meta.get("source"), meta.get("originator"))
         or meta.get("thread_source") != "automation"
     ):
         return False
@@ -336,7 +344,7 @@ def _is_dispatch_start(payload: dict[str, object], thread: str, token: str, sess
     item = json_object(payload.get("item"))
     if (
         item.get("type") not in ("McpToolCall", "mcp_tool_call")
-        or item.get("server") not in ("chamberlain", "mcp__chamberlain")
+        or item.get("server") not in _OWN_SERVER
         or item.get("tool") != "start"
         or item.get("status") != "completed"
     ):

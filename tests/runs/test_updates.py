@@ -6,13 +6,13 @@ from typing import Any
 import pytest
 from runs_rig import Rig
 
+from chamberlain.runs.repo import update_tag
 from chamberlain.runs.updates import (
     check_for_update,
     git_tag_lister,
     newest_after,
     parse_installed,
     parse_tag,
-    recorded_update,
 )
 from chamberlain.wiring.app import run_tick
 
@@ -53,7 +53,7 @@ def test_tags_are_ordered_by_release_and_only_well_and_1_related_checks(
     assert check_for_update(rig.ctx, lambda: []) is None
     run_tick(rig.app)
     assert live(rig, "update.available") == []
-    assert recorded_update(rig.ctx) is None
+    assert update_tag(rig.ctx.db) is None
 
 
 def test_a_failing_lister_keeps_the_earlier_answer_and_and_1_related_checks(
@@ -96,5 +96,5 @@ def test_no_tick_checks_for_updates_unless_a_lister_is_given(rig: Rig) -> None:
     run_tick(rig.app)
     rig.clock.advance(hours=48)
     run_tick(rig.app)
-    assert recorded_update(rig.ctx) is None
+    assert update_tag(rig.ctx.db) is None
     assert rig.rows("SELECT * FROM system_state WHERE key = 'runs.update_checked_at'") == []

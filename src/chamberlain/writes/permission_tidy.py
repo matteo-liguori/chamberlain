@@ -3,6 +3,7 @@
 from typing import Any
 
 from chamberlain.app.context import Context
+from chamberlain.domain.actors import OWNER_ACTOR
 from chamberlain.domain.grants import GrantState
 from chamberlain.memory import repo as memory_repo
 from chamberlain.memory.cards import CardService
@@ -12,8 +13,6 @@ from chamberlain.store.db import transaction
 from chamberlain.writes import repo
 from chamberlain.writes.core import Engine
 from chamberlain.writes.tidy_kept import KEPT_KIND, kept_recently
-
-_VIEWER = "human:viewer"
 
 
 def suggest(ctx: Context, card: str, expected_version: int | None, grant_handle: str) -> CardView:
@@ -78,11 +77,11 @@ def decide(ctx: Context, action: str, *, remove: bool) -> None:
         if not grant.confirmed_standing or grant.state is not GrantState.ACTIVE:
             raise ChamberlainError(ErrorCode.GRANT_NOT_ACTIVE, "That permission has already ended.")
         if remove:
-            grants.revoke(grant.handle, actor=_VIEWER)  # also finishes the linked action
+            grants.revoke(grant.handle, actor=OWNER_ACTOR)  # also finishes the linked action
         else:
             CardService(ctx.db, ctx.clock).finish_action(action, None, "Owner kept the permission.")
             ctx.services.audit.append(
-                actor=_VIEWER,
+                actor=OWNER_ACTOR,
                 kind=KEPT_KIND,
                 subject=grant.handle,
                 summary="Owner kept a standing permission after a removal suggestion.",

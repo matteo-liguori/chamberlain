@@ -45,8 +45,6 @@ from chamberlain.schema.errors import ChamberlainError, ErrorCode
 _K = IntentKind
 DIALOG_ANSWERED: Final = "thunderbird_dialog_answered"
 """Thunderbird asked something on the composer and the add-on answered it at once (safe button)."""
-ALLOW_DUPLICATE_REF: Final = "_allow_duplicate"
-"""Reserved key in `refs`: the engine sets it to "1" when the grant allows a duplicate send (R3)."""
 DISPLAY_ONLY_REF: Final = "_display_only"
 """Reserved key in `refs`: leave a saved draft's composer open (R8) until the intent has a field."""
 

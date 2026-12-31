@@ -9,6 +9,7 @@ from chamberlain.domain.grants import GrantState, Requirement
 from chamberlain.domain.intents import IntentKind
 from chamberlain.domain.operations import OperationState
 from chamberlain.memory.cards import CardService
+from chamberlain.safety.approvals import activate
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.surface.viewer.app import ViewerApp
 from chamberlain.writes import repo
@@ -163,6 +164,19 @@ def test_forgetting_a_held_draft_closes_the_owner_action_waiting_on_it(rig: Writ
     action = owner_action(rig)
     proposal = held(rig, action)
     rig.ctx.services.writes.revoke_grant(proposal.grant.handle, actor="agent:x")
+    assert action_row(rig, action)["state"] == "done"
+
+
+@pytest.mark.parametrize("verb", ["decline", "revoke"])
+def test_ending_a_held_draft_in_the_permissions_window_closes_its_action(
+    rig: WriteRig, verb: str
+) -> None:
+    action = owner_action(rig)
+    grant = held(rig, action).grant
+    if verb == "revoke":  # confirmed, but the send has not gone
+        activate(rig.ctx, grant.handle)
+    app = ViewerApp(lambda: rig.engine().ctx, token=TOKEN, origin=ORIGIN, policy=rig.policy)
+    assert call(app, TOKEN, "POST", f"/api/grants/{grant.handle}/{verb}", {}).status == 200
     assert action_row(rig, action)["state"] == "done"
 
 

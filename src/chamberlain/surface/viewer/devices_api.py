@@ -15,13 +15,11 @@ device pairs once and keeps a device key (docs/safety.md, "The viewer gate"):
 Devices are added, listed and revoked from the PC viewer only.
 """
 
-import contextlib
 import hashlib
 import hmac
 import json
 import re
 import secrets
-import stat
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -30,6 +28,8 @@ from typing import Any, Final
 
 import segno
 
+from chamberlain.domain.actors import OWNER_ACTOR
+from chamberlain.files import atomic_write
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.surface.viewer.routes import Request
 
@@ -142,12 +142,8 @@ class Devices:
         """The new list, on disk first: a device revoked only in memory would be back after a
         restart."""
         assert self._path is not None
-        partial = self._path.with_name(FILE + ".tmp")
         try:
-            partial.write_text(json.dumps(devices, indent=1), encoding="utf-8")
-            with contextlib.suppress(OSError):
-                partial.chmod(stat.S_IRUSR | stat.S_IWUSR)
-            partial.replace(self._path)
+            atomic_write(self._path, json.dumps(devices, indent=1), private=True)
         except OSError as error:
             raise ChamberlainError(
                 ErrorCode.SOURCE_UNAVAILABLE,
@@ -166,9 +162,7 @@ def _read(path: Path) -> list[dict[str, str]]:
 
 
 def _audit(request: Request, kind: str, summary: str) -> None:
-    request.ctx.services.audit.append(
-        actor="human:viewer", kind=kind, subject=None, summary=summary
-    )
+    request.ctx.services.audit.append(actor=OWNER_ACTOR, kind=kind, subject=None, summary=summary)
 
 
 def _qr(link: str) -> dict[str, Any]:

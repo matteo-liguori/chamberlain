@@ -149,6 +149,12 @@ class OperationRow:
     redo_of: str | None = None
     """On a resend: the uncertain send it replaces (W-38)."""
 
+    @property
+    def holds_write(self) -> bool:
+        """It still stores the write it is for. A compacted one, or an old outside action, does
+        not."""
+        return self.intent_json is not None and self.kind is not IntentKind.OUTSIDE_ACTION
+
     def intent(self) -> WriteIntent:
         if self.intent_json is None:
             raise ChamberlainError(

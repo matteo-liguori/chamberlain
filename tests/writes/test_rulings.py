@@ -10,7 +10,7 @@ from hypothesis import strategies as st
 
 from chamberlain.domain.canonical import sha256_text
 from chamberlain.domain.grants import StandingScope
-from chamberlain.domain.intents import IntentKind, MailDraftSave, MailSend
+from chamberlain.domain.intents import ALLOW_DUPLICATE_REF, IntentKind, MailDraftSave, MailSend
 from chamberlain.domain.operations import (
     DispatchOutcome,
     DispatchResult,
@@ -27,7 +27,6 @@ from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.schema.tools import OpenRequest, OpenResponse
 from chamberlain.writes import repo
 from chamberlain.writes.core import (
-    ALLOW_DUPLICATE_REF,
     CALENDAR_SETTLE_ATTEMPTS,
     MAIL_SETTLE_ATTEMPTS,
     MAIL_SETTLE_WINDOW_SECONDS,

@@ -31,7 +31,7 @@ from chamberlain.surface.viewer import schedule_api
 from chamberlain.surface.viewer.chat_api import ChatAPI
 from chamberlain.wiring.app import build_app, run_tick
 from chamberlain.writes import repo as writes_repo
-from support.codex import RunningCodex
+from support.codex import RunningCodex, desktop_thread
 
 DAY = "2026-01-05"
 MORNING = ScheduleSpec("morning", PassKind.MAIL, "09:00", "UTC")
@@ -69,15 +69,7 @@ class LocalDays(DayChats):
         self.lookups.append((day, zone))
         if not self.found:
             return None
-        return Thread(
-            "1b7a82c0-cbf9-415d-8421-c411b1f45100",
-            ctx.data_root,
-            ctx.data_root / "rollout.jsonl",
-            ctx.clock.now(),
-            "vscode",
-            "Codex Desktop",
-            None,
-        )
+        return desktop_thread(ctx)
 
     def ensure(self, day: date, zone: ZoneInfo) -> Thread:
         if self.create_fails:

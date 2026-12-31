@@ -55,7 +55,8 @@ def code_folders() -> tuple[Path, ...]:
     return (Path(__file__).resolve().parent.parent, *((root,) if root else ()))
 
 
-def _inside(path: Path, folder: Path) -> bool:
+def inside(path: Path, folder: Path) -> bool:
+    """`path` is `folder` or lies in it, links followed."""
     child = os.path.normcase(os.path.realpath(path))
     top = os.path.normcase(os.path.realpath(folder))
     try:
@@ -70,7 +71,7 @@ def refuse_inside_checkout(
     """Return the data root, or raise `config.invalid` when it is inside the code checkout."""
     path = Path(data_root)
     for folder in code_folders() if folders is None else folders:
-        if _inside(path, folder):
+        if inside(path, folder):
             raise ChamberlainError(
                 ErrorCode.CONFIG_INVALID,
                 f"The data folder {path} is inside the code folder {folder}. Private mail and "

@@ -187,6 +187,10 @@ def build_package(bridge_dir: Path, *, node: str | None = None) -> Path:
     return package
 
 
+def launcher_path(bridge_dir: Path) -> Path:
+    return bridge_dir / ("native-host.cmd" if sys.platform == "win32" else "native-host")
+
+
 def write_launcher(bridge_dir: Path, python: Path) -> Path:
     """The private script Thunderbird starts as the native host."""
     for value in (str(bridge_dir), str(python)):
@@ -196,13 +200,12 @@ def write_launcher(bridge_dir: Path, python: Path) -> Path:
                 "Paths with command-shell characters cannot be used by the launcher.",
             )
     module = "chamberlain.connectors.thunderbird.native_host"
+    launcher = launcher_path(bridge_dir)
     if sys.platform == "win32":
-        launcher = bridge_dir / "native-host.cmd"
         launcher.write_text(
             f'@echo off\r\n"{python}" -m {module} "{bridge_dir}"\r\n', encoding="utf-8", newline=""
         )
     else:
-        launcher = bridge_dir / "native-host"
         launcher.write_text(
             f"#!/bin/sh\nexec {shlex.quote(str(python))} -m {module} "
             f"{shlex.quote(str(bridge_dir))}\n",

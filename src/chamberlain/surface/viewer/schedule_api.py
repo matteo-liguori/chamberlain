@@ -98,12 +98,10 @@ class ManualPasses:
 
 def _busy(ctx: Context) -> str | None:
     attempt = dispatch_repo.pending(ctx.db)
-    if attempt is not None:
-        run = repo.get_run(ctx.db, attempt.run)
-        if run is not None and policy.valid_start(ctx, run, attempt):
-            if attempt.state == "uncertain":
-                return f"{dispatch.may_be_queued(ctx)}."
-            return f"A scheduled pass is queued in {agent_name(ctx.agent)}."
+    if attempt is not None and policy.can_start(ctx, attempt):
+        if attempt.state == "uncertain":
+            return f"{dispatch.may_be_queued(ctx)}."
+        return f"A scheduled pass is queued in {agent_name(ctx.agent)}."
     if scheduled_pass_in_progress(ctx.db):
         return "A scheduled pass is running."
     return None

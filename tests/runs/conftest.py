@@ -23,7 +23,7 @@ from support.wired import closed_after
 @pytest.fixture(autouse=True)
 def utc_guard(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
-        sessions, "_local_day", lambda moment, zone=None: moment.astimezone(zone or UTC).date()
+        sessions, "local_date", lambda moment, zone=None: moment.astimezone(zone or UTC).date()
     )
 
 

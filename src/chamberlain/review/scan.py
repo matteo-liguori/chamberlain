@@ -14,6 +14,7 @@ from datetime import datetime
 from pathlib import Path
 
 from chamberlain.app.context import Context
+from chamberlain.dataroot import inside
 from chamberlain.review import repo, rounds, transcripts
 from chamberlain.review.homes import AgentHomes
 from chamberlain.review.transcripts import CLAUDE, CODEX
@@ -43,14 +44,6 @@ class ReviewSettings:
     homes: AgentHomes
     checkout: Path | None
     rule: rounds.RoundRule = field(default_factory=rounds.RoundRule)
-
-
-def _same_or_inside(cwd: str, root: Path | None) -> bool:
-    if root is None:
-        return False
-    child = os.path.normcase(os.path.realpath(cwd))
-    parent = os.path.normcase(os.path.realpath(root))
-    return child == parent or child.startswith(parent + os.sep)
 
 
 def transcript_files(homes: AgentHomes) -> list[tuple[str, Path]]:
@@ -114,7 +107,7 @@ def _scan_file(
         _add(counts, read.calls, now)
         return repo.FileRow(pos + read.consumed, size, True), spent
     head = transcripts.read_region(agent, _bytes(path, 0, min(size, HEAD_BYTES)), want_calls=False)
-    if head.cwd and _same_or_inside(head.cwd, settings.checkout):
+    if head.cwd and settings.checkout and inside(Path(head.cwd), settings.checkout):
         read = transcripts.read_region(agent, region)
         _add(counts, read.calls, now)
         return repo.FileRow(pos + read.consumed, size, True), spent

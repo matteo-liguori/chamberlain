@@ -31,6 +31,7 @@ from chamberlain.app.context import Context
 from chamberlain.domain.canonical import sha256_bytes
 from chamberlain.domain.handles import HandleKind
 from chamberlain.domain.mail import Address, FolderRole, MailQuery, Message
+from chamberlain.domain.text import safe_name
 from chamberlain.limits import EXPORT_MAX_BYTES
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
@@ -44,7 +45,6 @@ _QUOTE_INTRO: Final = re.compile(
 _OUTLOOK_HEADER: Final = re.compile(
     r"^(-{2,}\s*original message\s*-{2,}|from:\s.+)$", re.IGNORECASE
 )
-_FILENAME_UNSAFE: Final = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 
 
 @dataclass(frozen=True)
@@ -157,11 +157,6 @@ def _people_line(addresses: Sequence[Address]) -> str:
     return ", ".join(_person(a) for a in addresses)
 
 
-def _safe_name(name: str) -> str:
-    cleaned = _FILENAME_UNSAFE.sub("_", name).strip(" .")
-    return cleaned[:120] or "attachment"
-
-
 def _when(moment: datetime, zone: tzinfo | None) -> str:
     return moment.astimezone(zone).strftime("%a %d %b %Y, %H:%M")
 
@@ -187,7 +182,7 @@ class _Attachments:
                 fix="Export fewer messages at a time.",
             )
         tag = f"A{len(self.tags) + 1:03d}"
-        member = f"attachments/{tag} - {_safe_name(name)}"
+        member = f"attachments/{tag} - {safe_name(name) or 'attachment'}"
         self._archive.writestr(member, data, compress_type=zipfile.ZIP_DEFLATED)
         label = f"[{tag}] {name} ({_size(len(data))}) -> {member}"
         self.tags[digest] = label
@@ -243,7 +238,7 @@ def export_thread(
     folder = ctx.data_root / EXPORTS_DIR
     folder.mkdir(parents=True, exist_ok=True)
     stamp = ctx.clock.now().strftime("%Y%m%d-%H%M%S")
-    path = folder / f"{stamp} {_safe_name(heading)[:80]}.zip"
+    path = folder / f"{stamp} {safe_name(heading, 80) or 'conversation'}.zip"
     staging = path.with_suffix(".zip.part")
     try:
         with zipfile.ZipFile(staging, "w", zipfile.ZIP_DEFLATED) as archive:

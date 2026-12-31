@@ -36,11 +36,9 @@ from chamberlain.store.db import (
 
 _FOLDER_COLUMNS = "folder_id, name, role, synced_at, attempted_at, failure, catchup_from"
 _ROTATION_OF = "kind = 'card.rotation_due' AND subject = ?"
-_ROTATION_WAITING = f"{_ROTATION_OF} AND state IN ('new', 'delivered')"
-_UNSEEN = (
-    "FROM events WHERE state IN ('new', 'delivered') "
-    "AND (delivered_to IS NULL OR delivered_to <> ?)"
-)
+_LIVE = "state IN ('new', 'delivered')"
+_ROTATION_WAITING = f"{_ROTATION_OF} AND {_LIVE}"
+_UNSEEN = f"FROM events WHERE {_LIVE} AND (delivered_to IS NULL OR delivered_to <> ?)"
 """Live events a session has not been shown."""
 _PENDING_OF_SOURCE = "source_id = ? AND sent = ? AND triaged = 0 AND deferred = 0"
 _EVENT_COLUMNS = (
@@ -223,7 +221,7 @@ def record_stage_offers(
 def stage_undecided(db: sqlite3.Connection, session: str, number: int) -> list[EventRow]:
     """Events offered under this stage that the agent has not marked handled."""
     rows = db.execute(
-        f"SELECT {_EVENT_COLUMNS} FROM events WHERE state IN ('new', 'delivered') "
+        f"SELECT {_EVENT_COLUMNS} FROM events WHERE {_LIVE} "
         "AND handle IN (SELECT scope_key FROM guidance_deliveries "
         "WHERE session = ? AND rule_id = ? AND version = ?) "
         "ORDER BY priority DESC, detected_at, dedupe_key",
@@ -275,7 +273,7 @@ def owner_answers(db: sqlite3.Connection, after: str) -> list[str]:
 
 
 def live_events(db: sqlite3.Connection) -> list[EventRow]:
-    rows = db.execute(f"SELECT {_EVENT_COLUMNS} FROM events WHERE state IN ('new', 'delivered')")
+    rows = db.execute(f"SELECT {_EVENT_COLUMNS} FROM events WHERE {_LIVE}")
     return [_event(r) for r in rows]
 
 
@@ -304,8 +302,7 @@ def events_by_subject(db: sqlite3.Connection, subjects: list[str]) -> list[Event
         return []
     marks = placeholders(subjects)
     rows = db.execute(
-        f"SELECT {_EVENT_COLUMNS} FROM events WHERE state IN ('new', 'delivered') "
-        f"AND subject IN ({marks})",
+        f"SELECT {_EVENT_COLUMNS} FROM events WHERE {_LIVE} AND subject IN ({marks})",
         subjects,
     )
     return [_event(r) for r in rows]
@@ -346,8 +343,7 @@ def refresh_event(db: sqlite3.Connection, handle: str, draft: EventDraft) -> Non
 
 def expire_event(db: sqlite3.Connection, handle: str, now: str) -> None:
     db.execute(
-        "UPDATE events SET state = 'expired', closed_at = ? WHERE handle = ? "
-        "AND state IN ('new', 'delivered')",
+        f"UPDATE events SET state = 'expired', closed_at = ? WHERE handle = ? AND {_LIVE}",
         (now, handle),
     )
 
@@ -388,7 +384,7 @@ def expire_label_events(db: sqlite3.Connection, identity: str, now: str) -> None
     """An event that has its category no longer needs one (its key ends in its identity)."""
     db.execute(
         "UPDATE events SET state = 'expired', closed_at = ? WHERE kind = 'calendar.label_needed' "
-        "AND dedupe_key LIKE ? AND state IN ('new', 'delivered')",
+        f"AND dedupe_key LIKE ? AND {_LIVE}",
         (now, f"%:{identity}"),
     )
 
@@ -399,8 +395,7 @@ def delete_event(db: sqlite3.Connection, handle: str) -> None:
 
 def mark_handled(db: sqlite3.Connection, handle: str, now: str) -> None:
     db.execute(
-        "UPDATE events SET state = 'handled', closed_at = ? WHERE handle = ? "
-        "AND state IN ('new', 'delivered')",
+        f"UPDATE events SET state = 'handled', closed_at = ? WHERE handle = ? AND {_LIVE}",
         (now, handle),
     )
 
@@ -408,7 +403,7 @@ def mark_handled(db: sqlite3.Connection, handle: str, now: str) -> None:
 def mark_delivered(db: sqlite3.Connection, handle: str, session: str, now: str) -> None:
     db.execute(
         "UPDATE events SET state = 'delivered', delivered_at = ?, delivered_to = ? "
-        "WHERE handle = ? AND state IN ('new', 'delivered')",
+        f"WHERE handle = ? AND {_LIVE}",
         (now, session, handle),
     )
 
@@ -678,7 +673,7 @@ def stamp_delivered(
         "UPDATE mail_seen SET delivered_event = ?, delivered_session = ? "
         f"WHERE {_PENDING_OF_SOURCE} "
         "AND (delivered_event IS NULL OR delivered_event = ? OR delivered_event NOT IN "
-        "(SELECT handle FROM events WHERE state IN ('new', 'delivered')))",
+        f"(SELECT handle FROM events WHERE {_LIVE}))",
         (event, session, source, int(sent), event),
     )
 
@@ -706,7 +701,7 @@ def reoffer_shown_mail(db: sqlite3.Connection, session: str) -> None:
     )
     db.execute(
         "UPDATE events SET delivered_to = NULL WHERE kind = 'mail.new_unmatched' "
-        "AND delivered_to = ? AND state IN ('new', 'delivered')",
+        f"AND delivered_to = ? AND {_LIVE}",
         (session,),
     )
 
@@ -755,12 +750,18 @@ def pending_mail_keys(
 
 
 def save_mail_decision(
-    db: sqlite3.Connection, seq: int, disposition: str, now: str, session: str
+    db: sqlite3.Connection,
+    seq: int,
+    disposition: str,
+    now: str,
+    session: str,
+    *,
+    undecided_only: bool = False,
 ) -> None:
     db.execute(
         "UPDATE mail_seen SET triaged = 1, deferred = 0, disposition = ?, decided_at = ?, "
-        "decided_session = ? WHERE seq = ? AND disposition IS NOT ?",
-        (disposition, now, session, seq, disposition),
+        "decided_session = ? WHERE seq = ? AND disposition IS NOT ? AND (triaged = 0 OR NOT ?)",
+        (disposition, now, session, seq, disposition, undecided_only),
     )
 
 

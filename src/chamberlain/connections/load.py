@@ -13,7 +13,6 @@ from codecs import BOM_UTF8
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, cast
-from uuid import uuid4
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
@@ -56,10 +55,6 @@ def _unreadable(error: Exception) -> ChamberlainError:
 
 def _not_a_mapping() -> ChamberlainError:
     return _invalid("The connection profile must be a mapping.")
-
-
-def _no_room_for_the_source() -> ChamberlainError:
-    return _invalid("The source could not be added to this YAML layout.")
 
 
 def parse_connections(raw: object) -> Connections:
@@ -112,32 +107,55 @@ def yaml_member(mapping: MappingNode, name: str) -> MappingNode | None:
     return None
 
 
-def _with_setting(text: str, section: str, name: str, value: str) -> str:
-    """Set `section.name` by node position, so the owner's comments and layout stay."""
+def _last_end(node: Node) -> int:
+    """Where a node's own text ends, without the blank lines and comments after it."""
+    if isinstance(node, MappingNode) and node.value and not node.flow_style:
+        return _last_end(node.value[-1][1])
+    if isinstance(node, SequenceNode) and node.value and not node.flow_style:
+        return _last_end(node.value[-1])
+    return node.end_mark.index
+
+
+def _with_entries(text: str, section: str, entries: Mapping[str, str], refused: str) -> str:
+    """Set entries (name to YAML value) of a section by node position, so the owner's comments
+    and layout stay. `refused` is said of a layout with no safe place for a new one."""
     top = yaml.compose(text, Loader=yaml.SafeLoader)  # pyright: ignore[reportUnknownMemberType]
     newline = "\r\n" if "\r\n" in text else "\n"
+    lines = {
+        name: f"{name if name.isidentifier() else json.dumps(name)}: {value}"
+        for name, value in entries.items()
+    }
+    whole = f"{section}:{newline}" + "".join(f"  {line}{newline}" for line in lines.values())
     if top is None:
-        return f"version: 1{newline}{section}:{newline}  {name}: {value}{newline}"
+        return f"version: 1{newline}{whole}"
     if not isinstance(top, MappingNode):
         raise _not_a_mapping()
     found = yaml_member(top, section)
     if found is None:
         gap = "" if text.endswith(("\n", "\r")) or not text else newline
-        return f"{text}{gap}{section}:{newline}  {name}: {value}{newline}"
-    for key, node in reversed(found.value):
-        if isinstance(key, ScalarNode) and key.value == name:
-            return text[: node.start_mark.index] + value + text[node.end_mark.index :]
-    unsupported = f"The {name} could not be set in this YAML layout."
-    if found.flow_style:
+        return f"{text}{gap}{whole}"
+    old = {key.value: value for key, value in found.value if isinstance(key, ScalarNode)}
+    edits = [
+        (old[name].start_mark.index, _last_end(old[name]), value)
+        for name, value in entries.items()
+        if name in old
+    ]
+    fresh = [line for name, line in lines.items() if name not in old]
+    if fresh and found.flow_style:
         start = text.index("{", found.start_mark.index, found.end_mark.index) + 1
-        return text[:start] + f"{name}: {value}" + (", " if found.value else "") + text[start:]
-    if not found.value:
-        raise _invalid(unsupported)
-    mark = found.value[0][0].start_mark
-    start = mark.index - mark.column
-    if text[start : mark.index].strip():
-        raise _invalid(unsupported)
-    return text[:start] + " " * mark.column + f"{name}: {value}" + newline + text[start:]
+        edits.append((start, start, ", ".join(fresh) + (", " if found.value else "")))
+    elif fresh:
+        if not found.value:
+            raise _invalid(refused)
+        mark = found.value[0][0].start_mark
+        start = mark.index - mark.column
+        if text[start : mark.index].strip():
+            raise _invalid(refused)
+        pad = " " * mark.column
+        edits.append((start, start, "".join(f"{pad}{line}{newline}" for line in fresh)))
+    for start, end, replacement in sorted(edits, reverse=True):
+        text = text[:start] + replacement + text[end:]
+    return text
 
 
 def replace_profile(path: Path, before: bytes, changed: str) -> None:
@@ -172,21 +190,33 @@ def read_profile_bytes(path: Path, *, missing_ok: bool) -> tuple[bytes, str]:
         raise _unreadable(error) from None
 
 
-def set_agent(data_root: Path, agent: str) -> bool:
-    """Choose `tick.agent` in the profile. True when the file changed."""
+def _set(data_root: Path, section: str, choices: Mapping[str, str]) -> Path | None:
+    """Set values in one section of the profile and nothing else. All are checked before any is
+    written; a value the model refuses is `config.invalid` and the file stays as it was. The
+    profile's path after a change."""
     refuse_inside_checkout(data_root)
     path = profile_path(data_root)
     before, text = read_profile_bytes(path, missing_ok=True)
-    current = _parse_profile(text)
-    if current.tick.agent == agent:
-        return False
-    changed = _with_setting(text, "tick", "agent", agent)
-    expected = to_document(current)
-    expected.setdefault("tick", {})["agent"] = agent
-    if _parse_profile(changed) != parse_connections(expected):
-        raise _invalid("Setting the agent would also change other settings.")
+    document = to_document(_parse_profile(text))
+    now = document.setdefault(section, {})
+    changes = {name: value for name, value in choices.items() if now.get(name) != value}
+    now.update(changes)
+    wanted = parse_connections(document)
+    if not changes:
+        return None
+    named = " and ".join(changes)
+    changed = _with_entries(
+        text, section, changes, f"The {named} could not be set in this YAML layout."
+    )
+    if _parse_profile(changed) != wanted:
+        raise _invalid(f"Setting the {named} would also change other settings.")
     replace_profile(path, before, changed)
-    return True
+    return path
+
+
+def set_agent(data_root: Path, agent: str) -> bool:
+    """Choose `tick.agent` in the profile. True when the file changed."""
+    return _set(data_root, "tick", {"agent": agent}) is not None
 
 
 VIEWER_PREFERENCES = ("voice", "theme", "reading_speed", "read_aloud")
@@ -195,78 +225,11 @@ VIEWER_PREFERENCES = ("voice", "theme", "reading_speed", "read_aloud")
 
 def set_viewer_preferences(data_root: Path, choices: Mapping[str, str]) -> Path | None:
     """Choose among `VIEWER_PREFERENCES`: the one write path for what the viewer remembers
-    for the owner. All the choices are checked before any is written; a name or value the model
-    refuses is `config.invalid` and the file stays as it was. Return the profile's path after a
-    change."""
-    refuse_inside_checkout(data_root)
+    for the owner. Return the profile's path after a change."""
     unknown = sorted(set(choices) - set(VIEWER_PREFERENCES))
     if unknown:
         raise _invalid(f"{unknown[0]} is not a viewer preference.", field=f"viewer.{unknown[0]}")
-    path = profile_path(data_root)
-    before, text = read_profile_bytes(path, missing_ok=True)
-    current = _parse_profile(text)
-    expected = to_document(current)
-    expected.setdefault("viewer", {}).update(choices)
-    wanted = parse_connections(expected)
-    changed = text
-    for name, value in choices.items():
-        if getattr(current.viewer, name) != value:
-            changed = _with_setting(changed, "viewer", name, value)
-    if changed == text:
-        return None
-    if _parse_profile(changed) != wanted:
-        raise _invalid("Setting the viewer preferences would also change other settings.")
-    replace_profile(path, before, changed)
-    return path
-
-
-def _last_end(node: Node) -> int:
-    """Where a node's own text ends, without the blank lines and comments after it."""
-    if isinstance(node, MappingNode) and node.value and not node.flow_style:
-        return _last_end(node.value[-1][1])
-    if isinstance(node, SequenceNode) and node.value and not node.flow_style:
-        return _last_end(node.value[-1])
-    return node.end_mark.index
-
-
-def _with_sources(text: str, entries: dict[str, dict[str, Any]]) -> str:
-    """Set source entries by node position, so the owner's comments and layout stay."""
-    top = yaml.compose(text, Loader=yaml.SafeLoader)  # pyright: ignore[reportUnknownMemberType]
-    newline = "\r\n" if "\r\n" in text else "\n"
-    lines = {name: f"{json.dumps(name)}: {json.dumps(entry)}" for name, entry in entries.items()}
-    if top is None:
-        body = "".join(f"  {line}{newline}" for line in lines.values())
-        return f"version: 1{newline}sources:{newline}{body}"
-    if not isinstance(top, MappingNode):
-        raise _not_a_mapping()
-    sources = yaml_member(top, "sources")
-    if sources is None:
-        gap = "" if text.endswith(("\n", "\r")) or not text else newline
-        body = "".join(f"  {line}{newline}" for line in lines.values())
-        return f"{text}{gap}sources:{newline}{body}"
-    edits: list[tuple[int, int, str]] = []
-    fresh: list[str] = []
-    old = {key.value: value for key, value in sources.value if isinstance(key, ScalarNode)}
-    for name, entry in entries.items():
-        if name in old:
-            edits.append((old[name].start_mark.index, _last_end(old[name]), json.dumps(entry)))
-        else:
-            fresh.append(lines[name])
-    if fresh and sources.flow_style:
-        start = text.index("{", sources.start_mark.index, sources.end_mark.index) + 1
-        edits.append((start, start, ", ".join(fresh) + (", " if sources.value else "")))
-    elif fresh:
-        if not sources.value:
-            raise _no_room_for_the_source()
-        mark = sources.value[0][0].start_mark
-        start = mark.index - mark.column
-        if text[start : mark.index].strip():
-            raise _no_room_for_the_source()
-        pad = " " * mark.column
-        edits.append((start, start, "".join(f"{pad}{line}{newline}" for line in fresh)))
-    for start, end, replacement in sorted(edits, reverse=True):
-        text = text[:start] + replacement + text[end:]
-    return text
+    return _set(data_root, "viewer", choices)
 
 
 def add_sources(data_root: Path, entries: dict[str, dict[str, Any]]) -> bool:
@@ -280,11 +243,10 @@ def write_sources(path: Path, entries: dict[str, dict[str, Any]]) -> bool:
     The owner's comments and layout stay.
     """
     refuse_inside_checkout(path)
+    before, text = read_profile_bytes(path, missing_ok=True)
     try:
-        before = path.read_bytes() if path.is_file() else b""
-        text = before.decode("utf-8-sig")
         loaded: Any = yaml.safe_load(text)
-    except (OSError, UnicodeDecodeError, yaml.YAMLError) as error:
+    except yaml.YAMLError as error:
         raise _unreadable(error) from None
     if loaded is not None and not isinstance(loaded, dict):
         raise _not_a_mapping()
@@ -296,7 +258,12 @@ def write_sources(path: Path, entries: dict[str, dict[str, Any]]) -> bool:
     wanted = {name: entry for name, entry in entries.items() if existing.get(name) != entry}
     if not wanted:
         return False
-    changed = _with_sources(text, wanted)
+    changed = _with_entries(
+        text,
+        "sources",
+        {name: json.dumps(entry) for name, entry in wanted.items()},
+        "The source could not be added to this YAML layout.",
+    )
     expected = dict(document)
     expected["sources"] = {**existing, **wanted}
     if not document:
@@ -320,11 +287,3 @@ def dump_connections(connections: Connections) -> str:
     return yaml.safe_dump(  # pyright: ignore[reportUnknownMemberType]
         to_document(connections), sort_keys=True, allow_unicode=True
     )
-
-
-def atomic_write(path: Path, text: str, *, newline: str | None = None) -> None:
-    """Write `text` beside `path`, then rename it into place."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    pending = path.with_name(f"{path.name}.{uuid4().hex}.tmp")
-    pending.write_text(text, encoding="utf-8", newline=newline)
-    os.replace(pending, path)

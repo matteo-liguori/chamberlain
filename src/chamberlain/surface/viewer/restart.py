@@ -16,7 +16,7 @@ from threading import Lock, Thread
 from typing import Final, Literal
 
 from chamberlain import codeprint
-from chamberlain.procflags import NO_WINDOW
+from chamberlain.procflags import NO_WINDOW, windowless_python
 from chamberlain.surface.viewer import presence
 
 log = logging.getLogger("chamberlain.viewer.restart")
@@ -66,7 +66,7 @@ class Activity:
 def preflight(command: list[str] | None = None, *, timeout: float = PREFLIGHT_SECONDS) -> bool:
     """True when the code on disk imports and starts in a fresh process, within `timeout`."""
     command = command or [
-        presence.window_python(),
+        str(windowless_python()),
         "-c",
         "import chamberlain.surface.cli as c, chamberlain.surface.viewer.server; c._parser()",
     ]

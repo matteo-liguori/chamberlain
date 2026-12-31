@@ -52,7 +52,6 @@ from chamberlain.writes.render import (
 )
 
 log = logging.getLogger("chamberlain.writes")
-ALLOW_DUPLICATE_REF: Final = "_allow_duplicate"
 
 
 @dataclass(frozen=True)

@@ -43,6 +43,7 @@ from chamberlain.connectors.thunderbird.protocol import (
 )
 from chamberlain.dataroot import refuse_inside_checkout
 from chamberlain.domain.testmark import MARKER
+from chamberlain.files import atomic_write
 from chamberlain.procflags import NO_WINDOW
 from chamberlain.schema.base import Model
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
@@ -161,10 +162,10 @@ def _restrict_to_user(path: Path) -> None:
 def write_runtime(bridge_dir: Path, *, port: int, token: str, pid: int) -> Path:
     """Publish how to reach the host; replaced atomically."""
     target = bridge_dir / RUNTIME_FILE
-    pending = bridge_dir / f"runtime-{secrets.token_hex(6)}.json"
-    body = json.dumps({"pid": pid, "port": port, "token": token, "protocol": PROTOCOL_VERSION})
-    pending.write_text(body, encoding="utf-8")
-    pending.replace(target)
+    atomic_write(
+        target,
+        json.dumps({"pid": pid, "port": port, "token": token, "protocol": PROTOCOL_VERSION}),
+    )
     return target
 
 

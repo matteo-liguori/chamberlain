@@ -10,6 +10,7 @@ import sqlite3
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 
+from chamberlain.domain.operations import TERMINAL_STATES
 from chamberlain.store.db import (
     chunked,
     exists,
@@ -32,10 +33,9 @@ REF_CHUNK = 500
 # --- liveness of owners, read from the owning tracks' tables (M-4, M-5) -------
 
 LIVE_ACTION = "SELECT handle FROM actions WHERE state = 'open'"
+_SETTLED = "(" + ", ".join(f"'{state}'" for state in sorted(TERMINAL_STATES)) + ")"
 LIVE_OPERATION = (
-    "SELECT handle FROM operations WHERE "
-    "state NOT IN ('confirmed', 'failed_clean', 'cancelled', 'abandoned', 'superseded', "
-    "'agent_reported') "
+    f"SELECT handle FROM operations WHERE state NOT IN {_SETTLED} "
     "OR COALESCE(settled_at, updated_at) > :grace_edge"
 )
 LIVE_GRANT = "SELECT handle FROM grants WHERE state IN ('proposed', 'active')"
@@ -1117,8 +1117,7 @@ def delete_stale_refs(db: sqlite3.Connection, edge: str) -> int:
         "AND handle NOT IN (SELECT ref FROM card_links) "
         "AND handle NOT IN (SELECT ref FROM evidence WHERE ref IS NOT NULL) "
         "AND NOT EXISTS (SELECT 1 FROM operations o WHERE o.refs_json LIKE '%' || refs.handle "
-        "|| '%' AND o.state NOT IN ('confirmed', 'failed_clean', 'cancelled', 'abandoned', "
-        "'superseded', 'agent_reported'))",
+        f"|| '%' AND o.state NOT IN {_SETTLED})",
         (edge,),
     ).rowcount
 

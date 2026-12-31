@@ -18,6 +18,7 @@ from chamberlain import __version__
 from chamberlain.app.context import Context
 from chamberlain.domain.timefmt import parse, ts
 from chamberlain.procflags import NO_WINDOW
+from chamberlain.runs.repo import update_tag
 from chamberlain.runs.tuning import TAG_PREFIX, UPDATE_CHECK_EVERY, UPDATE_RETRY_AFTER
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import transaction
@@ -142,7 +143,7 @@ def check_for_update(
     """
     now = ctx.clock.now()
     if not _due(ctx, now, force):
-        return recorded_update(ctx)
+        return update_tag(ctx.db)
     try:
         tag = newest_after(lister(), installed)
     except (OSError, subprocess.SubprocessError, ChamberlainError):
@@ -150,16 +151,11 @@ def check_for_update(
         with transaction(ctx.db):
             retry = ts(now - UPDATE_CHECK_EVERY + UPDATE_RETRY_AFTER)
             set_state(ctx.db, ctx.clock, UPDATE_CHECKED_KEY, retry)
-        return recorded_update(ctx)
+        return update_tag(ctx.db)
     with transaction(ctx.db):
         set_state(ctx.db, ctx.clock, "runs.update_tag", tag or "")
         set_state(ctx.db, ctx.clock, UPDATE_CHECKED_KEY, stamp(ctx.clock))
     return tag
-
-
-def recorded_update(ctx: Context) -> str | None:
-    value = get_state(ctx.db, "runs.update_tag")
-    return value or None
 
 
 def tick_step(lister: TagLister, installed: str = __version__) -> Callable[[Context], None]:

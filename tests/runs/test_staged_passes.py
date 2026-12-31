@@ -26,7 +26,7 @@ from chamberlain.surface.agent.codex import Thread
 from chamberlain.surface.agent.days import DayChats
 from chamberlain.wiring.app import run_tick
 from chamberlain_dev.fakes import FakeProvider
-from support.codex import RunningCodex
+from support.codex import RunningCodex, desktop_thread
 from support.wired import Wired, call_json
 
 MAIL = "mail:test"
@@ -53,15 +53,7 @@ class Days(DayChats):
         super().__init__(checkout, adapter)
 
     def resolve(self, ctx: Context, day: date, zone: ZoneInfo) -> Thread | None:
-        return Thread(
-            "1b7a82c0-cbf9-415d-8421-c411b1f45100",
-            ctx.data_root,
-            ctx.data_root / "rollout.jsonl",
-            ctx.clock.now(),
-            "vscode",
-            "Codex Desktop",
-            None,
-        )
+        return desktop_thread(ctx)
 
 
 class World:

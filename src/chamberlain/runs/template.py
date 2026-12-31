@@ -32,11 +32,14 @@ def parse_template(text: str) -> ReportGuide:
         raise ValueError(str(error).splitlines()[0][:160]) from error
 
 
+def shipped_text() -> str:
+    return resources.files("chamberlain.runs").joinpath("report_default.yaml").read_text("utf-8")
+
+
 @cache
 def default_template() -> ReportGuide:
     """The packaged guide, read once: the model is frozen, so callers share it."""
-    text = resources.files("chamberlain.runs").joinpath("report_default.yaml").read_text("utf-8")
-    return parse_template(text)
+    return parse_template(shipped_text())
 
 
 def load_template(data_root: Path) -> tuple[ReportGuide, str | None]:

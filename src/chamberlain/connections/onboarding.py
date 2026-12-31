@@ -1,7 +1,5 @@
 """Persist setup choices and derive progress from the existing installation."""
 
-import sys
-import tempfile
 import zipfile
 from collections.abc import Sequence
 from contextlib import suppress
@@ -28,8 +26,9 @@ from chamberlain.connectors.calendar_support.secrets import SecretStore, default
 from chamberlain.connectors.google_calendar import auth
 from chamberlain.connectors.thunderbird.client import BridgeClient, RuntimeConnector
 from chamberlain.connectors.thunderbird.native_host import RUNTIME_FILE
-from chamberlain.connectors.thunderbird.setup import addon_version
+from chamberlain.connectors.thunderbird.setup import addon_version, launcher_path
 from chamberlain.dataroot import refuse_inside_checkout
+from chamberlain.files import atomic_write
 from chamberlain.schema.base import Model
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
@@ -102,11 +101,7 @@ def setup_select(
     try:
         if path.is_file() and path.read_bytes() == body.encode("utf-8"):
             return selected
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=path.parent) as staging:
-            pending = Path(staging) / path.name
-            pending.write_bytes(body.encode("utf-8"))
-            pending.replace(path)
+        atomic_write(path, body, newline="\n")
     except OSError:
         raise ChamberlainError(
             ErrorCode.CONFIG_INVALID,
@@ -152,7 +147,7 @@ def _thunderbird(root: Path, profile: Connections, progress: _Progress) -> None:
     bridge = bridge_directory(profile, root)
     current = addon_version()
     package = bridge / f"chamberlain-bridge-{current}.xpi"
-    launcher = bridge / ("native-host.cmd" if sys.platform == "win32" else "native-host")
+    launcher = launcher_path(bridge)
     running_version: str | None = None
     if (bridge / RUNTIME_FILE).is_file():
         with suppress(ChamberlainError):

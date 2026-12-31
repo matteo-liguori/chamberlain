@@ -35,6 +35,7 @@ from urllib.parse import parse_qs
 from chamberlain import codeprint
 from chamberlain.app.context import Context
 from chamberlain.dataroot import checkout_root
+from chamberlain.domain.actors import OWNER_ACTOR
 from chamberlain.domain.canonical import sha256_text
 from chamberlain.runs.notifications import pending_owner_passes
 from chamberlain.schema.errors import ChamberlainError, ErrorCategory, ErrorCode
@@ -77,6 +78,7 @@ from chamberlain.surface.viewer.routes import (
     MESSAGE,
     Request,
     Route,
+    body_length,
     find,
     route,
 )
@@ -333,7 +335,7 @@ class ViewerApp:
             path = str(environ.get("PATH_INFO", ""))
             if request.device is not None and method == "POST" and path not in _NOT_AUDITED:
                 request.ctx.services.audit.append(
-                    actor="human:viewer",
+                    actor=OWNER_ACTOR,
                     kind="viewer.device_request",
                     subject=None,
                     summary=f"From the device {request.device}: POST {path}.",
@@ -347,9 +349,7 @@ class ViewerApp:
 
     @staticmethod
     def _body(environ: Mapping[str, Any], maximum: int = MAX_BODY) -> bytes:
-        length = int(environ.get("CONTENT_LENGTH") or 0)
-        if length > maximum:
-            raise ChamberlainError(ErrorCode.REQUEST_TOO_LARGE, "Request too large.")
+        length = body_length(environ, maximum, "Request too large.")
         return environ["wsgi.input"].read(length) if length else b""
 
     # --- handlers that need the viewer's own state ------------------------------------
@@ -408,7 +408,7 @@ class ViewerApp:
         return self._dictation.download()
 
     def _dictation_transcribe(self, request: Request) -> dict[str, Any]:
-        length = dictation_api.body_length(request.environ)
+        length = dictation_api.wav_length(request.environ)
         return self._dictation.transcribe(request.environ["wsgi.input"].read(length))
 
     # --- WSGI -------------------------------------------------------------------------

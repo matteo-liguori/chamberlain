@@ -9,7 +9,6 @@ Only the JSON Schema subset Pydantic emits for these models is handled.
 import argparse
 import json
 import sys
-import tempfile
 from pathlib import Path
 from typing import Final
 
@@ -18,6 +17,7 @@ from pydantic.json_schema import models_json_schema
 
 from chamberlain.connectors.thunderbird import frames, protocol
 from chamberlain.connectors.thunderbird.native_host import Deadlines
+from chamberlain.files import atomic_write
 from chamberlain.schema.base import Model
 
 _JSON_VALUE: Final = (
@@ -147,12 +147,7 @@ def render() -> str:
 
 def write_generated(output: Path = GENERATED) -> Path:
     """Write the generated types atomically for concurrent test and build processes."""
-    output.parent.mkdir(parents=True, exist_ok=True)
-    text = render()
-    with tempfile.TemporaryDirectory(dir=output.parent) as pending:
-        generated = Path(pending) / output.name
-        generated.write_text(text, encoding="utf-8", newline="\n")
-        generated.replace(output)
+    atomic_write(output, render(), newline="\n")
     return output
 
 

@@ -7,6 +7,7 @@ cannot grant itself a larger card. Every step writes one audit row.
 
 import sqlite3
 
+from chamberlain.domain.actors import OWNER_ACTOR
 from chamberlain.domain.cards import card_size
 from chamberlain.domain.timefmt import plus, ts
 from chamberlain.limits import COMPLEX_DECLINE_DAYS
@@ -18,7 +19,6 @@ from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import transaction
 from chamberlain.writes.audit import AuditLog
 
-OWNER_ACTOR = "human:viewer"
 """Who the audit log names for an owner's decision (as the viewer's other decisions)."""
 
 

@@ -96,14 +96,14 @@ def test_setup_restores_the_project_if_the_global_write_fails(
     local.write_bytes(b'model = "custom"\r\n')
     shared.write_bytes(b'model = "default"\r\n')
     old = local.read_bytes(), shared.read_bytes()
-    write = agent_setup._write_bytes
+    write = agent_setup.atomic_write
 
     def fail_second(path: Path, value: str) -> None:
         if path == shared:
             raise PermissionError("synthetic global write conflict")
         write(path, value)
 
-    monkeypatch.setattr(agent_setup, "_write_bytes", fail_second)
+    monkeypatch.setattr(agent_setup, "atomic_write", fail_second)
     with pytest.raises(ChamberlainError, match="Could not configure the Codex project"):
         codex(shared, apply=True, probe=Probe())
     assert (local.read_bytes(), shared.read_bytes()) == old

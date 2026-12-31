@@ -7,7 +7,7 @@ without a live user turn, must stop (port of the old scheduled guard).
 """
 
 import sqlite3
-from datetime import date, datetime, timedelta, tzinfo
+from datetime import datetime, timedelta, tzinfo
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -17,17 +17,12 @@ from chamberlain.attention import repo
 from chamberlain.attention.models import SessionRow
 from chamberlain.attention.tuning import SESSIONS_KEEP_ENDED
 from chamberlain.domain.handles import HandleKind, new_handle
-from chamberlain.domain.timefmt import ts
+from chamberlain.domain.timefmt import local_date, ts
 from chamberlain.limits import SESSION_IDLE_HOURS
 from chamberlain.ports.clock import Clock
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
-
-
-def _local_day(moment: datetime, zone: tzinfo | None = None) -> date:
-    """The calendar day in `zone`; the operating system zone when none is configured."""
-    return moment.astimezone(zone).date()
 
 
 def configured_zone(data_root: Path) -> ZoneInfo | None:
@@ -51,12 +46,12 @@ def is_stale_scheduled(session: SessionRow, clock: Clock, zone: tzinfo | None = 
     if session.purpose != "scheduled":
         return False
     started = datetime.fromisoformat(session.started_at)
-    return _local_day(started, zone) != _local_day(clock.now(), zone)
+    return local_date(started, zone) != local_date(clock.now(), zone)
 
 
 def is_stale_day(scheduled_day: str, clock: Clock, zone: tzinfo | None = None) -> bool:
     """A scheduled start meant for a day that is not today in the schedule's zone."""
-    return scheduled_day != _local_day(clock.now(), zone).isoformat()
+    return scheduled_day != local_date(clock.now(), zone).isoformat()
 
 
 def stop_error() -> ChamberlainError:

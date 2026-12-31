@@ -15,6 +15,7 @@ from typing import Any
 from chamberlain.dictation import MAX_WAV_BYTES, DictationEngine, DictationStatus
 from chamberlain.dictation.engine import LocalDictation
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
+from chamberlain.surface.viewer.routes import body_length
 
 TRANSCRIBE_PATH = "/api/dictation/transcribe"
 WAV_TYPES = frozenset({"audio/wav", "audio/x-wav", "audio/wave"})
@@ -73,16 +74,10 @@ class DictationAPI:
         return {"text": done.text, "device": done.device, "seconds": done.seconds}
 
 
-def body_length(environ: Any) -> int:
-    """The declared WAV size, refused before any of it is read."""
-    try:
-        length = int(environ.get("CONTENT_LENGTH") or 0)
-    except ValueError:
-        length = -1
-    if length > MAX_WAV_BYTES:
-        raise ChamberlainError(
-            ErrorCode.REQUEST_TOO_LARGE, "That recording is too long. Keep it under ten minutes."
-        )
-    if length <= 0:
+def wav_length(environ: Any) -> int:
+    length = body_length(
+        environ, MAX_WAV_BYTES, "That recording is too long. Keep it under ten minutes."
+    )
+    if not length:
         raise ChamberlainError(ErrorCode.REQUEST_INVALID, "There was no recording to read.")
     return length

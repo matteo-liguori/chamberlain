@@ -37,7 +37,7 @@ from chamberlain.memory import repo as memory_repo
 from chamberlain.memory import rotation
 from chamberlain.memory.labels import event_identity
 from chamberlain.memory.repo import ActionLine, CardRow
-from chamberlain.ports.page import pages
+from chamberlain.ports.page import read_all
 from chamberlain.review import repo as review_repo
 from chamberlain.runs import repo as runs_repo
 from chamberlain.schema.safelog import log_failure
@@ -156,19 +156,11 @@ def _read_calendar(ctx: Context, source: str) -> list[CalendarSlot] | None:
     query = CalendarQuery(
         start=now, end=now + CONFLICT_WINDOW, limit=CONFLICT_PAGE_LIMIT, include_cancelled=False
     )
-    slots: list[CalendarSlot] = []
-    for page in pages(lambda cursor: port.events(source, query, cursor), limit=CONFLICT_PAGES):
-        for event in page.items:
-            if ctx.sources.hides_test_item(event.fields.title):
-                continue
-            slot = _slot(event)
-            if slot is not None:
-                slots.append(slot)
-        if page.gaps:
-            return None
-        if page.cursor is None:
-            return slots if page.complete else None
-    return None
+    events = read_all(partial(port.events, source, query), limit=CONFLICT_PAGES)
+    if events is None:
+        return None
+    slots = (_slot(e) for e in events if not ctx.sources.hides_test_item(e.fields.title))
+    return [slot for slot in slots if slot is not None]
 
 
 def _calendars(

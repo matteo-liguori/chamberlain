@@ -8,11 +8,9 @@ replaced. After writing, the server is started and asked to
 """
 
 import json
-import os
 import re
 import subprocess
 import sys
-import tempfile
 import threading
 import tomllib
 from collections.abc import Callable, Iterator, Sequence
@@ -22,6 +20,7 @@ from pathlib import Path
 from typing import Any, Final, cast
 
 from chamberlain.dataroot import checkout_root
+from chamberlain.files import atomic_write
 from chamberlain.review.homes import agent_homes
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
@@ -238,17 +237,6 @@ def _codex_edits(project: Path, shared: str, local: str, block: str) -> tuple[st
     return new_shared, new_local
 
 
-def _write_bytes(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
-        staged = Path(stream.name)
-        stream.write(text.encode("utf-8"))
-    try:
-        os.replace(staged, path)
-    finally:
-        staged.unlink(missing_ok=True)
-
-
 def _refuse_changed(path: Path, before: str) -> None:
     if _text(path) != before:
         raise ValueError(f"The config changed during setup: {path}")
@@ -262,13 +250,13 @@ def _save_codex_edits(edits: list[tuple[Path, str, str]]) -> None:
         for path, before, after in edits:
             _refuse_changed(path, before)
             existed = path.exists()
-            _write_bytes(path, after)
+            atomic_write(path, after, newline="")
             written.append((path, before, after, existed))
     except (ValueError, OSError):
         for path, before, after, existed in reversed(written):
             if _text(path) == after:
                 if existed:
-                    _write_bytes(path, before)
+                    atomic_write(path, before, newline="")
                 else:
                     path.unlink()
         raise

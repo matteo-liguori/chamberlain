@@ -10,6 +10,7 @@ start, end, all day), so the same event on two calendars shares it.
 import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from functools import partial
 
 from chamberlain.app.context import Context, Result
 from chamberlain.attention import repo as attention_repo
@@ -25,7 +26,7 @@ from chamberlain.domain.canonical import sha256_text
 from chamberlain.domain.handles import HandleKind, handle_kind
 from chamberlain.domain.timefmt import ts
 from chamberlain.memory import refs, repo
-from chamberlain.ports.page import pages
+from chamberlain.ports.page import read_all
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.schema.safelog import log_failure
 from chamberlain.schema.tools import ForgetResponse, KeepKind, KeepRequest, KeepResponse
@@ -139,19 +140,15 @@ def _read_window(ctx: Context, source: str, now: datetime) -> list[tuple[str, Ev
         limit=LABEL_PAGE_LIMIT,
         include_cancelled=False,
     )
-    found: list[tuple[str, EventFields]] = []
-    for page in pages(lambda cursor: port.events(source, query, cursor), limit=LABEL_PAGES):
-        for event in page.items:
-            if event.my_response is Response.DECLINED or ctx.sources.hides_test_item(
-                event.fields.title
-            ):
-                continue
-            found.append((event.locator, event.fields))
-        if page.gaps:
-            return None
-        if page.cursor is None:
-            return found if page.complete else None
-    return None
+    events = read_all(partial(port.events, source, query), limit=LABEL_PAGES)
+    if events is None:
+        return None
+    return [
+        (event.locator, event.fields)
+        for event in events
+        if event.my_response is not Response.DECLINED
+        and not ctx.sources.hides_test_item(event.fields.title)
+    ]
 
 
 def unlabelled_events(ctx: Context) -> UnlabelledRead:

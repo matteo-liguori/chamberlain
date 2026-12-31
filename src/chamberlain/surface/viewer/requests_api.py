@@ -12,6 +12,7 @@ from importlib.metadata import entry_points
 from typing import Any, Final
 
 from chamberlain.app.context import Context
+from chamberlain.domain.actors import OWNER_ACTOR
 from chamberlain.memory import feedback
 from chamberlain.surface.runner import COMMANDS_GROUP
 from chamberlain.surface.viewer.routes import Request
@@ -47,7 +48,7 @@ def close(request: Request) -> dict[str, Any]:
     feedback.finish(ctx.data_root, request.match["report"])
     said = "opened on GitHub to submit" if submitted else "not submitted"
     ctx.services.audit.append(
-        actor="human:viewer",
+        actor=OWNER_ACTOR,
         kind=f"owner.request.{request.match['response']}",
         subject=None,
         summary=f"A report about Chamberlain was {said}.",

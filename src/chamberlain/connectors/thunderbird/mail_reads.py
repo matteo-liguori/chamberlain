@@ -1,6 +1,5 @@
 """Thunderbird mail reads, synchronization and bounded copy observations."""
 
-import base64
 import time
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
@@ -22,7 +21,9 @@ from chamberlain.connectors.thunderbird.identity import (
     decode_locator,
     emails_only,
     encode_locator,
+    pack,
     parse_address,
+    unpack,
 )
 from chamberlain.connectors.thunderbird.protocol import (
     Command,
@@ -134,14 +135,9 @@ def _query_hash(query: MailQuery) -> str:
     return sha256_text(query.model_dump_json(exclude={"limit"}))[:16]
 
 
-def _encode_cursor(cursor: _Cursor) -> str:
-    return base64.urlsafe_b64encode(cursor.model_dump_json().encode()).decode("ascii").rstrip("=")
-
-
 def _decode_cursor(text: str, query: MailQuery) -> _Cursor:
     try:
-        raw = base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
-        cursor = _Cursor.model_validate_json(raw)
+        cursor = _Cursor.model_validate(unpack(text))
     except ValueError:
         raise bad_cursor() from None
     if cursor.q != _query_hash(query):
@@ -388,8 +384,10 @@ class MailReads:
             if result.complete:
                 next_cursor = None
                 if result.more and result.next is not None:
-                    next_cursor = _encode_cursor(
-                        _Cursor(q=_query_hash(query), d=result.next.date_ms, k=result.next.key)
+                    next_cursor = pack(
+                        _Cursor(
+                            q=_query_hash(query), d=result.next.date_ms, k=result.next.key
+                        ).model_dump()
                     )
                 return Page[MessageSummary].of(
                     (self._summary(source, binding, h) for h in result.messages),
@@ -495,7 +493,7 @@ class MailReads:
                 d, k = mail_walk.sort_key(page[-1])
             else:
                 d, k = resume, ""
-            next_cursor = _encode_cursor(_Cursor(q=_query_hash(query), d=d, k=k, u=resume))
+            next_cursor = pack(_Cursor(q=_query_hash(query), d=d, k=k, u=resume).model_dump())
         return Page[MessageSummary].of(
             (self._summary(source, binding, header) for header in page), next_cursor, gaps
         )

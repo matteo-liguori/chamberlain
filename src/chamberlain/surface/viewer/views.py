@@ -4,6 +4,7 @@ from datetime import date, datetime
 from typing import Any
 
 from chamberlain.app.context import Context
+from chamberlain.domain import timefmt
 from chamberlain.domain.operations import OperationState, recheck_text
 from chamberlain.domain.timefmt import ts
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
@@ -63,7 +64,7 @@ def parse_day(text: str | None, field: str) -> date | None:
     if text is None:
         return None
     try:
-        return datetime.strptime(text, "%Y-%m-%d").date()  # noqa: DTZ007 (a date only)
+        return timefmt.parse_day(text)
     except ValueError:
         raise ChamberlainError(
             ErrorCode.REQUEST_INVALID, "A day is YYYY-MM-DD.", field=field

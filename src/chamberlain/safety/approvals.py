@@ -7,12 +7,10 @@ returned, logged or audited. No tool handler imports this module and no CLI comm
 grant: the owner's click in the viewer is the only way a permission becomes active.
 """
 
-import contextlib
 import hmac
 import json
 import re
 import secrets
-import stat
 import sys
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import asdict
@@ -23,6 +21,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from chamberlain.app.context import Context
+from chamberlain.domain.actors import OWNER_ACTOR
 from chamberlain.domain.canonical import canonical_json, content_hash
 from chamberlain.domain.grants import (
     ConfirmedVia,
@@ -33,6 +32,7 @@ from chamberlain.domain.grants import (
 )
 from chamberlain.domain.intents import IntentKind
 from chamberlain.domain.timefmt import ts
+from chamberlain.files import atomic_write
 from chamberlain.limits import ONE_OFF_GRANT_DAYS, OUTSIDE_PROMPT_MAX
 from chamberlain.safety.grants import GrantService
 from chamberlain.safety.policy import click_reason, recipients_of
@@ -45,7 +45,7 @@ from chamberlain.writes.held import send_approved
 from chamberlain.writes.models import GrantRow, OperationRow, WritePolicy
 from chamberlain.writes.render import describe_intent, describe_scope
 
-ACTOR = "human:viewer"
+ACTOR = OWNER_ACTOR
 
 TOKEN_FILE = "viewer.token"
 """The viewer token's file in `run/` ."""
@@ -67,12 +67,7 @@ def create_token(data_root: Path, *, restrict: Callable[[Path], None] | None = N
     run.mkdir(parents=True, exist_ok=True)
     if restrict is not None:
         restrict(run)
-    target = run / TOKEN_FILE
-    partial = run / (TOKEN_FILE + ".partial")
-    partial.write_text(token, encoding="utf-8")
-    with contextlib.suppress(OSError):
-        partial.chmod(stat.S_IRUSR | stat.S_IWUSR)
-    partial.replace(target)
+    atomic_write(run / TOKEN_FILE, token, private=True)
     return token
 
 
@@ -178,12 +173,9 @@ def grant_detail(ctx: Context, handle: str) -> dict[str, Any]:
 
 
 def _stored_writes(ctx: Context, grant: GrantRow) -> list[OperationRow]:
-    """The stored writes a one-off was made for; an old outside action record is not one."""
-    return [
-        op
-        for op in repo.operations_by_hash(ctx.db, grant.source_id, grant.content_sha256)
-        if op.intent_json is not None and op.kind is not IntentKind.OUTSIDE_ACTION
-    ]
+    """The stored writes a one-off was made for."""
+    ops = repo.operations_by_hash(ctx.db, grant.source_id, grant.content_sha256)
+    return [op for op in ops if op.holds_write]
 
 
 def _imported_wording(ctx: Context, grant: GrantRow) -> str:

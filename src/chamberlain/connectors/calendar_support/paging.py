@@ -29,16 +29,14 @@ def decode_token(cursor: str, prefix: str) -> str:
         raise bad_cursor() from None
 
 
-def offset_cursor(cursor: str | None, prefix: str) -> int:
-    if cursor is None:
-        return 0
-    number = cursor_value(cursor, prefix)
-    if not number.isdigit():
+def offset(number: str) -> int:
+    if not number.isdecimal() or len(number) > 15:
         raise bad_cursor()
-    try:
-        return int(number)
-    except ValueError:
-        raise bad_cursor() from None
+    return int(number)
+
+
+def offset_cursor(cursor: str | None, prefix: str) -> int:
+    return 0 if cursor is None else offset(cursor_value(cursor, prefix))
 
 
 def slice_page[T: BaseModel](

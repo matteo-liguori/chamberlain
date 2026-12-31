@@ -41,6 +41,13 @@ def _recent(value: str | None, now: datetime) -> bool:
         return False
 
 
+def _vouched(health: SourceHealth, verified_at: str) -> SourceHealth:
+    """The health of a calendar whose check passed at `verified_at`."""
+    return health.model_copy(
+        update={"state": HealthState.OK, "fresh_as_of": datetime.fromisoformat(verified_at)}
+    )
+
+
 def cached(
     source: str, binding: str, clock: Clock, database: Path, health: SourceHealth
 ) -> SourceHealth:
@@ -57,9 +64,7 @@ def cached(
         finally:
             db.close()
         if row and row[0] == binding and not row[1] and _recent(row[2], clock.now()):
-            return health.model_copy(
-                update={"state": HealthState.OK, "fresh_as_of": datetime.fromisoformat(row[2])}
-            )
+            return _vouched(health, row[2])
     except (OSError, sqlite3.Error, ValueError):
         return health
     return health
@@ -138,12 +143,7 @@ def _check_locked(
                 db.execute("DELETE FROM owl_freshness WHERE source_id = ?", (source,))
                 row = None
             if row and not row["token"] and _recent(row["verified_at"], now):
-                return health.model_copy(
-                    update={
-                        "state": HealthState.OK,
-                        "fresh_as_of": datetime.fromisoformat(row["verified_at"]),
-                    }
-                )
+                return _vouched(health, row["verified_at"])
             if row and row["lease_until"] and row["lease_until"] > ts(now):
                 return health
             pending = bool(row and row["token"])
@@ -177,9 +177,7 @@ def _check_locked(
             ).rowcount
         if pending or not updated:
             return health
-        return health.model_copy(
-            update={"state": HealthState.OK, "fresh_as_of": datetime.fromisoformat(finished)}
-        )
+        return _vouched(health, finished)
     finally:
         db.close()
 

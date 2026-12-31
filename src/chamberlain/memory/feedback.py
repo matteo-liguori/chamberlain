@@ -10,6 +10,7 @@ from pathlib import Path
 
 from chamberlain import __version__
 from chamberlain.domain.timefmt import ts
+from chamberlain.files import atomic_write
 from chamberlain.ports.clock import Clock
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
@@ -50,10 +51,7 @@ def save(
         if added
         else f"# {title}\n\n{entry}"
     )
-    path.parent.mkdir(parents=True, exist_ok=True)
-    pending = path.with_suffix(".tmp")
-    pending.write_text(body, encoding="utf-8", newline="\n")
-    os.replace(pending, path)
+    atomic_write(path, body, newline="\n")
     return f"{REQUESTS_DIR}/{name}", added
 
 

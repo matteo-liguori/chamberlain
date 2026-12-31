@@ -163,6 +163,7 @@ class GrantService:
                 )
             self.end(grant, GrantState.DECLINED, actor=actor, reason="declined")
             self._cancel_waiting(grant, actor)
+            self._close_held_action(grant, "Draft discarded by the owner.")
             return self.get(handle)
 
     def revoke(self, handle: str, *, actor: str) -> GrantRow:
@@ -172,9 +173,9 @@ class GrantService:
             if grant.state is GrantState.PROPOSED:
                 self.end(grant, GrantState.DECLINED, actor=actor, reason="withdrawn")
                 self._cancel_waiting(grant, actor)
-                self._close_held_action(grant)
             elif grant.state is GrantState.ACTIVE:
                 self.end(grant, GrantState.REVOKED, actor=actor, reason="revoked")
+            self._close_held_action(grant, "Draft withdrawn.")
             return self.get(handle)
 
     def mark_spent(self, handle: str, *, actor: str) -> None:
@@ -205,8 +206,8 @@ class GrantService:
                 suggestion["handle"], None, f"Permission {to.value}."
             )
 
-    def _close_held_action(self, grant: GrantRow) -> None:
-        """A withdrawn draft no longer needs the owner: close its action unless another holds it."""
+    def _close_held_action(self, grant: GrantRow, outcome: str) -> None:
+        """An ended draft no longer needs the owner: close its action unless another holds it."""
         action = memory_repo.get_action(self._db, grant.action) if grant.action else None
         if (
             action is None
@@ -217,9 +218,7 @@ class GrantService:
             )
         ):
             return
-        CardService(self._db, self._clock).finish_action(
-            str(action["handle"]), None, "Draft withdrawn by the agent."
-        )
+        CardService(self._db, self._clock).finish_action(str(action["handle"]), None, outcome)
 
     def _cancel_waiting(self, grant: GrantRow, actor: str) -> None:
         """The proposed operation a one-off was made for is cancelled with it."""

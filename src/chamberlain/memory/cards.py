@@ -355,7 +355,25 @@ class CardService:
             repo.reopen_card(self._db, handle, ts(self._clock.now()))
         return self.view(handle)
 
+    def open_sizes(self) -> list[int]:
+        """The size of each open card, in characters."""
+        return [card_size(self.view(handle)) for handle in repo.open_card_handles(self._db)]
+
     # --- actions -----------------------------------------------------------------------
+
+    def _check_room(self, card: str, important: bool) -> None:
+        """Refuse one more open action on a full card. An important appointment keeps one
+        reminder action per milestone; those count apart."""
+        rows = [r for r in repo.open_actions(self._db, card) if bool(r["important"]) == important]
+        most = CARD_MILESTONE_ACTIONS_MAX if important else CARD_OPEN_ACTIONS_MAX
+        if len(rows) >= most:
+            kind = "reminder " if important else ""
+            raise ChamberlainError(
+                ErrorCode.CARD_OVER_CAP,
+                f"Card {card} already has {most} open {kind}actions.",
+                fix="Finish or merge an open action there first.",
+                field="actions",
+            )
 
     def add_action(
         self,
@@ -379,22 +397,7 @@ class CardService:
                 fix=f"Shorten the action title to {ACTION_TITLE_MAX} characters.",
                 field="title",
             )
-        # An important appointment keeps one reminder action per milestone; those count apart.
-        open_rows = repo.open_actions(self._db, card)
-        milestones = sum(1 for row in open_rows if row["important"])
-        limit_here, used = (
-            (CARD_MILESTONE_ACTIONS_MAX, milestones)
-            if important
-            else (CARD_OPEN_ACTIONS_MAX, len(open_rows) - milestones)
-        )
-        kind = "reminder " if important else ""
-        if used >= limit_here:
-            raise ChamberlainError(
-                ErrorCode.CARD_OVER_CAP,
-                f"The card already has {limit_here} open {kind}actions.",
-                fix="Finish or merge an open action before adding another.",
-                field="actions",
-            )
+        self._check_room(card, important)
         now = self._clock.now()
         with transaction(self._db):
             repo.insert_action(
@@ -506,20 +509,7 @@ class CardService:
             )
         now = self._clock.now()
         with transaction(self._db):
-            open_rows = repo.open_actions(self._db, target)
-            milestones = sum(1 for r in open_rows if r["important"])
-            limit_here, used = (
-                (CARD_MILESTONE_ACTIONS_MAX, milestones)
-                if row["important"]
-                else (CARD_OPEN_ACTIONS_MAX, len(open_rows) - milestones)
-            )
-            if used >= limit_here:
-                raise ChamberlainError(
-                    ErrorCode.CARD_OVER_CAP,
-                    f"The target card already has {limit_here} open actions of this kind.",
-                    fix="Finish an open action on the target card first.",
-                    field="actions",
-                )
+            self._check_room(target, bool(row["important"]))
             repo.move_action(self._db, action, target, ts(now))
             repo.bump_card(self._db, source, ts(now))
             repo.bump_card(self._db, target, ts(now))

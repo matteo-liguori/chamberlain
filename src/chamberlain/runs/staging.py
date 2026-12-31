@@ -17,7 +17,7 @@ from collections import Counter
 from chamberlain.app.context import Context
 from chamberlain.attention import older
 from chamberlain.attention import repo as attention_repo
-from chamberlain.attention.tuning import RERAISE_AT_PASS
+from chamberlain.attention.inbox import offered_again
 from chamberlain.domain.capabilities import HealthState
 from chamberlain.domain.timefmt import local_date, parse
 from chamberlain.memory import rotation
@@ -34,25 +34,18 @@ from chamberlain.runs.tuning import (
 from chamberlain.schema.tools import StageName
 from chamberlain.store.migrate import stamp
 
-_ANSWERS_ARE_INFORMATION = "complex_"
-"""A handled owner answer whose reason starts so is not offered again at a new pass."""
-
 
 def open_items(ctx: Context) -> dict[StageName, Counter[str]]:
     """The items a pass would be offered, by stage and kind.
 
     Live events count; so do handled events of the kinds a new scheduled pass offers again while
-    their condition holds (`RERAISE_AT_PASS`). Upkeep events (`stages.UPKEEP`) never count: see
+    their condition holds (`inbox.offered_again`). Upkeep events (`stages.UPKEEP`) never count: see
     `plan_for`. New mail counts as messages, not as the
     `mail.new_unmatched` events that stand for them. The pass's own events are left out.
     """
-    reraised = {k.value for k in RERAISE_AT_PASS}
     counts: dict[StageName, Counter[str]] = {stage: Counter() for stage in st.STAGES}
     events = list(attention_repo.live_events(ctx.db))
-    for event in attention_repo.handled_by_key(ctx.db).values():
-        reason = event.attrs.reason or ""
-        if event.kind.value in reraised and not reason.startswith(_ANSWERS_ARE_INFORMATION):
-            events.append(event)
+    events += filter(offered_again, attention_repo.handled_by_key(ctx.db).values())
     for event in events:
         kind = event.kind.value
         if kind in st.BOOKKEEPING or kind in st.UPKEEP or kind == "mail.new_unmatched":

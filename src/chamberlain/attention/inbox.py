@@ -16,15 +16,20 @@ from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
 
 
+def offered_again(handled: EventRow) -> bool:
+    """A handled event that a new pass offers while its condition holds. An owner's answer about
+    a card limit is information, not a waiting commitment."""
+    return handled.kind in RERAISE_AT_PASS and not (handled.attrs.reason or "").startswith(
+        "complex_"
+    )
+
+
 def _suppressed(handled: EventRow, *, new_pass: bool) -> bool:
     """A handled event whose condition is still true stays quiet (A-3)."""
     if handled.kind is EventKind.MAIL_NEW_UNMATCHED:
         # The rows themselves are deferred. An eligible draft now represents pending work.
         return False
-    if new_pass and handled.kind in RERAISE_AT_PASS:
-        # An owner's answer about a card limit is information, not a waiting commitment.
-        return (handled.attrs.reason or "").startswith("complex_")
-    return True
+    return not (new_pass and offered_again(handled))
 
 
 def reconcile(

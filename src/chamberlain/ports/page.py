@@ -43,6 +43,20 @@ class Page[ItemT: BaseModel](Model):
         return self
 
 
+def read_all[T: BaseModel](
+    read: Callable[[str | None], Page[T]], *, limit: int | None = None
+) -> list[T] | None:
+    """Every item, or None when the source was not read to its end."""
+    items: list[T] = []
+    for page in pages(read, limit=limit):
+        items += page.items
+        if page.gaps:
+            return None
+        if page.cursor is None:
+            return items
+    return None
+
+
 def pages[T: BaseModel](
     read: Callable[[str | None], Page[T]], *, limit: int | None = None
 ) -> Iterator[Page[T]]:

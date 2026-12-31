@@ -10,9 +10,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import cast
 
-from chamberlain.domain.cards import card_size
 from chamberlain.domain.timefmt import parse, ts
-from chamberlain.memory import repo
 from chamberlain.memory.cards import CardService
 from chamberlain.memory.disk import tree_bytes
 from chamberlain.ports.clock import Clock
@@ -56,8 +54,7 @@ def record_snapshot(db: sqlite3.Connection, clock: Clock, data_root: Path, now: 
         last = parse(str(history[-1]["at"]))
         if (now - last).days < SNAPSHOT_INTERVAL_DAYS:
             return False
-    cards = CardService(db, clock)
-    sizes = [card_size(cards.view(handle)) for handle in repo.open_card_handles(db)]
+    sizes = CardService(db, clock).open_sizes()
     history.append(
         {
             "at": ts(now),

@@ -411,10 +411,7 @@ def _never_started(ctx: Context) -> ChamberlainError | None:
     Looked for before anything expires it: `policy.active_dispatch` ends it silently.
     """
     attempt = dispatch_repo.pending(ctx.db)
-    if attempt is None or attempt.state != "queued":
-        return None
-    run = repo.get_run(ctx.db, attempt.run)
-    if run is not None and policy.valid_start(ctx, run, attempt):
+    if attempt is None or attempt.state != "queued" or policy.can_start(ctx, attempt):
         return None
     with transaction(ctx.db):
         dispatch_repo.expire(ctx.db, attempt.token)

@@ -22,10 +22,11 @@ from typing import Any, cast
 import yaml
 
 from chamberlain.attention.owner_rules import path_of
-from chamberlain.connections.load import atomic_write, load_connections
+from chamberlain.connections.load import load_connections
 from chamberlain.connectors.caldav.setup import Check
 from chamberlain.connectors.calendar_support.secrets import SecretStore
 from chamberlain.domain.canonical import sha256_text
+from chamberlain.files import atomic_write
 from chamberlain.ports.clock import Clock, SystemClock
 from chamberlain.store.db import DB_NAME
 from chamberlain_dev.importer.authority import DEAD_STATUSES, standing_grant_listing

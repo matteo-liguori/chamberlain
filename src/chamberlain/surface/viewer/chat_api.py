@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 
 from chamberlain.app.context import Context
 from chamberlain.attention.repo import scheduled_pass_in_progress
+from chamberlain.domain.timefmt import parse_day
 from chamberlain.runs import dispatch_repo, dispatch_status
 from chamberlain.runs.plan import report_zone
 from chamberlain.runs.schedule import chat_title
@@ -350,10 +351,8 @@ def _day(raw: object, today: date) -> date:
     if raw is None:
         return today
     try:
-        if isinstance(raw, str) and len(raw) == 10:
-            day = date.fromisoformat(raw)
-            if day.isoformat() == raw:
-                return day
+        if isinstance(raw, str):
+            return parse_day(raw)
     except ValueError:
         pass
     raise ChamberlainError(

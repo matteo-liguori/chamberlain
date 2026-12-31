@@ -242,6 +242,9 @@ SENDS = frozenset(k for k, reach in REACH.items() if reach is Reach.OTHERS)
 """The kinds the hourly cap counts and a standing permission must name recipients for."""
 
 
+ALLOW_DUPLICATE_REF = "_allow_duplicate"
+"""Reserved key in a write's `refs`: the engine sets it to "1" when the grant allows a duplicate
+send (R3)."""
 HARNESS_COMPLETED_FIELDS = frozenset({"message_id", "uid", "from_folder", "organiser", "mark_read"})
 """Fields the agent leaves empty; the harness fills them before hashing (W-1, W-2)."""
 

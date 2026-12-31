@@ -88,7 +88,7 @@ ALLOWED: dict[str, dict[str, int]] = {
         "attention/collect.py": 3,
         "attention/suggest.py": 1,
         "attention/triage.py": 1,
-        "attention/vanished.py": 2,
+        "attention/vanished.py": 1,
         "connections/owl_freshness.py": 5,
         "memory/artifacts.py": 1,
         "memory/checks.py": 2,
@@ -113,7 +113,8 @@ ALLOWED: dict[str, dict[str, int]] = {
 }
 ROLE_PREFIX = re.compile(rf"({'|'.join(ROLES)}):")
 BELOW_CONNECTORS = frozenset(
-    {"connectors", "domain", "schema", "ports", "dataroot", "limits", "loopback", "procflags"}
+    {"connectors", "domain", "schema", "ports"}
+    | {"dataroot", "files", "limits", "loopback", "procflags"}
 )
 SQL_TEXT = re.compile(
     r"\s*(SELECT\b.*\bFROM|INSERT (OR \w+ )?INTO|UPDATE \w+ SET|DELETE FROM|REPLACE INTO)\b", re.S

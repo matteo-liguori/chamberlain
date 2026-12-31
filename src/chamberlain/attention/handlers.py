@@ -5,7 +5,6 @@ this track fills them and never edits the app package.
 """
 
 import base64
-import binascii
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import replace
@@ -21,6 +20,7 @@ from chamberlain.attention.rules import load_rules, rule_problems
 from chamberlain.attention.sent_copies import sent_copy_checks
 from chamberlain.attention.tuning import GUIDE_PAGE
 from chamberlain.attention.work import work_item
+from chamberlain.domain.actors import agent_actor
 from chamberlain.domain.capabilities import CapabilityName, HealthState
 from chamberlain.domain.events import EventKind
 from chamberlain.domain.grants import GrantState
@@ -305,13 +305,7 @@ def next_work(ctx: Context, request: NextRequest) -> Result:
     session = ctx.session
     if session is None:
         raise session_required()
-    row = repo.get_session(ctx.db, session)
-    if (
-        row is not None
-        and row.purpose == "scheduled"
-        and sessions.is_stale_scheduled(row, ctx.clock, pass_dispatch.session_zone(ctx, row.handle))
-    ):
-        raise sessions.stop_error()
+    pass_dispatch.refuse_stale(ctx, session)
     page = None
     if request.cursor is not None:
         page = triage.continue_page(ctx, request.cursor, repo.count_candidates(ctx.db, session))
@@ -325,7 +319,7 @@ def next_work(ctx: Context, request: NextRequest) -> Result:
     if request.handled or request.older_mail or request.mail_decisions:
         with transaction(ctx.db):
             _record_mail_decisions(ctx, request, session)
-            actor = f"agent:{session}"
+            actor = agent_actor(session)
             older.next_with_answers(ctx, request.handled, request.older_mail, actor=actor)
             if request.mail_decisions:
                 tick.refresh_mail_work(ctx)
@@ -380,9 +374,9 @@ def _decode(cursor: str | None) -> int:
         return 0
     try:
         raw = base64.urlsafe_b64decode(cursor.encode()).decode()
-        if raw.startswith("g") and raw[1:].isdigit():
+        if raw.startswith("g") and raw[1:].isdecimal():
             return int(raw[1:])
-    except (binascii.Error, UnicodeDecodeError):
+    except ValueError:
         pass
     raise ChamberlainError(
         ErrorCode.REQUEST_BAD_CURSOR,

@@ -8,11 +8,11 @@ page puts all of this in the DOM as text, so no mail markup is ever rendered.
 """
 
 import base64
-import re
 from typing import Any
 
 from chamberlain.domain.artifacts import OCTET_STREAM
 from chamberlain.domain.mail import Address, AttachmentMeta, Message
+from chamberlain.domain.text import safe_name
 from chamberlain.domain.timefmt import ts
 from chamberlain.limits import VIEWER_ATTACHMENT_MAX_BYTES, VIEWER_MESSAGE_MAX_CHARS
 from chamberlain.memory import attachment_text, reading
@@ -20,8 +20,6 @@ from chamberlain.ports.mail import MailPort
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.surface.viewer.routes import Request
 
-_UNSAFE_NAME = re.compile(r'[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069\\/:*?"<>|]+')
-_NAME_MAX = 100
 _MOVED = "That message has moved or is gone from the mailbox. Ask the agent to find it again."
 
 
@@ -77,10 +75,8 @@ def attachment(request: Request) -> dict[str, Any]:
 
 
 def clean_filename(name: str) -> str:
-    """A name safe to show and to download as: no path, no control or reserved characters, and
-    none that reverse the text and so disguise its ending."""
-    cleaned = _UNSAFE_NAME.sub("_", name.rsplit("/", 1)[-1].rsplit("\\", 1)[-1]).strip(" .")
-    return cleaned[:_NAME_MAX] or "attachment"
+    """The attachment's name without any path, safe to show and to download as."""
+    return safe_name(name.rsplit("/", 1)[-1].rsplit("\\", 1)[-1]) or "attachment"
 
 
 def _person(who: Address) -> str:

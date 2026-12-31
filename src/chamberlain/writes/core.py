@@ -18,6 +18,7 @@ from chamberlain.domain.capabilities import CapabilityName
 from chamberlain.domain.grants import GrantKind, GrantState, Requirement, StandingScope
 from chamberlain.domain.handles import HandleKind, new_handle
 from chamberlain.domain.intents import (
+    ALLOW_DUPLICATE_REF,
     IntentKind,
     MailMarkRead,
     MailSend,
@@ -84,7 +85,6 @@ MAIL_SETTLE_WINDOW_SECONDS: Final = 30
 CALENDAR_SETTLE_ATTEMPTS: Final = 7
 CALENDAR_SETTLE_WINDOW_SECONDS: Final = 60
 _CHANGED: Final = "That operation changed."
-ALLOW_DUPLICATE_REF = kinds.ALLOW_DUPLICATE_REF
 """Reserved key in the `refs` mapping given to `prepare` (board R3)."""
 
 _PROCESS_TOKEN: list[str] = []

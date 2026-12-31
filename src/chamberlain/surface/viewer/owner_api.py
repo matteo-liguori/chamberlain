@@ -266,13 +266,9 @@ def discard(request: Request) -> dict[str, Any]:
     grant, _ = _pending(ctx, handle)
     confirm.check_content(ctx, grant, data.get("content_sha256"))
     with transaction(ctx.db):
-        grant, op = _pending(ctx, handle)
+        _, op = _pending(ctx, handle)
         confirm.decline_grant(ctx, handle)
         release_holds(ctx.services.artifacts, op)
-        if grant.action and not _has_held_draft(ctx, grant.action):
-            CardService(ctx.db, ctx.clock).finish_action(
-                grant.action, None, "Draft discarded by the owner."
-            )
     return {"message": "Draft discarded."}
 
 

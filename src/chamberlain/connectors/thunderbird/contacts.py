@@ -10,7 +10,7 @@ from typing import Literal, Self
 
 from pydantic import Field, model_validator
 
-from chamberlain.connectors.calendar_support.paging import decode_token, encode_token
+from chamberlain.connectors.calendar_support.paging import decode_token, encode_token, offset
 from chamberlain.connectors.thunderbird import protocol
 from chamberlain.connectors.thunderbird.client import BridgeClient, BridgeFailure
 from chamberlain.connectors.thunderbird.identity import (
@@ -121,10 +121,10 @@ class ThunderbirdContacts:
         tag = sha256_text(query.text)[:12]
         skip = 0
         if cursor is not None:
-            bound, _, offset = decode_token(cursor, "c1").partition(":")
-            if bound != tag or not offset.isdigit():
+            bound, _, number = decode_token(cursor, "c1").partition(":")
+            if bound != tag:
                 raise bad_cursor()
-            skip = int(offset)
+            skip = offset(number)
         result = self._client.request(
             protocol.Command.CONTACTS,
             protocol.ContactsArgs(

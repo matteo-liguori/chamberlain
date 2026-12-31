@@ -23,7 +23,7 @@ from chamberlain.connections.load import load_connections
 from chamberlain.dataroot import checkout_root
 from chamberlain.domain.text import needs_apply
 from chamberlain.ports.clock import SystemClock
-from chamberlain.procflags import cli_arguments
+from chamberlain.procflags import cli_arguments, windowless_python
 from chamberlain.runs.schedule import pass_prompt
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
@@ -101,16 +101,6 @@ def system_runner(args: Sequence[str]) -> Completed:
     except OSError as error:
         return Completed(127, str(error))
     return Completed(done.returncode, done.stdout)
-
-
-def tick_python(python: Path | None = None, *, system: str | None = None) -> Path:
-    """The interpreter that runs the tick: `pythonw.exe` on Windows (no console), else python."""
-    exe = python or Path(sys.executable)
-    if (system or sys.platform) == "win32":
-        windowless = exe.with_name("pythonw.exe")
-        if windowless.is_file():
-            return windowless
-    return exe
 
 
 def tick_arguments(root: Path) -> list[str]:
@@ -262,7 +252,7 @@ def default_target(root: Path) -> Target:
     system: str = sys.platform  # widened so pyright checks both branches on every platform
     return Target(
         system=system,
-        python=tick_python(),
+        python=windowless_python(),
         root=root,
         work_dir=root / "run",
         plist_path=Path.home() / "Library" / "LaunchAgents" / f"{LAUNCHD_LABEL}.plist",

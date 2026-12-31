@@ -12,11 +12,11 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from chamberlain.app.context import Context
+from chamberlain.domain.actors import OWNER_ACTOR
 from chamberlain.domain.canonical import sha256_text
-from chamberlain.domain.timefmt import local_date, ts
+from chamberlain.domain.timefmt import local_date, parse_day, ts
 from chamberlain.runs import report_repo as repo
 from chamberlain.runs.report_repo import LocalEventRow
-from chamberlain.runs.tuning import VIEWER_ACTOR
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
@@ -66,7 +66,7 @@ def _instant(value: str, zone: ZoneInfo, field: str) -> datetime:
 
 def _day(value: str, field: str) -> date:
     try:
-        return date.fromisoformat(value)
+        return parse_day(value)
     except ValueError:
         raise _invalid("A date is YYYY-MM-DD.", field) from None
 
@@ -121,7 +121,7 @@ def add(ctx: Context, payload: dict[str, Any], zone_name: str) -> LocalEventRow:
             return existing
         repo.insert_local_event(ctx.db, event, stamp(ctx.clock))
         ctx.services.audit.append(
-            actor=VIEWER_ACTOR,
+            actor=OWNER_ACTOR,
             kind="local_event.added",
             subject=event.id,
             summary="The owner added a local calendar event.",
@@ -135,7 +135,7 @@ def remove(ctx: Context, event_id: str) -> None:
         if repo.delete_local_event(ctx.db, event_id) == 0:
             raise ChamberlainError(ErrorCode.REQUEST_UNKNOWN_HANDLE, "There is no such event.")
         ctx.services.audit.append(
-            actor=VIEWER_ACTOR,
+            actor=OWNER_ACTOR,
             kind="local_event.removed",
             subject=event_id,
             summary="The owner removed a local calendar event.",

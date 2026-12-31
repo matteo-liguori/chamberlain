@@ -243,13 +243,8 @@ class DayChats:
         first_day = today - RETENTION + timedelta(days=1)
         now = self._elapsed()
         if now >= self._history_at + _HISTORY_INTERVAL:
-            matches: dict[date, list[Thread]] = {}
             self._history_at = now
-            since = datetime.combine(first_day, time(), zone)
-            for thread in self.adapter.threads_in(self.checkout, since):
-                day = local_date(thread.started_at, zone)
-                if day < today and self._owned(thread, zone, allow_manual=ctx.dispatch_passes):
-                    matches.setdefault(day, []).append(thread)
+            matches = self._past_days(ctx, self.checkout, first_day, today, zone)
             if matches:
                 with transaction(ctx.db):
                     self._remember_sole_matches(ctx, matches)
@@ -258,6 +253,17 @@ class DayChats:
             for day in sorted(registry(ctx), reverse=True)
             if first_day <= day <= today
         ]
+
+    def _past_days(
+        self, ctx: Context, checkout: Path, since: date, today: date, zone: ZoneInfo
+    ) -> dict[date, list[Thread]]:
+        """The owner's chats from days before today, by local day, each once."""
+        found: dict[date, dict[str, Thread]] = {}
+        for thread in self.adapter.threads_in(checkout, datetime.combine(since, time(), zone)):
+            day = local_date(thread.started_at, zone)
+            if day < today and self._owned(thread, zone, allow_manual=ctx.dispatch_passes):
+                found.setdefault(day, {})[thread.id] = thread
+        return {day: list(threads.values()) for day, threads in found.items()}
 
     def _remember_sole_matches(self, ctx: Context, by_day: Mapping[date, Sequence[Thread]]) -> None:
         """Register a day's chat when it is the only match and the day is not yet mapped. Runs
@@ -290,16 +296,11 @@ class DayChats:
                     # Overlap a day in case a prior rollout had not written its opener yet.
                     since = max(floor, last_day - timedelta(days=1))
 
-        by_day: dict[date, dict[str, Thread]] = {}
-        for thread in self.adapter.threads_in(checkout, datetime.combine(since, time(), zone)):
-            day = local_date(thread.started_at, zone)
-            if day < today and self._owned(thread, zone, allow_manual=ctx.dispatch_passes):
-                by_day.setdefault(day, {})[thread.id] = thread
-
+        by_day = self._past_days(ctx, checkout, since, today, zone)
         with transaction(ctx.db):
             if get_state(ctx.db, CHAT_RETENTION_SCAN_KEY) != previous:
                 return False
-            self._remember_sole_matches(ctx, {day: list(m.values()) for day, m in by_day.items()})
+            self._remember_sole_matches(ctx, by_day)
             set_state(ctx.db, ctx.clock, CHAT_RETENTION_SCAN_KEY, marker)
         return True
 

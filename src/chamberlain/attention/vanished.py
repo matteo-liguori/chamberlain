@@ -64,8 +64,6 @@ def _clear(ctx: Context, source: str) -> None:
         for handle in found:
             memory_repo.touch_ref(ctx.db, handle, None, stamp(ctx.clock))
         for seq in gone:
-            ctx.db.execute(
-                "UPDATE mail_seen SET triaged = 1, deferred = 0, disposition = 'dismissed', "
-                "decided_at = ?, decided_session = ? WHERE seq = ? AND triaged = 0",
-                (stamp(ctx.clock), GONE_SESSION, seq),
+            repo.save_mail_decision(
+                ctx.db, seq, "dismissed", stamp(ctx.clock), GONE_SESSION, undecided_only=True
             )

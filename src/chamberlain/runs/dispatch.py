@@ -5,8 +5,14 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from chamberlain.app.context import Context
+from chamberlain.attention.models import SessionRow
 from chamberlain.attention.repo import get_session, scheduled_pass_in_progress
-from chamberlain.attention.sessions import configured_zone, pass_stop
+from chamberlain.attention.sessions import (
+    configured_zone,
+    is_stale_scheduled,
+    pass_stop,
+    stop_error,
+)
 from chamberlain.domain.handles import HandleKind, new_handle
 from chamberlain.domain.timefmt import local_date, parse, ts
 from chamberlain.limits import SESSION_IDLE_HOURS
@@ -51,6 +57,18 @@ def session_zone(ctx: Context, session: str | None) -> ZoneInfo | None:
     if session is not None and (zone := dispatch_repo.started_session_zone(ctx.db, session)):
         return ZoneInfo(zone)
     return configured_zone(ctx.data_root)
+
+
+def refuse_stale(ctx: Context, session: str) -> SessionRow | None:
+    """The session, unless it is a scheduled run of an earlier day, which must stop (R10)."""
+    row = get_session(ctx.db, session)
+    if (
+        row is not None
+        and row.purpose == "scheduled"
+        and is_stale_scheduled(row, ctx.clock, session_zone(ctx, row.handle))
+    ):
+        raise stop_error()
+    return row
 
 
 def today(ctx: Context, schedule: ScheduleRow) -> date:
@@ -131,13 +149,15 @@ def get_or_create_run_now(ctx: Context, schedule: ScheduleRow) -> RunRow:
     return run
 
 
+def can_start(ctx: Context, attempt: Dispatch) -> bool:
+    run = repo.get_run(ctx.db, attempt.run)
+    return run is not None and valid_start(ctx, run, attempt)
+
+
 def active_dispatch(ctx: Context) -> Dispatch | None:
     """Expire deliveries that can no longer start. Any surviving prompt will be refused."""
     attempt = dispatch_repo.pending(ctx.db)
-    if attempt is None:
-        return None
-    run = repo.get_run(ctx.db, attempt.run)
-    if run is not None and valid_start(ctx, run, attempt):
+    if attempt is None or can_start(ctx, attempt):
         return attempt
     dispatch_repo.expire(ctx.db, attempt.token)
     return None

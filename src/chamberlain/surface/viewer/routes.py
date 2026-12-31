@@ -30,6 +30,16 @@ LOCAL_EVENT = r"local_[a-z0-9]{8,32}"
 MAX_BODY = 64 * 1024
 
 
+def body_length(environ: Mapping[str, Any], maximum: int, too_large: str) -> int:
+    """The declared body size, refused before any of it is read."""
+    text = str(environ.get("CONTENT_LENGTH") or 0)
+    if not text.isdecimal():
+        raise ChamberlainError(ErrorCode.REQUEST_INVALID, "The declared length is not a number.")
+    if len(text) > 15 or int(text) > maximum:
+        raise ChamberlainError(ErrorCode.REQUEST_TOO_LARGE, too_large)
+    return int(text)
+
+
 def json_body(body: bytes) -> dict[str, Any]:
     if not body:
         return {}

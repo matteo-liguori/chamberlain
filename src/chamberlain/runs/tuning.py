@@ -21,7 +21,6 @@ WEEKDAYS_ALL: Final = "1,2,3,4,5,6,7"
 SYNC_PRESYNC_MINUTES: Final = 5
 """Default lead of the mail folder sync before a scheduled pass."""
 PRESYNC_MAX_MINUTES: Final = 120
-VIEWER_ACTOR: Final = "human:viewer"
 """The audit actor of every change the person makes in the viewer."""
 SMALL_PASS: Final = 6
 """A pass with this many open items or fewer is one turn that works every stage in order; a bigger

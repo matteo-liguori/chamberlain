@@ -20,6 +20,14 @@ def minus(moment: datetime, *, days: float = 0, hours: float = 0, minutes: float
     return ts(moment - timedelta(days=days, hours=hours, minutes=minutes))
 
 
+def parse_day(text: str) -> date:
+    """Exactly `YYYY-MM-DD`, or a `ValueError`."""
+    day = date.fromisoformat(text)
+    if day.isoformat() != text:
+        raise ValueError("not YYYY-MM-DD")
+    return day
+
+
 def local_date(moment: datetime, zone: tzinfo | None) -> date:
     """The calendar day of `moment` in `zone`; the operating system zone when none is given."""
     return moment.astimezone(zone).date()

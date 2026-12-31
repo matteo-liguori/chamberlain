@@ -17,7 +17,6 @@ from chamberlain.connectors.thunderbird.mail_reads import (
     scan_incomplete,
 )
 from chamberlain.connectors.thunderbird.mail_writes import (
-    ALLOW_DUPLICATE_REF,
     DISPLAY_ONLY_REF,
     ChangePlan,
     ComposePlan,
@@ -29,6 +28,7 @@ from chamberlain.connectors.thunderbird.mail_writes import (
 from chamberlain.connectors.thunderbird.protocol import Fingerprint, MessageRef
 from chamberlain.domain.canonical import sha256_text
 from chamberlain.domain.intents import (
+    ALLOW_DUPLICATE_REF,
     IntentKind,
     MailDraftDiscard,
     MailDraftSave,

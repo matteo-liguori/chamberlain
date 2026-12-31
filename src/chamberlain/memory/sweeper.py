@@ -9,6 +9,7 @@ this module deletes rows or files for lifetime reasons.
 import os
 import shutil
 import sqlite3
+import stat
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -40,7 +41,7 @@ from chamberlain.memory.artifacts import (
     Budgets,
     blob_path,
 )
-from chamberlain.memory.disk import trim_viewer_profile
+from chamberlain.memory.disk import tree_bytes, trim_viewer_profile
 from chamberlain.memory.history import record_snapshot
 from chamberlain.schema.base import Model
 from chamberlain.store.db import scalar, transaction
@@ -390,19 +391,11 @@ def _find_orphans(run: _Run) -> list[Path]:
 
 
 def _size_of(path: Path) -> int:
-    if _is_link(path) or path.is_file():
-        try:
-            return path.lstat().st_size
-        except OSError:
-            return 0
-    total = 0
-    for base, _dirs, files in os.walk(path, followlinks=False):
-        for name in files:
-            try:
-                total += (Path(base) / name).lstat().st_size
-            except OSError:
-                continue
-    return total
+    try:
+        info = path.lstat()
+    except OSError:
+        return 0
+    return tree_bytes(path) if stat.S_ISDIR(info.st_mode) else info.st_size
 
 
 def _remove_any(path: Path) -> None:

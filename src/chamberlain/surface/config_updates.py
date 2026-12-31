@@ -2,16 +2,15 @@
 
 import argparse
 import json
-from importlib import resources
 from pathlib import Path
 from typing import Any, TextIO, cast
 
 import yaml
 
-from chamberlain.connections.load import atomic_write
 from chamberlain.connections.migrate_config import migrate_config
 from chamberlain.dataroot import refuse_inside_checkout
-from chamberlain.runs.template import parse_template, private_path
+from chamberlain.files import atomic_write
+from chamberlain.runs.template import parse_template, private_path, shipped_text
 from chamberlain.runs.updates import release_notes
 from chamberlain.schema.envelope import error_reply
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
@@ -60,11 +59,7 @@ def report_guide(data_root: Path, *, apply: bool, out: TextIO) -> int:
             version = None
         change = version == 1
         if apply and change and old is not None:
-            guide = (
-                resources.files("chamberlain.runs")
-                .joinpath("report_default.yaml")
-                .read_text(encoding="utf-8")
-            )
+            guide = shipped_text()
             parse_template(guide)
             if path.read_bytes() != old:
                 raise ValueError("The report layout changed during preparation. Try again.")

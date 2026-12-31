@@ -28,10 +28,11 @@ from typing import Final
 from urllib.parse import parse_qs, urlsplit
 
 from chamberlain.dataroot import VIEWER_BROWSER_DIR, VIEWER_REQUESTS_FILE
+from chamberlain.files import atomic_write
 from chamberlain.limits import VIEWER_DISK_CACHE_BYTES
 from chamberlain.memory.disk import trim_viewer_profile
 from chamberlain.ports.clock import SystemClock
-from chamberlain.procflags import NO_WINDOW, cli_arguments
+from chamberlain.procflags import NO_WINDOW, cli_arguments, windowless_python
 from chamberlain.safety.approvals import TOKEN_FILE
 
 STATE_FILE: Final = "viewer.json"
@@ -136,7 +137,7 @@ def replacement_command(data_root: Path, port: int) -> list[str]:
     """The viewer that takes over from this one: same interpreter, data folder and port, the
     same token (`--resume-token`), and no window of its own."""
     return [
-        window_python(),
+        str(windowless_python()),
         *cli_arguments(data_root),
         "viewer",
         "--port",
@@ -144,13 +145,6 @@ def replacement_command(data_root: Path, port: int) -> list[str]:
         "--no-open",
         "--resume-token",
     ]
-
-
-def window_python() -> str:
-    """`pythonw` beside the current interpreter on Windows, so no console window appears."""
-    here = Path(sys.executable)
-    quiet = here.with_name("pythonw.exe")
-    return str(quiet if sys.platform == "win32" and quiet.is_file() else here)
 
 
 def spawn_detached(args: Sequence[str]) -> object:
@@ -177,10 +171,7 @@ def spawn_detached(args: Sequence[str]) -> object:
 
 
 def _write_json(path: Path, data: dict[str, object]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(json.dumps(data), "utf-8")
-    temporary.replace(path)
+    atomic_write(path, json.dumps(data))
 
 
 def _read_time(path: Path, key: str) -> float | None:
@@ -383,7 +374,7 @@ def open_viewer(
         return
     spawn(
         [
-            window_python(),
+            str(windowless_python()),
             *cli_arguments(data_root),
             "viewer",
             "--browser",

@@ -32,11 +32,14 @@ def bracketed(message_id: str) -> str:
     return f"<{bare(message_id)}>"
 
 
+def pack(value: object) -> str:
+    """The value as JSON in an unpadded URL-safe base64 token."""
+    raw = json.dumps(value, separators=(",", ":"))
+    return base64.urlsafe_b64encode(raw.encode("utf-8")).decode("ascii").rstrip("=")
+
+
 def encode_locator(account_id: str, folder_id: str, message_id: str) -> str:
-    raw = json.dumps([account_id, folder_id, bare(message_id)], separators=(",", ":"))
-    return LOCATOR_PREFIX + base64.urlsafe_b64encode(raw.encode("utf-8")).decode("ascii").rstrip(
-        "="
-    )
+    return LOCATOR_PREFIX + pack([account_id, folder_id, bare(message_id)])
 
 
 def _unknown(detail: str) -> ChamberlainError:
@@ -45,7 +48,7 @@ def _unknown(detail: str) -> ChamberlainError:
     )
 
 
-def _unpack(token: str) -> object:
+def unpack(token: str) -> object:
     """The JSON inside an unpadded URL-safe base64 token; `ValueError` when it is neither."""
     return json.loads(base64.urlsafe_b64decode(token + "=" * (-len(token) % 4)))
 
@@ -56,7 +59,7 @@ def decode_locator(locator: str, *, account_id: str) -> MessageLocator:
         raise _unknown("not a Thunderbird locator")
     token = locator[len(LOCATOR_PREFIX) :]
     try:
-        parts = _unpack(token)
+        parts = unpack(token)
     except (ValueError, UnicodeError):
         raise _unknown("undecodable") from None
     items = cast(list[object], parts) if isinstance(parts, list) else []
@@ -69,10 +72,7 @@ def decode_locator(locator: str, *, account_id: str) -> MessageLocator:
 
 
 def encode_contact_locator(book_id: str, contact_id: str) -> str:
-    raw = json.dumps([book_id, contact_id], separators=(",", ":"))
-    return CONTACT_PREFIX + base64.urlsafe_b64encode(raw.encode("utf-8")).decode("ascii").rstrip(
-        "="
-    )
+    return CONTACT_PREFIX + pack([book_id, contact_id])
 
 
 def decode_contact_locator(locator: str) -> tuple[str, str]:
@@ -81,7 +81,7 @@ def decode_contact_locator(locator: str) -> tuple[str, str]:
         raise _unknown_contact("not a Thunderbird contact locator")
     token = locator[len(CONTACT_PREFIX) :]
     try:
-        parts = _unpack(token)
+        parts = unpack(token)
     except (ValueError, UnicodeError):
         raise _unknown_contact("undecodable") from None
     if not isinstance(parts, list):

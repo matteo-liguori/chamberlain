@@ -20,9 +20,9 @@ import re
 from dataclasses import dataclass, field
 
 from chamberlain.app.context import Context
+from chamberlain.domain.actors import OWNER_ACTOR
 from chamberlain.memory import repo as memory_repo
 from chamberlain.memory.cards import CardService
-from chamberlain.runs.tuning import VIEWER_ACTOR
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
@@ -151,7 +151,7 @@ def acknowledge(ctx: Context, action: str) -> None:
         for reminder in due:
             cards.finish_action(reminder.action, None, OUTCOME)
             ctx.services.audit.append(
-                actor=VIEWER_ACTOR,
+                actor=OWNER_ACTOR,
                 kind="appointment.acknowledged",
                 subject=reminder.action,
                 summary="The owner acknowledged an important appointment reminder.",
