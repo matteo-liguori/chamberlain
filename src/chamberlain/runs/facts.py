@@ -189,11 +189,9 @@ def change_lines(ctx: Context, since: str, until: str) -> list[str]:
             outcome = "outcome uncertain"
         elif change.state != "confirmed":
             outcome = "failed"
-        lines.append(f"This pass — {label} {outcome}: {_one_line(change.detail or change.source)}.")
+        lines.append(f"{label} {outcome}: {_one_line(change.detail or change.source)}.")
     if filing:
-        lines.append(
-            "This pass — filing: " + ", ".join(f"{n} {name}" for name, n in filing.items())
-        )
+        lines.append("filing: " + ", ".join(f"{n} {name}" for name, n in filing.items()))
     return lines
 
 
@@ -208,7 +206,7 @@ def _delivery_checks(facts: Facts) -> list[str]:
             and facts.since <= record.result_at <= facts.until
         ):
             lines.append(
-                f"This pass — delivery check for {_source_label(source)} arrived at "
+                f"delivery check for {_source_label(source)} arrived at "
                 f"{when(record.result_at, facts.zone)}."
             )
     return lines
@@ -235,8 +233,13 @@ def report_facts(ctx: Context, run: RunRow) -> list[ReportFact]:
             for text in [
                 *_actions(facts),
                 *_dates(facts),
-                *change_lines(facts.ctx, facts.since, facts.until),
-                *_delivery_checks(facts),
+                *(
+                    f"This pass — {line}"
+                    for line in [
+                        *change_lines(facts.ctx, facts.since, facts.until),
+                        *_delivery_checks(facts),
+                    ]
+                ),
             ]
         ),
     ]

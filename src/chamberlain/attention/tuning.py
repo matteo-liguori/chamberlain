@@ -77,7 +77,6 @@ larger than one tick's page budget. Mail dated older than this that arrives late
 MAIL_STANDARD: Final = timedelta(hours=24)
 """Mail up to this far behind now is read without asking. A longer uncovered span is read for the
 most recent day only; the older part is held until the owner says yes (A-23)."""
-MAIL_PAGE_LIMIT: Final = 200
 MAIL_MAX_PAGES: Final = 5
 """Bounds one scan of one source in one tick (A-6); a larger backlog resumes next tick, oldest
 mail first, in time slices that shrink until each one fits (A-20)."""
@@ -98,18 +97,9 @@ MAIL_CORRESPONDENT_LOOKUPS: Final = 30
 MAIL_SKIPPED_ROLES: Final = frozenset({FolderRole.TRASH, FolderRole.JUNK, FolderRole.DRAFTS})
 """Folders whose mail the owner does not want triaged, so the scan does not read them and the
 harness does not sync them. Outbox is not part of the mailbox."""
-SYNC_FRESH: Final = timedelta(minutes=10)
-"""A folder synced longer ago than this is synced again before the scan or the agent reads it
-(A-24). The owner can change it in the profile (`mail_sync.fresh_minutes`)."""
-SYNC_LIMIT: Final = timedelta(seconds=300)
-"""The whole sync of one source gives up after this long and goes on with the folders that
-finished (A-25). Profile: `mail_sync.time_limit_seconds`. Measured on the owner's mailboxes
-(2026-11-24): a whole mailbox normally syncs in 2 to 19 s, one slowdown took 132 s; a sync that
-finishes returns at once, so this only bounds a stuck folder."""
 CONFLICT_WINDOW: Final = timedelta(days=14)
 """How far ahead the tick looks for two of the owner's events that overlap (A-26)."""
 CONFLICT_PAGES: Final = 4
-CONFLICT_PAGE_LIMIT: Final = 250
 """Bounds one calendar's read in one tick; a calendar with more events than this in the window
 counts as not fully read, so its conflicts are neither raised nor cleared."""
 CONFLICT_MAX: Final = 10

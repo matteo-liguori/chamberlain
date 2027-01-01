@@ -24,7 +24,6 @@ from chamberlain.connectors.calendar_support.http import (
 )
 from chamberlain.connectors.calendar_support.paging import decode_token, encode_token
 from chamberlain.connectors.calendar_support.port import (
-    DEADLINE_SECONDS,
     SERVER_VERIFIED,
     Current,
     HttpCalendarPort,
@@ -58,6 +57,7 @@ from chamberlain.domain.intents import (
     IntentKind,
 )
 from chamberlain.domain.operations import Prepared, ProviderReceipt
+from chamberlain.limits import CONNECTOR_DEADLINE_SECONDS
 from chamberlain.ports.clock import Clock
 from chamberlain.ports.page import Page
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
@@ -297,7 +297,7 @@ class GoogleCalendar(HttpCalendarPort[GoogleBinding]):
             sent["Content-Type"] = "application/json"
             payload = json.dumps(body).encode()
         return self._transport.send(
-            method, url, headers=sent, body=payload, timeout=DEADLINE_SECONDS
+            method, url, headers=sent, body=payload, timeout=CONNECTOR_DEADLINE_SECONDS
         )
 
     def _read(self, binding: GoogleBinding, path: str, params: Mapping[str, str]) -> Resource:

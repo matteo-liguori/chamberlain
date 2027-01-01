@@ -57,16 +57,6 @@ def provable_rig() -> Iterator[WriteRig]:
         yield rig
 
 
-def uncertain_send(rig: WriteRig, **kwargs: str) -> str:
-    """A send whose dispatch outcome is unknown and nothing was applied."""
-    op = rig.ready_send(**kwargs)
-    rig.fake.arm(Fault.LOSE_BEFORE_APPLY)
-    with pytest.raises(ChamberlainError) as raised:
-        rig.engine().do(op.handle)
-    assert raised.value.code is ErrorCode.OPERATION_UNCERTAIN
-    return op.handle
-
-
 def present() -> ReconcileResult:
     receipt = ProviderReceipt(
         locator="f-sent/x", verification=Verification(client_verified=True, server_verified=True)
@@ -119,7 +109,7 @@ def test_r1_an_agent_supplied_message_id_is_ignored(rig: WriteRig) -> None:
 def test_r2_a_queued_copy_never_releases_the_grant_even_with_provable_absence(
     provable_rig: WriteRig,
 ) -> None:
-    handle = uncertain_send(provable_rig)
+    handle = provable_rig.lost_send()
     queued = ReconcileResult(status=ReconcileStatus.QUEUED)
     provable_rig.mail.reconcile_script = [queued] * 40
     provable_rig.clock.advance(hours=3)
@@ -138,7 +128,7 @@ def test_r2_a_queued_copy_never_releases_the_grant_even_with_provable_absence(
 
 
 def test_r2_a_queued_copy_later_seen_present_confirms(rig: WriteRig) -> None:
-    handle = uncertain_send(rig)
+    handle = rig.lost_send()
     rig.mail.reconcile_script = [ReconcileResult(status=ReconcileStatus.QUEUED), present()]
     first, _ = rig.engine().reconcile(handle)
     assert first.state is S.UNCERTAIN
@@ -161,7 +151,7 @@ def test_r2_without_a_present_answer_the_grant_is_never_released(
 ) -> None:
     """Property: queued and unproven answers keep the operation uncertain and held."""
     with rig_scope() as rig:
-        handle = uncertain_send(rig)
+        handle = rig.lost_send()
         answers = {
             "queued": ReconcileResult(status=ReconcileStatus.QUEUED),
             "unknown": ReconcileResult(status=ReconcileStatus.UNKNOWN),

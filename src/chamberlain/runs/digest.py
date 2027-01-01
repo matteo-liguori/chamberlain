@@ -11,7 +11,7 @@ calendar titles (E-8).
 from chamberlain.app.context import Context
 from chamberlain.attention import repo as attention_repo
 from chamberlain.domain.actors import agent_actor
-from chamberlain.domain.events import NOT_AGENT_HANDLEABLE
+from chamberlain.domain.events import NOT_AGENT_HANDLEABLE, EventKind
 from chamberlain.domain.text import one_line, shorten
 from chamberlain.limits import DIGEST_MAX_CHARS
 from chamberlain.runs import facts as run_facts
@@ -22,7 +22,9 @@ from chamberlain.store.migrate import stamp
 LINE_MAX = 200
 SHOWN = 4
 """How many named examples a line gives before it says `and N more`."""
-_SKIPPED = st.BOOKKEEPING | {kind.value for kind in NOT_AGENT_HANDLEABLE} | {"mail.new_unmatched"}
+_SKIPPED = (
+    st.BOOKKEEPING | {kind.value for kind in NOT_AGENT_HANDLEABLE} | {EventKind.MAIL_NEW_UNMATCHED}
+)
 _HEADER = "What this pass did, from the store (use it with the report guide; it is not the report):"
 
 
@@ -62,7 +64,7 @@ def _mail(ctx: Context, session: str) -> list[str]:
 
 def _writes(ctx: Context, since: str) -> list[str]:
     lines = [
-        _clip(line.removeprefix("This pass — "), 140)
+        _clip(line, 140)
         for line in run_facts.change_lines(ctx, since, stamp(ctx.clock))[: SHOWN + 1]
     ]
     held = repo.held_sends_since(ctx.db, since)

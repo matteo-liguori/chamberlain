@@ -331,12 +331,9 @@ class ArtifactService:
         return row
 
     def is_readable(self, row: repo.Row) -> bool:
-        if str(row["state"]) != "live":
-            return False
-        if str(row["expires_at"]) > ts(self._clock.now()):
-            return True
-        owners = repo.artifact_owners(self._db, str(row["handle"]))
-        return any(str(o["owner_kind"]) == "operation" for o in owners)
+        return str(row["state"]) == "live" and not repo.artifact_expired(
+            self._db, str(row["handle"]), ts(self._clock.now())
+        )
 
     def info(self, handle: str) -> ArtifactInfo:
         row = self._row(handle)
@@ -385,8 +382,7 @@ class ArtifactService:
         """Drop one hold, or all. Returns `(no longer readable, holds remaining)` (M-10)."""
         self._row(handle)
         with transaction(self._db):
-            repo.release_hold(self._db, "artifact_owners", handle, owner)
-            repo.release_if_unheld(self._db, handle)
+            repo.drop_artifact_hold(self._db, handle, owner)
             gone = str(self._row(handle)["state"]) != "live"
         remaining = len(repo.artifact_owners(self._db, handle))
         return gone, remaining

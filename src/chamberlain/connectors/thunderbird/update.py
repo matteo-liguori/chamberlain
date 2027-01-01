@@ -23,8 +23,9 @@ from typing import Final, Protocol
 from chamberlain.connectors.thunderbird.client import BridgeClient, RuntimeConnector
 from chamberlain.connectors.thunderbird.protocol import Command, StatusArgs
 from chamberlain.connectors.thunderbird.setup import EXTENSION_ID, addon_version, build_package
+from chamberlain.dataroot import THUNDERBIRD_CLOSED_FILE
 from chamberlain.ports.clock import SystemClock
-from chamberlain.procflags import NO_WINDOW
+from chamberlain.procflags import NO_WINDOW, powershell
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
 TRAY_PREFS: Final = ("mail.closeToTray", "mail.closeToTray.startInTray")
@@ -38,7 +39,6 @@ CLOSE_RETRY_SECONDS: Final = 10
 """A graceful close sometimes needs a second request; it is repeated this often while waiting."""
 
 
-CLOSED_MARKER: Final = "thunderbird-closed"
 """A file under `run/` holding the time Thunderbird was closed on purpose."""
 CLOSED_FOR: Final = timedelta(hours=12)
 """The scheduled tick leaves Thunderbird closed for this long after a deliberate close."""
@@ -47,17 +47,19 @@ _CLOCK: Final = SystemClock()
 
 def mark_closed(run_dir: Path, now: datetime) -> None:
     run_dir.mkdir(parents=True, exist_ok=True)
-    (run_dir / CLOSED_MARKER).write_text(now.isoformat(), encoding="utf-8")
+    (run_dir / THUNDERBIRD_CLOSED_FILE).write_text(now.isoformat(), encoding="utf-8")
 
 
 def clear_closed(run_dir: Path) -> None:
-    (run_dir / CLOSED_MARKER).unlink(missing_ok=True)
+    (run_dir / THUNDERBIRD_CLOSED_FILE).unlink(missing_ok=True)
 
 
 def closed_on_purpose(run_dir: Path, now: datetime) -> bool:
     """True while a deliberate close is under 12 hours old and `thunderbird start` has not run."""
     try:
-        closed = datetime.fromisoformat((run_dir / CLOSED_MARKER).read_text("utf-8").strip())
+        closed = datetime.fromisoformat(
+            (run_dir / THUNDERBIRD_CLOSED_FILE).read_text("utf-8").strip()
+        )
     except (OSError, ValueError):
         return False
     return closed.utcoffset() is not None and timedelta(0) <= now - closed < CLOSED_FOR
@@ -269,11 +271,11 @@ class SystemDesktop:
             return
         if sys.platform == "win32":
             self._executable = (
-                _run(_powershell("(Get-Process thunderbird | Select-Object -First 1).Path")).strip()
+                _run(powershell("(Get-Process thunderbird | Select-Object -First 1).Path")).strip()
                 or None
             )
             _run(
-                _powershell(
+                powershell(
                     "Get-Process thunderbird | ForEach-Object { [void]$_.CloseMainWindow() }"
                 )
             )
@@ -301,10 +303,6 @@ class SystemDesktop:
             subprocess.Popen(["open", "-a", "Thunderbird"])
         else:
             subprocess.Popen(["thunderbird"])
-
-
-def _powershell(command: str) -> Sequence[str]:
-    return ["powershell", "-NoProfile", "-NonInteractive", "-Command", command]
 
 
 def _run(args: Sequence[str]) -> str:

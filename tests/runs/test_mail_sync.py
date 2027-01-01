@@ -152,7 +152,7 @@ def test_a_folder_that_will_not_sync_is_reported_waited_for_once_and_retried(
     configure(rig)
     # Small pages, so the scan's best-effort look back cannot reach the stuck folder's mail:
     # only the catch-up read of that folder can.
-    monkeypatch.setattr(watermark, "MAIL_PAGE_LIMIT", 3)
+    monkeypatch.setattr(watermark, "MAIL_PAGE_MAX", 3)
     for n in range(8):
         rig.fake.mail.add_message(
             MAIL,

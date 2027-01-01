@@ -18,7 +18,20 @@ from chamberlain.connectors.thunderbird.calendar import OwlBinding
 from chamberlain.connectors.thunderbird.contacts import ContactsBinding
 from chamberlain.connectors.thunderbird.mail_reads import ThunderbirdBinding
 from chamberlain.domain.read_state import ReadStateConfig
-from chamberlain.limits import CARD_ARTIFACT_BYTES, SENDS_PER_HOUR, TOTAL_ARTIFACT_BYTES
+from chamberlain.limits import (
+    CARD_ARTIFACT_BYTES,
+    CLOCK_TIME_PATTERN,
+    DELIVERY_CHECK_SECONDS,
+    MAIL_FRESH_MINUTES,
+    MAIL_SYNC_SECONDS,
+    PRESYNC_MAX_MINUTES,
+    PRESYNC_MINUTES,
+    SCHEDULE_NAME_PATTERN,
+    SENDS_PER_HOUR,
+    TICK_MAX_MINUTES,
+    TICK_MINUTES,
+    TOTAL_ARTIFACT_BYTES,
+)
 from chamberlain.schema.base import Model, Role, SourceId
 
 PROFILE_VERSION = 1
@@ -100,14 +113,14 @@ class BudgetsConfig(Model):
 class ScheduleConfig(Model):
     """One pass the person wants, applied to the schedule record at every start."""
 
-    name: str = Field(pattern=r"^[a-z0-9_.-]{1,40}$")
+    name: str = Field(pattern=SCHEDULE_NAME_PATTERN)
     kind: Literal["mail", "calendar"]
-    at: str = Field(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
+    at: str = Field(pattern=CLOCK_TIME_PATTERN)
     zone: str | None = None
     """Defaults to the profile's `timezone`."""
     weekdays: tuple[int, ...] = Field(default=(1, 2, 3, 4, 5, 6, 7), min_length=1)
     enabled: bool = True
-    presync_minutes: int = Field(default=5, ge=0, le=120)
+    presync_minutes: int = Field(default=PRESYNC_MINUTES, ge=0, le=PRESYNC_MAX_MINUTES)
     """Minutes before the pass that the tick syncs mail folders, so the pass finds them fresh.
     0 turns it off. Keep it at least as long as the time between two ticks."""
 
@@ -115,16 +128,16 @@ class ScheduleConfig(Model):
 class MailSyncConfig(Model):
     """How the harness keeps Thunderbird's mail folders fresh."""
 
-    fresh_minutes: float = Field(default=10, gt=0, le=1440)
+    fresh_minutes: float = Field(default=MAIL_FRESH_MINUTES, gt=0, le=1440)
     """A folder last synced longer ago than this is synced again when the scan or the agent
     is about to read it."""
-    time_limit_seconds: float = Field(default=300, ge=10, le=3600)
+    time_limit_seconds: float = Field(default=MAIL_SYNC_SECONDS, ge=10, le=3600)
     """One sync of one source gives up after this long and goes on with the folders that
     finished."""
     delivery_check: bool = True
     """When the normal freshness check says a mailbox is `stale`, send a marked message from the
     mailbox to itself and see whether it arrives (needs the owner's standing grant)."""
-    delivery_check_seconds: float = Field(default=300, ge=10, le=600)
+    delivery_check_seconds: float = Field(default=DELIVERY_CHECK_SECONDS, ge=10, le=600)
     """How long the delivery check waits for its message to arrive."""
 
 
@@ -182,7 +195,7 @@ class TickConfig(Model):
     Each scheduled pass also gets one tick `presync_minutes` before it, so the agent starts on
     freshly synced mail whatever this interval is."""
 
-    every_minutes: int = Field(default=60, ge=1, le=1440)
+    every_minutes: int = Field(default=TICK_MINUTES, ge=1, le=TICK_MAX_MINUTES)
     dispatch_passes: bool = False
     """Opt into local Desktop dispatch after pausing the Codex Chamberlain automations."""
     agent: AgentId = DEFAULT_AGENT

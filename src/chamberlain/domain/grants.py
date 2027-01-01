@@ -8,7 +8,7 @@ from pydantic import Field, model_validator
 from pydantic.json_schema import SkipJsonSchema
 
 from chamberlain.domain.intents import SENDS, IntentKind
-from chamberlain.limits import OUTSIDE_PROMPT_MAX
+from chamberlain.limits import GRANT_SUMMARY_MAX, GRANT_TITLE_MAX, OUTSIDE_PROMPT_MAX
 from chamberlain.schema.base import (
     OUTSIDE_SOURCE,
     CardHandle,
@@ -85,8 +85,8 @@ class StandingScope(Model):
     source, so a single-source scope reads and hashes as it always did. `source` is the first
     member in sorted order."""
     intent_kinds: frozenset[IntentKind] = Field(min_length=1)
-    title: str = Field(min_length=1, max_length=80)
-    summary: str = Field(default="", max_length=300)
+    title: str = Field(min_length=1, max_length=GRANT_TITLE_MAX)
+    summary: str = Field(default="", max_length=GRANT_SUMMARY_MAX)
     recipients: frozenset[EmailAddress] = frozenset()
     recipient_domains: frozenset[str] = frozenset()
     folders: frozenset[str] = frozenset()

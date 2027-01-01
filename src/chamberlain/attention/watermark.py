@@ -23,7 +23,6 @@ from chamberlain.attention.tuning import (
     MAIL_ESTIMATE_PAGES,
     MAIL_MAX_PAGES,
     MAIL_OVERLAP,
-    MAIL_PAGE_LIMIT,
     MAIL_REQUIRED_OVERLAP,
     MAIL_SKIPPED_ROLES,
     MAIL_STANDARD,
@@ -33,6 +32,7 @@ from chamberlain.domain.handles import HandleKind
 from chamberlain.domain.mail import FolderRole, MailQuery, MessageSummary, message_key
 from chamberlain.domain.testmark import is_delivery_check
 from chamberlain.domain.timefmt import parse, ts
+from chamberlain.limits import MAIL_PAGE_MAX
 from chamberlain.memory.refs import existing_handles, remember_many
 from chamberlain.ports.mail import MailPort
 from chamberlain.schema.safelog import log_failure
@@ -81,7 +81,7 @@ def _walk(
         query = MailQuery(
             since=walk.frontier,
             until=slice_end + _MIN_SLICE,
-            limit=MAIL_PAGE_LIMIT,
+            limit=MAIL_PAGE_MAX,
             folder_id=folder_id,
         )
         cursor: str | None = None
@@ -123,7 +123,7 @@ def _estimate(
     oldest = hi
     try:
         for _ in range(MAIL_ESTIMATE_PAGES):
-            page = port.search(source, MailQuery(since=lo, until=hi, limit=MAIL_PAGE_LIMIT), cursor)
+            page = port.search(source, MailQuery(since=lo, until=hi, limit=MAIL_PAGE_MAX), cursor)
             for item in page.items:
                 if item.folder_id not in skipped:
                     keys.add(message_key(item.internet_message_id, item.locator))
@@ -257,7 +257,7 @@ def _read(
             early = through - MAIL_OVERLAP
             if early < window.frontier:
                 page = port.search(
-                    source, MailQuery(since=early, until=window.frontier, limit=MAIL_PAGE_LIMIT)
+                    source, MailQuery(since=early, until=window.frontier, limit=MAIL_PAGE_MAX)
                 )
                 take(list(page.items))
         if hold_from is not None:

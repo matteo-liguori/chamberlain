@@ -23,7 +23,7 @@ from typing import Any, BinaryIO, TextIO, cast
 
 import chamberlain
 from chamberlain import __version__
-from chamberlain.connections.agent_setup import MODULE
+from chamberlain.connections.agent_setup import MODULE, server_command
 from chamberlain.dataroot import DATA_ENV, add_data_option, given_root, refuse_inside_checkout
 from chamberlain.domain.canonical import map_values
 from chamberlain.schema.envelope import error_reply
@@ -346,7 +346,7 @@ def os_handover(data: str) -> Handover:
                 "session": session,
             }
             child = subprocess.Popen(
-                [sys.executable, "-m", MODULE, "--data", data],
+                server_command(Path(data)),
                 stdin=sys.stdin.fileno(),
                 stdout=sys.stdout.fileno(),
                 env={**os.environ, HANDOVER_ENV: json.dumps(state)},

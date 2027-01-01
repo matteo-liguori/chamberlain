@@ -16,11 +16,9 @@ from chamberlain.memory import labels, rotation
 from chamberlain.schema.safelog import log_failure
 from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
-from chamberlain.store.schema import get_state, set_state
+from chamberlain.store.schema import UPKEEP_KEY, get_state, set_state
 
 log = logging.getLogger("chamberlain.memory")
-
-UPKEEP_KEY = "memory.upkeep_line"
 
 
 @dataclass(frozen=True)

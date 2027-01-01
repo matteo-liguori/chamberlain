@@ -20,7 +20,7 @@ from typing import Final, Protocol, cast
 from pydantic import JsonValue
 
 from chamberlain.connectors.thunderbird import frames, protocol
-from chamberlain.connectors.thunderbird.native_host import RUNTIME_FILE, Deadlines, SocketConnection
+from chamberlain.connectors.thunderbird.native_host import Deadlines, SocketConnection
 from chamberlain.connectors.thunderbird.protocol import (
     PROTOCOL_VERSION,
     BridgeErrorCode,
@@ -32,6 +32,7 @@ from chamberlain.connectors.thunderbird.protocol import (
     ResponseFrame,
     Welcome,
 )
+from chamberlain.dataroot import BRIDGE_RUNTIME_FILE
 from chamberlain.domain.canonical import sha256_bytes
 from chamberlain.schema.base import Model
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
@@ -170,7 +171,7 @@ class RuntimeConnector:
     """Find the host through `runtime.json` in the bridge directory and connect to loopback."""
 
     def __init__(self, bridge_dir: Path) -> None:
-        self._runtime = bridge_dir / RUNTIME_FILE
+        self._runtime = bridge_dir / BRIDGE_RUNTIME_FILE
 
     def _state(self) -> dict[str, JsonValue]:
         try:

@@ -39,7 +39,6 @@ from chamberlain.connectors.calendar_support.paging import (
     offset_page,
 )
 from chamberlain.connectors.calendar_support.port import (
-    DEADLINE_SECONDS,
     SERVER_VERIFIED,
     Current,
     HttpCalendarPort,
@@ -79,6 +78,7 @@ from chamberlain.domain.intents import (
 )
 from chamberlain.domain.operations import Prepared, ProviderReceipt
 from chamberlain.domain.recurrence import parse_occurrence_id
+from chamberlain.limits import CONNECTOR_DEADLINE_SECONDS
 from chamberlain.ports.clock import Clock
 from chamberlain.ports.page import Gap, Page
 from chamberlain.schema.errors import ChamberlainError, ErrorCode, no_invitations
@@ -351,7 +351,9 @@ class CalDavCalendar(HttpCalendarPort[CalDavBinding]):
         sent = {"Authorization": f"Basic {secret}", **(headers or {})}
         if body is not None and "Content-Type" not in sent:
             sent.update(_XML_TYPE)
-        return self._transport.send(method, url, headers=sent, body=body, timeout=DEADLINE_SECONDS)
+        return self._transport.send(
+            method, url, headers=sent, body=body, timeout=CONNECTOR_DEADLINE_SECONDS
+        )
 
     def _fetch(self, binding: CalDavBinding, name: str) -> tuple[str, str] | None:
         """The resource text and etag, or None when the server has no such resource."""

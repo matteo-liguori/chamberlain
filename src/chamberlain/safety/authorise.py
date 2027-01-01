@@ -10,7 +10,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from chamberlain.domain.grants import ConfirmedVia, GrantKind, GrantState, Requirement
+from chamberlain.domain.grants import GrantKind, GrantState, Requirement
 from chamberlain.domain.intents import SENDS, MailMarkRead, WriteIntent
 from chamberlain.safety.policy import (
     Facts,
@@ -133,13 +133,7 @@ def _verdict(
     now: datetime,
 ) -> ErrorCode | None:
     """None if this grant authorises the intent now, else the reason it does not."""
-    if (
-        grant.state is not GrantState.ACTIVE
-        or not grant.covers(intent.source)
-        or grant.confirmed_via != ConfirmedVia.HUMAN_VIEWER  # the owner's, in the viewer
-        or grant.granted_at is None
-        or (grant.expires_at is not None and grant.expires_at <= now)
-    ):
+    if not grant.usable(now) or not grant.covers(intent.source):
         return ErrorCode.GRANT_NOT_ACTIVE
     if grant.card is not None and grant.card != operation.card:
         return ErrorCode.GRANT_SCOPE_MISMATCH

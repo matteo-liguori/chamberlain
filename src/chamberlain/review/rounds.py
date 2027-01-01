@@ -22,9 +22,9 @@ from chamberlain.store.migrate import stamp
 class RoundRule:
     """When a review round opens; the profile's `review` section."""
 
-    new_patterns: int = 5
-    min_days: int = 3
-    max_days: int = 60
+    new_patterns: int
+    min_days: int
+    max_days: int
 
     def due(self, fresh: int, age: timedelta) -> bool:
         if fresh <= 0:

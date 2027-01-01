@@ -21,6 +21,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from chamberlain.app.context import Context
+from chamberlain.dataroot import VIEWER_TOKEN_FILE
 from chamberlain.domain.actors import OWNER_ACTOR
 from chamberlain.domain.canonical import canonical_json, content_hash
 from chamberlain.domain.grants import (
@@ -47,8 +48,6 @@ from chamberlain.writes.render import describe_intent, describe_scope
 
 ACTOR = OWNER_ACTOR
 
-TOKEN_FILE = "viewer.token"
-"""The viewer token's file in `run/` ."""
 TOKEN_BYTES = 32
 _TOKEN_CHARS = -(-TOKEN_BYTES * 4 // 3)  # what `secrets.token_urlsafe(TOKEN_BYTES)` is long
 _TOKEN_SHAPE = re.compile(rf"^[A-Za-z0-9_-]{{{_TOKEN_CHARS}}}$")
@@ -67,7 +66,7 @@ def create_token(data_root: Path, *, restrict: Callable[[Path], None] | None = N
     run.mkdir(parents=True, exist_ok=True)
     if restrict is not None:
         restrict(run)
-    atomic_write(run / TOKEN_FILE, token, private=True)
+    atomic_write(run / VIEWER_TOKEN_FILE, token, private=True)
     return token
 
 
@@ -75,7 +74,7 @@ def resume_token(data_root: Path, *, restrict: Callable[[Path], None] | None = N
     """The token of the viewer being replaced, or None unless `run/viewer.token` is the file
     `create_token` wrote: a plain file of the one shape, private to the user where the platform
     has file modes. The replacement viewer reuses it so the open window keeps working."""
-    target = data_root / "run" / TOKEN_FILE
+    target = data_root / "run" / VIEWER_TOKEN_FILE
     try:
         if target.is_symlink() or not target.is_file():
             return None
@@ -99,7 +98,7 @@ def _grant_json(grant: GrantRow) -> dict[str, Any]:
         "title": grant.title,
         "requirement": grant.requirement.value,
         "source": grant.source_id,
-        "sources": sorted(grant.scope.all_sources() if grant.scope else {grant.source_id}),
+        "sources": sorted(grant.all_sources()),
         "content_sha256": grant.content_sha256,
         "proposed_at": grant.proposed_at.isoformat(),
         "granted_at": None if grant.granted_at is None else grant.granted_at.isoformat(),
@@ -328,7 +327,7 @@ def activate(ctx: Context, handle: str, recipients: Iterable[str] = ()) -> Grant
                 summary=f"{grant.kind.value} grant confirmed by the owner in the viewer.",
                 payload_sha256=grant.content_sha256,
             )
-            covered = grant.scope.all_sources() if grant.scope else {grant.source_id}
+            covered = grant.all_sources()
             for source in sorted(covered):
                 for address in recipients:
                     repo.add_known_recipient(

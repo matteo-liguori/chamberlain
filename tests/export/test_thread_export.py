@@ -8,8 +8,9 @@ from datetime import timedelta
 import pytest
 
 from chamberlain.app.context import Context
+from chamberlain.dataroot import EXPORTS_DIR
 from chamberlain.domain.handles import HandleKind
-from chamberlain.export.thread import EXPORTS_DIR, export_thread, parse_ids, trim_quotes
+from chamberlain.export.thread import export_thread, parse_ids, trim_quotes
 from chamberlain.ports.clock import ManualClock
 from chamberlain.schema.errors import ChamberlainError
 from chamberlain_dev.fakes import FakeProvider

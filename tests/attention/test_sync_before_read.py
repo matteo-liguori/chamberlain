@@ -9,8 +9,6 @@ from chamberlain.app.context import Context
 from chamberlain.app.core import App
 from chamberlain.attention import repo
 from chamberlain.attention.handlers import HOOKS
-from chamberlain.attention.tuning import SYNC_FRESH, SYNC_LIMIT
-from chamberlain.connections.model import MailSyncConfig
 from chamberlain.domain.events import EventKind
 from chamberlain.domain.handles import HandleKind
 from chamberlain.domain.mail import MailQuery, Message, MessageSummary
@@ -67,9 +65,6 @@ def test_a24_a_stale_mail_source_is_synced_before_normal_tool_reads(
     tool: str, ctx: Context, clock: ManualClock, fake: FakeProvider, observed_mail: list[str]
 ) -> None:
     app = App(ctx, app_handlers(), HOOKS)
-    defaults = MailSyncConfig()
-    assert SYNC_FRESH == timedelta(minutes=defaults.fresh_minutes) == timedelta(minutes=10)
-    assert SYNC_LIMIT == timedelta(seconds=defaults.time_limit_seconds) == timedelta(minutes=5)
     session = _start(app)
     observed_mail.clear()
 

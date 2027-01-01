@@ -116,15 +116,15 @@ def send_missing(data: DetectorInput) -> Iterable[EventDraft]:
 def over_budget(data: DetectorInput) -> Iterable[EventDraft]:
     """Storage budgets, as memory records them (M-26)."""
     for budget in data.budgets:
-        if budget.scope is None:
+        if budget.card is None:
             summary = "Stored files have passed the overall budget."
         else:
-            summary = f"Card {budget.scope} holds more stored files than its budget."
+            summary = f"Card {budget.card} holds more stored files than its budget."
         yield draft(
             EventKind.STORAGE_OVER_BUDGET,
-            budget.scope,
+            budget.card,
             summary,
-            EventAttrs(card=budget.scope, reason="card" if budget.scope else "total"),
+            EventAttrs(card=budget.card, reason="card" if budget.card else "total"),
         )
 
 

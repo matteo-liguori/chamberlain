@@ -2,6 +2,7 @@
 
 from pydantic import JsonValue
 
+from chamberlain.attention.detectors.sources import OLDER
 from chamberlain.attention.models import EventRow
 from chamberlain.domain.events import EventKind
 from chamberlain.memory.labels import CATEGORIES
@@ -37,7 +38,7 @@ def next_step(event: EventRow) -> NextStep:
             if attrs.reason == "missing"
             else "Read where it is. Do not send it again.",
         )
-    if kind is EventKind.SOURCE_STALE and attrs.reason == "older_mail":
+    if kind is EventKind.SOURCE_STALE and attrs.reason == OLDER:
         return _doctor({"check": "sources"}, "See the span, then ask the owner whether to read it.")
     if kind in (EventKind.SOURCE_STALE, EventKind.SOURCE_SIGN_IN_NEEDED):
         return _doctor({"check": "sources"}, "See which source has the problem.")

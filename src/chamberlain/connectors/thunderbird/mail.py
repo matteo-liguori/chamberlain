@@ -24,14 +24,15 @@ from chamberlain.connectors.thunderbird.mail_writes import (
     MoveBaseline,
     PlanAttachment,
     by_id,
+    comparable,
 )
 from chamberlain.connectors.thunderbird.protocol import Fingerprint, MessageRef
 from chamberlain.domain.canonical import sha256_text
 from chamberlain.domain.intents import (
     ALLOW_DUPLICATE_REF,
+    ComposeIntent,
     IntentKind,
     MailDraftDiscard,
-    MailDraftSave,
     MailDraftUpdate,
     MailIntent,
     MailMarkRead,
@@ -111,7 +112,7 @@ class ThunderbirdMail(MailReads):
     def prepare(self, intent: MailIntent, refs: Mapping[str, str]) -> Prepared:
         """Read-only (P-9): resolve, check preconditions, hold everything dispatch needs."""
         binding = self.binding(intent.source)
-        if isinstance(intent, MailSend | MailDraftSave | MailDraftUpdate):
+        if isinstance(intent, ComposeIntent):
             return self._prepare_compose(binding, intent, refs)
         if isinstance(intent, MailDraftDiscard):
             draft = self._draft_ref(binding, refs, intent.draft, intent.expected_sha256)
@@ -205,7 +206,7 @@ class ThunderbirdMail(MailReads):
     def _prepare_compose(
         self,
         binding: ThunderbirdBinding,
-        intent: MailSend | MailDraftSave | MailDraftUpdate,
+        intent: ComposeIntent,
         refs: Mapping[str, str],
     ) -> Prepared:
         if intent.message_id is None:
@@ -229,9 +230,9 @@ class ThunderbirdMail(MailReads):
         everyone = {*intent.to, *intent.cc, *intent.bcc}
         fingerprint = Fingerprint(
             sender=own,
-            to=tuple(sorted(a.lower() for a in intent.to)),
-            cc=tuple(sorted(a.lower() for a in intent.cc)),
-            bcc=tuple(sorted(a.lower() for a in intent.bcc)),
+            to=comparable(intent.to),
+            cc=comparable(intent.cc),
+            bcc=comparable(intent.bcc),
             subject=intent.subject,
             body_sha256=sha256_text(normalise_body(intent.body)),
             attachment_sha256=tuple(sorted(a.sha256 for a in intent.attachments)),

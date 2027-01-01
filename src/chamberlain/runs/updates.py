@@ -23,7 +23,7 @@ from chamberlain.runs.tuning import TAG_PREFIX, UPDATE_CHECK_EVERY, UPDATE_RETRY
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
-from chamberlain.store.schema import UPDATE_CHECKED_KEY, get_state, set_state
+from chamberlain.store.schema import UPDATE_CHECKED_KEY, UPDATE_TAG_KEY, get_state, set_state
 
 log = logging.getLogger("chamberlain.runs")
 
@@ -153,7 +153,7 @@ def check_for_update(
             set_state(ctx.db, ctx.clock, UPDATE_CHECKED_KEY, retry)
         return update_tag(ctx.db)
     with transaction(ctx.db):
-        set_state(ctx.db, ctx.clock, "runs.update_tag", tag or "")
+        set_state(ctx.db, ctx.clock, UPDATE_TAG_KEY, tag or "")
         set_state(ctx.db, ctx.clock, UPDATE_CHECKED_KEY, stamp(ctx.clock))
     return tag
 

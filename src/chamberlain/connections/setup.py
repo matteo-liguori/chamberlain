@@ -8,11 +8,12 @@ from typing import TextIO
 
 from chamberlain.agents import AGENT_NAMES
 from chamberlain.connections import agent_setup
-from chamberlain.connections.load import BRIDGE_DIR_NAME, add_sources
+from chamberlain.connections.load import add_sources
 from chamberlain.connections.onboarding import SetupProvider, setup_select, setup_status
 from chamberlain.connectors.caldav import setup as icloud_setup
 from chamberlain.connectors.google_calendar import setup as google_setup
 from chamberlain.connectors.thunderbird import setup as thunderbird_setup
+from chamberlain.dataroot import BRIDGE_DIR
 from chamberlain.schema.errors import ChamberlainError
 
 
@@ -68,6 +69,9 @@ def _agent(argv: list[str], data_root: Path, out: TextIO) -> int:
     return 0
 
 
+PROVIDERS = ("agent", "thunderbird", "google", "icloud")
+
+
 def provider_setup(provider: str | None, argv: list[str], data_root: Path, out: TextIO) -> int:
     """Pass existing provider flags through, using the harness root for their defaults."""
     try:
@@ -77,16 +81,14 @@ def provider_setup(provider: str | None, argv: list[str], data_root: Path, out: 
             return _agent(argv, data_root, out)
         if provider == "thunderbird":
             with redirect_stdout(out):
-                return thunderbird_setup.main(
-                    ["--bridge-dir", str(data_root / BRIDGE_DIR_NAME), *argv]
-                )
+                return thunderbird_setup.main(["--bridge-dir", str(data_root / BRIDGE_DIR), *argv])
         if provider == "google":
             setup = google_setup.main
         elif provider == "icloud":
             setup = partial(icloud_setup.main, add=add_sources)
         else:
             print(
-                f"Unknown provider: {provider}. Choose agent, thunderbird, google or icloud.",
+                f"Unknown provider: {provider}. Choose one of: {', '.join(PROVIDERS)}.",
                 file=out,
             )
             return 2

@@ -14,7 +14,6 @@ from functools import partial
 from chamberlain.app.context import Context
 from chamberlain.attention import delivery_check, log, older, repo
 from chamberlain.attention.models import (
-    BudgetRow,
     CalendarSlot,
     ComplexDecision,
     DetectorInput,
@@ -24,7 +23,6 @@ from chamberlain.attention.models import (
 from chamberlain.attention.suggest import Suggester
 from chamberlain.attention.tuning import (
     ANSWER_OPEN,
-    CONFLICT_PAGE_LIMIT,
     CONFLICT_PAGES,
     CONFLICT_WINDOW,
 )
@@ -32,7 +30,7 @@ from chamberlain.attention.watermark import log_scan_failure, scan
 from chamberlain.domain.calendar import CalendarEvent, CalendarQuery, Response
 from chamberlain.domain.capabilities import HealthState, SourceHealth
 from chamberlain.domain.timefmt import parse, ts
-from chamberlain.limits import TOTAL_ARTIFACT_BYTES, UNCERTAIN_SEND_RECHECK_HOURS
+from chamberlain.limits import CALENDAR_PAGE_MAX, UNCERTAIN_SEND_RECHECK_HOURS
 from chamberlain.memory import repo as memory_repo
 from chamberlain.memory import rotation
 from chamberlain.memory.labels import event_identity
@@ -154,7 +152,7 @@ def _read_calendar(ctx: Context, source: str) -> list[CalendarSlot] | None:
     port = ctx.sources.calendar_port(source)
     now = ctx.clock.now()
     query = CalendarQuery(
-        start=now, end=now + CONFLICT_WINDOW, limit=CONFLICT_PAGE_LIMIT, include_cancelled=False
+        start=now, end=now + CONFLICT_WINDOW, limit=CALENDAR_PAGE_MAX, include_cancelled=False
     )
     events = read_all(partial(port.events, source, query), limit=CONFLICT_PAGES)
     if events is None:
@@ -244,23 +242,6 @@ def _cards_needing_review(db: sqlite3.Connection, now: str) -> list[CardRow]:
     return rows
 
 
-def _over_budget(db: sqlite3.Connection) -> list[BudgetRow]:
-    """Memory writes `memory.over_budget` as "0" or "<scope>:<bytes>/<limit>[,...]"."""
-    value = memory_repo.over_budget_flag(db)
-    if value in ("", "0"):
-        return []
-    found: list[BudgetRow] = []
-    for part in value.split(","):
-        scope, _, figures = part.rpartition(":")
-        used, _, limit = figures.partition("/")
-        if used.isdigit() and limit.isdigit():
-            card = scope if scope.startswith("card_") else None
-            found.append(BudgetRow(card, int(used), int(limit)))
-    if not found:
-        found.append(BudgetRow(None, 0, TOTAL_ARTIFACT_BYTES))
-    return found
-
-
 def _orphan_batch(db: sqlite3.Connection) -> tuple[str | None, int]:
     """Latest scan with held orphans, and how many are held (M-26)."""
     scan = get_state(db, LAST_ORPHAN_SCAN_KEY)
@@ -324,7 +305,7 @@ def waiting_data(ctx: Context) -> DetectorInput:
             writes_repo.uncertain_operations(ctx.db, stamp_before(ctx, UNSETTLED_AFTER))
         ),
         sends=tuple(writes_repo.rechecked_sends(ctx.db)),
-        budgets=tuple(_over_budget(ctx.db)),
+        budgets=tuple(memory_repo.over_budget(ctx.db)),
         orphan_batch=scan,
         orphan_count=orphans,
         owner_answers=tuple(repo.owner_answers(ctx.db, stamp_before(ctx, ANSWER_OPEN))),

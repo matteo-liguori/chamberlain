@@ -39,8 +39,8 @@ from chamberlain.store.db import transaction
 
 _QUESTION = sha256_text("mail-triage")
 _CURSOR_PLACEHOLDER = "cur0000000000000000"
-TRIAGE_RULE_IDS = frozenset({"mail.unmatched", "owner.mail"})
-_RULE_ORDER = ("mail.unmatched", "owner.mail")
+TRIAGE_RULE_IDS = ("mail.unmatched", "owner.mail")
+"""The rules a triage page carries, in this order."""
 _RULE_PART_CHARS = 900
 _FOLDER_LINE_MAX = 300
 INDEX_RULE = "triage.index"
@@ -78,7 +78,7 @@ def parts_of(text: str, size: int = _RULE_PART_CHARS) -> list[str]:
 def _rules(effective_rules: tuple[Rule, ...]) -> tuple[TriageRule, ...]:
     effective = {r.id: r for r in effective_rules}
     lines: list[TriageRule] = []
-    for rule_id in _RULE_ORDER:
+    for rule_id in TRIAGE_RULE_IDS:
         rule = effective.get(rule_id)
         if rule is None:
             continue

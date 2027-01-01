@@ -24,6 +24,7 @@ from typing import Any
 from urllib.parse import urljoin
 
 from chamberlain.connectors.caldav import dav
+from chamberlain.connectors.caldav.config import credential_command
 from chamberlain.connectors.caldav.credentials import SERVICE, credential_name
 from chamberlain.connectors.calendar_support.http import (
     HttpTransport,
@@ -153,7 +154,7 @@ def saved_password(store: SecretStore, username: str) -> str:
         raise ChamberlainError(
             ErrorCode.SOURCE_NOT_CONFIGURED,
             "No saved iCloud credential.",
-            fix=f'Run "chamberlain setup icloud credential --apple-id {username}".',
+            fix=f'Run "{credential_command(username)}".',
         )
     return password
 

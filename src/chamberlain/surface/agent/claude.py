@@ -17,8 +17,8 @@ from pathlib import Path
 from typing import Final, cast
 
 from chamberlain.agents import CLAUDE_MODEL
-from chamberlain.connections.agent_setup import SERVER_NAME, server_command
-from chamberlain.dataroot import AGENTS_DIR
+from chamberlain.connections.agent_setup import SERVER_NAME, server_launch
+from chamberlain.dataroot import AGENTS_DIR, CLAUDE_MCP_FILE, CLAUDE_RULES_FILE
 from chamberlain.procflags import NO_WINDOW
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.schema.registry import TOOLS
@@ -34,8 +34,6 @@ TURN_TIMEOUT = 600.0
 """Seconds one turn may take. A pass is several turns; the tick's task allows 30 minutes."""
 _COMMAND_TIMEOUT = 20.0
 _VERSION: Final = re.compile(r"[0-9]+(?:\.[0-9]+)*")
-MCP_FILE: Final = "mcp.json"
-RULES_FILE: Final = "CLAUDE.md"
 
 RULES: Final = """\
 # Chamberlain agent
@@ -102,19 +100,11 @@ def prepare_folder(data_root: Path) -> Path:
     folder = data_root / AGENTS_DIR / "claude"
     # The tick runs windowless (pythonw.exe); the server it starts needs real stdio, as Codex's.
     console = Path(sys.executable).with_name("python.exe")
-    command = server_command(data_root, console if console.is_file() else None)
-    config = {
-        "mcpServers": {
-            SERVER_NAME: {
-                "command": command[0],
-                "args": command[1:],
-                "env": {"PYTHONPATH": str(Path(__file__).resolve().parents[3])},
-            }
-        }
-    }
+    launch = server_launch(data_root, console if console.is_file() else None)
+    config = {"mcpServers": {SERVER_NAME: launch}}
     try:
-        _write_if_changed(folder / MCP_FILE, json.dumps(config, indent=2) + "\n")
-        _write_if_changed(folder / RULES_FILE, RULES)
+        _write_if_changed(folder / CLAUDE_MCP_FILE, json.dumps(config, indent=2) + "\n")
+        _write_if_changed(folder / CLAUDE_RULES_FILE, RULES)
     except OSError:
         raise ChamberlainError(
             ErrorCode.SOURCE_UNAVAILABLE, "The Claude agent folder could not be written."
@@ -141,7 +131,7 @@ def turn_arguments(folder: Path, session_id: str, *, first: bool, name: str | No
         "--permission-mode",
         CLAUDE_PERMISSION_MODE,
         "--mcp-config",
-        str(folder / MCP_FILE),
+        str(folder / CLAUDE_MCP_FILE),
         "--allowedTools",
         allowed_tools(),
     ]

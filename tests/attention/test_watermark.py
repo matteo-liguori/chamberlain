@@ -42,7 +42,7 @@ class Record:
 
 @pytest.fixture(autouse=True)
 def _small_pages(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(watermark, "MAIL_PAGE_LIMIT", 7)
+    monkeypatch.setattr(watermark, "MAIL_PAGE_MAX", 7)
     monkeypatch.setattr(watermark, "MAIL_MAX_PAGES", 2)
 
 

@@ -10,9 +10,9 @@ from chamberlain.connectors.thunderbird.update import (
     thunderbird_home,
     update_addon,
 )
+from chamberlain.dataroot import BRIDGE_DIR, data_root
 from chamberlain.schema.errors import ChamberlainError
 from chamberlain.surface.commands.base import EXIT_OK, Command, plain_fail, rooted
-from chamberlain.surface.runner import data_root
 
 
 def _thunderbird_arguments(parser: argparse.ArgumentParser) -> None:
@@ -24,7 +24,7 @@ def _thunderbird(args: argparse.Namespace, out: TextIO) -> int:
         base: Path | None = data_root(args.data)
     except ChamberlainError:
         base = None  # no data root yet (setup): closing falls back to the window
-    bridge = None if base is None else base / "bridge"
+    bridge = None if base is None else base / BRIDGE_DIR
     status, line = control(
         args.action, SystemDesktop(bridge), run_dir=None if base is None else base / "run"
     )
@@ -46,9 +46,9 @@ def _addon(root: Path, args: argparse.Namespace, out: TextIO) -> int:
     """Build the add-on and put it in place of the installed file in every Thunderbird profile."""
     try:
         report = update_addon(
-            root / "bridge",
+            root / BRIDGE_DIR,
             home=thunderbird_home(),
-            desktop=SystemDesktop(root / "bridge"),
+            desktop=SystemDesktop(root / BRIDGE_DIR),
             restart=args.restart,
             run_dir=root / "run",
         )

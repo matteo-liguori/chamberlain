@@ -1,5 +1,6 @@
 """Card and note rules that need no storage: sizes and the owner kinds of evidence."""
 
+from datetime import datetime
 from enum import StrEnum
 
 from chamberlain.limits import CARD_MAX_CHARS
@@ -28,6 +29,16 @@ def evidence_owner_kind(handle: str) -> EvidenceOwnerKind | None:
         if known == prefix:
             return kind
     return None
+
+
+def awake[T: (str, datetime)](snooze_until: T | None, now: T) -> bool:
+    """An action that is not snoozed now: never was, or the time is up."""
+    return snooze_until is None or snooze_until <= now
+
+
+def overdue[T: (str, datetime)](due_at: T | None, snooze_until: T | None, now: T) -> bool:
+    """Past its due time and not snoozed. An important date has reminders instead."""
+    return due_at is not None and due_at <= now and awake(snooze_until, now)
 
 
 def card_size(card: CardView) -> int:

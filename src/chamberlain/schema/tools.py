@@ -25,11 +25,14 @@ from chamberlain.limits import (
     EVIDENCE_MAX,
     FIND_LIMIT_MAX,
     FIX_MAX,
+    GRANT_SUMMARY_MAX,
+    GRANT_TITLE_MAX,
     NEXT_WORK_ITEMS_MAX,
     NOTE_MAX,
     OUTCOME_MAX,
     PAGE_CHARS,
     REASON_MAX,
+    STAGE_NOTE_MAX,
     START_WORK_ITEMS,
     SUMMARY_MAX,
 )
@@ -39,8 +42,10 @@ from chamberlain.schema.base import (
     CalendarEventHandle,
     CardHandle,
     ContactHandle,
+    DispatchToken,
     EventHandle,
     EvidenceHandle,
+    FileName,
     GrantHandle,
     Handle,
     MessageHandle,
@@ -107,7 +112,7 @@ class StartRequest(ToolRequest):
     resume: SessionHandle | None = None
     scheduled_day: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
     """The local day a scheduled run was meant for, given by the wake adapter (R10)."""
-    scheduled_dispatch: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
+    scheduled_dispatch: DispatchToken | None = None
     """The dispatch token supplied in a Chamberlain pass prompt. Copy it exactly."""
     full_index: bool = False
     """List the open cards and filing folders even if they are unchanged since earlier today."""
@@ -131,7 +136,7 @@ class OwnerPermission(Model):
     """The owner's standing permission for work outside Chamberlain."""
 
     grant: GrantHandle
-    title: str = Field(max_length=80)
+    title: str = Field(max_length=GRANT_TITLE_MAX)
     owner_prompt: str | None = None
     """The owner's own instruction, confirmed in the viewer. Given whole to a scheduled pass."""
     card: CardHandle | None = None
@@ -227,9 +232,8 @@ class NextRequest(ToolRequest):
             "It tells you when the stage is complete."
         ),
     )
-    scheduled_dispatch: str | None = Field(
+    scheduled_dispatch: DispatchToken | None = Field(
         default=None,
-        pattern=r"^[0-9a-f]{32}$",
         description=(
             "Only for a later stage: the dispatch code from the pass prompt, used instead of "
             "session when you no longer have it. Chamberlain finds the session itself."
@@ -271,7 +275,7 @@ class NextResponse(TriageIndex):
     stage: StageName | None = None
     stage_complete: bool | None = None
     """With a stage: true when it has nothing more to offer and nothing left undecided."""
-    stage_note: str | None = Field(default=None, max_length=400)
+    stage_note: str | None = Field(default=None, max_length=STAGE_NOTE_MAX)
     """With a stage: what to do next (continue, end the turn, or keep the report)."""
     digest: str | None = Field(default=None, max_length=DIGEST_MAX_CHARS)
     """Only on the first call of the report stage: what this pass did, from the store, so the
@@ -418,8 +422,8 @@ class GrantView(Model):
     handle: GrantHandle
     grant_kind: GrantKind
     state: GrantState
-    title: str = Field(max_length=80)
-    summary: str = Field(default="", max_length=300)
+    title: str = Field(max_length=GRANT_TITLE_MAX)
+    summary: str = Field(default="", max_length=GRANT_SUMMARY_MAX)
     source: WriteSourceId
     requirement: Requirement
     content_sha256: Sha256
@@ -668,7 +672,7 @@ class KeepRequest(ToolRequest):
     from_handle: Handle | None = None
     attachment: str | None = Field(default=None, pattern=_ATTACHMENT_ID)
     import_path: str | None = Field(default=None, max_length=1000)
-    filename: str | None = Field(default=None, max_length=200, pattern=r"^[^\\/\r\n]+$")
+    filename: FileName | None = None
     media_type: str | None = Field(default=None, max_length=100)
     expires_in_hours: int | None = Field(default=None, ge=1)
 

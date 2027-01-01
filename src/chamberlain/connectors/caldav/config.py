@@ -24,10 +24,15 @@ class CalDavBinding(Model):
     calendar declines invitations rather than guess."""
 
 
+def credential_command(username: str) -> str:
+    """What the owner types to save a new app-specific password."""
+    return f"chamberlain setup icloud credential --apple-id {username}"
+
+
 def relink_fix(username: str) -> str:
     """The one fix text for a CalDAV calendar whose password no longer works. There is no
     browser sign-in: the owner makes a new app-specific password and saves it."""
     return (
         "Ask the owner to make a new app-specific password at account.apple.com, then run "
-        f"`chamberlain setup icloud credential --apple-id {username}`."
+        f"`{credential_command(username)}`."
     )

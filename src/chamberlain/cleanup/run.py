@@ -28,7 +28,7 @@ from chamberlain.memory import repo as memory_repo
 from chamberlain.memory.cards import CardService
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import transaction
-from chamberlain.store.schema import get_state, set_state
+from chamberlain.store.schema import CLEANUP_CARD_KEY, CLEANUP_RUN_KEY, get_state, set_state
 from chamberlain.writes.core import Engine
 
 log = logging.getLogger("chamberlain.cleanup")
@@ -42,8 +42,6 @@ LOOK_AT_TRASH_OVER: Final = 100
 """More than this from one mailbox in one run: the report asks the agent to glance at Trash."""
 CLEANUP_EVERY: Final = timedelta(days=1)
 ACTOR: Final = "system:cleanup"
-CARD_KEY: Final = "cleanup.card"
-LAST_RUN_KEY: Final = "cleanup.last_run_at"
 
 
 @dataclass
@@ -94,7 +92,7 @@ class CleanupReport:
 def _card(ctx: Context) -> str:
     """Keep the system card by handle."""
     with transaction(ctx.db):
-        handle = get_state(ctx.db, CARD_KEY)
+        handle = get_state(ctx.db, CLEANUP_CARD_KEY)
         old = memory_repo.get_card(ctx.db, handle) if handle else None
         if old is None or old["state"] != "open":
             handle = (
@@ -107,8 +105,8 @@ def _card(ctx: Context) -> str:
                 .handle
             )
         assert handle is not None
-        if get_state(ctx.db, CARD_KEY) != handle:
-            set_state(ctx.db, ctx.clock, CARD_KEY, handle)
+        if get_state(ctx.db, CLEANUP_CARD_KEY) != handle:
+            set_state(ctx.db, ctx.clock, CLEANUP_CARD_KEY, handle)
         return handle
 
 
@@ -203,10 +201,10 @@ def daily_cleanup(ctx: Context, config: CleanupConfig) -> CleanupReport | None:
         return None
     now = ctx.clock.now()
     with transaction(ctx.db):
-        last = get_state(ctx.db, LAST_RUN_KEY)
+        last = get_state(ctx.db, CLEANUP_RUN_KEY)
         if last and now - datetime.fromisoformat(last) < CLEANUP_EVERY:
             return None
-        set_state(ctx.db, ctx.clock, LAST_RUN_KEY, ts(now))
+        set_state(ctx.db, ctx.clock, CLEANUP_RUN_KEY, ts(now))
     report = run_cleanup(ctx, config, dry_run=False)
     log.info("clean-up moved %d to Trash; %d not moved", report.moved, len(report.failed))
     return report

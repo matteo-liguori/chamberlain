@@ -12,13 +12,8 @@ from chamberlain.dataroot import refuse_inside_checkout
 from chamberlain.files import atomic_write
 from chamberlain.runs.template import parse_template, private_path, shipped_text
 from chamberlain.runs.updates import release_notes
-from chamberlain.schema.envelope import error_reply
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
-
-
-def _error(out: TextIO, error: ChamberlainError) -> int:
-    out.write(error_reply(error).model_dump_json(exclude_none=True) + "\n")
-    return 1
+from chamberlain.surface.commands.base import fail
 
 
 def config_migrate(data_root: Path, *, apply: bool, out: TextIO) -> int:
@@ -26,7 +21,7 @@ def config_migrate(data_root: Path, *, apply: bool, out: TextIO) -> int:
     try:
         result = migrate_config(data_root, apply=apply)
     except ChamberlainError as error:
-        return _error(out, error)
+        return fail(out, error)
     out.write(
         json.dumps(
             {
@@ -65,7 +60,7 @@ def report_guide(data_root: Path, *, apply: bool, out: TextIO) -> int:
                 raise ValueError("The report layout changed during preparation. Try again.")
             atomic_write(path, guide, newline="\n")
     except (OSError, ValueError) as error:
-        return _error(
+        return fail(
             out,
             ChamberlainError(
                 ErrorCode.CONFIG_INVALID,
@@ -99,6 +94,6 @@ def updates(args: argparse.Namespace, out: TextIO) -> int:
                 fix="Use an annotated release tag present in this checkout.",
             )
     except ChamberlainError as error:
-        return _error(out, error)
+        return fail(out, error)
     out.write(notes + "\n")
     return 0

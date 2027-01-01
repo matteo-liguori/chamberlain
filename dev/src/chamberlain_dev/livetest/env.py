@@ -15,15 +15,16 @@ from pathlib import Path
 from typing import Protocol, cast
 
 from chamberlain.app.context import Context
+from chamberlain.dataroot import BRIDGE_DIR, FAULT_FILE
 from chamberlain.domain.calendar import CalendarEvent, CalendarQuery
 from chamberlain.domain.mail import Folder, FolderRole, MailQuery
 from chamberlain.domain.mail import strip_reply_prefix as strip_reply_prefix
+from chamberlain.limits import CALENDAR_PAGE_MAX, MAIL_PAGE_MAX
 from chamberlain.ports.clock import Clock
 from chamberlain.ports.page import pages
 from chamberlain.ports.sync import FolderSync
 from chamberlain.schema.errors import ChamberlainError
 
-FAULT_FILE = "livetest-fault.json"
 FAULT_DROP_RESPONSE = "drop_response_after_dispatch"
 
 
@@ -109,7 +110,7 @@ class FileFaultInjector:
 
     def __init__(self, data_root: Path, bridge_dir: Path | None) -> None:
         self._path = data_root / "run" / FAULT_FILE
-        default = (data_root / "bridge").resolve()
+        default = (data_root / BRIDGE_DIR).resolve()
         given = None if bridge_dir is None else bridge_dir
         if given is not None and not given.is_absolute():
             given = data_root / given  # a relative path in the profile is read from the data root
@@ -162,7 +163,7 @@ class PortProbe:
         roles = {f.id: f.role for f in port.folders(source)}
         found: list[MailCopy] = []
         since = self._ctx.clock.now() - timedelta(days=MARKED_MAIL_DAYS)
-        query = MailQuery(text=text, since=since, limit=200)
+        query = MailQuery(text=text, since=since, limit=MAIL_PAGE_MAX)
         for page in pages(lambda cursor: port.search(source, query, cursor), limit=10):
             for item in page.items:
                 if strip_reply_prefix(text) in item.subject:
@@ -204,7 +205,9 @@ class PortProbe:
         try:
             page = port.events(
                 source,
-                CalendarQuery(start=start, end=end, text=text, include_cancelled=True, limit=250),
+                CalendarQuery(
+                    start=start, end=end, text=text, include_cancelled=True, limit=CALENDAR_PAGE_MAX
+                ),
             )
         except ChamberlainError:
             return []

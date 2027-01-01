@@ -41,6 +41,7 @@ from chamberlain.connectors.thunderbird.protocol import (
     RequestFrame,
     Welcome,
 )
+from chamberlain.dataroot import FAULT_FILE
 
 RUN = "20261124T153000-ab12"
 SUBJECT = f"CHAMBERLAIN LIVE TEST {RUN} self_send"
@@ -71,7 +72,7 @@ def hosted(tmp_path: Path) -> Iterator[Env]:
     addon = Addon(echo)
     listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     listener.bind(("127.0.0.1", 0))
-    fault_file = tmp_path / "run" / native_host.FAULT_FILE
+    fault_file = tmp_path / "run" / FAULT_FILE
     fault_file.parent.mkdir()
     host = NativeHost(
         FdReader(addon.to_host_r),
@@ -188,7 +189,7 @@ def _nothing_else_is_touched(tmp_path: Path, case: str) -> None:
 
 
 def test_one_claim_wins_and_the_host_looks_only_in_the_default_layout(tmp_path: Path) -> None:
-    path = tmp_path / native_host.FAULT_FILE
+    path = tmp_path / FAULT_FILE
     path.write_text(json.dumps({"run_id": RUN, "fault": FAULT_DROP_RESPONSE}), encoding="utf-8")
     hook = LiveFault(path)
     request = send_request(SUBJECT)

@@ -104,7 +104,7 @@ def parse_when(when: dict[str, Any]) -> Trigger | None:
     """Split `when` into its one trigger and its filters; empty means guide-only."""
     if not when:
         return None
-    keys = [k for k in ("event", "tool", "result", "error") if k in when]
+    keys = [k for k in get_args(TriggerKind) if k in when]
     if len(keys) != 1:
         raise ValueError("when needs exactly one trigger: event, tool, result or error")
     key = keys[0]

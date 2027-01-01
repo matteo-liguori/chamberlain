@@ -14,6 +14,7 @@ from pydantic import Field
 
 from chamberlain.app.context import Context
 from chamberlain.domain.mail import Folder, FolderRole, MailQuery, MessageSummary
+from chamberlain.limits import MAIL_PAGE_MAX
 from chamberlain.ports.mail import MailPort
 from chamberlain.ports.page import pages
 from chamberlain.schema.base import Model
@@ -114,7 +115,9 @@ def candidates(
             continue
         old = [
             item
-            for item in _all(port, source, MailQuery(folder_id=folder.id, until=cutoff, limit=200))
+            for item in _all(
+                port, source, MailQuery(folder_id=folder.id, until=cutoff, limit=MAIL_PAGE_MAX)
+            )
             if item.date < cutoff and item.folder_id == folder.id
         ]
         if not old:
@@ -145,7 +148,7 @@ def _ids_in(port: MailPort, source: str, folders: set[str], until: datetime) -> 
     read was cut short."""
     ids: set[str] = set()
     for folder in sorted(folders):
-        query = MailQuery(folder_id=folder, until=until, limit=200)
+        query = MailQuery(folder_id=folder, until=until, limit=MAIL_PAGE_MAX)
         for page in pages(partial(port.search, source, query)):
             if not page.complete:
                 return None

@@ -7,6 +7,7 @@ from collections.abc import Iterable
 from datetime import datetime
 
 from chamberlain.attention.models import DetectorInput, EventAttrs, EventDraft, draft
+from chamberlain.domain.cards import awake, overdue
 from chamberlain.domain.events import EventKind
 
 
@@ -18,12 +19,7 @@ def action_due(data: DetectorInput) -> Iterable[EventDraft]:
     """An open action past its due time that is not snoozed (A-2: snoozed is silent)."""
     for action in data.actions:
         due, snooze = _at(action.due_at), _at(action.snooze_until)
-        if (
-            not action.important
-            and due is not None
-            and due <= data.now
-            and (snooze is None or snooze <= data.now)
-        ):
+        if not action.important and overdue(due, snooze, data.now):
             yield draft(
                 EventKind.ACTION_DUE,
                 action.handle,
@@ -38,7 +34,7 @@ def reminder_due(data: DetectorInput) -> Iterable[EventDraft]:
         due, snooze = _at(action.due_at), _at(action.snooze_until)
         back = snooze is not None and snooze <= data.now
         if action.important:
-            if due is not None and data.now < due and (snooze is None or back):
+            if due is not None and data.now < due and awake(snooze, data.now):
                 yield draft(
                     EventKind.REMINDER_DUE,
                     action.handle,

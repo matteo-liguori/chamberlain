@@ -21,6 +21,7 @@ from chamberlain.domain.capabilities import (
     VerificationLevel,
 )
 from chamberlain.domain.intents import (
+    ComposeIntent,
     IntentKind,
     MailDraftDiscard,
     MailDraftSave,
@@ -51,6 +52,7 @@ from chamberlain.domain.operations import (
     ReconcileStatus,
     Verification,
 )
+from chamberlain.limits import MAIL_PAGE_MAX
 from chamberlain.ports.page import Gap, Page
 from chamberlain.ports.sync import FOLDER_SECONDS, FolderOutcome, SyncReport, run_sync
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
@@ -223,7 +225,11 @@ class FakeMail:
         provable = set(_ALWAYS_PROVABLE)
         if self._send_absence_provable:
             provable.add(_K.MAIL_SEND.value)
-        limits = {"max_attachment_bytes": 25 * 1024 * 1024, "max_recipients": 100, "page_size": 200}
+        limits = {
+            "max_attachment_bytes": 25 * 1024 * 1024,
+            "max_recipients": 100,
+            "page_size": MAIL_PAGE_MAX,
+        }
         names = [name for name in CapabilityName if name.value.startswith("mail.")]
         return CapabilitySet.model_validate(
             {
@@ -701,7 +707,7 @@ class FakeMail:
         return draft
 
     @staticmethod
-    def _compose_data(intent: MailSend | MailDraftSave | MailDraftUpdate) -> dict[str, JsonValue]:
+    def _compose_data(intent: ComposeIntent) -> dict[str, JsonValue]:
         attachments: list[JsonValue] = [
             {"sha256": a.sha256, "filename": a.filename} for a in intent.attachments
         ]

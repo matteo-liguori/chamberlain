@@ -6,7 +6,7 @@ store by `repo.py`; the pure rules in `safety/authorise.py` see only these value
 
 import json
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from pydantic import Field, TypeAdapter
@@ -20,7 +20,7 @@ from chamberlain.domain.grants import (
 )
 from chamberlain.domain.intents import IntentKind, WriteIntent
 from chamberlain.domain.operations import ItemResult, OperationState, Receipt
-from chamberlain.limits import SENDS_PER_HOUR
+from chamberlain.limits import PROPOSAL_LAPSE_DAYS, SENDS_PER_HOUR
 from chamberlain.schema.base import OUTSIDE_SOURCE, Handle, Model
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
@@ -77,20 +77,28 @@ class GrantRow:
     @property
     def confirmed_standing(self) -> bool:
         """Native, human-confirmed standing authority. Imported wording is inert."""
+        return self.kind is GrantKind.STANDING and self.owner_confirmed and self.scope is not None
+
+    @property
+    def owner_confirmed(self) -> bool:
+        """The owner said yes to it, in the viewer. Nothing else gives authority."""
+        return self.confirmed_via == ConfirmedVia.HUMAN_VIEWER and self.granted_at is not None
+
+    def usable(self, now: datetime) -> bool:
+        """Confirmed by the owner, active and not past an expiry stored on it."""
         return (
-            self.kind is GrantKind.STANDING
-            and self.confirmed_via == ConfirmedVia.HUMAN_VIEWER
-            and self.granted_at is not None
-            and self.scope is not None
+            self.state is GrantState.ACTIVE
+            and self.owner_confirmed
+            and (self.expires_at is None or self.expires_at > now)
         )
 
     def in_force(self, now: datetime) -> bool:
-        """A standing permission the owner confirmed, active and not past an expiry stored on it."""
-        return (
-            self.state is GrantState.ACTIVE
-            and self.confirmed_standing
-            and (self.expires_at is None or self.expires_at > now)
-        )
+        """A standing permission that is usable now."""
+        return self.confirmed_standing and self.usable(now)
+
+    def lapsed(self, now: datetime) -> bool:
+        """A proposal the owner left unanswered for too long."""
+        return now >= self.proposed_at + timedelta(days=PROPOSAL_LAPSE_DAYS)
 
     hold_for_owner: bool = False
 
@@ -106,8 +114,11 @@ class GrantRow:
 
     def covers(self, source: str) -> bool:
         """True when this grant is for `source`: its own, or one its scope lists (G-26)."""
+        return source in self.all_sources()
+
+    def all_sources(self) -> frozenset[str]:
         listed = None if self.scope is None else self.scope.sources
-        return self.source_id == source or (listed is not None and source in listed)
+        return frozenset({self.source_id, *(listed or ())})
 
 
 @dataclass(frozen=True)

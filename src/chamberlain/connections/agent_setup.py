@@ -13,7 +13,7 @@ import subprocess
 import sys
 import threading
 import tomllib
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from io import StringIO
 from itertools import pairwise
 from pathlib import Path
@@ -37,12 +37,26 @@ def server_command(root: Path, python: Path | None = None) -> list[str]:
     return [exe, "-m", MODULE, "--data", root.as_posix()]
 
 
+def server_launch(root: Path, python: Path | None = None) -> dict[str, Any]:
+    """How an agent the harness itself starts runs the server: this code, wherever it is kept."""
+    command = server_command(root, python)
+    source = Path(__file__).resolve().parents[2]
+    return {"command": command[0], "args": command[1:], "env": {"PYTHONPATH": str(source)}}
+
+
+CODEX_SERVER_SETTINGS: Final[Mapping[str, str | int | bool]] = {
+    "startup_timeout_sec": 60,
+    "required": True,
+    "startup_readiness": "catalog",
+    "default_tools_approval_mode": "approve",
+}
+"""What Codex is told about the server beside its command, whoever starts it."""
+
+
 def toml_block(command: Sequence[str]) -> str:
-    args = ", ".join(json.dumps(a) for a in command[1:])
-    return (
-        f"[mcp_servers.{SERVER_NAME}]\ncommand = {json.dumps(command[0])}\nargs = [{args}]\n"
-        "startup_timeout_sec = 60\nrequired = true\n"
-        'startup_readiness = "catalog"\ndefault_tools_approval_mode = "approve"\n'
+    settings = {"command": command[0], "args": list(command[1:]), **CODEX_SERVER_SETTINGS}
+    return f"[mcp_servers.{SERVER_NAME}]\n" + "".join(
+        f"{key} = {json.dumps(value)}\n" for key, value in settings.items()
     )
 
 

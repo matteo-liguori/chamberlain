@@ -68,7 +68,6 @@ SQL = "SQL outside a repo module (keep it in the owning package's repo.py)"
 LAUNCH = "process started without procflags.NO_WINDOW (a console flashes under the tick)"
 ALLOWED: dict[str, dict[str, int]] = {
     MAIL_TYPE: {
-        "domain/intents.py": 1,
         "safety/policy.py": 1,
         "schema/tools.py": 1,
         "surface/viewer/owner_api.py": 4,

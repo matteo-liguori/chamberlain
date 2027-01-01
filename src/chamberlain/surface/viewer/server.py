@@ -23,15 +23,14 @@ from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 from chamberlain.app.core import App
 from chamberlain.connections.load import load_connections
 from chamberlain.connectors.thunderbird.native_host import private_directory
-from chamberlain.dataroot import refuse_inside_checkout
+from chamberlain.dataroot import VIEWER_DEVICES_FILE, VIEWER_TOKEN_FILE, refuse_inside_checkout
 from chamberlain.loopback import QuickServer
 from chamberlain.ports.clock import Clock
-from chamberlain.safety.approvals import TOKEN_FILE, create_token, resume_token
+from chamberlain.safety.approvals import create_token, resume_token
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.surface.agent.runtime import show_desktop
 from chamberlain.surface.viewer import presence
 from chamberlain.surface.viewer.app import ViewerApp
-from chamberlain.surface.viewer.devices_api import FILE as DEVICES_FILE
 from chamberlain.surface.viewer.devices_api import Devices
 from chamberlain.surface.viewer.dictation_api import TRANSCRIBE_PATH, DictationAPI, local_engine
 from chamberlain.surface.viewer.read_aloud_api import (
@@ -174,7 +173,9 @@ class Viewer:
                 restart=self._restart,
                 activity=activity,
                 devices=Devices(
-                    self._data_root / "run" / DEVICES_FILE, self._tailnet, presence.system_seconds
+                    self._data_root / "run" / VIEWER_DEVICES_FILE,
+                    self._tailnet,
+                    presence.system_seconds,
                 ),
             )
             self._server.set_app(viewer_app)
@@ -220,7 +221,7 @@ class Viewer:
                 return
         presence.forget(self._data_root)
         with contextlib.suppress(OSError):
-            (self._data_root / "run" / TOKEN_FILE).unlink()
+            (self._data_root / "run" / VIEWER_TOKEN_FILE).unlink()
 
 
 def _bind(port: int) -> WSGIServer:
@@ -340,6 +341,6 @@ def launch(
         else:
             out.write(
                 "Open that address yourself. The page asks for the viewer token: paste "
-                f"the contents of {data_root / 'run' / TOKEN_FILE}. Press Ctrl+C to stop.\n"
+                f"the contents of {data_root / 'run' / VIEWER_TOKEN_FILE}. Press Ctrl+C to stop.\n"
             )
     return viewer

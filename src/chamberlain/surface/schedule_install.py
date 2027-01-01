@@ -22,6 +22,7 @@ from zoneinfo import ZoneInfo
 from chamberlain.connections.load import load_connections
 from chamberlain.dataroot import checkout_root
 from chamberlain.domain.text import needs_apply
+from chamberlain.limits import TICK_MAX_MINUTES, TICK_MINUTES
 from chamberlain.ports.clock import SystemClock
 from chamberlain.procflags import cli_arguments, windowless_python
 from chamberlain.runs.schedule import pass_prompt
@@ -29,9 +30,7 @@ from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
 TASK_NAME: Final = "Chamberlain tick"
 LAUNCHD_LABEL: Final = "uk.chamberlain.tick"
-DEFAULT_EVERY_MINUTES: Final = 60
 _CLOCK: Final = SystemClock()
-MAX_EVERY_MINUTES: Final = 1440
 _DAY_NAMES: Final = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 _XML_DAYS: Final = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 
@@ -82,7 +81,7 @@ def profile_minutes(root: Path) -> int:
     try:
         return load_connections(root).tick.every_minutes
     except (ChamberlainError, OSError):
-        return DEFAULT_EVERY_MINUTES
+        return TICK_MINUTES
 
 
 @dataclass(frozen=True)
@@ -262,10 +261,10 @@ def default_target(root: Path) -> Target:
 
 
 def _check_minutes(every: int) -> None:
-    if not 1 <= every <= MAX_EVERY_MINUTES:
+    if not 1 <= every <= TICK_MAX_MINUTES:
         raise ChamberlainError(
             ErrorCode.REQUEST_INVALID,
-            f"--every-minutes is 1 to {MAX_EVERY_MINUTES}.",
+            f"--every-minutes is 1 to {TICK_MAX_MINUTES}.",
             field="every_minutes",
         )
 

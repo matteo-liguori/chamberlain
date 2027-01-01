@@ -1,6 +1,7 @@
 """Local policy for claiming and starting a Desktop-dispatched pass."""
 
 from datetime import date, datetime, timedelta
+from typing import Literal
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
@@ -116,6 +117,10 @@ def manual_due(ctx: Context, schedule: ScheduleRow) -> datetime | None:
     if not schedule.enabled or day.isoweekday() not in schedule.weekdays or now - due > MAX_LATE:
         return None
     return min(due, now)
+
+
+OwnerAction = Literal["run_now", "retry"]
+"""What the owner can ask of a pass in the viewer."""
 
 
 def run_now_allowed(ctx: Context, schedule: ScheduleRow) -> bool:

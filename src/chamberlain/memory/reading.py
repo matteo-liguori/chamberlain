@@ -16,7 +16,7 @@ from chamberlain.domain.mail import AttachmentBytes, FolderRole, Message
 from chamberlain.domain.recurrence import describe
 from chamberlain.domain.text import shorten
 from chamberlain.domain.timefmt import parse, ts
-from chamberlain.limits import ATTACHMENT_TEXT_MAX_BYTES, CARD_LINK_LABEL_MAX
+from chamberlain.limits import ATTACHMENT_TEXT_MAX_BYTES, CARD_LINK_LABEL_MAX, SUMMARY_MAX
 from chamberlain.memory import attachment_text, refs, repo, rotation
 from chamberlain.memory.cards import CardService
 from chamberlain.memory.retrieval import one_line
@@ -303,7 +303,7 @@ def _event(ctx: Context, request: OpenRequest) -> OpenResponse:
         handle=handle,
         event_kind=row.kind,
         subject=row.subject,
-        summary=row.summary[:160],
+        summary=row.summary[:SUMMARY_MAX],
         state=row.state,
         detected_at=parse(row.detected_at),
     )

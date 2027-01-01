@@ -6,7 +6,12 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import Field, field_validator, model_validator
 
-from chamberlain.limits import RECURRENCE_COUNT_MAX, RECURRENCE_INTERVAL_MAX, RECURRENCE_ZONE_MAX
+from chamberlain.limits import (
+    CALENDAR_PAGE_MAX,
+    RECURRENCE_COUNT_MAX,
+    RECURRENCE_INTERVAL_MAX,
+    RECURRENCE_ZONE_MAX,
+)
 from chamberlain.schema.base import EmailAddress, Model, SourceId, Timestamp
 
 
@@ -14,6 +19,11 @@ class EventStatus(StrEnum):
     CONFIRMED = "confirmed"
     TENTATIVE = "tentative"
     CANCELLED = "cancelled"
+
+
+EVENT_TITLE_MAX = 300
+EVENT_LOCATION_MAX = 300
+EVENT_DESCRIPTION_MAX = 4000
 
 
 class Response(StrEnum):
@@ -105,12 +115,14 @@ class Recurrence(Model):
 class EventFields(Model):
     """What a calendar write sets. Part of the intent, so part of the hash."""
 
-    title: str = Field(min_length=1, max_length=300, title="Event name.")
+    title: str = Field(min_length=1, max_length=EVENT_TITLE_MAX, title="Event name.")
     start: Timestamp = Field(title="When it starts.")
     end: Timestamp = Field(title="When it ends, not before start.")
     all_day: bool = Field(default=False, title="Whole days.")
-    location: str = Field(default="", max_length=300, title="Where it is.")
-    description: str = Field(default="", max_length=4000, title="Notes on the event.")
+    location: str = Field(default="", max_length=EVENT_LOCATION_MAX, title="Where it is.")
+    description: str = Field(
+        default="", max_length=EVENT_DESCRIPTION_MAX, title="Notes on the event."
+    )
     attendees: tuple[EmailAddress, ...] = Field(
         default=(), title="Guests; any makes it need the owner."
     )
@@ -163,7 +175,7 @@ class CalendarQuery(Model):
     end: Timestamp
     text: str | None = None
     include_cancelled: bool = False
-    limit: int = Field(default=50, ge=1, le=250)
+    limit: int = Field(default=50, ge=1, le=CALENDAR_PAGE_MAX)
 
 
 def matches_window(query: CalendarQuery, fields: EventFields, status: EventStatus) -> bool:

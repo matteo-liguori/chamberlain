@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 
 from chamberlain.app.context import Context
 from chamberlain.domain.actors import OWNER_ACTOR
+from chamberlain.domain.cards import awake
 from chamberlain.memory import repo as memory_repo
 from chamberlain.memory.cards import CardService
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
@@ -73,7 +74,6 @@ def upcoming(ctx: Context) -> list[Appointment]:
     ):
         marker = _MARKER.match(row.title)
         title = marker.group("rest") if marker is not None else row.title
-        waiting = row.snooze_until is None or row.snooze_until <= now
         found.append(
             Appointment(
                 row.handle,
@@ -82,7 +82,7 @@ def upcoming(ctx: Context) -> list[Appointment]:
                 " ".join(title.split()),
                 str(row.due_at),
                 row.snooze_until,
-                waiting,
+                awake(row.snooze_until, now),
             )
         )
     return found

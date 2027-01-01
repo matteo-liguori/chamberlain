@@ -32,6 +32,7 @@ from chamberlain.connections.model import (
     ThunderbirdMailSource,
     TickConfig,
 )
+from chamberlain.dataroot import BRIDGE_DIR
 from chamberlain.files import atomic_write
 from chamberlain.ports.clock import ManualClock, SystemClock
 from chamberlain.wiring.startup import open_app
@@ -113,7 +114,7 @@ def profile(
         tick=TickConfig(agent="claude"),
         review=ReviewConfig(enabled=False),
         mail_sync=MailSyncConfig(delivery_check=False),
-        bridge_dir=str(root / "bridge"),
+        bridge_dir=str(root / BRIDGE_DIR),
         schedules=(
             ScheduleConfig(name=PASS_NAME, kind="mail", at=f"{due:%H:%M}", presync_minutes=0),
         ),

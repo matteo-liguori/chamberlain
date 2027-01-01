@@ -75,6 +75,16 @@ def registry(ctx: Context, key: str = CHAT_DAYS_KEY) -> dict[date, str]:
         ) from None
 
 
+def _first_kept(today: date) -> date:
+    return today - RETENTION + timedelta(days=1)
+
+
+def kept_days(ctx: Context, today: date, key: str = CHAT_DAYS_KEY) -> list[str]:
+    """The days whose chats are still kept, newest first."""
+    first = _first_kept(today)
+    return [d.isoformat() for d in sorted(registry(ctx, key), reverse=True) if first <= d <= today]
+
+
 def write_registry(ctx: Context, value: dict[date, str], key: str = CHAT_DAYS_KEY) -> None:
     set_state(
         ctx.db,
@@ -240,7 +250,7 @@ class DayChats:
         if self.checkout is None:
             return []
         today = local_date(ctx.clock.now(), zone)
-        first_day = today - RETENTION + timedelta(days=1)
+        first_day = _first_kept(today)
         now = self._elapsed()
         if now >= self._history_at + _HISTORY_INTERVAL:
             self._history_at = now
@@ -248,11 +258,7 @@ class DayChats:
             if matches:
                 with transaction(ctx.db):
                     self._remember_sole_matches(ctx, matches)
-        return [
-            day.isoformat()
-            for day in sorted(registry(ctx), reverse=True)
-            if first_day <= day <= today
-        ]
+        return kept_days(ctx, today)
 
     def _past_days(
         self, ctx: Context, checkout: Path, since: date, today: date, zone: ZoneInfo

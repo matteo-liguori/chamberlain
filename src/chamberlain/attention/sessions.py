@@ -16,6 +16,7 @@ import yaml
 from chamberlain.attention import repo
 from chamberlain.attention.models import SessionRow
 from chamberlain.attention.tuning import SESSIONS_KEEP_ENDED
+from chamberlain.dataroot import CONFIG_DIR, PROFILE_FILE
 from chamberlain.domain.handles import HandleKind, new_handle
 from chamberlain.domain.timefmt import local_date, ts
 from chamberlain.limits import SESSION_IDLE_HOURS
@@ -33,7 +34,7 @@ def configured_zone(data_root: Path) -> ZoneInfo | None:
     timezone: the guard then uses the operating system zone, and the tools that need the
     profile report its error.
     """
-    path = data_root / "config" / "connections.yaml"
+    path = data_root / CONFIG_DIR / PROFILE_FILE
     try:
         document = yaml.safe_load(path.read_text(encoding="utf-8-sig"))
         return ZoneInfo(str(document["timezone"]))

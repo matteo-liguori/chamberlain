@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from datetime import timedelta
 from typing import Final, Literal
 
 from chamberlain.app.context import Context
@@ -21,7 +20,6 @@ from chamberlain.domain.grants import GrantKind, GrantState, Requirement
 from chamberlain.domain.intents import IntentKind, MailSend, WriteIntent, attachments_of
 from chamberlain.domain.operations import MAY_HAVE_HAPPENED_STATES, OperationState
 from chamberlain.domain.timefmt import parse
-from chamberlain.limits import PROPOSAL_LAPSE_DAYS
 from chamberlain.memory.cards import CardService
 from chamberlain.safety.authorise import Deny
 from chamberlain.safety.policy import intent_hash
@@ -45,7 +43,7 @@ def pending_draft(ctx: Context, grant: GrantRow) -> OperationRow | None:
         not grant.is_held
         or grant.kind is not GrantKind.ONE_OFF
         or grant.state is not GrantState.PROPOSED
-        or ctx.clock.now() >= grant.proposed_at + timedelta(days=PROPOSAL_LAPSE_DAYS)
+        or grant.lapsed(ctx.clock.now())
         or (grant.card is not None and repo.card_state(ctx.db, grant.card) != "open")
     ):
         return None
@@ -117,7 +115,7 @@ def edit_draft(engine: core.Engine, grant: GrantRow, op: OperationRow, edit: Dra
         grant.handle,
         GrantState.PROPOSED,
         content_sha256=edit.sha,
-        title=grant_title(edit.intent)[:80],
+        title=grant_title(edit.intent),
         summary=grant_summary(edit.intent)[:300],
     )
     if not moved:

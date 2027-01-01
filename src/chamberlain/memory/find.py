@@ -18,7 +18,7 @@ from chamberlain.domain.handles import HandleKind, handle_kind
 from chamberlain.domain.mail import Folder, FolderRole, MailQuery, MessageSummary, message_key
 from chamberlain.domain.text import shorten
 from chamberlain.domain.timefmt import parse, ts
-from chamberlain.limits import FIND_MAIL_DAYS, SUMMARY_MAX
+from chamberlain.limits import CALENDAR_PAGE_MAX, FIND_MAIL_DAYS, SUMMARY_MAX
 from chamberlain.memory import refs, repo
 from chamberlain.memory.cards import CardService
 from chamberlain.memory.facts import find_facts
@@ -322,7 +322,7 @@ def _mail(ctx: Context, request: FindRequest) -> Snapshot:
                         handle=handle,
                         kind="message",
                         when=item.date,
-                        summary=flags[:160],
+                        summary=flags[:SUMMARY_MAX],
                         content=one_line(line, ContentKind.MAIL_LINE, handle),
                         suggested_card=card if disposition == "pending" else None,
                         disposition=disposition,
@@ -388,7 +388,7 @@ def _folder_names(group: list[MessageSummary], folders: dict[str, Folder]) -> li
 def _calendar(ctx: Context, request: FindRequest) -> Snapshot:
     start = request.since or ctx.clock.now()
     end = request.until or start + timedelta(days=30)
-    query = CalendarQuery(start=start, end=end, text=request.query, limit=250)
+    query = CalendarQuery(start=start, end=end, text=request.query, limit=CALENDAR_PAGE_MAX)
     found: list[tuple[str, Hit]] = []
     gaps: list[CoverageGap] = []
     for source, page, _ in _over_sources(

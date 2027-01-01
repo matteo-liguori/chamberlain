@@ -167,12 +167,17 @@ def build_addon_script(output: Path, *, node: str | None = None) -> Path:
     return output / "background.js"
 
 
+def package_path(bridge_dir: Path) -> Path:
+    """The built add-on of this version."""
+    return bridge_dir / f"chamberlain-bridge-{addon_version()}.xpi"
+
+
 def build_package(bridge_dir: Path, *, node: str | None = None) -> Path:
     """A reproducible `.xpi`: fixed timestamps and sorted entries."""
     private_directory(bridge_dir)
     staging = bridge_dir / "build"
     script = build_addon_script(staging, node=node)
-    package = bridge_dir / f"chamberlain-bridge-{addon_version()}.xpi"
+    package = package_path(bridge_dir)
     entries = {
         "manifest.json": (ADDON_DIR / "manifest.json").read_bytes(),
         "background.js": script.read_bytes(),

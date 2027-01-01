@@ -5,7 +5,6 @@ They run on the fake world; nothing here pins message wording.
 """
 
 from datetime import timedelta
-from typing import Any
 
 import pytest
 
@@ -27,16 +26,6 @@ S = OperationState
 pytestmark = pytest.mark.usefixtures("own_mail")
 
 
-def lost_send(rig: WriteRig, fault: Fault, **kwargs: Any) -> str:
-    """A send whose outcome is unknown. With `LOSE_BEFORE_APPLY` nothing was sent."""
-    op = rig.ready_send(**kwargs)
-    rig.fake.arm(fault)
-    with pytest.raises(ChamberlainError) as raised:
-        rig.engine().do(op.handle)
-    assert raised.value.code is ErrorCode.OPERATION_UNCERTAIN
-    return op.handle
-
-
 def a_day_later(rig: WriteRig) -> None:
     rig.clock.advance(hours=UNCERTAIN_SEND_RECHECK_HOURS, minutes=5)
     maintain(rig.ctx, rig.policy)
@@ -56,7 +45,7 @@ def reasons(rig: WriteRig) -> list[str]:
 
 
 def test_nothing_is_looked_at_or_resent_while_the_send_is_fresh(rig: WriteRig) -> None:
-    handle = lost_send(rig, Fault.LOSE_BEFORE_APPLY)
+    handle = rig.lost_send(Fault.LOSE_BEFORE_APPLY)
     rig.clock.advance(hours=UNCERTAIN_SEND_RECHECK_HOURS - 1)
     maintain(rig.ctx, rig.policy)
     assert get(rig, handle).rechecked_at is None
@@ -68,7 +57,7 @@ def test_nothing_is_looked_at_or_resent_while_the_send_is_fresh(rig: WriteRig) -
 
 
 def test_found_in_sent_or_in_a_recipients_inbox_settles_it_as_sent(rig: WriteRig) -> None:
-    in_sent = lost_send(rig, Fault.LOSE_BEFORE_APPLY, subject="One")
+    in_sent = rig.lost_send(Fault.LOSE_BEFORE_APPLY, subject="One")
     token = get(rig, in_sent).reconcile_token or ""
     rig.fake.mail.add_message(
         MAIL, folder_id="f-sent", internet_message_id=token, subject="One", sender=OWNER
@@ -77,7 +66,7 @@ def test_found_in_sent_or_in_a_recipients_inbox_settles_it_as_sent(rig: WriteRig
     rig.own(MAIL_B, OWNER_B)
     cast_mail: MailPort = rig.fake.mail  # type: ignore[assignment]
     rig.ctx.sources.mail[MAIL_B] = cast_mail  # type: ignore[index]
-    in_inbox = lost_send(rig, Fault.LOSE_BEFORE_APPLY, to=(OWNER_B,), subject="Two", body="Hi.")
+    in_inbox = rig.lost_send(Fault.LOSE_BEFORE_APPLY, to=(OWNER_B,), subject="Two", body="Hi.")
     rig.fake.mail.add_message(
         MAIL_B, internet_message_id="<elsewhere@example.org>", subject="Two", sender=OWNER,
         to=(OWNER_B,), body="Hi.",
@@ -93,7 +82,7 @@ def test_a_later_identical_message_does_not_stand_in_for_the_send(rig: WriteRig)
     rig.own(MAIL_B, OWNER_B)
     cast_mail: MailPort = rig.fake.mail  # type: ignore[assignment]
     rig.ctx.sources.mail[MAIL_B] = cast_mail  # type: ignore[index]
-    handle = lost_send(rig, Fault.LOSE_BEFORE_APPLY, to=(OWNER_B,), subject="Two", body="Hi.")
+    handle = rig.lost_send(Fault.LOSE_BEFORE_APPLY, to=(OWNER_B,), subject="Two", body="Hi.")
     rig.fake.mail.add_message(
         MAIL_B, internet_message_id="<later@example.org>", subject="Two", sender=OWNER,
         to=(OWNER_B,), body="Hi.", date=rig.clock.now() + timedelta(days=2),
@@ -103,7 +92,7 @@ def test_a_later_identical_message_does_not_stand_in_for_the_send(rig: WriteRig)
 
 
 def test_still_in_the_outbox_is_reported_and_never_resent(rig: WriteRig) -> None:
-    handle = lost_send(rig, Fault.QUEUE_INSTEAD_OF_SEND)
+    handle = rig.lost_send(Fault.QUEUE_INSTEAD_OF_SEND)
     a_day_later(rig)
     assert get(rig, handle).recheck_result == "queued"
     assert reasons(rig) == ["outbox"]
@@ -115,7 +104,7 @@ def test_still_in_the_outbox_is_reported_and_never_resent(rig: WriteRig) -> None
 
 def test_reserved_resend_remains_ready_after_its_original_is_superseded(rig: WriteRig) -> None:
     rig.standing_grant()
-    handle = lost_send(rig, Fault.LOSE_BEFORE_APPLY, to=("friend@example.org",))
+    handle = rig.lost_send(Fault.LOSE_BEFORE_APPLY, to=("friend@example.org",))
     a_day_later(rig)
     engine = rig.engine()
     resend = propose_redo(engine, handle).operation
@@ -129,7 +118,7 @@ def test_reserved_resend_remains_ready_after_its_original_is_superseded(rig: Wri
 def test_missing_everywhere_is_reported_once_and_the_agent_may_send_it_again(
     rig: WriteRig,
 ) -> None:
-    handle = lost_send(rig, Fault.LOSE_BEFORE_APPLY)
+    handle = rig.lost_send(Fault.LOSE_BEFORE_APPLY)
     original = get(rig, handle)
     a_day_later(rig)
     a_day_later(rig)  # a second tick looks at nothing new
@@ -168,7 +157,7 @@ def test_missing_everywhere_is_reported_once_and_the_agent_may_send_it_again(
     assert {"operation.rechecked", "operation.superseded"} <= audited
 
     # A resend is not itself resent: a second one needs the owner.
-    lost_first = lost_send(rig, Fault.LOSE_BEFORE_APPLY, subject="Third")
+    lost_first = rig.lost_send(Fault.LOSE_BEFORE_APPLY, subject="Third")
     a_day_later(rig)
     resent = propose_redo(eng, lost_first).operation
     assert resent is not None
@@ -182,7 +171,7 @@ def test_missing_everywhere_is_reported_once_and_the_agent_may_send_it_again(
 
 
 def test_w40_a_missing_send_remains_visible_after_its_permission_is_revoked(rig: WriteRig) -> None:
-    handle = lost_send(rig, Fault.LOSE_BEFORE_APPLY)
+    handle = rig.lost_send(Fault.LOSE_BEFORE_APPLY)
     a_day_later(rig)
     grant = get(rig, handle).grant
     assert grant is not None

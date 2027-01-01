@@ -10,11 +10,15 @@ from collections.abc import Iterable
 from datetime import datetime
 from typing import Literal
 
-from chamberlain.domain.calendar import EventFields, EventStatus, Response
+from chamberlain.domain.calendar import (
+    EVENT_DESCRIPTION_MAX,
+    EVENT_LOCATION_MAX,
+    EVENT_TITLE_MAX,
+    EventFields,
+    EventStatus,
+    Response,
+)
 
-TITLE_MAX = 300
-LOCATION_MAX = 300
-DESCRIPTION_MAX = 4000
 UNTITLED = "(no title)"
 _ADDRESS = re.compile(r"^[^\s<>@,;]+@[^\s<>@,;]+\.[^\s<>@,;]+$")
 
@@ -72,12 +76,12 @@ def clip_fields(
     visibility: Literal["private"] | None = None,
 ) -> EventFields:
     return EventFields(
-        title=(title.strip() or UNTITLED)[:TITLE_MAX],
+        title=(title.strip() or UNTITLED)[:EVENT_TITLE_MAX],
         start=start,
         end=max(start, end),
         all_day=all_day,
-        location=location[:LOCATION_MAX],
-        description=description[:DESCRIPTION_MAX],
+        location=location[:EVENT_LOCATION_MAX],
+        description=description[:EVENT_DESCRIPTION_MAX],
         attendees=clean_addresses(attendees),
         visibility=visibility,
     )

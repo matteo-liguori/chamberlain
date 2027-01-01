@@ -176,6 +176,10 @@ def action_for_hold(db: sqlite3.Connection, action: str) -> sqlite3.Row | None:
     ).fetchone()
 
 
+_HELD = "(action IS NOT NULL OR hold_for_owner = 1)"
+"""A one-off that keeps its send waiting for the owner."""
+
+
 def proposed_one_off(
     db: sqlite3.Connection, source_id: str, content_sha256: str
 ) -> GrantRow | None:
@@ -183,7 +187,7 @@ def proposed_one_off(
         db,
         "SELECT * FROM grants WHERE kind = 'one_off' AND state = 'proposed' "
         "AND source_id = ? AND content_sha256 = ? "
-        "ORDER BY (action IS NOT NULL OR hold_for_owner = 1) DESC, proposed_at DESC LIMIT 1",
+        f"ORDER BY {_HELD} DESC, proposed_at DESC LIMIT 1",
         (source_id, content_sha256),
         _grant,
     )
@@ -193,7 +197,7 @@ def held_one_off(db: sqlite3.Connection, source_id: str, content_sha256: str) ->
     """The live one-off that holds this exact send for the owner's approval, if any."""
     return fetch_one(
         db,
-        "SELECT * FROM grants WHERE kind = 'one_off' AND (action IS NOT NULL OR hold_for_owner = 1)"
+        f"SELECT * FROM grants WHERE kind = 'one_off' AND {_HELD}"
         " AND state IN ('proposed', 'active') AND source_id = ? AND content_sha256 = ? "
         "ORDER BY proposed_at DESC LIMIT 1",
         (source_id, content_sha256),

@@ -7,7 +7,7 @@ from typing import Any, TextIO
 
 from chamberlain.agents import AGENT_NAMES, agent_model
 from chamberlain.connections.load import load_connections, set_agent
-from chamberlain.connections.setup import provider_setup
+from chamberlain.connections.setup import PROVIDERS, provider_setup
 from chamberlain.ports.clock import SystemClock
 from chamberlain.runs import dispatch as dispatch_policy
 from chamberlain.schema.errors import ChamberlainError
@@ -27,7 +27,7 @@ def _setup_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "provider",
         nargs="?",
-        choices=["select", "status", "agent", "thunderbird", "google", "icloud"],
+        choices=["select", "status", *PROVIDERS],
     )
     parser.add_argument("options", nargs=argparse.REMAINDER, help="provider setup options")
 

@@ -29,6 +29,7 @@ from chamberlain.connectors.calendar_support.http import (
 )
 from chamberlain.connectors.calendar_support.secrets import SecretStore, default_store
 from chamberlain.connectors.google_calendar import auth
+from chamberlain.connectors.google_calendar.calendar import BASE
 from chamberlain.connectors.google_calendar.pages import write_pages
 from chamberlain.dataroot import add_data_option, data_root_arg
 from chamberlain.ports.clock import Clock, SystemClock
@@ -36,7 +37,7 @@ from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
 __all__ = ["check", "link", "main", "read_downloaded", "write_pages"]
 
-CALENDAR_LIST = "https://www.googleapis.com/calendar/v3/users/me/calendarList"
+CALENDAR_LIST = f"{BASE}/users/me/calendarList"
 Say = Callable[[str], None]
 Authorize = Callable[[SecretStore, str, Callable[[str], None]], None]
 ListCalendars = Callable[[SecretStore, str], list[dict[str, str]]]

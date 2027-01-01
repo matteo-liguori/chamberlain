@@ -8,6 +8,7 @@ from chamberlain.domain.actors import agent_actor
 from chamberlain.domain.artifacts import REPORT_OUTLINE_FILENAME, ArtifactKind
 from chamberlain.domain.canonical import sha256_bytes
 from chamberlain.domain.handles import HandleKind, handle_kind
+from chamberlain.domain.text import keep_report_call
 from chamberlain.domain.timefmt import parse, ts
 from chamberlain.memory import feedback, refs, repo
 from chamberlain.memory.artifacts import Kept, read_import, refuse_data_root
@@ -58,8 +59,7 @@ def keep(ctx: Context, request: KeepRequest) -> Result:
         raise ChamberlainError(
             ErrorCode.REQUEST_INVALID,
             "A run holds a report, which is kept as kind artifact.",
-            fix=f"To keep the report: keep {{kind: artifact, owner: {owner}, reason: why, "
-            "text: the report in markdown}.",
+            fix=f"To keep the report: {keep_report_call(owner)}.",
             field="kind",
         )
     if request.kind is KeepKind.NOTE:

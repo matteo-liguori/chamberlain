@@ -40,6 +40,7 @@ from chamberlain.domain.contacts import Contact, ContactQuery
 from chamberlain.domain.mail import Address, Folder, FolderRole, MailQuery, Message
 from chamberlain.domain.mail import folded_message_id as folded
 from chamberlain.domain.testmark import is_delivery_check
+from chamberlain.limits import CALENDAR_PAGE_MAX, MAIL_PAGE_MAX
 from chamberlain.ports.clock import Clock, SystemClock
 from chamberlain.ports.page import Page, pages
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
@@ -151,7 +152,7 @@ def take(live_root: Path, days: int, clock: Clock | None = None) -> Snapshot:
         for f in folders:
             if f.role in MAIL_SKIPPED_ROLES:
                 continue
-            query = MailQuery(folder_id=f.id, since=since, limit=200)
+            query = MailQuery(folder_id=f.id, since=since, limit=MAIL_PAGE_MAX)
             for item in _all(snap, partial(port.search, sid, query)):
                 try:
                     message = port.read(sid, item.locator)
@@ -162,7 +163,7 @@ def take(live_root: Path, days: int, clock: Clock | None = None) -> Snapshot:
                     message = message.model_copy(update={"body_text": ""})
                 messages.append(message)
         snap.mail[sid] = Mailbox(binding, folders, messages)
-    window = CalendarQuery(start=since, end=now + CALENDAR_AHEAD, limit=250)
+    window = CalendarQuery(start=since, end=now + CALENDAR_AHEAD, limit=CALENDAR_PAGE_MAX)
     for sid in router.daily_calendars():
         port = router.calendar[sid]
         source = connections.sources[sid]

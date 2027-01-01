@@ -28,7 +28,7 @@ from chamberlain.domain.canonical import sha256_text
 from chamberlain.domain.recurrence import instance_locator as instance_locator
 from chamberlain.domain.recurrence import occurrence_id, parse_occurrence_id
 from chamberlain.domain.recurrence import split_locator as split_locator
-from chamberlain.schema.errors import INVITATIONS_UNSUPPORTED, ChamberlainError, ErrorCode
+from chamberlain.schema.errors import ChamberlainError, ErrorCode, no_invitations
 
 Calendar: Any = icalendar.Calendar
 Event: Any = icalendar.Event
@@ -263,11 +263,7 @@ def refuse_invitations(parsed: ParsedEvent | None, wanted: EventFields | None = 
     if (parsed is not None and (parsed.fields.attendees or parsed.organiser)) or (
         wanted is not None and wanted.attendees
     ):
-        raise ChamberlainError(
-            ErrorCode.CAPABILITY_UNSUPPORTED,
-            "Events with attendees cannot be written by this connector.",
-            detail=INVITATIONS_UNSUPPORTED,
-        )
+        raise no_invitations()
 
 
 def _set_times(component: Any, fields: EventFields, zone: str | None = None) -> None:

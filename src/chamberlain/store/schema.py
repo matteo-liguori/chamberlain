@@ -119,6 +119,14 @@ CHAT_RETENTION_SCAN_KEY = "chat.retention_scan"
 """The profile zone and local day of the last bounded day-chat discovery."""
 DISPATCH_PROBLEM_KEY = "runs.dispatch_problem"
 """The current scheduled dispatch failure, for the chat and Schedule views."""
+OVER_BUDGET_KEY = "memory.over_budget"
+"""What is over its storage budget, as `memory/repo.py` writes it."""
+UPKEEP_KEY = "memory.upkeep_line"
+UPDATE_TAG_KEY = "runs.update_tag"
+"""The newest release found, or empty."""
+REVIEW_SCAN_KEY = "review.last_scan_at"
+CLEANUP_RUN_KEY = "cleanup.last_run_at"
+CLEANUP_CARD_KEY = "cleanup.card"
 
 
 SYSTEM_KEYS: frozenset[str] = frozenset(
@@ -131,19 +139,19 @@ SYSTEM_KEYS: frozenset[str] = frozenset(
         LAST_ORPHAN_SCAN_KEY,
         QUARANTINE_TOLD_KEY,
         PENDING_DELETIONS_KEY,
-        "memory.over_budget",
+        OVER_BUDGET_KEY,
         METRICS_HISTORY_KEY,
         "app.installed_version",
         MAIL_SYNC_KEY,
         READ_STATE_KEY,
         "importer.last_import",
-        "runs.update_tag",
+        UPDATE_TAG_KEY,
         UPDATE_CHECKED_KEY,
         DISPATCH_PROBLEM_KEY,
-        "memory.upkeep_line",
-        "review.last_scan_at",
-        "cleanup.last_run_at",
-        "cleanup.card",
+        UPKEEP_KEY,
+        REVIEW_SCAN_KEY,
+        CLEANUP_RUN_KEY,
+        CLEANUP_CARD_KEY,
         DELIVERY_CHECK_KEY,
         CHAT_DAYS_KEY,
         CLAUDE_DAYS_KEY,

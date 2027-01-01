@@ -5,8 +5,8 @@ file names it allows (exact names or `fnmatch` patterns). `KEPT` lists folders t
 never looked inside. A folder in neither is a stray, as is any file its folder does not allow; the
 sweeper moves strays to quarantine (M-26). To allow a new file, add one line beside its writer.
 
-Names are written out here rather than imported, because several writers live in packages the
-memory track may not import; the comment beside each names the writer.
+A name that code writes comes from `dataroot.py`, which the writer imports too: a name that
+differed here would send a live file to quarantine. The comment beside the rest names the writer.
 """
 
 import os
@@ -15,10 +15,28 @@ from pathlib import Path
 
 from chamberlain.dataroot import (
     AGENTS_DIR,
+    BRIDGE_DIR,
+    BRIDGE_RUNTIME_FILE,
+    CLAUDE_MCP_FILE,
+    CLAUDE_RULES_FILE,
+    CONFIG_DIR,
+    EXPORTS_DIR,
+    FAULT_FILE,
     MODELS_DIR,
     OWNER_RULES_FILE,
+    PROFILE_FILE,
+    QUARANTINE_DIR,
     REPORT_TEMPLATE_FILE,
+    REQUESTS_DIR,
+    SETUP_FILE,
+    THUNDERBIRD_CLOSED_FILE,
+    VIEWER_DEVICES_FILE,
+    VIEWER_LAUNCH_FILE,
+    VIEWER_PAGE_FILE,
     VIEWER_REQUESTS_FILE,
+    VIEWER_RESTART_FILE,
+    VIEWER_STATE_FILE,
+    VIEWER_TOKEN_FILE,
 )
 from chamberlain.memory.artifacts import ARTIFACTS_DIR, LEASES_DIR, RUN_DIR
 from chamberlain.store.db import DB_NAME
@@ -31,57 +49,57 @@ _HOST_MANIFEST = "chamberlain_thunderbird_bridge.json"
 
 FILES: dict[str, tuple[str, ...]] = {
     "": (DB_NAME, f"{DB_NAME}-wal", f"{DB_NAME}-shm"),
-    "config": (
-        "connections.yaml",  # connections/load.py
-        OWNER_RULES_FILE,  # attention/owner_rules.py
-        REPORT_TEMPLATE_FILE,  # runs/template.py
-        "setup.json",  # connections/onboarding.py: the setup wizard's saved choices
+    CONFIG_DIR: (
+        PROFILE_FILE,
+        OWNER_RULES_FILE,
+        REPORT_TEMPLATE_FILE,
+        SETUP_FILE,
         "*.as-imported-*",  # v1: the owner's files as the importer first brought them over
     ),
-    "config/guidance": ("*.yaml",),  # attention/overrides.py: owner patches
+    f"{CONFIG_DIR}/guidance": ("*.yaml",),  # attention/overrides.py: owner patches
     "backups": ("daily-*.sqlite3", "weekly-*.sqlite3"),  # memory/backups.py slots; `rotate` prunes
     # surface/schedule_install.py writes tick.err (macOS launch agent); `rotate` ages them all
     "logs": ("tick.err", "*.log"),
     "logs/live-test": ("*.json", "*.md"),  # livetest/report.py
     "logs/agent-view": ("*.json", "*.md"),  # agentview/commands.py
     RUN_DIR: (
-        "viewer.json",  # surface/viewer/presence.py
-        "viewer-page.json",
+        VIEWER_STATE_FILE,
+        VIEWER_PAGE_FILE,
         VIEWER_REQUESTS_FILE,
-        "viewer-launch.json",
-        "viewer-restart.json",
-        "viewer.token",  # safety/approvals.py
-        "viewer-devices.json",  # surface/viewer/devices_api.py: paired devices, hashed
+        VIEWER_LAUNCH_FILE,
+        VIEWER_RESTART_FILE,
+        VIEWER_TOKEN_FILE,
+        VIEWER_DEVICES_FILE,
         "*.tmp",  # atomic writes; the sweeper's `rotate` deletes them after an hour
-        "thunderbird-closed",  # connectors/thunderbird/update.py
-        "livetest-fault.json",  # livetest/env.py, consumed by the native host
+        THUNDERBIRD_CLOSED_FILE,
+        FAULT_FILE,
         "tick-task.xml",  # surface/schedule_install.py (Windows task definition)
     ),
     f"{RUN_DIR}/owl-freshness": ("*.lock",),  # connections/owl_freshness.py
-    "bridge": (
-        "runtime.json",  # connectors/thunderbird/native_host.py
+    BRIDGE_DIR: (
+        BRIDGE_RUNTIME_FILE,
         "native-host.cmd",  # connectors/thunderbird/setup.py launcher (Windows)
         "native-host",  # the same launcher elsewhere
         "chamberlain-bridge-*.xpi",  # the built add-on
         _HOST_MANIFEST,  # the native host manifest, by default here
     ),
-    "bridge/manifest": (_HOST_MANIFEST,),
-    "exports": ("*.zip",),  # export/thread.py; deleted after EXPORT_DAYS
+    f"{BRIDGE_DIR}/manifest": (_HOST_MANIFEST,),
+    EXPORTS_DIR: ("*.zip",),  # export/thread.py; deleted after EXPORT_DAYS
     MODELS_DIR: (),  # holds only dictation/ and read-aloud/, kept below
     # surface/agent/claude.py: the Claude agent's working folder. It is also the agent's
     # current folder, so loose files it writes land here and are quarantined.
     AGENTS_DIR: (),
-    f"{AGENTS_DIR}/claude": ("mcp.json", "CLAUDE.md"),
+    f"{AGENTS_DIR}/claude": (CLAUDE_MCP_FILE, CLAUDE_RULES_FILE),
 }
 KEPT = (
     ARTIFACTS_DIR,  # the sweeper's own blob rules (M-29)
     LEASES_DIR,  # the sweeper's own lease rules
-    "quarantine",  # the sweeper's own quarantine
-    "requests",  # memory/feedback.py: reports about Chamberlain; never cleaned up
+    QUARANTINE_DIR,
+    REQUESTS_DIR,
     "import",  # importer/: the v1 snapshot, migration state, report (owner ruling)
     f"{RUN_DIR}/viewer-browser",  # the viewer's browser profile (M-27a trims it)
     f"{RUN_DIR}/codex-fallback-*",  # surface/agent/app_server.py, a private turn's token folder
-    "bridge/build",  # the add-on build's staging folder, removed after each build
+    f"{BRIDGE_DIR}/build",  # the add-on build's staging folder, removed after each build
     f"{MODELS_DIR}/dictation",  # dictation/model.py
     f"{MODELS_DIR}/read-aloud",  # readaloud/engine.py
 )

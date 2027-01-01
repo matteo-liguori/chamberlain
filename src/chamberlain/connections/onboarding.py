@@ -20,14 +20,14 @@ from chamberlain.connections.model import (
     ThunderbirdContactsSource,
     ThunderbirdMailSource,
 )
+from chamberlain.connectors.caldav.config import credential_command
 from chamberlain.connectors.caldav.credentials import SERVICE as CALDAV_SERVICE
 from chamberlain.connectors.caldav.credentials import credential_name
 from chamberlain.connectors.calendar_support.secrets import SecretStore, default_store
 from chamberlain.connectors.google_calendar import auth
 from chamberlain.connectors.thunderbird.client import BridgeClient, RuntimeConnector
-from chamberlain.connectors.thunderbird.native_host import RUNTIME_FILE
-from chamberlain.connectors.thunderbird.setup import addon_version, launcher_path
-from chamberlain.dataroot import refuse_inside_checkout
+from chamberlain.connectors.thunderbird.setup import addon_version, launcher_path, package_path
+from chamberlain.dataroot import BRIDGE_RUNTIME_FILE, SETUP_FILE, refuse_inside_checkout
 from chamberlain.files import atomic_write
 from chamberlain.schema.base import Model
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
@@ -73,7 +73,7 @@ class SetupStatus(Model):
 
 
 def _selection_path(data_root: Path) -> Path:
-    return profile_path(data_root).with_name("setup.json")
+    return profile_path(data_root).with_name(SETUP_FILE)
 
 
 def setup_select(
@@ -146,10 +146,10 @@ class _Progress:
 def _thunderbird(root: Path, profile: Connections, progress: _Progress) -> None:
     bridge = bridge_directory(profile, root)
     current = addon_version()
-    package = bridge / f"chamberlain-bridge-{current}.xpi"
+    package = package_path(bridge)
     launcher = launcher_path(bridge)
     running_version: str | None = None
-    if (bridge / RUNTIME_FILE).is_file():
+    if (bridge / BRIDGE_RUNTIME_FILE).is_file():
         with suppress(ChamberlainError):
             running_version = BridgeClient(RuntimeConnector(bridge)).hello().addon_version
 
@@ -291,7 +291,7 @@ def _icloud(
             "waiting",
             "credential",
             "Have the owner enter an app-specific password in the terminal.",
-            "chamberlain setup icloud credential --apple-id <email>",
+            credential_command("<email>"),
         )
         return
     progress.add("done", "credential", "The chosen iCloud calendar credentials are stored.")

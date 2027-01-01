@@ -20,23 +20,18 @@ from pydantic import ValidationError
 from yaml.nodes import MappingNode, Node, ScalarNode, SequenceNode
 
 from chamberlain.connections.model import Connections
-from chamberlain.dataroot import refuse_inside_checkout
+from chamberlain.dataroot import BRIDGE_DIR, CONFIG_DIR, PROFILE_FILE, refuse_inside_checkout
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
-CONFIG_DIR = "config"
-CONFIG_FILE = "connections.yaml"
-
-
-BRIDGE_DIR_NAME = "bridge"
 UNREADABLE = "The connection profile cannot be read."
 
 
 def bridge_directory(connections: Connections, data_root: Path) -> Path:
-    return Path(connections.bridge_dir) if connections.bridge_dir else data_root / BRIDGE_DIR_NAME
+    return Path(connections.bridge_dir) if connections.bridge_dir else data_root / BRIDGE_DIR
 
 
 def profile_path(data_root: Path) -> Path:
-    return data_root / CONFIG_DIR / CONFIG_FILE
+    return data_root / CONFIG_DIR / PROFILE_FILE
 
 
 def _invalid(message: str, field: str | None = None, detail: str = "") -> ChamberlainError:
@@ -44,17 +39,13 @@ def _invalid(message: str, field: str | None = None, detail: str = "") -> Chambe
         ErrorCode.CONFIG_INVALID,
         message,
         field=field,
-        fix=f"Correct {CONFIG_DIR}/{CONFIG_FILE} and run `chamberlain config validate`.",
+        fix=f"Correct {CONFIG_DIR}/{PROFILE_FILE} and run `chamberlain config validate`.",
         detail=detail,
     )
 
 
 def _unreadable(error: Exception) -> ChamberlainError:
     return _invalid(UNREADABLE, detail=str(error)[:300])
-
-
-def _not_a_mapping() -> ChamberlainError:
-    return _invalid("The connection profile must be a mapping.")
 
 
 def parse_connections(raw: object) -> Connections:
@@ -85,17 +76,21 @@ def load_connections(data_root: Path) -> Connections:
         text = path.read_text(encoding="utf-8-sig")
     except (OSError, UnicodeDecodeError) as error:
         raise _unreadable(error) from None
-    return _parse_profile(text)
+    return parse_profile(text)
 
 
-def _parse_profile(text: str) -> Connections:
+def _document(text: str) -> dict[str, Any]:
     try:
         raw: Any = yaml.safe_load(text)
     except yaml.YAMLError as error:
         raise _unreadable(error) from None
     if raw is not None and not isinstance(raw, dict):
-        raise _not_a_mapping()
-    return parse_connections(raw)  # pyright: ignore[reportUnknownArgumentType]
+        raise _invalid("The connection profile must be a mapping.")
+    return cast(dict[str, Any], raw or {})
+
+
+def parse_profile(text: str) -> Connections:
+    return parse_connections(_document(text))
 
 
 def yaml_member(mapping: MappingNode, name: str) -> MappingNode | None:
@@ -129,7 +124,7 @@ def _with_entries(text: str, section: str, entries: Mapping[str, str], refused: 
     if top is None:
         return f"version: 1{newline}{whole}"
     if not isinstance(top, MappingNode):
-        raise _not_a_mapping()
+        raise _invalid("The connection profile must be a mapping.")
     found = yaml_member(top, section)
     if found is None:
         gap = "" if text.endswith(("\n", "\r")) or not text else newline
@@ -197,7 +192,7 @@ def _set(data_root: Path, section: str, choices: Mapping[str, str]) -> Path | No
     refuse_inside_checkout(data_root)
     path = profile_path(data_root)
     before, text = read_profile_bytes(path, missing_ok=True)
-    document = to_document(_parse_profile(text))
+    document = to_document(parse_profile(text))
     now = document.setdefault(section, {})
     changes = {name: value for name, value in choices.items() if now.get(name) != value}
     now.update(changes)
@@ -208,7 +203,7 @@ def _set(data_root: Path, section: str, choices: Mapping[str, str]) -> Path | No
     changed = _with_entries(
         text, section, changes, f"The {named} could not be set in this YAML layout."
     )
-    if _parse_profile(changed) != wanted:
+    if parse_profile(changed) != wanted:
         raise _invalid(f"Setting the {named} would also change other settings.")
     replace_profile(path, before, changed)
     return path
@@ -244,13 +239,7 @@ def write_sources(path: Path, entries: dict[str, dict[str, Any]]) -> bool:
     """
     refuse_inside_checkout(path)
     before, text = read_profile_bytes(path, missing_ok=True)
-    try:
-        loaded: Any = yaml.safe_load(text)
-    except yaml.YAMLError as error:
-        raise _unreadable(error) from None
-    if loaded is not None and not isinstance(loaded, dict):
-        raise _not_a_mapping()
-    document = cast(dict[str, Any], loaded or {})
+    document = _document(text)
     found: Any = document.get("sources") or {}
     if not isinstance(found, dict):
         raise _invalid("The sources section must be a mapping.", field="sources")

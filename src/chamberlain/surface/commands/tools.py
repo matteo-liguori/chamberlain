@@ -6,6 +6,7 @@ import os
 from functools import partial
 from typing import Any, TextIO
 
+from chamberlain.dataroot import data_root
 from chamberlain.schema.base import Model, ToolName
 from chamberlain.schema.envelope import Reply, error_reply
 from chamberlain.schema.errors import ChamberlainError, ErrorCategory, ErrorCode
@@ -19,7 +20,7 @@ from chamberlain.surface.commands.base import (
     Command,
     print_json,
 )
-from chamberlain.surface.runner import configured_caller, data_root
+from chamberlain.surface.runner import configured_caller
 
 SESSION_ENV = "CHAMBERLAIN_SESSION"
 

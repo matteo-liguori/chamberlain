@@ -6,8 +6,9 @@ from typing import Any
 import pytest
 from viewer_rig import Rig
 
+from chamberlain.dataroot import VIEWER_DEVICES_FILE, VIEWER_PAGE_FILE
 from chamberlain.surface.viewer import presence
-from chamberlain.surface.viewer.devices_api import CODE_SECONDS, FILE, Devices
+from chamberlain.surface.viewer.devices_api import CODE_SECONDS, Devices
 from support.stored import audit_rows
 from support.wsgi import Response
 
@@ -22,7 +23,7 @@ class Tailnet:
     def __init__(self, rig: Rig) -> None:
         self.rig = rig
         self.seconds = 1000.0
-        self.file = rig.ctx.data_root / "run" / FILE
+        self.file = rig.ctx.data_root / "run" / VIEWER_DEVICES_FILE
         rig.serve(devices=self.devices())
 
     def devices(self) -> Devices:
@@ -176,7 +177,7 @@ def test_a_phones_page_does_not_stand_for_the_pcs_window(rig: Rig) -> None:
     root = rig.ctx.data_root
     presence.queue_grant(root, "grant_0123456789ab")
     assert net.device(key, "POST", "/api/presence", {}).body["grant"] is None
-    seen = root / "run" / presence.PAGE_FILE
+    seen = root / "run" / VIEWER_PAGE_FILE
     assert not seen.exists()
     assert net.pc("POST", "/api/presence", {}).body["grant"] == "grant_0123456789ab"
     net.device(key, "POST", "/api/presence", {"closed": True})

@@ -12,10 +12,9 @@ from chamberlain.domain.intents import (
     CalendarDelete,
     CalendarRespond,
     CalendarUpdate,
+    ComposeIntent,
     IntentKind,
     MailDraftDiscard,
-    MailDraftSave,
-    MailDraftUpdate,
     MailMarkRead,
     MailMove,
     MailSend,
@@ -70,7 +69,7 @@ def _verb(intent: WriteIntent) -> str:
 
 
 def grant_title(intent: WriteIntent) -> str:
-    """A short harness-written title (at most 80 characters)."""
+    """A short harness-written title (well under `GRANT_TITLE_MAX`)."""
     verb = _verb(intent)
     if isinstance(intent, MailSend):
         count = len({*intent.to, *intent.cc, *intent.bcc})
@@ -101,7 +100,7 @@ def describe_intent(
         notified = notified or "attendee addresses unavailable"
     lines: list[str] = [f"{_verb(intent)} ({intent.source})"]
     body = ""
-    if isinstance(intent, MailSend | MailDraftSave | MailDraftUpdate):
+    if isinstance(intent, ComposeIntent):
         lines.append("From: " + intent.source)
         lines.append("To: " + ", ".join(intent.to))
         if intent.cc:

@@ -18,10 +18,6 @@ UPDATE_CHECK_EVERY: Final = timedelta(hours=24)
 UPDATE_RETRY_AFTER: Final = timedelta(hours=1)
 TAG_PREFIX: Final = "chamberlain/v"
 WEEKDAYS_ALL: Final = "1,2,3,4,5,6,7"
-SYNC_PRESYNC_MINUTES: Final = 5
-"""Default lead of the mail folder sync before a scheduled pass."""
-PRESYNC_MAX_MINUTES: Final = 120
-"""The audit actor of every change the person makes in the viewer."""
 SMALL_PASS: Final = 6
 """A pass with this many open items or fewer is one turn that works every stage in order; a bigger
 pass is one queued turn per stage that has work (`runs/stages.py`)."""

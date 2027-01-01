@@ -28,14 +28,14 @@ from pathlib import Path
 from typing import Final
 
 from chamberlain.app.context import Context
+from chamberlain.dataroot import EXPORTS_DIR
 from chamberlain.domain.canonical import sha256_bytes
 from chamberlain.domain.handles import HandleKind
-from chamberlain.domain.mail import Address, FolderRole, MailQuery, Message
+from chamberlain.domain.mail import Address, FolderRole, MailQuery, Message, bare
 from chamberlain.domain.text import safe_name
 from chamberlain.limits import EXPORT_MAX_BYTES
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
-EXPORTS_DIR: Final = "exports"
 _UNWANTED_COPIES: Final = frozenset({FolderRole.TRASH, FolderRole.DRAFTS, FolderRole.JUNK})
 _QUOTE_INTRO: Final = re.compile(
     r"^(on .{4,200}wrote:|le .{4,200}a écrit\s*:"
@@ -72,10 +72,6 @@ class ExportResult:
         return lines
 
 
-def bare_id(value: str) -> str:
-    return value.strip().removeprefix("<").removesuffix(">").strip()
-
-
 def parse_ids(values: Iterable[str]) -> list[str]:
     """Message-IDs or message handles, from arguments or lines of a file; order kept, once each."""
     found: list[str] = []
@@ -85,7 +81,7 @@ def parse_ids(values: Iterable[str]) -> list[str]:
         for part in re.split(r"[\s,;]+", value):
             part = part.strip()
             if part:
-                found.append(part if part.startswith("msg_") else bare_id(part))
+                found.append(part if part.startswith("msg_") else bare(part))
     return list(dict.fromkeys(found))
 
 
@@ -107,7 +103,7 @@ def _locate(
             return None
         message = ctx.sources.mail_port(source).read(source, locator)
         read[source, locator] = message
-        return Copy(source, locator, bare_id(message.internet_message_id))
+        return Copy(source, locator, bare(message.internet_message_id))
     best: tuple[int, Copy] | None = None
     for source in sorted(ctx.sources.mail):
         port = ctx.sources.mail_port(source)
@@ -119,7 +115,7 @@ def _locate(
         except ChamberlainError:
             continue
         for item in page.items:
-            if bare_id(item.internet_message_id) != wanted:
+            if bare(item.internet_message_id) != wanted:
                 continue
             rank = 1 if roles.get(item.folder_id) in _UNWANTED_COPIES else 0
             if best is None or rank < best[0]:
@@ -316,4 +312,4 @@ def _conversation(
     return "\n".join(out) + "\n"
 
 
-__all__ = ["EXPORTS_DIR", "ExportResult", "export_thread", "parse_ids", "trim_quotes"]
+__all__ = ["ExportResult", "export_thread", "parse_ids", "trim_quotes"]

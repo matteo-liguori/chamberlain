@@ -9,6 +9,7 @@ from enum import StrEnum
 
 from pydantic import Field
 
+from chamberlain.limits import MAIL_PAGE_MAX
 from chamberlain.schema.base import EmailAddress, Model, Sha256, SourceId, Timestamp
 
 
@@ -120,4 +121,4 @@ class MailQuery(Model):
     since: Timestamp | None = None
     until: Timestamp | None = None
     unread: bool | None = None
-    limit: int = Field(default=25, ge=1, le=200)
+    limit: int = Field(default=25, ge=1, le=MAIL_PAGE_MAX)

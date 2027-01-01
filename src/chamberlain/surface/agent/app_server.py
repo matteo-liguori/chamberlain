@@ -15,8 +15,9 @@ import subprocess
 import tempfile
 import threading
 from pathlib import Path
+from typing import Any
 
-from chamberlain.connections.agent_setup import server_command
+from chamberlain.connections.agent_setup import CODEX_SERVER_SETTINGS, SERVER_NAME, server_launch
 from chamberlain.connectors.thunderbird.native_host import private_directory
 from chamberlain.procflags import NO_WINDOW
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
@@ -41,19 +42,20 @@ def _start_command(executable: Path, root: Path, token_file: Path) -> list[str]:
         "--ws-token-file",
         str(token_file),
     ]
-    mcp_command = server_command(root)
-    overrides: dict[str, str | bool | list[str]] = {
+    launch = server_launch(root)
+    server = {
+        "command": launch["command"],
+        "args": launch["args"],
+        **{f"env.{name}": value for name, value in launch["env"].items()},
+        **CODEX_SERVER_SETTINGS,
+    }
+    overrides: dict[str, Any] = {
         "model": CODEX_MODEL,
         "model_reasoning_effort": CODEX_EFFORT,
         "sandbox_mode": "workspace-write",
         "approval_policy": "on-request",
         "approvals_reviewer": "auto_review",
-        "mcp_servers.chamberlain.command": mcp_command[0],
-        "mcp_servers.chamberlain.args": mcp_command[1:],
-        "mcp_servers.chamberlain.env.PYTHONPATH": str(Path(__file__).resolve().parents[3]),
-        "mcp_servers.chamberlain.default_tools_approval_mode": "approve",
-        "mcp_servers.chamberlain.required": True,
-        "mcp_servers.chamberlain.startup_readiness": "catalog",
+        **{f"mcp_servers.{SERVER_NAME}.{key}": value for key, value in server.items()},
     }
     for key, value in overrides.items():
         command.extend(("-c", f"{key}={json.dumps(value)}"))

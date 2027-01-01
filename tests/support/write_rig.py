@@ -13,6 +13,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
 
+import pytest
+
 from chamberlain.app.context import Context, Services, SourceRouter
 from chamberlain.domain.canonical import sha256_bytes
 from chamberlain.domain.grants import StandingScope
@@ -39,7 +41,7 @@ from chamberlain.writes.audit import AuditLog
 from chamberlain.writes.control import Control
 from chamberlain.writes.core import Engine
 from chamberlain.writes.models import GrantRow, OperationRow, Proposal, WritePolicy
-from chamberlain_dev.fakes import FakeProvider
+from chamberlain_dev.fakes import FakeProvider, Fault
 
 _NO_ROOT = Path("unused-data-root")
 MAIL = "mail:test"
@@ -174,6 +176,15 @@ class WriteRig:
     def _pause(self, seconds: float) -> None:
         self.pauses.append(seconds)
         self.clock.advance(seconds=seconds)
+
+    def lost_send(self, fault: Fault = Fault.LOSE_BEFORE_APPLY, **kwargs: Any) -> str:
+        """A send whose outcome is unknown. With `LOSE_BEFORE_APPLY` nothing was sent."""
+        op = self.ready_send(**kwargs)
+        self.fake.arm(fault)
+        with pytest.raises(ChamberlainError) as raised:
+            self.engine().do(op.handle)
+        assert raised.value.code is ErrorCode.OPERATION_UNCERTAIN
+        return op.handle
 
     def close(self) -> None:
         self.db.close()

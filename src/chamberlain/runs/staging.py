@@ -19,6 +19,7 @@ from chamberlain.attention import older
 from chamberlain.attention import repo as attention_repo
 from chamberlain.attention.inbox import offered_again
 from chamberlain.domain.capabilities import HealthState
+from chamberlain.domain.events import EventKind
 from chamberlain.domain.timefmt import local_date, parse
 from chamberlain.memory import rotation
 from chamberlain.runs import repo
@@ -48,17 +49,17 @@ def open_items(ctx: Context) -> dict[StageName, Counter[str]]:
     events += filter(offered_again, attention_repo.handled_by_key(ctx.db).values())
     for event in events:
         kind = event.kind.value
-        if kind in st.BOOKKEEPING or kind in st.UPKEEP or kind == "mail.new_unmatched":
+        if kind in st.BOOKKEEPING or kind in st.UPKEEP or kind == EventKind.MAIL_NEW_UNMATCHED:
             continue
         counts[st.stage_of(kind)][kind] += 1
     mail = attention_repo.untriaged_mail(ctx.db)
     if mail:
-        counts["mail"]["mail.new_unmatched"] = mail
+        counts["mail"][EventKind.MAIL_NEW_UNMATCHED] = mail
     return counts
 
 
 def _owner_spoke(counts: dict[StageName, Counter[str]]) -> bool:
-    return any(counts[stage]["owner.action_answered"] for stage in st.STAGES)
+    return any(counts[stage][EventKind.OWNER_ACTION_ANSWERED] for stage in st.STAGES)
 
 
 def sources_trusted(ctx: Context) -> bool:
@@ -112,7 +113,7 @@ def plan_for(ctx: Context, *, inline: bool = False) -> st.Plan:
         small=SMALL_PASS,
         batch=MAIL_BATCH,
         inline=inline,
-        upkeep=Counter({"card.rotation_due": cards}) if cards else None,
+        upkeep=Counter({EventKind.CARD_ROTATION_DUE.value: cards}) if cards else None,
     )
 
 

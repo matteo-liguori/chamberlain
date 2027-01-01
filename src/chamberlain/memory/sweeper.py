@@ -19,6 +19,7 @@ from pydantic import Field
 
 from chamberlain.app.context import Context
 from chamberlain.attention.sessions import configured_zone
+from chamberlain.dataroot import EXPORTS_DIR, QUARANTINE_DIR
 from chamberlain.domain.canonical import sha256_text
 from chamberlain.domain.timefmt import minus, parse, plus, ts
 from chamberlain.limits import (
@@ -197,8 +198,7 @@ def _release_dead_holds(run: _Run) -> None:
     released = 0
     with transaction(run.db):
         for row in repo.dead_holds(run.db, run.edges()):
-            repo.release_hold(run.db, "artifact_owners", str(row["artifact"]), str(row["owner"]))
-            repo.release_if_unheld(run.db, str(row["artifact"]))
+            repo.drop_artifact_hold(run.db, str(row["artifact"]), str(row["owner"]))
             released += 1
     run.add("holds_released", released)
 
@@ -207,8 +207,7 @@ def _expire_artifacts(run: _Run) -> None:
     expired = 0
     with transaction(run.db):
         for handle in repo.expirable_artifacts(run.db, ts(run.now)):
-            repo.release_hold(run.db, "artifact_owners", handle, None)
-            repo.release_if_unheld(run.db, handle)
+            repo.drop_artifact_hold(run.db, handle, None)
             expired += 1
         for handle in repo.unheld_live_artifacts(run.db):
             repo.release_if_unheld(run.db, handle)
@@ -333,7 +332,7 @@ def _scan_orphans(run: _Run) -> None:
     freed = 0
     for row in repo.due_quarantine(run.db, ts(run.now)):
         target = Path(str(row["quarantined_path"]))
-        if _inside(run.root / "quarantine", target) and (target.exists() or _is_link(target)):
+        if _inside(run.root / QUARANTINE_DIR, target) and (target.exists() or _is_link(target)):
             try:
                 _remove_any(target)
             except OSError:
@@ -410,7 +409,7 @@ def _remove_any(path: Path) -> None:
 
 def _quarantine(run: _Run, path: Path) -> bool:
     day = run.now.strftime("%Y-%m-%d")
-    folder = run.root / "quarantine" / day
+    folder = run.root / QUARANTINE_DIR / day
     try:
         folder.mkdir(parents=True, exist_ok=True)
         target = folder / path.name
@@ -467,7 +466,7 @@ def _rotate_system_files(run: _Run) -> None:
             freed += size
     # Owner exports (`chamberlain export thread`) are for use elsewhere: gone after a week.
     export_cutoff = run.now.timestamp() - EXPORT_DAYS * 86400
-    exports = run.root / "exports"
+    exports = run.root / EXPORTS_DIR
     if exports.is_dir() and not exports.is_symlink():
         for entry in exports.iterdir():
             if entry.is_file() and not entry.is_symlink() and entry.stat().st_mtime < export_cutoff:
@@ -490,15 +489,15 @@ def _viewer_profile(run: _Run) -> None:
 
 def _check_budgets(run: _Run) -> None:
     total = run.ctx.services.artifacts.budgeted_bytes()
-    parts: list[str] = []
+    over = [
+        repo.OverBudget(card, used, run.budgets.per_card_bytes)
+        for card, used in repo.cards_over_artifact_budget(run.db, run.budgets.per_card_bytes)
+    ]
     if total > run.budgets.total_bytes:
-        parts.append(f"total:{total}/{run.budgets.total_bytes}")
-    for card, used in repo.cards_over_artifact_budget(run.db, run.budgets.per_card_bytes):
-        parts.append(f"{card}:{used}/{run.budgets.per_card_bytes}")
-    state = ",".join(parts) if parts else "0"
-    run.over_budget = state != "0"
+        over.insert(0, repo.OverBudget(None, total, run.budgets.total_bytes))
+    run.over_budget = bool(over)
     with transaction(run.db):
-        set_state(run.db, run.ctx.clock, "memory.over_budget", state)
+        repo.set_over_budget(run.db, run.ctx.clock, over)
 
 
 _RULES: tuple[tuple[str, Callable[[_Run], None]], ...] = (

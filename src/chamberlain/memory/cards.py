@@ -39,6 +39,10 @@ from chamberlain.store.db import transaction
 ACTION_FINISHED = "That action is finished."
 
 
+def no_such_card() -> ChamberlainError:
+    return ChamberlainError(ErrorCode.REQUEST_UNKNOWN_HANDLE, "No such card.")
+
+
 def card_closed(fix: str | None = None) -> ChamberlainError:
     return ChamberlainError(
         ErrorCode.REQUEST_INVALID, "That card is closed.", fix=fix, field="card"
@@ -152,7 +156,7 @@ class CardService:
     def _card(self, handle: str) -> repo.Row:
         row = repo.get_card(self._db, handle)
         if row is None:
-            raise ChamberlainError(ErrorCode.REQUEST_UNKNOWN_HANDLE, "No such card.")
+            raise no_such_card()
         return row
 
     def _open_card(self, handle: str, expected_version: int | None) -> repo.Row:

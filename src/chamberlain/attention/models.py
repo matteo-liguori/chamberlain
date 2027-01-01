@@ -9,7 +9,7 @@ from chamberlain.domain.events import EventKind, EventState
 from chamberlain.domain.grants import Requirement
 from chamberlain.domain.intents import IntentKind
 from chamberlain.limits import SUMMARY_MAX
-from chamberlain.memory.repo import ActionLine, CardRow
+from chamberlain.memory.repo import ActionLine, CardRow, OverBudget
 from chamberlain.memory.rotation import RotationCard
 from chamberlain.review.repo import RoundRow
 from chamberlain.runs.repo import DueRun
@@ -204,15 +204,6 @@ class ComplexDecision:
 
 
 @dataclass(frozen=True)
-class BudgetRow:
-    """`scope` is a card handle or None for the global total."""
-
-    scope: str | None
-    bytes_used: int
-    limit: int
-
-
-@dataclass(frozen=True)
 class DetectorInput:
     """Everything detectors may look at (A-5). Built once per tick."""
 
@@ -235,7 +226,7 @@ class DetectorInput:
     grant_tidy: EventAttrs | None = None
     operations: tuple[OperationAlert, ...] = ()
     sends: tuple[SendRow, ...] = ()
-    budgets: tuple[BudgetRow, ...] = ()
+    budgets: tuple[OverBudget, ...] = ()
     orphan_batch: str | None = None
     """`found_at` of the latest held quarantine batch, if any."""
     orphan_count: int = 0

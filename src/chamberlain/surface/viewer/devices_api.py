@@ -35,7 +35,6 @@ from chamberlain.surface.viewer.routes import Request
 
 PAIR_PATH: Final = "/api/pair"
 DEVICE: Final = r"dev_[0-9a-f]{8}"
-FILE: Final = "viewer-devices.json"
 CODE_SECONDS: Final = 20
 MAX_DEVICES: Final = 20
 MAX_CODES: Final = 2  # the code on screen and the one a scan may just have caught

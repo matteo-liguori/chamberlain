@@ -11,6 +11,7 @@ from datetime import timedelta
 from functools import partial
 
 from chamberlain.domain.mail import FolderRole, MailQuery
+from chamberlain.limits import MAIL_PAGE_MAX
 from chamberlain.ports.clock import Clock
 from chamberlain.ports.mail import MailPort
 from chamberlain.ports.page import pages
@@ -60,7 +61,7 @@ def seed_source(
             reason = "The source has no Sent folder the connector can identify."
         since = clock.now() - timedelta(days=round(months * 30.4375))
         for folder in sent:
-            query = MailQuery(folder_id=folder.id, since=since, limit=200)
+            query = MailQuery(folder_id=folder.id, since=since, limit=MAIL_PAGE_MAX)
             missed: dict[str, None] = {}  # each reason once, in order
             ended = False
             for page in pages(partial(mail.search, source, query), limit=MAX_PAGES):

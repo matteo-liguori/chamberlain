@@ -14,6 +14,7 @@ from chamberlain.schema.base import (
     ArtifactHandle,
     CalendarEventHandle,
     EmailAddress,
+    FileName,
     MessageHandle,
     Model,
     Sha256,
@@ -46,12 +47,7 @@ class AttachmentRef(Model):
 
     artifact: ArtifactHandle = Field(title="Stored item to attach, from keep.")
     sha256: Sha256 = Field(title="That item's sha256.")
-    filename: str = Field(
-        min_length=1,
-        max_length=200,
-        pattern=r"^[^\\/\r\n]+$",
-        title="Name the reader sees.",
-    )
+    filename: FileName = Field(title="Name the reader sees.")
 
 
 _MAILBOX = "Mailbox, as start names it."
@@ -249,7 +245,9 @@ HARNESS_COMPLETED_FIELDS = frozenset({"message_id", "uid", "from_folder", "organ
 """Fields the agent leaves empty; the harness fills them before hashing (W-1, W-2)."""
 
 
+ComposeIntent = MailSend | MailDraftSave | MailDraftUpdate
+"""The writes that carry a composed message."""
+
+
 def attachments_of(intent: WriteIntent) -> tuple[AttachmentRef, ...]:
-    return (
-        intent.attachments if isinstance(intent, MailSend | MailDraftSave | MailDraftUpdate) else ()
-    )
+    return intent.attachments if isinstance(intent, ComposeIntent) else ()

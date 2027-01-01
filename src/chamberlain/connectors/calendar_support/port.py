@@ -41,6 +41,7 @@ from chamberlain.domain.operations import (
     ReconcileStatus,
     Verification,
 )
+from chamberlain.limits import CALENDAR_PAGE_MAX
 from chamberlain.ports.clock import Clock
 from chamberlain.ports.sources import require_source
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
@@ -171,10 +172,6 @@ def fields(prepared: Prepared) -> EventFields:
     return EventFields.model_validate(prepared.data.get("fields"))
 
 
-DEADLINE_SECONDS = 30.0
-"""Every call to a calendar server gives up after this long (P-17)."""
-
-
 def require_event[T](event: T | None, *, occurrence: bool = False) -> T:
     if event is None:
         item = "occurrence" if occurrence else "event"
@@ -199,7 +196,9 @@ def calendar_capabilities(
         else frozenset[str]()
     )
     items = [
-        Capability(name=CapabilityName.CALENDAR_READ, level=level, limits={"page_size": 250}),
+        Capability(
+            name=CapabilityName.CALENDAR_READ, level=level, limits={"page_size": CALENDAR_PAGE_MAX}
+        ),
         Capability(name=CapabilityName.CALENDAR_WRITE, level=level, absence_provable=proof),
     ]
     if invitations:

@@ -14,10 +14,11 @@ from zoneinfo import ZoneInfo
 from chamberlain.app.context import Context
 from chamberlain.connections import repo as connections_repo
 from chamberlain.domain.calendar import CalendarEvent, CalendarQuery, Response
+from chamberlain.domain.cards import overdue
 from chamberlain.domain.operations import OUTSIDE_STATE_WORDS
 from chamberlain.domain.same_event import same_event
 from chamberlain.domain.timefmt import parse, ts
-from chamberlain.limits import CARD_POSITION_MAX
+from chamberlain.limits import CALENDAR_PAGE_MAX, CARD_POSITION_MAX
 from chamberlain.memory import repo as memory_repo
 from chamberlain.memory.labels import event_identity
 from chamberlain.runs import appointments
@@ -27,7 +28,6 @@ from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.surface.viewer.report_api import (
     RUN_WINDOW,
     appointment_line,
-    report_day,
     report_days,
     reported_runs,
     reports_for_day,
@@ -232,7 +232,7 @@ def calendar(ctx: Context, zone: str, start: str | None, until: str | None) -> d
             ErrorCode.REQUEST_INVALID, f"Ask for 1 to {WINDOW_MAX_DAYS} days.", field="until"
         )
     window = CalendarQuery(
-        start=_local_midnight(first, tz), end=_local_midnight(last, tz), limit=250
+        start=_local_midnight(first, tz), end=_local_midnight(last, tz), limit=CALENDAR_PAGE_MAX
     )
     labels = {**connections_repo.source_labels(ctx.db), LOCAL_SOURCE: LOCAL_NAME}
     given = {
@@ -320,7 +320,7 @@ def calendar(ctx: Context, zone: str, start: str | None, until: str | None) -> d
 def reports_of_day(ctx: Context, day: str) -> dict[str, Any]:
     """Reports and pass status for one day, oldest first."""
     parse_day(day, "day")
-    runs = [r for r in runs_repo.recent_runs(ctx.db, RUN_WINDOW) if report_day(r) == day]
+    runs = [r for r in runs_repo.recent_runs(ctx.db, RUN_WINDOW) if r.for_day == day]
     return reports_for_day(ctx, day, runs, reported_runs(ctx, runs))
 
 
@@ -342,16 +342,10 @@ def cards(ctx: Context, handle: str | None = None) -> dict[str, Any]:
     items: list[dict[str, Any]] = []
     for card in details:
         actions = by_card.get(card.handle, [])
-        overdue = any(
-            not a.important
-            and a.due_at is not None
-            and a.due_at <= now
-            and (a.snooze_until is None or a.snooze_until <= now)
-            for a in actions
-        )
+        late = any(not a.important and overdue(a.due_at, a.snooze_until, now) for a in actions)
         if card.over_cap:
             status = "over its size cap"
-        elif overdue:
+        elif late:
             status = "action overdue"
         elif card.review_at is not None and card.review_at <= now:
             status = "review due"

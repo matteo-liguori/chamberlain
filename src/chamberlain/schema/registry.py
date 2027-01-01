@@ -1,7 +1,6 @@
 """The tool list. The single source for CLI, MCP and syntax help."""
 
 import json
-import re
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any, get_args
@@ -10,7 +9,7 @@ from pydantic import JsonValue, ValidationError
 
 from chamberlain.domain.intents import HARNESS_COMPLETED_FIELDS, WriteIntent
 from chamberlain.schema import tools as t
-from chamberlain.schema.base import Model, ToolName
+from chamberlain.schema.base import Model, ToolName, handle_prefixes
 from chamberlain.schema.envelope import NextStep
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
@@ -182,7 +181,6 @@ _PLAIN = {
 _INTENT_HELP = frozenset({"missing", "extra_forbidden", "union_tag_invalid", "union_tag_not_found"})
 _HARNESS_FILLS = HARNESS_COMPLETED_FIELDS | {"kind"}
 """Intent fields the agent never gives: the kind names itself, the harness completes the rest."""
-_HANDLE_PATTERN = re.compile(r"\^\(([a-z|]+)\)_")
 
 
 def _intents() -> dict[str, type[Model]]:
@@ -250,8 +248,8 @@ def _type_name(node: dict[str, Any], defs: dict[str, Any]) -> str:
     if node.get("format") == "date-time":
         return "date-time with zone"
     pattern = str(node.get("pattern", ""))
-    if handle := _HANDLE_PATTERN.match(pattern):
-        return f"{handle[1]}_ handle"
+    if prefixes := handle_prefixes(pattern):
+        return f"{'|'.join(prefixes)}_ handle"
     if "@" in pattern:
         return "email"
     if "{64}" in pattern:
@@ -335,8 +333,7 @@ def parse_request(spec: ToolSpec, raw: dict[str, Any]) -> t.ToolRequest:
             word = problem.split(maxsplit=1)[0].strip(",:")
             field = field or (word if word in spec.request.model_fields else None)
         elif problem == "string_pattern_mismatch":
-            found = _HANDLE_PATTERN.match(str(first.get("ctx", {}).get("pattern", "")))
-            prefixes = found[1].split("|") if found else []
+            prefixes = handle_prefixes(str(first.get("ctx", {}).get("pattern", "")))
             problem = (
                 "must be a handle starting " + " or ".join(f"{p}_" for p in prefixes)
                 if 0 < len(prefixes) <= 4

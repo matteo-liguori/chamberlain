@@ -51,6 +51,7 @@ from chamberlain.domain.mail import (
     MessageSummary,
     bare,
 )
+from chamberlain.limits import MAIL_PAGE_MAX
 from chamberlain.ports.clock import Clock
 from chamberlain.ports.page import Gap, Page
 from chamberlain.ports.sync import FOLDER_SECONDS, FolderOutcome, SyncReport, run_sync
@@ -112,7 +113,7 @@ class ThunderbirdBinding(Model):
 class MailLimits:
     max_attachment_bytes: int = 25 * 1024 * 1024
     max_recipients: int = 100
-    page_size: int = 200
+    page_size: int = MAIL_PAGE_MAX
     freshness_ttl_seconds: float = 900.0
     sample_interval_seconds: float = 1.0
     health_reuse_seconds: float = 300.0
@@ -435,7 +436,7 @@ class MailReads:
                 since_ms=since_ms,
                 until_ms=until_ms,
                 after=after,
-                limit=min(200, self.limits.page_size),
+                limit=min(MAIL_PAGE_MAX, self.limits.page_size),
             )
             found.extend(result.messages)
             if not (result.more and result.next is not None):

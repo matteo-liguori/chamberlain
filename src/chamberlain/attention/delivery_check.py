@@ -27,6 +27,7 @@ from chamberlain.domain.mail import FolderRole, MailQuery, MessageSummary
 from chamberlain.domain.operations import OperationState
 from chamberlain.domain.testmark import DELIVERY_MARK, is_delivery_check
 from chamberlain.domain.timefmt import parse, ts
+from chamberlain.limits import MAIL_PAGE_MAX
 from chamberlain.ports.health import active_health_checks_allowed
 from chamberlain.ports.sync import FolderSync
 from chamberlain.schema.safelog import log_failure
@@ -202,7 +203,7 @@ def _marked(
     for folder in grants.folders_of(port.folders(source), role):
         # A listing of recent mail, matched here: Thunderbird's text search misses mail that
         # has just arrived (found live on KCL, 2026-11-27).
-        query = MailQuery(folder_id=folder, since=since, limit=200)
+        query = MailQuery(folder_id=folder, since=since, limit=MAIL_PAGE_MAX)
         items.extend(port.search(source, query).items)
     return [
         m

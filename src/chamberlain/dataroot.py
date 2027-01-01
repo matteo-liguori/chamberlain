@@ -21,12 +21,39 @@ MODELS_DIR = "models"
 """Downloaded local models (dictation's speech model, the read-aloud voice); kept by the storage
 sweeper."""
 
+CONFIG_DIR = "config"
+PROFILE_FILE = "connections.yaml"
+"""The connection profile, in `config/`."""
+SETUP_FILE = "setup.json"
+"""The setup wizard's saved choices, in `config/`."""
 OWNER_RULES_FILE = "owner-instructions.yaml"
 """The owner's own rules, in `config/`."""
 REPORT_TEMPLATE_FILE = "report-template.yaml"
 """The owner's report template, in `config/`."""
 VIEWER_REQUESTS_FILE = "viewer-requests.json"
 """A reply queued for a live viewer page, in `run/`."""
+VIEWER_STATE_FILE = "viewer.json"
+VIEWER_PAGE_FILE = "viewer-page.json"
+VIEWER_LAUNCH_FILE = "viewer-launch.json"
+VIEWER_RESTART_FILE = "viewer-restart.json"
+"""The running viewer's port, its page's last sign of life, a launch and a hand-over, in `run/`."""
+VIEWER_TOKEN_FILE = "viewer.token"
+VIEWER_DEVICES_FILE = "viewer-devices.json"
+"""The viewer's token and its paired devices (hashed), in `run/`."""
+THUNDERBIRD_CLOSED_FILE = "thunderbird-closed"
+"""Since when the harness keeps Thunderbird closed, in `run/`."""
+FAULT_FILE = "livetest-fault.json"
+"""A fault the live test asks the native host for once, in `run/`."""
+BRIDGE_DIR = "bridge"
+BRIDGE_RUNTIME_FILE = "runtime.json"
+"""Where the running native host listens, in the bridge folder."""
+EXPORTS_DIR = "exports"
+REQUESTS_DIR = "requests"
+"""Reports about Chamberlain; never cleaned up."""
+QUARANTINE_DIR = "quarantine"
+CLAUDE_MCP_FILE = "mcp.json"
+CLAUDE_RULES_FILE = "CLAUDE.md"
+"""The Claude agent's tool config and rules, in `agents/claude`."""
 
 
 def is_link(info: os.stat_result) -> bool:
@@ -42,6 +69,19 @@ def add_data_option(parser: argparse.ArgumentParser) -> None:
 def given_root(data: str | None) -> str | None:
     """The `--data` value, else `CHAMBERLAIN_DATA`."""
     return data or os.environ.get(DATA_ENV)
+
+
+def data_root(data: str | None) -> Path:
+    """The same, and no root at all is a `config.invalid` error."""
+    root = given_root(data)
+    if not root:
+        raise ChamberlainError(
+            ErrorCode.CONFIG_INVALID,
+            "No data root is set.",
+            fix=f"Set {DATA_ENV} or pass --data before the tool name.",
+            field="data",
+        )
+    return Path(root)
 
 
 def checkout_root() -> Path | None:
@@ -85,11 +125,4 @@ def refuse_inside_checkout(
 
 def data_root_arg(data: str | None) -> Path:
     """The `--data` value or `CHAMBERLAIN_DATA`, refused when inside the checkout."""
-    root = given_root(data)
-    if not root:
-        raise ChamberlainError(
-            ErrorCode.CONFIG_INVALID,
-            f"Give the data root with --data or {DATA_ENV}.",
-            field="data",
-        )
-    return refuse_inside_checkout(root)
+    return refuse_inside_checkout(data_root(data))

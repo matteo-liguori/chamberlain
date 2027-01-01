@@ -4,7 +4,11 @@ from typing import Literal
 
 from chamberlain.app.context import Context
 from chamberlain.domain.timefmt import minus
-from chamberlain.limits import EVIDENCE_PER_OPEN_CARD_TARGET, VIEWER_PROFILE_MAX_BYTES
+from chamberlain.limits import (
+    EVIDENCE_PER_OPEN_CARD_TARGET,
+    QUARANTINE_DAYS,
+    VIEWER_PROFILE_MAX_BYTES,
+)
 from chamberlain.memory import repo
 from chamberlain.memory.artifacts import blob_path
 from chamberlain.memory.disk import viewer_browser_bytes
@@ -48,22 +52,24 @@ def storage_checks(ctx: Context) -> list[CheckResult]:
             id="storage.orphans",
             status=_status(held == 0),
             summary=f"{held} unknown files are held in quarantine.",
-            fix=None if held == 0 else "Tell the user; they are deleted after 14 days.",
+            fix=None
+            if held == 0
+            else f"Tell the user; they are deleted after {QUARANTINE_DAYS} days.",
         )
     )
-    over = get_state(ctx.db, "memory.over_budget") or "0"
-    budget = "Storage is within its budget." if over == "0" else "Storage is over budget."
+    over = repo.over_budget(ctx.db)
+    budget = "Storage is over budget." if over else "Storage is within its budget."
     viewer_bytes = viewer_browser_bytes(ctx.data_root)
     stored_bytes = repo.total_stored_bytes(ctx.db)
     results.append(
         CheckResult(
             id="storage.budget",
-            status="ok" if over == "0" else "fail",
+            status="fail" if over else "ok",
             summary=(
                 f"{budget} Stored items use {stored_bytes} bytes. The viewer browser profile "
                 f"uses {viewer_bytes} bytes of its own {VIEWER_PROFILE_MAX_BYTES} byte cap."
             ),
-            fix=None if over == "0" else "Forget the largest stored items you no longer need.",
+            fix="Forget the largest stored items you no longer need." if over else None,
         )
     )
     missing = sum(

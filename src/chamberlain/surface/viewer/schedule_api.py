@@ -3,13 +3,14 @@
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from threading import Lock
-from typing import Any, Literal
+from typing import Any
 
 from chamberlain.agents import agent_name
 from chamberlain.app.context import Context
 from chamberlain.attention.repo import scheduled_pass_in_progress
 from chamberlain.runs import dispatch as policy
 from chamberlain.runs import dispatch_repo, repo
+from chamberlain.runs.dispatch import OwnerAction
 from chamberlain.runs.models import RunRow, RunState
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.surface.agent import dispatch
@@ -49,9 +50,7 @@ class ManualPasses:
         self._deliveries: list[_Delivery] = []
         self._outcome: tuple[datetime, ChamberlainError] | None = None
 
-    def start(
-        self, ctx: Context, action: Literal["run_now", "retry"], target: str
-    ) -> dict[str, Any]:
+    def start(self, ctx: Context, action: OwnerAction, target: str) -> dict[str, Any]:
         self.settle(ctx)
         claimed, prompts = dispatch.claim_manual(ctx, self.days, action, target)
         delivery = _Delivery(claimed.claim.token)

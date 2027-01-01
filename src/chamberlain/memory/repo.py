@@ -11,6 +11,8 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 
 from chamberlain.domain.operations import TERMINAL_STATES
+from chamberlain.limits import TOTAL_ARTIFACT_BYTES
+from chamberlain.ports.clock import Clock
 from chamberlain.store.db import (
     chunked,
     exists,
@@ -23,7 +25,7 @@ from chamberlain.store.db import (
     scalar,
     upsert,
 )
-from chamberlain.store.schema import get_state
+from chamberlain.store.schema import OVER_BUDGET_KEY, get_state, set_state
 
 Row = sqlite3.Row
 
@@ -652,7 +654,7 @@ def live_grant_for_action(db: sqlite3.Connection, action: str) -> str | None:
     """A proposed or active grant (a held draft) that names this action."""
     return fetch_text(
         db,
-        "SELECT handle FROM grants WHERE action = ? AND state IN ('proposed', 'active') LIMIT 1",
+        f"{LIVE_GRANT} AND action = ? LIMIT 1",
         (action,),
     )
 
@@ -858,6 +860,12 @@ def remove_holds_of(db: sqlite3.Connection, owners: Sequence[str]) -> list[str]:
     return touched
 
 
+def drop_artifact_hold(db: sqlite3.Connection, artifact: str, owner: str | None) -> None:
+    """Drop one owner's hold, or every hold; an artifact left with none is released."""
+    release_hold(db, "artifact_owners", artifact, owner)
+    release_if_unheld(db, artifact)
+
+
 def release_if_unheld(db: sqlite3.Connection, artifact: str) -> bool:
     """A live artifact with no holds left becomes `released` (M-10)."""
     if exists(db, "SELECT 1 FROM artifact_owners WHERE artifact = ?", (artifact,)):
@@ -900,14 +908,19 @@ def count_artifacts_without_live_owner(db: sqlite3.Connection, edges: Edges) -> 
     return int(row[0])
 
 
+_EXPIRED_ARTIFACTS = (
+    "SELECT handle FROM artifacts WHERE state = 'live' AND expires_at <= ? "
+    "AND handle NOT IN (SELECT artifact FROM artifact_owners WHERE owner_kind = 'operation')"
+)
+"""Live artifacts past `expires_at` that no operation still holds (M-11)."""
+
+
 def expirable_artifacts(db: sqlite3.Connection, now: str) -> list[str]:
-    """Live artifacts past `expires_at` that no operation still holds (M-11)."""
-    rows = db.execute(
-        "SELECT handle FROM artifacts WHERE state = 'live' AND expires_at <= ? "
-        "AND handle NOT IN (SELECT artifact FROM artifact_owners WHERE owner_kind = 'operation')",
-        (now,),
-    )
-    return [str(row["handle"]) for row in rows]
+    return [str(row["handle"]) for row in db.execute(_EXPIRED_ARTIFACTS, (now,))]
+
+
+def artifact_expired(db: sqlite3.Connection, handle: str, now: str) -> bool:
+    return exists(db, f"{_EXPIRED_ARTIFACTS} AND handle = ?", (now, handle))
 
 
 def unheld_live_artifacts(db: sqlite3.Connection) -> list[str]:
@@ -1331,9 +1344,34 @@ def card_rows(rows: Iterable[Row]) -> list[CardRow]:
     return cards
 
 
-def over_budget_flag(db: sqlite3.Connection) -> str:
-    value = get_state(db, "memory.over_budget")
-    return "0" if value is None else value
+@dataclass(frozen=True)
+class OverBudget:
+    """Storage over its budget: of one card, or of everything when `card` is None."""
+
+    card: str | None
+    used: int
+    limit: int
+
+
+def set_over_budget(db: sqlite3.Connection, clock: Clock, over: Iterable[OverBudget]) -> None:
+    """Stored as "0", or "<card or total>:<used>/<limit>[,...]"."""
+    text = ",".join(f"{item.card or 'total'}:{item.used}/{item.limit}" for item in over)
+    set_state(db, clock, OVER_BUDGET_KEY, text or "0")
+
+
+def over_budget(db: sqlite3.Connection) -> list[OverBudget]:
+    """What the last sweep found over its budget."""
+    value = get_state(db, OVER_BUDGET_KEY)
+    if value in (None, "", "0"):
+        return []
+    found: list[OverBudget] = []
+    for part in value.split(","):
+        scope, _, figures = part.rpartition(":")
+        used, _, limit = figures.partition("/")
+        if used.isdigit() and limit.isdigit():
+            card = scope if scope.startswith("card_") else None
+            found.append(OverBudget(card, int(used), int(limit)))
+    return found or [OverBudget(None, 0, TOTAL_ARTIFACT_BYTES)]
 
 
 @dataclass(frozen=True)

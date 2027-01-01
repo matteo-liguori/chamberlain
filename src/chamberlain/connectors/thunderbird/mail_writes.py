@@ -1,6 +1,6 @@
 """Typed Thunderbird write plans. Each shape dispatches once and reconciles from copy facts."""
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import Final, Literal
 
 from pydantic import Field
@@ -50,15 +50,15 @@ DISPLAY_ONLY_REF: Final = "_display_only"
 
 _PRE_MUTATION_ITEM_CODES: Final = frozenset(
     {
-        "not_found",
-        "ambiguous",
-        "account_mismatch",
-        "timeout",
-        "busy",
-        "bad_request",
-        "changed",
-        "client_offline",
-        "unsupported",
+        protocol.BridgeErrorCode.NOT_FOUND,
+        protocol.BridgeErrorCode.AMBIGUOUS,
+        protocol.BridgeErrorCode.ACCOUNT_MISMATCH,
+        protocol.BridgeErrorCode.TIMEOUT,
+        protocol.BridgeErrorCode.BUSY,
+        protocol.BridgeErrorCode.BAD_REQUEST,
+        protocol.BridgeErrorCode.CHANGED,
+        protocol.BridgeErrorCode.OFFLINE,
+        protocol.BridgeErrorCode.UNSUPPORTED,
     }
 )
 
@@ -527,27 +527,29 @@ def by_id(scope: protocol.CopyScopeResult) -> dict[str, list[Header]]:
     return by_id
 
 
+def comparable(addresses: Iterable[str]) -> tuple[str, ...]:
+    """Recipients as a fingerprint holds them: any order and letter case count as the same."""
+    return tuple(sorted(address.lower() for address in addresses))
+
+
 def _matches(
     copy: protocol.CopyFact, want: Fingerprint, place: str, server_copy: bool = False
 ) -> bool:
     """The copy is this write's. The server's own Sent copy may re-encode the body, so it is
     recognised by sender, subject, recipients and the write token instead of the body hash."""
 
-    def addresses(values: tuple[str, ...]) -> tuple[str, ...]:
-        return tuple(sorted(value.lower() for value in values))
-
     same_message = (
         parse_address(copy.header.author).address.lower() == want.sender.lower()
         and normalise_subject(copy.subject or "") == normalise_subject(want.subject)
-        and addresses(copy.to) == want.to
-        and addresses(copy.cc) == want.cc
+        and comparable(copy.to) == want.to
+        and comparable(copy.cc) == want.cc
     )
     if server_copy and want.token and copy.token == want.token:
         return same_message
     return (
         same_message
         and copy.body_sha256 == want.body_sha256
-        and (place == "inbox" or addresses(copy.bcc) == want.bcc)
+        and (place == "inbox" or comparable(copy.bcc) == want.bcc)
         and tuple(sorted(copy.attachment_sha256)) == want.attachment_sha256
         and copy.high_importance == want.high_importance
         and (not want.in_reply_to or want.in_reply_to in copy.in_reply_to)

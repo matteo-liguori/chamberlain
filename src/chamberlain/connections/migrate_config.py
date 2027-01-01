@@ -4,11 +4,8 @@ import sqlite3
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
-import yaml
-
-from chamberlain.connections.load import UNREADABLE, parse_connections, profile_path
+from chamberlain.connections.load import UNREADABLE, parse_profile, profile_path
 from chamberlain.dataroot import refuse_inside_checkout
 from chamberlain.ports.clock import Clock, SystemClock
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
@@ -83,10 +80,10 @@ def _validate_profile(raw: bytes | None) -> None:
     if raw is None:
         return
     try:
-        document: Any = yaml.safe_load(raw.decode("utf-8-sig"))
-    except (UnicodeError, yaml.YAMLError) as error:
+        text = raw.decode("utf-8-sig")
+    except UnicodeError as error:
         raise ChamberlainError(ErrorCode.CONFIG_INVALID, UNREADABLE, field="profile") from error
-    parse_connections(document)
+    parse_profile(text)
 
 
 def _preview_store(path: Path, clock: Clock) -> tuple[int, tuple[int, ...]]:

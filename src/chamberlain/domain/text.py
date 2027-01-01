@@ -22,6 +22,14 @@ def safe_name(name: str, limit: int = 100) -> str:
     return _UNSAFE_IN_NAME.sub("_", name).strip(" .")[:limit].rstrip(" .")
 
 
+BROWSER_LINE = "Use Google Chrome for any browsing."
+
+
+def keep_report_call(owner: str) -> str:
+    """The call that keeps a pass's report, spelled out for the agent."""
+    return f"keep {{kind: artifact, owner: {owner}, reason: why, text: the report in markdown}}"
+
+
 def needs_apply(*plan: str) -> list[str]:
     """A command's plan, ending with how to carry it out."""
     return [*plan, "Add --apply to do it."]

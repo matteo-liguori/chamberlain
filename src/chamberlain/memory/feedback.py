@@ -9,12 +9,12 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from chamberlain import __version__
+from chamberlain.dataroot import REQUESTS_DIR
 from chamberlain.domain.timefmt import ts
 from chamberlain.files import atomic_write
 from chamberlain.ports.clock import Clock
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
-REQUESTS_DIR = "requests"
 DONE_DIR = "done"
 _ID = re.compile(r"[a-z0-9-]+")
 

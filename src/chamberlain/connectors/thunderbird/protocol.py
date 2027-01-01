@@ -22,6 +22,8 @@ from pydantic import (
 )
 
 from chamberlain.domain.artifacts import OCTET_STREAM
+from chamberlain.domain.mail import bare
+from chamberlain.limits import MAIL_PAGE_MAX
 from chamberlain.schema.base import Model
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
@@ -306,7 +308,7 @@ class QueryArgs(AccountArgs):
     unread: bool | None = None
     since_ms: int | None = None
     until_ms: int | None = None
-    limit: Annotated[int, Field(ge=1, le=200)] = 25
+    limit: Annotated[int, Field(ge=1, le=MAIL_PAGE_MAX)] = 25
     after: QueryCursor | None = None
     max_scan: Annotated[int, Field(ge=1, le=SCAN_CAP)] = 2000
 
@@ -464,10 +466,7 @@ class ChangeArgs(AccountArgs):
     def _operation(self) -> Self:
         if len({group.folder_id for group in self.items}) != len(self.items):
             raise ValueError("a folder occurs more than once")
-        if any(
-            len({item.removeprefix("<").removesuffix(">") for item in group.ids}) != len(group.ids)
-            for group in self.items
-        ):
+        if any(len({bare(item) for item in group.ids}) != len(group.ids) for group in self.items):
             raise ValueError("a message ID occurs more than once in a folder")
         if self.move_to is not None:
             if len(self.items) != 1 or self.items[0].folder_id == self.move_to:

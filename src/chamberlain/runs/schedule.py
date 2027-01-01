@@ -11,15 +11,19 @@ from datetime import UTC, datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from chamberlain.app.context import Context
+from chamberlain.domain.text import BROWSER_LINE
+from chamberlain.limits import (
+    CLOCK_TIME_PATTERN,
+    PRESYNC_MAX_MINUTES,
+    PRESYNC_MINUTES,
+    SCHEDULE_NAME_PATTERN,
+)
 from chamberlain.runs import repo
 from chamberlain.runs.models import PassKind, ScheduleRow
-from chamberlain.runs.tuning import PRESYNC_MAX_MINUTES, SYNC_PRESYNC_MINUTES, WEEKDAYS_ALL
+from chamberlain.runs.tuning import WEEKDAYS_ALL
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
-
-_NAME = re.compile(r"^[a-z0-9_.-]{1,40}$")
-_TIME = re.compile(r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
 
 
 @dataclass(frozen=True)
@@ -32,7 +36,7 @@ class ScheduleSpec:
     zone: str
     weekdays: frozenset[int] = frozenset(range(1, 8))
     enabled: bool = True
-    presync_minutes: int = SYNC_PRESYNC_MINUTES
+    presync_minutes: int = PRESYNC_MINUTES
     """Minutes before `at_local` that the tick syncs mail folders for this pass (0: not at all)."""
 
 
@@ -42,9 +46,9 @@ def _invalid(message: str, field: str) -> ChamberlainError:
 
 def validate(spec: ScheduleSpec) -> ScheduleSpec:
     """The spec, or `config.invalid` naming the field that is wrong."""
-    if not _NAME.match(spec.name):
+    if not re.match(SCHEDULE_NAME_PATTERN, spec.name):
         raise _invalid("A schedule name is 1 to 40 of a-z, 0-9, dot, dash, underscore.", "name")
-    if not _TIME.match(spec.at_local):
+    if not re.match(CLOCK_TIME_PATTERN, spec.at_local):
         raise _invalid("A schedule time is HH:MM on a 24-hour clock.", "at_local")
     if not spec.weekdays or not spec.weekdays <= frozenset(range(1, 8)):
         raise _invalid("Weekdays are numbers 1 (Monday) to 7 (Sunday).", "weekdays")
@@ -157,5 +161,5 @@ def pass_prompt(
     return (
         pass_opening(name, kind, zone, day=day, dispatch_token=dispatch_token)
         + "Then follow `next` until the pass is done, and keep the report under the run "
-        "when `report.due` arrives. Use Google Chrome for any browsing. Stop when done."
+        f"when `report.due` arrives. {BROWSER_LINE} Stop when done."
     )

@@ -18,7 +18,7 @@ from chamberlain.memory.repo import (
 )
 from chamberlain.runs.models import PassKind, ReportUpdate, RunRow, RunState, ScheduleRow
 from chamberlain.store.db import exists, fetch_one, fetch_text, insert, placeholders, scalar, upsert
-from chamberlain.store.schema import get_state
+from chamberlain.store.schema import UPDATE_TAG_KEY, get_state
 
 SESSIONS_WITH_RUNS = "SELECT session FROM runs WHERE session IS NOT NULL"
 
@@ -448,7 +448,7 @@ def due_runs(db: sqlite3.Connection) -> list[DueRun]:
 
 
 def update_tag(db: sqlite3.Connection) -> str | None:
-    return get_state(db, "runs.update_tag") or None
+    return get_state(db, UPDATE_TAG_KEY) or None
 
 
 def report_counts(db: sqlite3.Connection, runs: list[str]) -> dict[str, int]:

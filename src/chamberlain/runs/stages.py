@@ -13,6 +13,7 @@ from dataclasses import asdict, dataclass
 from typing import Final, get_args
 
 from chamberlain.domain.events import EventKind
+from chamberlain.domain.text import BROWSER_LINE
 from chamberlain.schema.tools import StageName
 
 STAGES: Final[tuple[StageName, ...]] = get_args(StageName)
@@ -278,26 +279,29 @@ def _how(entry: Entry, plan: Plan) -> str:
     return f"{work} Then end your turn: the next stage is already queued."
 
 
+def _heading(entry: Entry, plan: Plan) -> str:
+    return (
+        f"Stage {plan.number(entry)} of {len(plan.entries)}: {_title(entry)}. Found: {entry.found}."
+    )
+
+
 def first_prompt(opening: str, plan: Plan, batch: int) -> str:
     """The opening (title and `start`) and the first stage, or every stage for an inline plan."""
     if plan.inline:
-        lines = [
-            f"Stage {i} of {len(plan.entries)}: {_title(e)}. Found: {e.found}. {_goal(e, batch)}"
-            for i, e in enumerate(plan.entries, 1)
-        ]
+        lines = [f"{_heading(e, plan)} {_goal(e, batch)}" for e in plan.entries]
         return (
             f"{opening}This pass has {len(plan.entries)} stages, worked in order in this one turn. "
             + " ".join(lines)
             + " Once `start` has answered, work each stage by calling `next` with its name as "
             "stage and your session; when `next` says the stage is complete, go on to the next "
-            "one. Keep the report under the run in the last stage. Use Google Chrome for any "
-            "browsing. Stop when done."
+            "one. Keep the report under the run in the last stage. "
+            f"{BROWSER_LINE} Stop when done."
         )
     entry = plan.entries[0]
     return (
-        f"{opening}Stage 1 of {len(plan.entries)}: {_title(entry)}. Found: {entry.found}. "
-        f"{_goal(entry, batch)} Once `start` has answered, {_how(entry, plan)} "
-        "Use Google Chrome for any browsing."
+        f"{opening}{_heading(entry, plan)} {_goal(entry, batch)} "
+        f"Once `start` has answered, {_how(entry, plan)} "
+        f"{BROWSER_LINE}"
     )
 
 
@@ -307,11 +311,11 @@ def later_prompt(plan: Plan, index: int, dispatch_token: str, batch: int) -> str
     entry = plan.entries[index]
     how = _how(entry, plan)
     return (
-        f"Stage {index + 1} of {len(plan.entries)}: {_title(entry)}. Found: {entry.found}. "
-        f"This is the same pass: do not call `start` again. {_goal(entry, batch)} "
+        f"{_heading(entry, plan)} This is the same pass: do not call `start` again. "
+        f"{_goal(entry, batch)} "
         f"{how[0].upper()}{how[1:]} Use the session `start` returned in the first turn of this "
         f'pass; if you no longer have it, give scheduled_dispatch "{dispatch_token}" instead of '
-        "session and Chamberlain finds it. Use Google Chrome for any browsing."
+        f"session and Chamberlain finds it. {BROWSER_LINE}"
     )
 
 

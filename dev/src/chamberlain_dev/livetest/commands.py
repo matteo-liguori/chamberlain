@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import TextIO
 
 from chamberlain.app.core import App
+from chamberlain.dataroot import VIEWER_STATE_FILE, VIEWER_TOKEN_FILE
 from chamberlain.domain.testmark import carries_marker
 from chamberlain.schema.envelope import error_reply
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
@@ -72,8 +73,8 @@ def viewer_confirms(app: App, data_root: Path) -> Callable[[str], None] | None:
     the owner's click would. None when no viewer is running: the run then asks the owner."""
     run = data_root / "run"
     try:
-        port = int(json.loads((run / presence.STATE_FILE).read_text("utf-8"))["port"])
-        token = (run / presence.TOKEN_FILE).read_text("utf-8").strip()
+        port = int(json.loads((run / VIEWER_STATE_FILE).read_text("utf-8"))["port"])
+        token = (run / VIEWER_TOKEN_FILE).read_text("utf-8").strip()
     except (OSError, ValueError, KeyError, TypeError):
         return None
     origin = f"http://{presence.BIND_ADDRESS}:{port}"

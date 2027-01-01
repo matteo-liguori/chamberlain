@@ -4,27 +4,14 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
-from chamberlain.dataroot import DATA_ENV, given_root
 from chamberlain.schema.base import Model
 from chamberlain.schema.envelope import Reply, error_reply
-from chamberlain.schema.errors import ChamberlainError, ErrorCode
+from chamberlain.schema.errors import ChamberlainError
 from chamberlain.wiring.startup import open_app
 
 COMMANDS_GROUP = "chamberlain.commands"
 """The entry-point group through which other installed packages add command-line commands."""
 ToolCaller = Callable[[str, Mapping[str, Any]], Reply[Model]]
-
-
-def data_root(arg: str | None) -> Path:
-    """The `--data` argument or `CHAMBERLAIN_DATA`; no root is a `config.invalid` error."""
-    data = given_root(arg)
-    if not data:
-        raise ChamberlainError(
-            ErrorCode.CONFIG_INVALID,
-            "No data root is set.",
-            fix=f"Set {DATA_ENV} or pass --data before the tool name.",
-        )
-    return Path(data)
 
 
 def configured_caller(data_root: Path) -> ToolCaller:

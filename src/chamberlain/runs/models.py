@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 from enum import StrEnum
 
+from chamberlain.limits import PRESYNC_MINUTES
+
 
 class RunState(StrEnum):
     DUE = "due"
@@ -25,7 +27,7 @@ class ScheduleRow:
     weekdays: frozenset[int]
     zone: str
     enabled: bool
-    presync_minutes: int = 5
+    presync_minutes: int = PRESYNC_MINUTES
     """Minutes before its time that the tick syncs mail folders for this pass (0: not at all)."""
     created_at: str = ""
     """When the schedule was first recorded. A pass whose time on that day came before this is
@@ -50,6 +52,11 @@ class RunRow:
     report_owner: str | None = None
     report_frozen_at: str | None = None
     report_kept_at: str | None = None
+
+    @property
+    def for_day(self) -> str:
+        """The day whose report this run writes in."""
+        return self.report_day or self.day
 
 
 @dataclass(frozen=True)

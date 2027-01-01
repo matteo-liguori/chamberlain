@@ -41,7 +41,7 @@ from chamberlain.connectors.thunderbird.protocol import (
     ResponseFrame,
     Welcome,
 )
-from chamberlain.dataroot import refuse_inside_checkout
+from chamberlain.dataroot import BRIDGE_DIR, BRIDGE_RUNTIME_FILE, FAULT_FILE, refuse_inside_checkout
 from chamberlain.domain.testmark import MARKER
 from chamberlain.files import atomic_write
 from chamberlain.procflags import NO_WINDOW
@@ -49,8 +49,6 @@ from chamberlain.schema.base import Model
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
 HOST_VERSION: Final = "2.0.0"
-RUNTIME_FILE: Final = "runtime.json"
-FAULT_FILE: Final = "livetest-fault.json"
 """Test hook: `<data root>/run/livetest-fault.json` (see `LiveFault`)."""
 FAULT_MAX_AGE_SECONDS: Final = 600
 FAULT_DROP_RESPONSE: Final = "drop_response_after_dispatch"
@@ -161,7 +159,7 @@ def _restrict_to_user(path: Path) -> None:
 
 def write_runtime(bridge_dir: Path, *, port: int, token: str, pid: int) -> Path:
     """Publish how to reach the host; replaced atomically."""
-    target = bridge_dir / RUNTIME_FILE
+    target = bridge_dir / BRIDGE_RUNTIME_FILE
     atomic_write(
         target,
         json.dumps({"pid": pid, "port": port, "token": token, "protocol": PROTOCOL_VERSION}),
@@ -502,7 +500,7 @@ class NativeHost:
 
 def fault_file_for(bridge_dir: Path) -> Path | None:
     """`<data root>/run/livetest-fault.json`, only in the default layout `<data root>/bridge`."""
-    if bridge_dir.name != "bridge":
+    if bridge_dir.name != BRIDGE_DIR:
         return None
     return bridge_dir.parent / "run" / FAULT_FILE
 

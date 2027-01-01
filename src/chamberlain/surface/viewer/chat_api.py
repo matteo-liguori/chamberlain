@@ -5,7 +5,7 @@ import json
 import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
-from datetime import date, timedelta
+from datetime import date
 from pathlib import Path
 from threading import Lock
 from typing import Any, cast
@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 
 from chamberlain.app.context import Context
 from chamberlain.attention.repo import scheduled_pass_in_progress
+from chamberlain.domain.text import BROWSER_LINE
 from chamberlain.domain.timefmt import parse_day
 from chamberlain.runs import dispatch_repo, dispatch_status
 from chamberlain.runs.plan import report_zone
@@ -27,7 +28,7 @@ from chamberlain.surface.agent.codex import (
     message_units,
     validate_message,
 )
-from chamberlain.surface.agent.days import RETENTION, DayChats, registry
+from chamberlain.surface.agent.days import DayChats, kept_days, registry
 from chamberlain.surface.agent.dispatch import open_thread
 from chamberlain.surface.agent.jsonl import ChatItem
 from chamberlain.surface.viewer.background import Spawn, in_background
@@ -115,7 +116,9 @@ class ChatAPI:
             "day": day.isoformat(),
             "today": today.isoformat(),
             "agent": ctx.agent,
-            "days": _claude_days(ctx, today) if claude else self.days.history(ctx, timezone),
+            "days": kept_days(ctx, today, CLAUDE_DAYS_KEY)
+            if claude
+            else self.days.history(ctx, timezone),
             "thread": thread.id if thread else None,
             "after": next_offset,
             "more": more,
@@ -311,12 +314,6 @@ def _claude_thread(ctx: Context, day: date) -> Thread | None:
     return None if session is None else claude_days.as_thread(ctx, session, ctx.clock.now())
 
 
-def _claude_days(ctx: Context, today: date) -> list[str]:
-    first = today - RETENTION + timedelta(days=1)
-    mapping = registry(ctx, CLAUDE_DAYS_KEY)
-    return [day.isoformat() for day in sorted(mapping, reverse=True) if first <= day <= today]
-
-
 def _new_key(day: date) -> str:
     """Delivery state for a day whose chat is still being created and has no thread ID yet."""
     return f"new:{day.isoformat()}"
@@ -415,7 +412,7 @@ def _answer_message(ctx: Context, action: str) -> str:
         return (
             f"The owner answered action {action} in the Chamberlain viewer. "
             "Open that action in Chamberlain to read the recorded response and continue the work. "
-            "Use Google Chrome for any browsing."
+            f"{BROWSER_LINE}"
         )
     title, card, outcome = (" ".join(part.split()) for part in recorded)
     if outcome == OWNER_OUTCOMES["done"]:
@@ -429,7 +426,7 @@ def _answer_message(ctx: Context, action: str) -> str:
         said = f'Answered. "{outcome}"'
     return (
         f'Owner\'s answer to "{title}" (card "{card}", {action}): {said} '
-        "Continue the work in Chamberlain; use Google Chrome for any browsing."
+        f"Continue the work in Chamberlain. {BROWSER_LINE}"
     )
 
 

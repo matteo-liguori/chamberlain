@@ -11,6 +11,7 @@ from test_day_chat import Desktop, _chat, _rollout
 from viewer_rig import Rig
 
 from chamberlain import codeprint
+from chamberlain.dataroot import VIEWER_STATE_FILE
 from chamberlain.surface.agent.days import DayChats
 from chamberlain.surface.viewer import presence, restart, server
 from chamberlain.surface.viewer.restart import Activity, SelfRestart
@@ -150,7 +151,7 @@ def test_the_replacement_keeps_the_port_and_token_and_opens_no_window(tmp_path: 
     old.close()
     assert spawned[0][-5:] == ["viewer", "--port", str(port), "--no-open", "--resume-token"]
     assert (root / "run" / "viewer.token").read_text(encoding="utf-8") == token
-    assert (root / "run" / presence.STATE_FILE).exists(), "presence stays for the open window"
+    assert (root / "run" / VIEWER_STATE_FILE).exists(), "presence stays for the open window"
 
     opened: list[str] = []
     new = server.launch(

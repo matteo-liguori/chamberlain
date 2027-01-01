@@ -15,6 +15,7 @@ import yaml
 
 from chamberlain.attention.rules import Rule
 from chamberlain.dataroot import OWNER_RULES_FILE
+from chamberlain.domain.events import EventKind
 
 OWNER_FILE = Path("config") / OWNER_RULES_FILE
 
@@ -29,8 +30,8 @@ class Place:
 
 PLACES = {
     "start": Place("Your own rules", {"tool": "start"}),
-    "mail": Place("Your own rules for mail", {"event": "mail.new_unmatched"}),
-    "report": Place("Your own rules for the report", {"event": "report.due"}),
+    "mail": Place("Your own rules for mail", {"event": EventKind.MAIL_NEW_UNMATCHED.value}),
+    "report": Place("Your own rules for the report", {"event": EventKind.REPORT_DUE.value}),
     "calendar": Place("Your own rules for the calendar", {"tool": "find", "scope": "calendar"}),
     "send": Place(
         "Your own rules for sending",

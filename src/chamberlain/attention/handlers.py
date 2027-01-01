@@ -430,7 +430,7 @@ def guidance_checks(ctx: Context) -> list[CheckResult]:
         CheckResult(
             id="guidance.rules",
             status="fail" if problems else "ok",
-            summary=summary[:160],
+            summary=summary[:SUMMARY_MAX],
             fix="Report this: the shared guidance is invalid." if problems else None,
         ),
         CheckResult(
@@ -469,7 +469,7 @@ def source_checks(ctx: Context) -> list[CheckResult]:
         CheckResult(
             id="sources.health",
             status="warn" if bad else "ok",
-            summary=(summary + (" " + ", ".join(bad) if bad else ""))[:160],
+            summary=(summary + (" " + ", ".join(bad) if bad else ""))[:SUMMARY_MAX],
             fix="Ask the user to check the listed sources." if bad else None,
         ),
         *sign_in,
@@ -480,7 +480,7 @@ def source_checks(ctx: Context) -> list[CheckResult]:
                 "; ".join(f"{s}: {h.start} to {h.end} UTC, {h.state}" for s, h in held)
                 if held
                 else "No mail is held back as too old."
-            )[:160],
+            )[:SUMMARY_MAX],
             fix="Ask the owner whether to read it, then answer through next." if held else None,
         ),
         CheckResult(
@@ -497,12 +497,12 @@ def source_checks(ctx: Context) -> list[CheckResult]:
 def _sync_summary(ctx: Context, unsynced: list[tuple[str, repo.SyncFolder]]) -> str:
     if unsynced:
         counts = Counter(source for source, _ in unsynced)
-        return "; ".join(f"{s}: {n} folder(s) not synced" for s, n in counts.items())[:160]
+        return "; ".join(f"{s}: {n} folder(s) not synced" for s, n in counts.items())[:SUMMARY_MAX]
     done = [(s, repo.sync_state(ctx.db, s)) for s in ctx.sources.daily_mail()]
     last = [f"{s}: {st[0]}" for s, st in done if st is not None and st[0] is not None]
     if not last:
         return "No folder sync has been recorded."
-    return ("Every folder was synced. Last complete: " + ", ".join(last))[:160]
+    return ("Every folder was synced. Last complete: " + ", ".join(last))[:SUMMARY_MAX]
 
 
 HANDLERS: dict[ToolName, Handler] = {

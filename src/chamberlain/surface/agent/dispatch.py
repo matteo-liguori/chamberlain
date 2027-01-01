@@ -15,6 +15,7 @@ from chamberlain.domain.timefmt import local_date
 from chamberlain.memory import sweeper
 from chamberlain.runs import dispatch as policy
 from chamberlain.runs import dispatch_repo, dispatch_status, repo, stages, staging
+from chamberlain.runs.dispatch import OwnerAction
 from chamberlain.runs.dispatch_repo import Dispatch
 from chamberlain.runs.models import RunRow, RunState, ScheduleRow
 from chamberlain.runs.plan import report_zone
@@ -77,7 +78,7 @@ def _automatic(ctx: Context) -> tuple[ScheduleRow, RunRow] | None:
 
 def _select(
     ctx: Context,
-    action: Literal["automatic", "run_now", "retry"],
+    action: Literal["automatic"] | OwnerAction,
     target: str,
 ) -> tuple[ScheduleRow, RunRow | None] | None:
     if action == "automatic":
@@ -301,7 +302,7 @@ def open_thread(days: DayChats, thread: str) -> None:
 def _claim(
     ctx: Context,
     days: DayChats,
-    action: Literal["automatic", "run_now", "retry"],
+    action: Literal["automatic"] | OwnerAction,
     target: str,
     probe: Callable[[], bool],
 ) -> Claimed | Quiet | None:
@@ -370,7 +371,7 @@ def _claim(
 def dispatch(
     ctx: Context,
     days: DayChats,
-    action: Literal["automatic", "run_now", "retry"],
+    action: Literal["automatic"] | OwnerAction,
     target: str = "",
     *,
     allow_private: bool = False,
@@ -395,7 +396,7 @@ def dispatch(
 
 
 def claim_manual(
-    ctx: Context, days: DayChats, action: Literal["run_now", "retry"], target: str
+    ctx: Context, days: DayChats, action: OwnerAction, target: str
 ) -> tuple[Claimed, list[str]]:
     """A manual pass, claimed without touching Codex: a Codex pass takes the Desktop route.
     Hand the prompts to `deliver` (with `check_desktop`) in a worker."""

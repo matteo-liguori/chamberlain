@@ -13,7 +13,7 @@ from chamberlain.domain.timefmt import plus, ts
 from chamberlain.limits import COMPLEX_DECLINE_DAYS
 from chamberlain.memory import repo
 from chamberlain.memory.caps import NORMAL
-from chamberlain.memory.cards import CardService, card_closed
+from chamberlain.memory.cards import CardService, card_closed, no_such_card
 from chamberlain.ports.clock import Clock
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.store.db import transaction
@@ -38,7 +38,7 @@ class ComplexCards:
         """Record a pending request. Returns `pending` (new or already waiting) or `approved`."""
         row = repo.get_card(self._db, card)
         if row is None:
-            raise ChamberlainError(ErrorCode.REQUEST_UNKNOWN_HANDLE, "No such card.")
+            raise no_such_card()
         if str(row["state"]) != "open":
             raise card_closed()
         now = self._clock.now()

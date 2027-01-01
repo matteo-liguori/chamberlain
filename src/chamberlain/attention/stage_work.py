@@ -15,8 +15,9 @@ from chamberlain.app.context import Context, Result
 from chamberlain.attention import log, repo, tick
 from chamberlain.attention.models import EventRow
 from chamberlain.attention.work import work_item
-from chamberlain.domain.events import NOT_AGENT_HANDLEABLE
-from chamberlain.limits import NEXT_WORK_ITEMS_MAX
+from chamberlain.domain.events import NOT_AGENT_HANDLEABLE, EventKind
+from chamberlain.domain.text import keep_report_call
+from chamberlain.limits import NEXT_WORK_ITEMS_MAX, STAGE_NOTE_MAX
 from chamberlain.runs import digest, dispatch_repo
 from chamberlain.runs import repo as runs_repo
 from chamberlain.runs import stages as st
@@ -27,7 +28,6 @@ from chamberlain.schema.tools import NextResponse
 from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
 
-NOTE_MAX = 400
 _NOT_TRACKED = st.BOOKKEEPING | {kind.value for kind in NOT_AGENT_HANDLEABLE}
 """Events nobody can give a disposition: the pass's own, and those that close with their cause."""
 
@@ -90,7 +90,7 @@ def offerable(ctx: Context, session: str, scope: StageScope) -> list[EventRow]:
     for event in repo.candidates(ctx.db, session, 100_000):
         kind = event.kind.value
         stage = st.stage_of(kind)
-        if kind == "schedule.pass_due" or (
+        if kind == EventKind.SCHEDULE_PASS_DUE or (
             event.handle in rolled and scope.entry.stage != st.REPORT
         ):
             continue
@@ -110,7 +110,7 @@ def _undecided(ctx: Context, session: str, scope: StageScope) -> list[EventRow]:
     ]
     if entry.parts > 1 and entry.part < entry.parts:
         # The messages themselves are the work of a part; the event stays until all are decided.
-        events = [e for e in events if e.kind.value != "mail.new_unmatched"]
+        events = [e for e in events if e.kind.value != EventKind.MAIL_NEW_UNMATCHED]
     return events
 
 
@@ -142,7 +142,7 @@ def next_staged(
                 session=shown,
                 stage=entry.stage,
                 stage_complete=True,
-                stage_note=st.completion_note(entry, plan)[:NOTE_MAX],
+                stage_note=st.completion_note(entry, plan)[:STAGE_NOTE_MAX],
             )
         )
     if offerable(ctx, session, scope):
@@ -194,7 +194,7 @@ def next_staged(
             session=shown,
             stage=entry.stage,
             stage_complete=True,
-            stage_note=(note + st.completion_note(entry, plan))[:NOTE_MAX],
+            stage_note=(note + st.completion_note(entry, plan))[:STAGE_NOTE_MAX],
             digest=lead,
         )
     )
@@ -242,8 +242,7 @@ def _ask(
         )
     if unreported:
         parts.append(
-            "No report is kept for this pass yet. Keep it with keep {kind: artifact, owner: "
-            f"{unreported}, reason, text: the report in markdown}}."
+            f"No report is kept for this pass yet. Keep it with {keep_report_call(unreported)}."
         )
     shown = undecided[:NEXT_WORK_ITEMS_MAX]
     return NextResponse(
@@ -252,6 +251,8 @@ def _ask(
         remaining=len(undecided) - len(shown),
         stage=entry.stage,
         stage_complete=False,
-        stage_note=(" ".join(parts) + " Call next with this stage again when done.")[:NOTE_MAX],
+        stage_note=(" ".join(parts) + " Call next with this stage again when done.")[
+            :STAGE_NOTE_MAX
+        ],
         digest=lead,
     )

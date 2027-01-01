@@ -17,9 +17,10 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from chamberlain.app.context import Context
 from chamberlain.attention import log, repo
-from chamberlain.attention.tuning import MAIL_SKIPPED_ROLES, SYNC_FRESH, SYNC_LIMIT
+from chamberlain.attention.tuning import MAIL_SKIPPED_ROLES
 from chamberlain.domain.mail import Folder
 from chamberlain.domain.timefmt import parse, ts
+from chamberlain.limits import DELIVERY_CHECK_SECONDS, MAIL_FRESH_MINUTES, MAIL_SYNC_SECONDS
 from chamberlain.ports.sync import (
     NOT_REACHED,
     NOT_SELECTABLE,
@@ -36,32 +37,34 @@ from chamberlain.store.schema import MAIL_SYNC_KEY, get_state
 
 @dataclass(frozen=True)
 class SyncSettings:
-    fresh: timedelta
+    fresh: timedelta = timedelta(minutes=MAIL_FRESH_MINUTES)
     """How old a folder's last sync may be before the scan or the agent syncs it again."""
-    limit: timedelta
+    limit: timedelta = timedelta(seconds=MAIL_SYNC_SECONDS)
     """The overall time one tool call may spend syncing, all sources together. Sources are
     synced in turn and the ones the limit cuts off are tried again on the next tick."""
     delivery_check: bool = True
     """Whether a `stale` mailbox gets the fallback delivery check."""
-    delivery_seconds: timedelta = timedelta(seconds=300)
+    delivery_seconds: timedelta = timedelta(seconds=DELIVERY_CHECK_SECONDS)
     """How long the delivery check waits for its message."""
 
 
 def settings(ctx: Context) -> SyncSettings:
     """The profile's `mail_sync`, mirrored into the store at start; defaults when absent."""
-    fresh, limit = SYNC_FRESH, SYNC_LIMIT
-    check, wait = True, timedelta(seconds=300)
     raw = get_state(ctx.db, MAIL_SYNC_KEY)
     if raw:
         try:
             data = json.loads(raw)
-            fresh = timedelta(minutes=float(data.get("fresh_minutes", fresh.total_seconds() / 60)))
-            limit = timedelta(seconds=float(data.get("time_limit_seconds", limit.total_seconds())))
-            check = data.get("delivery_check", True) is not False
-            wait = timedelta(seconds=float(data.get("delivery_check_seconds", 300)))
+            return SyncSettings(
+                timedelta(minutes=float(data.get("fresh_minutes", MAIL_FRESH_MINUTES))),
+                timedelta(seconds=float(data.get("time_limit_seconds", MAIL_SYNC_SECONDS))),
+                data.get("delivery_check", True) is not False,
+                timedelta(
+                    seconds=float(data.get("delivery_check_seconds", DELIVERY_CHECK_SECONDS))
+                ),
+            )
         except (ValueError, TypeError, AttributeError):
             log_failure(log, "the mail_sync setting could not be read")
-    return SyncSettings(fresh, limit, check, wait)
+    return SyncSettings()
 
 
 def scan_folders(folders: list[Folder]) -> list[Folder]:

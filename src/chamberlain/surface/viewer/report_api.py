@@ -77,14 +77,10 @@ def reported_runs(ctx: Context, runs: list[RunRow]) -> set[str]:
     }
 
 
-def report_day(run: RunRow) -> str:
-    return run.report_day or run.day
-
-
 def report_days(runs: list[RunRow], reported: set[str]) -> list[str]:
     return sorted(
         {
-            report_day(run)
+            run.for_day
             for run in runs
             if run.state is RunState.MISSED
             or run.report_owner is not None
@@ -163,8 +159,8 @@ def front(ctx: Context, chosen: str | None, zone: str) -> dict[str, Any]:
     ]
     now = ctx.clock.now()
     today = now.astimezone(report_zone(ctx)).date().isoformat()
-    day = report_day(shown) if chosen is not None and shown is not None else today
-    daily = reports_for_day(ctx, day, [r for r in runs if report_day(r) == day], reported)
+    day = shown.for_day if chosen is not None and shown is not None else today
+    daily = reports_for_day(ctx, day, [r for r in runs if r.for_day == day], reported)
     return {
         **daily,
         "timezone": zone,

@@ -16,9 +16,9 @@ from chamberlain.connectors.caldav.credentials import SERVICE as CALDAV_SERVICE
 from chamberlain.connectors.caldav.credentials import credential_name
 from chamberlain.connectors.google_calendar import auth
 from chamberlain.connectors.thunderbird.client import BridgeClient
-from chamberlain.connectors.thunderbird.native_host import RUNTIME_FILE
 from chamberlain.connectors.thunderbird.protocol import PROTOCOL_VERSION, Welcome
 from chamberlain.connectors.thunderbird.setup import addon_version
+from chamberlain.dataroot import BRIDGE_RUNTIME_FILE
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 
 GOOGLE = "fixture@example.org"
@@ -190,7 +190,7 @@ def test_thunderbird_checks_package_handshake_version_and_binding(
     assert [step.id for step in staged.done] == ["thunderbird.package"]
     assert [step.id for step in staged.waiting] == ["thunderbird.install"]
 
-    (bridge / RUNTIME_FILE).touch()
+    (bridge / BRIDGE_RUNTIME_FILE).touch()
     version = "0.0.0"
 
     def hello(self: object) -> Welcome:

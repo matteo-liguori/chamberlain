@@ -13,6 +13,7 @@ from chamberlain.app.context import Context
 from chamberlain.attention import log
 from chamberlain.domain.mail import FolderRole, MailQuery
 from chamberlain.domain.testmark import carries_marker, is_delivery_check
+from chamberlain.limits import SUMMARY_MAX
 from chamberlain.schema.safelog import log_failure
 from chamberlain.schema.tools import CheckResult
 from chamberlain.writes.repo import own_addresses
@@ -64,7 +65,7 @@ def sent_copy_checks(ctx: Context) -> list[CheckResult]:
             status="warn",
             summary=(
                 "Sent messages with two copies of one Message-ID, by mailbox: " + "; ".join(doubled)
-            )[:160],
+            )[:SUMMARY_MAX],
             fix=(
                 "The server probably keeps its own Sent copy. Set `sent_copy: server` on that "
                 "mail source in connections.yaml (see docs/configuration.md)."

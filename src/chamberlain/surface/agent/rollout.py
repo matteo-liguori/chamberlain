@@ -110,6 +110,11 @@ def _needs_response(offset: int, when: str | None, cards: tuple[str, ...]) -> Ch
     return ChatItem("tool", "Chamberlain needs your response", offset, when, owner_cards=cards)
 
 
+_TURN_DONE = frozenset({"task_complete", "turn_complete"})
+_TURN_STOPPED = "turn_aborted"
+_TURN_ENDED = _TURN_DONE | {_TURN_STOPPED}
+
+
 def _item(row: dict[str, object], offset: int) -> ChatItem | None:
     payload = json_object(row.get("payload"))
     kind = payload.get("type")
@@ -151,9 +156,9 @@ def _item(row: dict[str, object], offset: int) -> ChatItem | None:
             and (cards := _owner_cards(tool, completed.get("result")))
         ):
             return _needs_response(offset, when, cards)
-        if kind in ("task_complete", "turn_complete"):
+        if kind in _TURN_DONE:
             return ChatItem("completion", "Turn completed", offset, when, status="completed")
-        if kind == "turn_aborted":
+        if kind == _TURN_STOPPED:
             return ChatItem("completion", "Turn interrupted", offset, when, status="interrupted")
     return None
 
@@ -380,7 +385,7 @@ def dispatch_turn_ended(path: Path, thread: str, token: str, session: str) -> bo
                 kind = payload.get("type")
                 if kind == "item_completed" and _is_dispatch_start(payload, thread, token, session):
                     bound.add(turn_id)
-                if kind in ("task_complete", "turn_complete", "turn_aborted") and turn_id in bound:
+                if kind in _TURN_ENDED and turn_id in bound:
                     ended.add(turn_id)
     except OSError:
         return False
@@ -411,7 +416,7 @@ def can_continue_quiet_day(path: Path) -> bool:
                     continue
                 if kind == "task_started":
                     started += 1
-                elif kind in ("task_complete", "turn_aborted"):
+                elif kind in _TURN_ENDED:
                     completed += 1
                 elif kind == "token_count":
                     info = json_object(payload.get("info"))

@@ -15,6 +15,11 @@ def windowless_python(python: Path | None = None) -> Path:
     return quiet if sys.platform == "win32" and quiet.is_file() else exe
 
 
+def powershell(command: str) -> list[str]:
+    """The command line that runs one PowerShell command without a profile or a prompt."""
+    return ["powershell", "-NoProfile", "-NonInteractive", "-Command", command]
+
+
 def cli_arguments(data_root: Path) -> list[str]:
     """What follows the interpreter to run a command of this program on a data root."""
     return ["-m", "chamberlain.surface.cli", "--data", str(data_root)]

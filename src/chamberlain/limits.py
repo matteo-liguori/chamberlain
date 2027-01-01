@@ -34,6 +34,8 @@ PAGE_CHARS: Final = 4_000
 DIGEST_MAX_CHARS: Final = 1_800
 """The pass digest `next` gives when the report stage begins."""
 SUMMARY_MAX: Final = 160
+STAGE_NOTE_MAX: Final = 400
+"""What `next` says about a stage: what to do next."""
 NOTICE_DETAIL_MAX: Final = 1_500
 """A harness notice's `detail` (E-6): the quarantine notice names what moved and what to do."""
 WHY_MAX: Final = 120
@@ -125,7 +127,8 @@ EXPORT_MAX_BYTES: Final = 200 * 1024 * 1024
 # --- Writes and grants -------------------------
 SETTLE_AFTER_MINUTES: Final = 10
 CONNECTOR_DEADLINE_SECONDS: Final = 30
-"""The longest default write deadline of any connector."""
+"""Every call to a calendar server gives up after this long (P-17). Thunderbird's bridge has its
+own, longer deadlines; `SETTLE_AFTER_MINUTES` and the margin below outlast those too."""
 ABSENCE_MARGIN_SECONDS: Final = 120
 """Safety margin after the deadline: a timed-out write may land late (W-12)."""
 REPEAT_WINDOW_HOURS: Final = 24
@@ -151,3 +154,28 @@ FIND_MAIL_DAYS: Final = 90
 """A mail `find` without `since` searches this many days back. Thunderbird lists a folder oldest
 first and the add-on scans at most a bounded number of messages, so an unbounded search of a
 large mailbox missed recent mail or timed out (found live, 2026-11-25)."""
+
+GRANT_TITLE_MAX: Final = 80
+GRANT_SUMMARY_MAX: Final = 300
+
+# --- Pages of remote lists ---------------------
+MAIL_PAGE_MAX: Final = 200
+CALENDAR_PAGE_MAX: Final = 250
+
+# --- The profile's schedule and mail sync ------
+SCHEDULE_NAME_PATTERN: Final = r"^[a-z0-9_.-]{1,40}$"
+CLOCK_TIME_PATTERN: Final = r"^([01][0-9]|2[0-3]):[0-5][0-9]$"
+PRESYNC_MINUTES: Final = 5
+"""Default lead of the mail folder sync before a scheduled pass."""
+PRESYNC_MAX_MINUTES: Final = 120
+TICK_MINUTES: Final = 60
+"""Default time between two ticks."""
+TICK_MAX_MINUTES: Final = 1440
+MAIL_FRESH_MINUTES: Final = 10
+"""A folder synced longer ago than this is synced again before the scan or the agent reads it
+(A-24)."""
+MAIL_SYNC_SECONDS: Final = 300
+"""The whole sync of one source gives up after this long and goes on with the folders that
+finished (A-25). Normal syncs end far sooner, so this only bounds a stuck folder."""
+DELIVERY_CHECK_SECONDS: Final = 300
+"""How long the delivery check waits for its message to arrive."""

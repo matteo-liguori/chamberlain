@@ -25,7 +25,7 @@ from typing import Any, cast
 from uuid import UUID
 
 from chamberlain.agents import CODEX_MODEL
-from chamberlain.procflags import NO_WINDOW
+from chamberlain.procflags import NO_WINDOW, powershell
 from chamberlain.review.homes import agent_homes
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
 from chamberlain.surface.agent import rollout
@@ -211,7 +211,7 @@ def _thread_header(path: Path) -> Thread | None:
 def _powershell(command: str, *, env: dict[str, str] | None = None) -> str:
     try:
         result = subprocess.run(
-            ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", command],
+            powershell(command),
             env=env,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,

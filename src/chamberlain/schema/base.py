@@ -1,5 +1,6 @@
 """Base model, shared field types and the tool names."""
 
+import re
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Annotated, Literal, get_args
@@ -30,6 +31,12 @@ def handle_pattern(*prefixes: str) -> str:
     return "^(" + "|".join(prefixes) + ")" + _TOKEN
 
 
+def handle_prefixes(pattern: str) -> list[str]:
+    """The prefixes a `handle_pattern` allows; empty for any other pattern."""
+    found = re.fullmatch(r"\^\(([a-z|]+)\)" + re.escape(_TOKEN), pattern)
+    return found[1].split("|") if found else []
+
+
 class Model(BaseModel):
     """Closed, immutable base for every exchanged shape (T-4)."""
 
@@ -43,6 +50,8 @@ def _to_utc_seconds(value: datetime) -> datetime:
 Timestamp = Annotated[AwareDatetime, AfterValidator(_to_utc_seconds)]
 """UTC, second precision (D-7)."""
 
+FileName = Annotated[str, StringConstraints(min_length=1, max_length=200, pattern=r"^[^\\/\r\n]+$")]
+DispatchToken = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")]
 Handle = Annotated[str, StringConstraints(pattern=handle_pattern(*HANDLE_PREFIXES))]
 CardHandle = Annotated[str, StringConstraints(pattern=handle_pattern("card"))]
 ActionHandle = Annotated[str, StringConstraints(pattern=handle_pattern("act"))]

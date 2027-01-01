@@ -9,7 +9,7 @@ import hashlib
 import logging
 import os
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
@@ -29,7 +29,7 @@ from chamberlain.review.tuning import (
 from chamberlain.schema.safelog import log_failure
 from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
-from chamberlain.store.schema import get_state, set_state
+from chamberlain.store.schema import REVIEW_SCAN_KEY, get_state, set_state
 
 log = logging.getLogger("chamberlain.review")
 
@@ -43,7 +43,7 @@ class ReviewSettings:
 
     homes: AgentHomes
     checkout: Path | None
-    rule: rounds.RoundRule = field(default_factory=rounds.RoundRule)
+    rule: rounds.RoundRule
 
 
 def transcript_files(homes: AgentHomes) -> list[tuple[str, Path]]:
@@ -153,7 +153,7 @@ def scan(ctx: Context, settings: ReviewSettings) -> int:
             [(a, t, p, int(v[0]), str(v[1]), str(v[2])) for (a, t, p), v in counts.items()],
             now,
         )
-        set_state(ctx.db, ctx.clock, "review.last_scan_at", now)
+        set_state(ctx.db, ctx.clock, REVIEW_SCAN_KEY, now)
     return sum(int(v[0]) for v in counts.values())
 
 
@@ -163,7 +163,7 @@ def _too_old(path: Path, now: datetime) -> bool:
 
 def scan_due(ctx: Context) -> bool:
     """At most once a day, and once more after a scheduled pass ends."""
-    last = get_state(ctx.db, "review.last_scan_at")
+    last = get_state(ctx.db, REVIEW_SCAN_KEY)
     if last is None:
         return True
     if ctx.clock.now() - datetime.fromisoformat(last.replace("Z", "+00:00")) >= SCAN_EVERY:

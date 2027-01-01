@@ -27,18 +27,21 @@ from pathlib import Path, PureWindowsPath
 from typing import Final
 from urllib.parse import parse_qs, urlsplit
 
-from chamberlain.dataroot import VIEWER_BROWSER_DIR, VIEWER_REQUESTS_FILE
+from chamberlain.dataroot import (
+    VIEWER_BROWSER_DIR,
+    VIEWER_LAUNCH_FILE,
+    VIEWER_PAGE_FILE,
+    VIEWER_REQUESTS_FILE,
+    VIEWER_RESTART_FILE,
+    VIEWER_STATE_FILE,
+    VIEWER_TOKEN_FILE,
+)
 from chamberlain.files import atomic_write
 from chamberlain.limits import VIEWER_DISK_CACHE_BYTES
 from chamberlain.memory.disk import trim_viewer_profile
 from chamberlain.ports.clock import SystemClock
-from chamberlain.procflags import NO_WINDOW, cli_arguments, windowless_python
-from chamberlain.safety.approvals import TOKEN_FILE
+from chamberlain.procflags import NO_WINDOW, cli_arguments, powershell, windowless_python
 
-STATE_FILE: Final = "viewer.json"
-PAGE_FILE: Final = "viewer-page.json"
-LAUNCH_FILE: Final = "viewer-launch.json"
-RESTART_FILE: Final = "viewer-restart.json"
 RESTART_WAIT_SECONDS: Final = 15
 """How long after a viewer hands over to its replacement the others wait for it to answer,
 instead of starting a second viewer."""
@@ -65,13 +68,13 @@ def record(data_root: Path, port: int, *, same_token: bool = False) -> None:
     the page's heartbeat too: its window is still open, and must not be opened again."""
     run = data_root / "run"
     run.mkdir(parents=True, exist_ok=True)
-    (run / STATE_FILE).write_text(json.dumps({"port": port, "pid": os.getpid()}), "utf-8")
+    (run / VIEWER_STATE_FILE).write_text(json.dumps({"port": port, "pid": os.getpid()}), "utf-8")
     with contextlib.suppress(OSError):
-        (run / RESTART_FILE).unlink()
+        (run / VIEWER_RESTART_FILE).unlink()
     if same_token:
         return
     for stale in (
-        PAGE_FILE,
+        VIEWER_PAGE_FILE,
         VIEWER_REQUESTS_FILE,
     ):  # a new viewer has a new token: old pages are dead
         with contextlib.suppress(OSError):
@@ -80,8 +83,8 @@ def record(data_root: Path, port: int, *, same_token: bool = False) -> None:
 
 def forget(data_root: Path) -> None:
     with contextlib.suppress(OSError):
-        (data_root / "run" / STATE_FILE).unlink()
-    for stale in (PAGE_FILE, VIEWER_REQUESTS_FILE):
+        (data_root / "run" / VIEWER_STATE_FILE).unlink()
+    for stale in (VIEWER_PAGE_FILE, VIEWER_REQUESTS_FILE):
         with contextlib.suppress(OSError):
             (data_root / "run" / stale).unlink()
 
@@ -99,8 +102,8 @@ def running_url(data_root: Path, *, answers: Callable[[int], bool] | None = None
     answers = answers or _answers
     run = data_root / "run"
     try:
-        port = int(json.loads((run / STATE_FILE).read_text("utf-8"))["port"])
-        token = (run / TOKEN_FILE).read_text("utf-8").strip()
+        port = int(json.loads((run / VIEWER_STATE_FILE).read_text("utf-8"))["port"])
+        token = (run / VIEWER_TOKEN_FILE).read_text("utf-8").strip()
     except (OSError, ValueError, KeyError, TypeError):
         return None
     if not token:
@@ -119,7 +122,7 @@ def _awaiting_replacement(
 ) -> bool:
     """A viewer has just handed over to its replacement: wait for it to answer on the same
     port, so nobody starts a second viewer in the gap."""
-    handed = _read_time(data_root / "run" / RESTART_FILE, "at")
+    handed = _read_time(data_root / "run" / VIEWER_RESTART_FILE, "at")
     if handed is None:
         return False
     while 0 <= system_seconds() - handed <= RESTART_WAIT_SECONDS:
@@ -130,7 +133,7 @@ def _awaiting_replacement(
 
 
 def mark_handing_over(data_root: Path) -> None:
-    _write_json(data_root / "run" / RESTART_FILE, {"at": system_seconds()})
+    _write_json(data_root / "run" / VIEWER_RESTART_FILE, {"at": system_seconds()})
 
 
 def replacement_command(data_root: Path, port: int) -> list[str]:
@@ -184,12 +187,12 @@ def _read_time(path: Path, key: str) -> float | None:
 
 def mark_page_seen(data_root: Path, *, now: Now = system_seconds) -> None:
     """The page's heartbeat arrived: record when, for any process to read."""
-    _write_json(data_root / "run" / PAGE_FILE, {"seen_at": now()})
+    _write_json(data_root / "run" / VIEWER_PAGE_FILE, {"seen_at": now()})
 
 
 def page_alive(data_root: Path, *, now: Now = system_seconds) -> bool:
     """True when a viewer page sent a heartbeat recently and has not said it closed."""
-    seen = _read_time(data_root / "run" / PAGE_FILE, "seen_at")
+    seen = _read_time(data_root / "run" / VIEWER_PAGE_FILE, "seen_at")
     return seen is not None and 0 <= now() - seen <= PAGE_ALIVE_SECONDS
 
 
@@ -219,7 +222,7 @@ def heartbeat(
     """The viewer's answer to the page's heartbeat: note it, hand over a waiting grant. A
     closing page says so, and the next session opens a window again at once."""
     if closed:
-        for name in (PAGE_FILE, LAUNCH_FILE):
+        for name in (VIEWER_PAGE_FILE, VIEWER_LAUNCH_FILE):
             with contextlib.suppress(OSError):
                 (data_root / "run" / name).unlink()
         return {"grant": None}
@@ -306,7 +309,7 @@ def window_opener(
             )  # over its cap, shed caches before Chrome starts
             try:
                 (spawn or spawn_detached)(app_command(launcher, url, data_root))
-                _write_json(data_root / "run" / LAUNCH_FILE, {"at": now()})
+                _write_json(data_root / "run" / VIEWER_LAUNCH_FILE, {"at": now()})
                 return True
             except OSError:
                 pass
@@ -318,7 +321,7 @@ def window_opener(
 def launched_lately(data_root: Path, *, now: Now = system_seconds) -> bool:
     """A viewer window was launched in the last `LAUNCH_GRACE_SECONDS` and may not have sent its
     first heartbeat yet: two session starts in a row must not open two windows."""
-    at = _read_time(data_root / "run" / LAUNCH_FILE, "at")
+    at = _read_time(data_root / "run" / VIEWER_LAUNCH_FILE, "at")
     return at is not None and 0 <= now() - at <= LAUNCH_GRACE_SECONDS
 
 
@@ -343,7 +346,7 @@ def close_profile_windows(data_root: Path, *, wait_seconds: float = 8.0) -> None
     )
     with contextlib.suppress(OSError, subprocess.SubprocessError):
         subprocess.run(
-            ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+            powershell(script),
             capture_output=True,
             timeout=wait_seconds + 20,
             check=False,

@@ -8,7 +8,7 @@ owner revokes it (D9), or until the expiry stored on it before then.
 """
 
 import sqlite3
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from chamberlain.domain.canonical import canonical_json, content_hash
 from chamberlain.domain.grants import (
@@ -20,7 +20,7 @@ from chamberlain.domain.grants import (
 )
 from chamberlain.domain.handles import HandleKind, new_handle
 from chamberlain.domain.operations import OperationState
-from chamberlain.limits import PROPOSAL_LAPSE_DAYS
+from chamberlain.limits import GRANT_SUMMARY_MAX, GRANT_TITLE_MAX
 from chamberlain.memory import repo as memory_repo
 from chamberlain.memory.cards import CardService
 from chamberlain.ports.clock import Clock
@@ -122,8 +122,8 @@ class GrantService:
                 handle=handle,
                 kind=kind,
                 source_id=source_id,
-                title=title[:80],
-                summary=summary[:300],
+                title=title[:GRANT_TITLE_MAX],
+                summary=summary[:GRANT_SUMMARY_MAX],
                 requirement=Requirement.HUMAN_CONFIRMATION,
                 content_sha256=content_sha256,
                 scope_json=scope_json,
@@ -265,7 +265,7 @@ class GrantService:
                 self._cancel_waiting(grant, "system:tick")
             return 1
         if grant.state is GrantState.PROPOSED:
-            if now >= grant.proposed_at + timedelta(days=PROPOSAL_LAPSE_DAYS):
+            if grant.lapsed(now):
                 self.end(grant, GrantState.LAPSED, actor="system:tick", reason="lapsed")
                 self._cancel_waiting(grant, "system:tick")
                 return 1
