@@ -17,7 +17,7 @@ from chamberlain.memory import repo
 from chamberlain.schema.base import Model
 from chamberlain.schema.envelope import ContentKind, ContentLine, Coverage, CoverageGap
 from chamberlain.schema.errors import ChamberlainError, ErrorCode, bad_cursor
-from chamberlain.schema.tools import Hit
+from chamberlain.schema.tools import FindRequest, Hit
 from chamberlain.store.db import transaction
 
 SNAPSHOT_MAX = 200
@@ -43,6 +43,13 @@ def query_hash(tool: str, request: BaseModel) -> str:
     """Identifies the question, ignoring the paging fields."""
     body = request.model_dump_json(exclude={"cursor", "limit", "session"}, exclude_none=True)
     return sha256_text(f"{tool}\n{body}")
+
+
+def in_window(request: FindRequest, when: str) -> bool:
+    """Whether a stored time is within the request's `since` and `until`."""
+    if request.since is not None and when < ts(request.since):
+        return False
+    return request.until is None or when <= ts(request.until)
 
 
 def one_line(text: str, kind: ContentKind, origin: str) -> ContentLine:

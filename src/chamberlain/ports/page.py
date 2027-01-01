@@ -15,6 +15,8 @@ class Gap(Model):
     reason: str
     narrow: bool = False
     """True when asking for a smaller time window would let the connector finish."""
+    resumes: bool = False
+    """True when the page's cursor carries on from here, so following it misses nothing."""
 
 
 class Page[ItemT: BaseModel](Model):
@@ -34,6 +36,11 @@ class Page[ItemT: BaseModel](Model):
             items=tuple(items), cursor=cursor, complete=cursor is None and not gaps, gaps=gaps
         )
 
+    @property
+    def missed(self) -> tuple[Gap, ...]:
+        """The gaps that stay even when the cursor is followed to the end."""
+        return tuple(gap for gap in self.gaps if not gap.resumes)
+
     @model_validator(mode="after")
     def _honest(self) -> Self:
         if self.complete and (self.cursor is not None or self.gaps):
@@ -50,7 +57,7 @@ def read_all[T: BaseModel](
     items: list[T] = []
     for page in pages(read, limit=limit):
         items += page.items
-        if page.gaps:
+        if page.missed:
             return None
         if page.cursor is None:
             return items

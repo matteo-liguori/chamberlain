@@ -212,13 +212,14 @@ def _lead(ctx: Context, now: datetime) -> timedelta | None:
             zone = ZoneInfo(item.zone)
         except (ZoneInfoNotFoundError, ValueError, OSError):
             continue
-        local = now.astimezone(zone)
-        if local.isoweekday() not in item.weekdays:
-            continue
-        due = due_instant(item.at_local, local.date().isoformat(), zone)
         lead = timedelta(minutes=item.presync_minutes)
-        if due - lead <= local < due and (longest is None or lead > longest):
-            longest = lead
+        today = now.astimezone(zone).date()
+        for day in (today, today + timedelta(days=1)):  # a pass just after midnight is tomorrow's
+            if day.isoweekday() not in item.weekdays:
+                continue
+            due = due_instant(item.at_local, day.isoformat(), zone)
+            if due - lead <= now < due and (longest is None or lead > longest):
+                longest = lead
     return longest
 
 

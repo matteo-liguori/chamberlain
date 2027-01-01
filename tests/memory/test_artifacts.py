@@ -134,9 +134,10 @@ def test_m8_m9_oversize_relative_and_folder_imports_are_refused_and_1_related_ch
         read_import(str(tmp_path))
 
     # m9_lease_copies_the_file_and_the_sweeper_removes_it
-    handle = keep_text(store, action, "leased", filename="note.txt")
+    handle = keep_text(store, action, "leased", filename="Übersicht: März.txt")
     leased = store.lease(handle)
     path = Path(leased.path)
+    assert path.name == "Übersicht_ März.txt"
     assert path.read_bytes() == b"leased"
     assert path.parent.parent == ctx.data_root / "leases"
     path.write_bytes(b"edited copy")

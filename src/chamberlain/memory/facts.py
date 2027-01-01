@@ -19,7 +19,7 @@ from chamberlain.limits import (
     FACTS_MAX,
 )
 from chamberlain.memory import repo
-from chamberlain.memory.retrieval import Snapshot
+from chamberlain.memory.retrieval import Snapshot, in_window
 from chamberlain.ports.clock import Clock
 from chamberlain.schema.envelope import ContentKind, ContentLine
 from chamberlain.schema.errors import ChamberlainError, ErrorCode
@@ -117,7 +117,8 @@ def forget_fact(ctx: Context, handle: str) -> Result:
 
 
 def find_facts(ctx: Context, request: FindRequest) -> Snapshot:
-    """One hit per fact, `subject | field: value`, so no `open` is needed to read it."""
+    """One hit per fact, `subject | field: value`, so no `open` is needed to read it.
+    `since` and `until` go by when a fact was last set."""
     return Snapshot(
         hits=tuple(
             Hit(
@@ -131,6 +132,7 @@ def find_facts(ctx: Context, request: FindRequest) -> Snapshot:
                 ),
             )
             for row in search(ctx.db, request.query)
+            if in_window(request, str(row["updated_at"]))
         )
     )
 

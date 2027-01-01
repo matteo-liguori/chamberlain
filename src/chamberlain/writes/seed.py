@@ -8,10 +8,12 @@ and never touches grants.
 import sqlite3
 from dataclasses import dataclass
 from datetime import timedelta
+from functools import partial
 
 from chamberlain.domain.mail import FolderRole, MailQuery
 from chamberlain.ports.clock import Clock
 from chamberlain.ports.mail import MailPort
+from chamberlain.ports.page import pages
 from chamberlain.schema.errors import ChamberlainError
 from chamberlain.store.db import transaction
 from chamberlain.store.migrate import stamp
@@ -58,25 +60,19 @@ def seed_source(
             reason = "The source has no Sent folder the connector can identify."
         since = clock.now() - timedelta(days=round(months * 30.4375))
         for folder in sent:
-            cursor: str | None = None
-            for _ in range(MAX_PAGES):
-                page = mail.search(
-                    source,
-                    MailQuery(folder_id=folder.id, since=since, limit=200),
-                    cursor,
-                )
+            query = MailQuery(folder_id=folder.id, since=since, limit=200)
+            missed: dict[str, None] = {}  # each reason once, in order
+            ended = False
+            for page in pages(partial(mail.search, source, query), limit=MAX_PAGES):
                 for item in page.items:
                     scanned += 1
                     found.update(a.address for a in (*item.to, *item.cc))
-                if page.cursor is None:
-                    complete = page.complete
-                    if not page.complete:
-                        reason = "; ".join(g.reason for g in page.gaps) or "The scan was partial."
-                    break
-                cursor = page.cursor
-            else:
-                complete = False
-                reason = "The Sent folder did not end within the page limit."
+                missed.update((gap.reason, None) for gap in page.missed)
+                ended = page.cursor is None
+            if not ended:
+                missed["The Sent folder did not end within the page limit."] = None
+            reason = "; ".join(missed)
+            complete = not missed
             if not complete:
                 break
     except ChamberlainError as error:

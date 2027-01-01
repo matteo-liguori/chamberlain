@@ -1,6 +1,7 @@
 """Lasting facts."""
 
 import sqlite3
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -107,3 +108,14 @@ def test_the_start_line_is_bounded_newest_first_and_absent_when_empty(
     assert len(line) <= FACT_SUBJECTS_LINE_MAX
     assert line.endswith("…")
     assert line.startswith("63 facts on file, about: Somebody Long-Named 059")
+
+
+def test_find_facts_keeps_to_the_dates_asked_for(app: App, clock: ManualClock) -> None:
+    keep(app, "Ada Example", "email", "ada@example.org")
+    clock.advance(hours=72)
+    handle = keep(app, "Bo Sample", "email", "bo@example.org").data.handle
+    since = (clock.now() - timedelta(days=1)).isoformat()
+
+    reply = app.call("find", {"session": SESSION, "scope": "facts", "since": since})
+    assert reply.ok, reply.error
+    assert [hit.handle for hit in reply.data.hits] == [handle]  # type: ignore[union-attr]

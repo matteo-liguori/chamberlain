@@ -26,6 +26,7 @@ from chamberlain.memory.retrieval import (
     SNAPSHOT_MAX,
     Snapshot,
     first_page,
+    in_window,
     next_page,
     one_line,
     query_hash,
@@ -87,18 +88,12 @@ def _gather(ctx: Context, request: FindRequest) -> Snapshot:
             return find_facts(ctx, request)
 
 
-def _in_window(request: FindRequest, when: str) -> bool:
-    if request.since is not None and when < ts(request.since):
-        return False
-    return request.until is None or when <= ts(request.until)
-
-
 def _cards(ctx: Context, request: FindRequest) -> Snapshot:
     hits: list[Hit] = []
     for row in repo.search(
         ctx.db, "cards", request.query, SNAPSHOT_MAX, card_state=request.state or "open"
     ):
-        if not _in_window(request, str(row["updated_at"])):
+        if not in_window(request, str(row["updated_at"])):
             continue
         handle = str(row["handle"])
         hits.append(
@@ -155,7 +150,7 @@ def _stored(ctx: Context, request: FindRequest) -> Snapshot:
                 summary=summary.format_map(row),
                 content=one_line(str(row[column]), ContentKind.STORED_TEXT, handle),
             )
-            if _in_window(request, str(row["created_at"])):
+            if in_window(request, str(row["created_at"])):
                 found.append((str(row["created_at"]), hit))
     found.sort(key=lambda pair: (pair[0], pair[1].handle), reverse=True)
     return Snapshot(hits=tuple(hit for _, hit in found[:SNAPSHOT_MAX]))
@@ -171,7 +166,7 @@ def _grants(ctx: Context, request: FindRequest) -> Snapshot:
             content=one_line(str(row["title"]), ContentKind.STORED_TEXT, str(row["handle"])),
         )
         for row in repo.search(ctx.db, "grants", request.query, SNAPSHOT_MAX)
-        if _in_window(request, str(row["proposed_at"]))
+        if in_window(request, str(row["proposed_at"]))
     )
     return Snapshot(hits=hits)
 
@@ -185,7 +180,7 @@ def _operations(ctx: Context, request: FindRequest) -> Snapshot:
             summary=f"{row['kind']}, {row['state']}",
         )
         for row in repo.search(ctx.db, "operations", request.query, SNAPSHOT_MAX)
-        if _in_window(request, str(row["created_at"]))
+        if in_window(request, str(row["created_at"]))
     )
     return Snapshot(hits=hits)
 

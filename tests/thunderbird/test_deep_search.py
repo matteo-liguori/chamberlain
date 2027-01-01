@@ -190,6 +190,7 @@ def test_the_time_budget_stops_with_a_gap_and_a_cursor_that_continues() -> None:
     gap = next(g for g in page.gaps if "reached back to" in g.reason)
     assert gap.reason.startswith("The search reached back to 20")
     assert not gap.narrow
+    assert gap.resumes
     assert len(gap.reason.split("back to ")[1].split(" ")[0]) == 10  # YYYY-MM-DD
     assert page.cursor is not None
     assert not page.complete

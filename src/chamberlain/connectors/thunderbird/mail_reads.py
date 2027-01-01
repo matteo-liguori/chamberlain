@@ -481,6 +481,7 @@ class MailReads:
                         f"{datetime.fromtimestamp(resume / 1000, UTC).date().isoformat()} "
                         "in the time allowed; continue with the cursor to search further back."
                     ),
+                    resumes=True,
                 )
             )
         if walked.scan_limited:

@@ -98,6 +98,21 @@ def test_a_scheduled_pass_is_synced_ahead_and_finds_fresh_folders(rig: Rig) -> N
     assert syncs(rig) == first + 1, "folders synced four minutes ago are fresh at the pass"
 
 
+def test_a_pass_just_after_midnight_is_synced_ahead_the_evening_before(rig: Rig) -> None:
+    configure(rig)
+    tomorrow = frozenset({(rig.clock.now() + timedelta(days=1)).isoweekday()})
+    set_schedule(
+        rig.ctx,
+        ScheduleSpec("night", PassKind.MAIL, "00:02", "UTC", tomorrow, presync_minutes=5),
+    )
+    at(rig, 23, 52)
+    run_tick(rig.app)
+    first = syncs(rig)
+    at(rig, 23, 58)
+    run_tick(rig.app)
+    assert syncs(rig) == first + 1
+
+
 def test_folders_synced_too_long_ago_are_synced_again_when_the_agent_starts(rig: Rig) -> None:
     configure(rig)
     run_tick(rig.app)

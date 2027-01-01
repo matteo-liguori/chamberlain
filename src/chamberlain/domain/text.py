@@ -19,7 +19,7 @@ def one_line(text: str, limit: int) -> str:
 def safe_name(name: str, limit: int = 100) -> str:
     """A name safe to show and to save a file as: no control or reserved characters, and none
     that reverse the text and so disguise its ending."""
-    return _UNSAFE_IN_NAME.sub("_", name).strip(" .")[:limit]
+    return _UNSAFE_IN_NAME.sub("_", name).strip(" .")[:limit].rstrip(" .")
 
 
 def needs_apply(*plan: str) -> list[str]:

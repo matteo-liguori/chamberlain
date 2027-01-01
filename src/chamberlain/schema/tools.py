@@ -322,7 +322,8 @@ class FindRequest(ToolRequest):
     )
     source: SourceId | None = None
     since: Timestamp | None = None
-    """Mail: without it the last 90 days are searched; give an earlier date to look further back."""
+    """Mail: without it the last 90 days are searched; give an earlier date to look further back.
+    Facts: only those set or changed since."""
     until: Timestamp | None = None
     """A date alone (2026-12-07) means the start of that day for since, its end for until (UTC)."""
     unread: bool | None = None

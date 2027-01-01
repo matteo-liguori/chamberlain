@@ -2,6 +2,10 @@
 
 from datetime import timedelta
 
+import pytest
+
+from chamberlain.domain.mail import MailQuery, MessageSummary
+from chamberlain.ports.page import Gap, Page
 from chamberlain.writes import repo
 from chamberlain.writes.seed import seed_source
 from chamberlain_dev.fakes import Fault
@@ -108,3 +112,22 @@ def test_doctor_check_ids_are_valid_for_any_source_id() -> None:
 
     for source in ("mail:lab-a", "mail:test", "calendar:Work-2"):
         CheckResult(id=check_id("recipients", source), status="ok", summary="s")
+
+
+@pytest.mark.parametrize(
+    ("gap", "complete"),
+    [
+        (Gap(source=MAIL, reason="The search stopped at its scan limit.", narrow=True), False),
+        (Gap(source=MAIL, reason="Out of time; continue with the cursor.", resumes=True), True),
+    ],
+)
+def test_mail_missed_part_way_is_reported_though_the_scan_reached_the_end(
+    rig: WriteRig, monkeypatch: pytest.MonkeyPatch, gap: Gap, complete: bool
+) -> None:
+    def search(source: str, query: MailQuery, cursor: str | None = None) -> Page[MessageSummary]:
+        return Page[MessageSummary].of((), "more", (gap,)) if cursor is None else Page()
+
+    monkeypatch.setattr(rig.fake.mail, "search", search)
+    report = seed_source(rig.db, rig.fake.mail, rig.clock, MAIL, months=24)
+    assert report.complete is complete
+    assert report.reason == ("" if complete else gap.reason)

@@ -8,7 +8,6 @@ Only the sweeper deletes bytes for lifetime reasons (M-3).
 import contextlib
 import mimetypes
 import os
-import re
 import secrets
 import sqlite3
 from dataclasses import dataclass
@@ -18,6 +17,7 @@ from pathlib import Path
 from chamberlain.domain.artifacts import OCTET_STREAM, ArtifactKind, OwnerKind, owner_kind_of
 from chamberlain.domain.canonical import sha256_bytes
 from chamberlain.domain.handles import HandleKind, new_handle
+from chamberlain.domain.text import safe_name
 from chamberlain.domain.timefmt import minus, plus, ts
 from chamberlain.limits import (
     ARTIFACT_DEFAULT_DAYS,
@@ -38,7 +38,6 @@ from chamberlain.store.db import scalar, transaction
 ARTIFACTS_DIR = "artifacts"
 LEASES_DIR = "leases"
 RUN_DIR = "run"
-_SAFE_NAME = re.compile(r"[^A-Za-z0-9._ -]")
 
 
 @dataclass(frozen=True)
@@ -104,11 +103,6 @@ def read_blob(data_root: Path, sha256: str) -> bytes | None:
     except OSError:
         return None
     return data if sha256_bytes(data) == sha256 else None
-
-
-def safe_filename(name: str | None, fallback: str) -> str:
-    cleaned = _SAFE_NAME.sub("_", (name or "").strip())[:100].strip(". ")
-    return cleaned or fallback
 
 
 def read_import(raw_path: str) -> tuple[bytes, str]:
@@ -403,7 +397,7 @@ class ArtifactService:
         """Copy to `leases/<random>/<filename>`; the sweeper removes it after 30 minutes."""
         data = self.read_bytes(handle)
         row = self._row(handle)
-        name = safe_filename(None if row["filename"] is None else str(row["filename"]), handle)
+        name = safe_name(str(row["filename"] or "")) or handle
         lease_id = secrets.token_hex(8)
         folder = self._root / LEASES_DIR / lease_id
         folder.mkdir(parents=True, exist_ok=True)
