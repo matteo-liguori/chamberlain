@@ -79,14 +79,8 @@ def seed_source(
     except ChamberlainError as error:
         reason = f"{error.code.value}: {error.message}"
         complete = False
-    own = repo.own_addresses(db, source)
     with transaction(db):
-        added = repo.seed_known_recipients(
-            db,
-            source,
-            (a for a in found if a not in own and not a.endswith(".invalid")),
-            stamp(clock),
-        )
+        added = repo.seed_known_recipients(db, source, found, stamp(clock))
         known = len(repo.known_recipients(db, source))
     return SeedReport(source, added, scanned, known, complete, reason)
 

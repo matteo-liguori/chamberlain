@@ -5,6 +5,7 @@ from pydantic import JsonValue
 from chamberlain.attention.detectors.sources import OLDER
 from chamberlain.attention.models import EventRow
 from chamberlain.domain.events import EventKind
+from chamberlain.limits import FIND_LIMIT_MAX
 from chamberlain.memory.labels import CATEGORIES
 from chamberlain.schema.base import ToolName
 from chamberlain.schema.envelope import NextStep, Notice
@@ -108,7 +109,7 @@ def next_step(event: EventRow) -> NextStep:
             args["folder"] = "sent"
         if attrs.since is not None:
             args["since"] = attrs.since
-        args["limit"] = 25
+        args["limit"] = FIND_LIMIT_MAX
         return NextStep(
             tool=ToolName.FIND,
             args=args,

@@ -294,9 +294,11 @@ def add_known_recipient(
 def seed_known_recipients(
     db: sqlite3.Connection, source_id: str, addresses: Iterable[str], at: str
 ) -> int:
-    """Add Sent-history recipients. Existing rows stay as they are. Returns rows added."""
+    """Add Sent-history recipients: never the source's own address or an unreadable one
+    (".invalid"). Existing rows stay as they are. Returns rows added."""
     added = 0
-    for address in sorted({a.strip().lower() for a in addresses if "@" in a}):
+    wanted = {a.strip().lower() for a in addresses if "@" in a} - own_addresses(db, source_id)
+    for address in sorted(a for a in wanted if not a.endswith(".invalid")):
         cursor = insert(
             db,
             "known_recipients",

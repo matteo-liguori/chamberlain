@@ -116,7 +116,7 @@ def edit_draft(engine: core.Engine, grant: GrantRow, op: OperationRow, edit: Dra
         GrantState.PROPOSED,
         content_sha256=edit.sha,
         title=grant_title(edit.intent),
-        summary=grant_summary(edit.intent)[:300],
+        summary=grant_summary(edit.intent),
     )
     if not moved:
         raise draft_changed()

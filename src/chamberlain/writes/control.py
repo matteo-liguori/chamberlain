@@ -121,11 +121,7 @@ class Control:
         return repo.own_addresses(self._db, source)
 
     def learn_recipients(self, source: str, addresses: Iterable[str]) -> int:
-        own = repo.own_addresses(self._db, source)
-        wanted = (
-            a for a in addresses if a.strip().lower() not in own and not a.endswith(".invalid")
-        )
-        return repo.seed_known_recipients(self._db, source, wanted, stamp(self._clock))
+        return repo.seed_known_recipients(self._db, source, addresses, stamp(self._clock))
 
     def cancel_operation(self, handle: str, *, actor: str) -> None:
         cancel_operation(
